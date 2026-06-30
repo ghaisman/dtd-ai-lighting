@@ -1,0 +1,1642 @@
+"""
+soundserver.py — WLED custom audio-reactive server.
+
+Run on Windows. Captures system audio via WASAPI loopback, runs FFT + aubio
+beat detection, fires WLED V2 UDP audio-sync packets at 50 fps, and (when a
+Python effect is selected) also drives WLED segments via the JSON HTTP API.
+
+Usage:
+    python soundserver.py
+Then open http://localhost:8765 for the dashboard.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import queue
+import socket
+import struct
+import sys
+import threading
+import time
+from collections import deque
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+import requests
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+import config as cfg
+from beatclock import BeatClock
+from structure import StructureTracker
+from effects import EFFECTS, AudioState
+
+# Heavy imports done lazily so the module can at least be imported on Linux
+# for testing (PyAudioWPatch is Windows-only; aubio is C-extension).
+try:
+    import pyaudiowpatch as pyaudio
+except ImportError:
+    pyaudio = None  # capture will refuse to start
+
+try:
+    import aubio
+except ImportError:
+    aubio = None
+
+try:
+    import soxr  # streaming resampler — capture devices usually run 48 kHz
+except ImportError:
+    soxr = None
+
+# ──────────────────────────────────────────────────────────────────────
+# Logging
+# ──────────────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=getattr(logging, cfg.LOG_LEVEL.upper(), logging.INFO),
+    format="%(asctime)s %(levelname)-7s %(name)s | %(message)s",
+    datefmt="%H:%M:%S",
+)
+log = logging.getLogger("soundserver")
+
+
+# ──────────────────────────────────────────────────────────────────────
+# WLED V2 UDP packet (44 bytes, little-endian, no padding)
+# ──────────────────────────────────────────────────────────────────────
+V2_HEADER = b"00002\x00"  # 6 bytes: "00002" + null terminator
+V2_STRUCT = struct.Struct("<6s2Bff BB 16B 2B ff")
+assert V2_STRUCT.size == 44, f"packet size {V2_STRUCT.size} != 44"
+
+
+def build_v2_packet(state: AudioState) -> bytes:
+    bands = state.fft_bands
+    if bands.shape[0] != 16:
+        bands = np.resize(bands.astype(np.uint8), 16)
+    return V2_STRUCT.pack(
+        V2_HEADER,
+        0, 0,                                      # pressure[2]
+        float(state.sample_raw),
+        float(state.sample_smth),
+        1 if state.sample_peak else 0,
+        int(state.frame_counter) & 0xFF,
+        *(int(b) & 0xFF for b in bands),
+        0, 0,                                      # gap2[2]
+        float(state.fft_magnitude),
+        float(state.fft_major_peak),
+    )
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Frequency-band edges (log scale 40 Hz → 20 kHz, 16 bands)
+# ──────────────────────────────────────────────────────────────────────
+BAND_EDGES = np.logspace(np.log10(40), np.log10(20000), cfg.FFT_BANDS + 1)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Shared state container with a lock for atomic snapshot reads
+# ──────────────────────────────────────────────────────────────────────
+class SharedState:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._state = AudioState()
+        self._listeners: list[asyncio.Queue] = []
+        self._listeners_lock = threading.Lock()
+
+    def replace(self, new_state: AudioState) -> None:
+        with self._lock:
+            self._state = new_state
+        # Push to async listeners without blocking.
+        with self._listeners_lock:
+            for q in self._listeners:
+                try:
+                    q.put_nowait(new_state)
+                except asyncio.QueueFull:
+                    pass
+
+    def snapshot(self) -> AudioState:
+        with self._lock:
+            return self._state.snapshot()
+
+    def add_listener(self, q: asyncio.Queue) -> None:
+        with self._listeners_lock:
+            self._listeners.append(q)
+
+    def remove_listener(self, q: asyncio.Queue) -> None:
+        with self._listeners_lock:
+            if q in self._listeners:
+                self._listeners.remove(q)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Audio capture (PyAudioWPatch WASAPI loopback)
+# ──────────────────────────────────────────────────────────────────────
+class AudioCapture:
+    """
+    Captures audio from one of two WASAPI sources and pushes mono float32
+    chunks of HOP_SIZE samples into `out_queue`:
+      • "system" — default-speaker loopback (hears whatever this machine is
+                   playing)
+      • "mic"    — default microphone input (hears the room — use when
+                   someone else is playing music)
+
+    Source can be switched at runtime via set_source(); the watchdog thread
+    handles WASAPI hot-plug events (USB DAC connect, headphones jacked in)
+    and silent-stream recovery.
+    """
+
+    def __init__(self,
+                 out_queue: "queue.Queue[np.ndarray]",
+                 analyzer: Optional["AudioAnalyzer"] = None,
+                 source: str = "system") -> None:
+        self.out_queue = out_queue
+        self.analyzer = analyzer
+        self.source = source if source in ("system", "mic") else "system"
+        self._p: Optional["pyaudio.PyAudio"] = None
+        self._stream = None
+        self._channels = 2
+        # WASAPI loopback runs at the DEVICE's rate (usually 48 kHz), but the
+        # whole pipeline — features, trained model, BeatClock timing — assumes
+        # cfg.SAMPLE_RATE. Feeding 48k audio into a 44.1k pipeline warps every
+        # frequency ~8.8% and the frame clock with it, which quietly wrecks
+        # live NN detection while offline eval (true 44.1k WAVs) looks fine.
+        # When rates differ we stream-resample in the callback.
+        self._resampler = None
+        self._resample_buf = np.zeros(0, dtype=np.float32)
+        self._stopped = False
+        self._device_name = ""
+        self._device_index: Optional[int] = None
+        self._last_callback_t = 0.0
+        self._lock = threading.Lock()
+        self._watchdog: Optional[threading.Thread] = None
+
+    def _find_device(self):
+        """Pick the right WASAPI device for the current source mode."""
+        assert self._p is not None
+        wasapi_info = self._p.get_host_api_info_by_type(pyaudio.paWASAPI)
+        if self.source == "mic":
+            return self._p.get_device_info_by_index(
+                wasapi_info["defaultInputDevice"]
+            )
+        # System audio = loopback of the default output.
+        default_speakers = self._p.get_device_info_by_index(
+            wasapi_info["defaultOutputDevice"]
+        )
+        if default_speakers.get("isLoopbackDevice"):
+            return default_speakers
+        # Find the loopback partner of the default output.
+        for loopback in self._p.get_loopback_device_info_generator():
+            if default_speakers["name"] in loopback["name"]:
+                return loopback
+        # Last resort: return what we have and let PyAudio decide.
+        return default_speakers
+
+    def _current_default_name(self) -> str:
+        """Default device name for the *current source mode* (no stream open).
+
+        The watchdog uses this to detect hot-plug events: in system mode we
+        watch the default output, in mic mode we watch the default input,
+        so e.g. plugging in headphones won't bounce a mic stream.
+        """
+        if self._p is None:
+            return ""
+        try:
+            wasapi_info = self._p.get_host_api_info_by_type(pyaudio.paWASAPI)
+            key = ("defaultInputDevice" if self.source == "mic"
+                   else "defaultOutputDevice")
+            dev = self._p.get_device_info_by_index(wasapi_info[key])
+            return str(dev.get("name", ""))
+        except Exception as e:
+            log.debug("Default device lookup failed: %s", e)
+            return ""
+
+    def _open_stream(self) -> None:
+        """(Re)open the WASAPI stream against the current source's device."""
+        assert self._p is not None
+        dev = self._find_device()
+        self._channels = int(dev["maxInputChannels"]) or 2
+        rate = int(dev["defaultSampleRate"]) or cfg.SAMPLE_RATE
+        self._device_name = str(dev.get("name", ""))
+        self._device_index = int(dev.get("index", -1))
+
+        log.info(
+            "Audio source=%s device=%s (channels=%d, rate=%d Hz, loopback=%s)",
+            self.source, self._device_name, self._channels, rate,
+            dev.get("isLoopbackDevice"),
+        )
+        if rate != cfg.SAMPLE_RATE:
+            if soxr is None:
+                log.error(
+                    "Device rate %d Hz != %d Hz and soxr is not installed — "
+                    "analysis will be frequency-warped ~%.1f%%! "
+                    "Run: pip install soxr",
+                    rate, cfg.SAMPLE_RATE,
+                    abs(rate / cfg.SAMPLE_RATE - 1) * 100,
+                )
+                self._resampler = None
+            else:
+                self._resampler = soxr.ResampleStream(
+                    rate, cfg.SAMPLE_RATE, 1, dtype="float32")
+                self._resample_buf = np.zeros(0, dtype=np.float32)
+                log.info("Streaming resample %d Hz -> %d Hz (soxr).",
+                         rate, cfg.SAMPLE_RATE)
+        else:
+            self._resampler = None
+
+        self._stream = self._p.open(
+            format=pyaudio.paFloat32,
+            channels=self._channels,
+            rate=rate,
+            input=True,
+            frames_per_buffer=cfg.HOP_SIZE,
+            input_device_index=dev["index"],
+            stream_callback=self._callback,
+        )
+        self._stream.start_stream()
+        self._last_callback_t = time.perf_counter()
+
+        # Tell the analyzer who/what we're listening to.
+        if self.analyzer is not None:
+            self.analyzer.device_name = self._device_name
+            self.analyzer.audio_source = self.source
+
+    def set_source(self, source: str) -> bool:
+        """Switch between 'system' and 'mic' at runtime. Returns True on accept."""
+        if source not in ("system", "mic"):
+            log.warning("set_source: invalid source %r", source)
+            return False
+        if source == self.source:
+            return True
+        log.info("Switching audio source: %s → %s", self.source, source)
+        # _reopen acquires _lock; assign source outside it.
+        self.source = source
+        self._reopen(f"source switched to {source}")
+        return True
+
+    def start(self) -> None:
+        if pyaudio is None:
+            raise RuntimeError(
+                "pyaudiowpatch not installed — required for Windows audio loopback. "
+                "Run: pip install pyaudiowpatch"
+            )
+        self._p = pyaudio.PyAudio()
+        with self._lock:
+            self._open_stream()
+        # Watchdog: handles USB hot-plug / default-device switches.
+        self._watchdog = threading.Thread(
+            target=self._watchdog_loop, daemon=True, name="AudioWatchdog",
+        )
+        self._watchdog.start()
+
+    def _callback(self, in_data, frame_count, time_info, status):
+        if self._stopped:
+            return (None, pyaudio.paComplete)
+        if status:
+            log.debug("PyAudio status flag: %s", status)
+        self._last_callback_t = time.perf_counter()
+        # in_data is interleaved float32. Downmix to mono.
+        samples = np.frombuffer(in_data, dtype=np.float32)
+        if self._channels > 1:
+            samples = samples.reshape(-1, self._channels).mean(axis=1)
+
+        if self._resampler is not None:
+            # Device-rate audio → cfg.SAMPLE_RATE, then re-chunk to exact
+            # HOP_SIZE hops (a 512-frame 48 kHz callback yields ~470 samples
+            # at 44.1 kHz, so chunks accumulate across callbacks).
+            out = self._resampler.resample_chunk(
+                np.ascontiguousarray(samples, dtype=np.float32))
+            if out.size:
+                self._resample_buf = np.concatenate([self._resample_buf, out])
+            while self._resample_buf.size >= cfg.HOP_SIZE:
+                self._enqueue(self._resample_buf[:cfg.HOP_SIZE])
+                self._resample_buf = self._resample_buf[cfg.HOP_SIZE:]
+            return (None, pyaudio.paContinue)
+
+        # Ensure HOP_SIZE length (truncate/pad).
+        if samples.shape[0] != cfg.HOP_SIZE:
+            samples = np.resize(samples, cfg.HOP_SIZE)
+        self._enqueue(samples)
+        return (None, pyaudio.paContinue)
+
+    def _enqueue(self, chunk: np.ndarray) -> None:
+        chunk = np.ascontiguousarray(chunk, dtype=np.float32)
+        try:
+            self.out_queue.put_nowait(chunk)
+        except queue.Full:
+            # Drop oldest to stay live.
+            try:
+                self.out_queue.get_nowait()
+                self.out_queue.put_nowait(chunk)
+            except queue.Empty:
+                pass
+
+    def _close_stream(self) -> None:
+        try:
+            if self._stream is not None:
+                self._stream.stop_stream()
+                self._stream.close()
+        except Exception as e:
+            log.debug("Stream close error (ignored): %s", e)
+        self._stream = None
+
+    def _reopen(self, reason: str) -> None:
+        with self._lock:
+            if self._stopped:
+                return
+            log.warning("Reopening audio capture (%s)…", reason)
+            self._close_stream()
+            # WASAPI's device enumeration can stay stale across plug events
+            # unless we cycle the PyAudio instance.
+            try:
+                if self._p is not None:
+                    self._p.terminate()
+            except Exception:
+                pass
+            try:
+                self._p = pyaudio.PyAudio()
+                self._open_stream()
+            except Exception as e:
+                log.error("Audio reopen failed: %s — will retry.", e)
+
+    def _watchdog_loop(self) -> None:
+        log.info("AudioWatchdog started (silence=%.1fs, poll=%.1fs).",
+                 cfg.AUDIO_SILENCE_RESTART_S, cfg.AUDIO_DEVICE_POLL_S)
+        # Initial grace period — first callback may take a moment.
+        time.sleep(cfg.AUDIO_SILENCE_RESTART_S)
+        while not self._stopped:
+            time.sleep(cfg.AUDIO_DEVICE_POLL_S)
+            if self._stopped:
+                break
+
+            # Trigger 1: stream has gone silent (no callbacks).
+            silent_for = time.perf_counter() - self._last_callback_t
+            if silent_for > cfg.AUDIO_SILENCE_RESTART_S:
+                self._reopen(f"no callbacks for {silent_for:.1f}s")
+                continue
+
+            # Trigger 2: Windows default device for our source mode changed
+            # under us (USB DAC plugged in, headphones connected, new mic
+            # selected, etc.). In mic mode we watch the default input; in
+            # system mode the default output.
+            current = self._current_default_name()
+            if current and current != self._device_name:
+                # The default device's loopback partner has a name like
+                # "<dev> [Loopback]" — match by substring so we don't loop
+                # on cosmetic differences.
+                if (self._device_name not in current
+                        and current not in self._device_name):
+                    self._reopen(f"default {self.source} device → {current!r}")
+
+    def stop(self) -> None:
+        self._stopped = True
+        with self._lock:
+            self._close_stream()
+            try:
+                if self._p is not None:
+                    self._p.terminate()
+            except Exception:
+                pass
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Onset detection (raw log-magnitude spectral flux + MAD threshold)
+# ──────────────────────────────────────────────────────────────────────
+class SpectralFluxOnsetDetector:
+    """
+    Robust onset detector. One instance per frequency range (kick, snare,
+    hat). Operates on the raw rfft magnitudes — log-compressed — rather
+    than on the post-AGC display bands. See config.py for the algorithm
+    rationale; the three concrete fixes vs. the previous detector are:
+
+      1. **Raw spectrum, not post-AGC**. AGC's job is to flatten loudness
+         over time. That's the opposite of what onset detection needs —
+         after a loud kick, AGC raises its scale and the next hit looks
+         smaller than it is. We work on log1p(|rfft|), which preserves
+         attack contrast and doesn't drift with envelope.
+
+      2. **Per-bin half-wave rectified flux, summed**. We sum
+         max(0, log_spec[t]-log_spec[t-1]) across every bin in the range.
+         A spike in any one bin contributes at full amplitude even if
+         neighbours are simultaneously decaying. The old approach
+         (max-across-bands then diff) could cancel an attack against a
+         decaying neighbour.
+
+      3. **Median + sensitivity × MAD threshold**. Median absolute
+         deviation is the robust-statistics analogue of σ; one loud
+         beat can't inflate it the way it inflates a mean. So a strong
+         kick can't lift the threshold high enough to mask the next 1-2
+         hits — which was the most common "missing beat" failure of the
+         previous mean-and-ratio scheme.
+
+    Exposes `last_flux` / `last_threshold` for dashboard / tuning.
+    """
+
+    def __init__(self, freq_lo: float, freq_hi: float,
+                 sample_rate: int, fft_chunk: int,
+                 refractory_s: float, sensitivity: float,
+                 min_flux: float, history_frames: int) -> None:
+        bin_res = sample_rate / fft_chunk
+        n_bins = fft_chunk // 2 + 1
+        self.bin_lo = max(0, int(round(freq_lo / bin_res)))
+        self.bin_hi = min(n_bins, max(self.bin_lo + 1, int(round(freq_hi / bin_res))))
+        self.refractory_s = float(refractory_s)
+        self.sensitivity = float(sensitivity)
+        self.min_flux = float(min_flux)
+        self._flux_history: deque = deque(maxlen=history_frames)
+        self._prev: Optional[np.ndarray] = None
+        self._last_fire = 0.0
+        self.last_flux = 0.0
+        self.last_threshold = 0.0
+
+    def update(self, log_spectrum: np.ndarray, now: float) -> bool:
+        slc = log_spectrum[self.bin_lo:self.bin_hi]
+        if self._prev is None or self._prev.shape != slc.shape:
+            self._prev = slc.copy()
+            return False
+
+        # Per-bin spectral flux (half-wave rectified), summed across the band.
+        flux = float(np.sum(np.maximum(0.0, slc - self._prev)))
+        self._prev = slc.copy()
+        self._flux_history.append(flux)
+        self.last_flux = flux
+
+        if now - self._last_fire < self.refractory_s:
+            return False
+        if len(self._flux_history) < 15:
+            return False
+
+        # Robust adaptive threshold from rolling history.
+        arr = np.fromiter(self._flux_history, dtype=np.float32,
+                          count=len(self._flux_history))
+        median = float(np.median(arr))
+        mad = float(np.median(np.abs(arr - median)))
+        threshold = max(median + self.sensitivity * mad, self.min_flux)
+        self.last_threshold = threshold
+
+        if flux > threshold:
+            self._last_fire = now
+            return True
+        return False
+
+    def reset(self) -> None:
+        self._flux_history.clear()
+        self._prev = None
+        self._last_fire = 0.0
+        self.last_flux = 0.0
+        self.last_threshold = 0.0
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Fast amplitude pulse follower (stutter / rumble detection)
+# ──────────────────────────────────────────────────────────────────────
+class PulseFollower:
+    """
+    Detects rapid amplitude pulses — the gated/chopped sections in tracks like
+    Fred again..'s "Rumble", "Five Hours", "Food for the Soul".
+
+    Operates on the per-HOP RMS (11.6 ms resolution at 44.1k/512), NOT the
+    4096-sample FFT-window RMS, which would smear ~10-20 Hz stutter pulses
+    into mush. A pulse is a local maximum of the hop-RMS envelope that rises a
+    set ratio above a slow baseline, gated by a short refractory (so a single
+    rumble cell counts once). Peak-picking uses a one-frame lookback, so a fire
+    reports the pulse ~11 ms after its true peak — imperceptible.
+
+    Also tracks recent pulse rate (pulses/sec) so effects can stay calm on
+    ordinary beats and ramp to a full strobe only when pulses get dense.
+    """
+
+    def __init__(self, frame_rate: float) -> None:
+        self.refractory_s = float(cfg.PULSE_REFRACTORY_S)
+        self.rise_ratio = float(cfg.PULSE_RISE_RATIO)
+        self._baseline = 1e-4   # slow loudness floor (gates out silence)
+        self._prev = 0.0        # hop-RMS one frame ago
+        self._last_fire = -1e9
+        self._recent: deque = deque(maxlen=16)   # timestamps of recent pulses
+        self.last_pulse_t = 0.0
+        self.last_level = 0.0
+
+    def update(self, hop_rms: float, now: float) -> bool:
+        # Rising-edge trigger: a pulse is a sharp jump in the per-hop RMS above
+        # the previous frame. This fires on the ONSET of each gate cell (good
+        # timing) and, unlike a slow-baseline peak test, reliably catches every
+        # cell of a sustained stutter. The slow baseline is only a noise floor
+        # so silence/steady tones don't trigger.
+        self._baseline += 0.01 * (hop_rms - self._baseline)
+        base = max(self._baseline, 1e-4)
+        fired = False
+        rising = hop_rms > self._prev * self.rise_ratio
+        if (rising and hop_rms > base * 1.1 and hop_rms > 1e-3
+                and (now - self._last_fire) >= self.refractory_s):
+            fired = True
+            self._last_fire = now
+            self.last_pulse_t = now
+            self.last_level = float(np.clip(hop_rms / (base * 2.0), 0.0, 1.0))
+            self._recent.append(now)
+        self._prev = hop_rms
+        return fired
+
+    def rate(self, now: float, window_s: float = 1.2) -> float:
+        """Pulses per second over the recent window."""
+        recent = [t for t in self._recent if now - t <= window_s]
+        return len(recent) / window_s
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Audio analysis (FFT + aubio tempo + per-band onsets)
+# ──────────────────────────────────────────────────────────────────────
+class AudioAnalyzer(threading.Thread):
+    """
+    Consumes audio chunks, runs FFT + beat/onset detection, and writes new
+    AudioState into SharedState. Maintains AGC and BPM smoothing.
+    """
+
+    def __init__(self, in_queue: "queue.Queue[np.ndarray]", shared: SharedState) -> None:
+        super().__init__(daemon=True, name="AudioAnalyzer")
+        self.in_queue = in_queue
+        self.shared = shared
+        self._stop = threading.Event()
+
+        if aubio is not None:
+            # BPM tracker only — onset detection is done via the per-band
+            # detectors below, which empirically match this setup's FFT.
+            self._tempo = aubio.tempo(
+                "default", cfg.WIN_SIZE, cfg.HOP_SIZE, cfg.SAMPLE_RATE,
+            )
+            try:
+                self._tempo.set_silence(cfg.AUBIO_SILENCE_DB)
+                self._tempo.set_threshold(cfg.AUBIO_TEMPO_THRESHOLD)
+            except AttributeError:
+                pass
+        else:
+            self._tempo = None
+            log.warning("aubio not installed — BPM tracking disabled.")
+
+        # Onset detectors — three band-limited spectral-flux detectors that
+        # all operate on the raw log-magnitude rfft (NOT the post-AGC band
+        # display). Kick + snare feed `is_beat`; hat is separate because
+        # 16th-note rolls would over-trigger beat-locked effects.
+        # Frame rate ≈ SAMPLE_RATE / HOP_SIZE (86 Hz at 44.1k / 512).
+        history_frames = max(15, int(cfg.SAMPLE_RATE / cfg.HOP_SIZE
+                                     * cfg.ONSET_HISTORY_S))
+        self._kick_onset = SpectralFluxOnsetDetector(
+            cfg.KICK_FREQ_LO, cfg.KICK_FREQ_HI,
+            cfg.SAMPLE_RATE, cfg.FFT_CHUNK,
+            cfg.KICK_REFRACTORY_S, cfg.KICK_SENSITIVITY,
+            cfg.KICK_MIN_FLUX, history_frames,
+        )
+        self._snare_onset = SpectralFluxOnsetDetector(
+            cfg.SNARE_FREQ_LO, cfg.SNARE_FREQ_HI,
+            cfg.SAMPLE_RATE, cfg.FFT_CHUNK,
+            cfg.SNARE_REFRACTORY_S, cfg.SNARE_SENSITIVITY,
+            cfg.SNARE_MIN_FLUX, history_frames,
+        )
+        self._hat_onset = SpectralFluxOnsetDetector(
+            cfg.HAT_FREQ_LO, cfg.HAT_FREQ_HI,
+            cfg.SAMPLE_RATE, cfg.FFT_CHUNK,
+            cfg.HAT_REFRACTORY_S, cfg.HAT_SENSITIVITY,
+            cfg.HAT_MIN_FLUX, history_frames,
+        )
+        # ── BeatClock + structure tracker ────────────────────────────────
+        frame_rate = cfg.SAMPLE_RATE / cfg.HOP_SIZE
+        self._clock = BeatClock(frame_rate)
+        self._structure = StructureTracker(frame_rate)
+        self._frame_dt = cfg.HOP_SIZE / cfg.SAMPLE_RATE
+        self._last_drop_t = 0.0
+
+        # Live level normalization for the NN input. All training audio is
+        # peak-normalized to 0.9, but WASAPI loopback captures POST-volume
+        # audio — at normal listening volume the live signal sits far below
+        # the training distribution, deflating the net's probabilities under
+        # its calibrated thresholds (flux/clock are adaptive and don't care).
+        # Rolling peak: instant attack, ~16 s half-life decay.
+        self._live_peak = 1e-3
+
+        # ── Beat engine selection (spectral-flux vs trained BeatNet) ─────
+        # The model (if present) ALWAYS runs in shadow mode so the dashboard
+        # can A/B its kick_prob/hat_prob against the flux detectors; the
+        # BEAT_ENGINE flag only decides which engine drives is_kick/is_hat.
+        # Any load failure (torch missing, model absent) logs and leaves the
+        # always-available spectral-flux triad in charge.
+        self.beat_engine = getattr(cfg, "BEAT_ENGINE", "spectralflux")
+        self._beatnet = None
+        try:
+            from pathlib import Path as _Path
+            if _Path(cfg.NN_MODEL_PATH).exists():
+                from beatnet.infer import RealTimeBeatNet
+                self._beatnet = RealTimeBeatNet(
+                    cfg.NN_MODEL_PATH,
+                    kick_threshold=cfg.NN_KICK_THRESHOLD,
+                    hat_threshold=cfg.NN_HAT_THRESHOLD,
+                    kick_refractory_s=cfg.NN_KICK_REFRACTORY_S,
+                    hat_refractory_s=cfg.NN_HAT_REFRACTORY_S,
+                    drop_threshold=getattr(cfg, "NN_DROP_THRESHOLD", None),
+                    drop_refractory_s=getattr(cfg, "NN_DROP_REFRACTORY_S", 8.0),
+                )
+                log.info("BeatNet loaded (%s), context %d frames — %s",
+                         cfg.NN_MODEL_PATH, self._beatnet.context,
+                         "DRIVING is_kick/is_hat" if self.beat_engine == "nn"
+                         else "shadow mode (A/B only)")
+        except Exception as e:
+            log.error("BeatNet load failed (%s) — shadow mode unavailable.", e)
+            self._beatnet = None
+        if self._beatnet is None and self.beat_engine == "nn":
+            log.warning("BEAT_ENGINE='nn' but no model loaded — using spectral flux.")
+            self.beat_engine = "spectralflux"
+        log.info("Beat engine: %s | BeatClock frame rate %.1f Hz",
+                 self.beat_engine, frame_rate)
+
+        log.info(
+            "Onset: kick %d-%d Hz (bins %d-%d), snare %d-%d Hz (bins %d-%d), "
+            "hat %d-%d Hz (bins %d-%d), history %d frames",
+            int(cfg.KICK_FREQ_LO), int(cfg.KICK_FREQ_HI),
+            self._kick_onset.bin_lo, self._kick_onset.bin_hi,
+            int(cfg.SNARE_FREQ_LO), int(cfg.SNARE_FREQ_HI),
+            self._snare_onset.bin_lo, self._snare_onset.bin_hi,
+            int(cfg.HAT_FREQ_LO), int(cfg.HAT_FREQ_HI),
+            self._hat_onset.bin_lo, self._hat_onset.bin_hi,
+            history_frames,
+        )
+
+        self._sample_smth = 0.0
+        self._agc_max = 1e-3
+        self._band_history: deque = deque(maxlen=int(50 * cfg.AGC_HISTORY_SECONDS))
+
+        self._bpm_history: deque = deque(maxlen=cfg.BPM_MEDIAN_WINDOW)
+        self._smoothed_bpm = 0.0
+        self._last_beat_time = time.perf_counter()
+        self._frame_counter = 0
+
+        # Carry-over buffer so we can run an FFT_CHUNK-wide FFT even though
+        # we get HOP_SIZE chunks. Saves the most recent FFT_CHUNK samples.
+        self._fft_buf = np.zeros(cfg.FFT_CHUNK, dtype=np.float32)
+        # Hann window matched to FFT_CHUNK.
+        self._window = np.hanning(cfg.FFT_CHUNK).astype(np.float32)
+
+        # Updated by AudioCapture when the device or source changes
+        # (USB hot-plug or set_source toggle).
+        self.device_name: str = ""
+        self.audio_source: str = cfg.AUDIO_SOURCE
+
+        # Tap-tempo state. Pending taps are pushed from any thread (WS
+        # handler) via register_tap(); the analyzer thread consumes them on
+        # its next hop and folds them into is_beat / BPM.
+        self._tap_lock = threading.Lock()
+        self._pending_taps: list[float] = []
+        self._tap_history: deque = deque(maxlen=8)
+        self._tap_bpm_value: float = 0.0
+        # Reflects whether the most recent BPM was tap-derived; written each hop.
+        self.bpm_source: str = "audio"
+
+        # Manual performance pads (jam mode). The WS handler pushes pad hits
+        # from any thread; the analyzer latches a per-pad timestamp each hop
+        # so the 20 fps effect loop can detect new hits without missing them.
+        self._pad_lock = threading.Lock()
+        self._pending_pads: list[int] = []
+        self._pad_last_t = np.zeros(cfg.NUM_PADS, dtype=np.float64)
+
+        # Fast amplitude pulse follower (stutter/rumble mode). Runs at the
+        # analyzer's 86 fps on the per-hop RMS so it can catch rapid gating
+        # the 20 fps effect loop never sees; latches last_pulse_t + level.
+        self._pulse = PulseFollower(frame_rate)
+
+        # Manual drop ("D" button): a pending flag folded into is_drop on the
+        # next hop so the dashboard + drop-aware effects react coherently.
+        self._manual_drop = False
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def register_manual_drop(self) -> None:
+        """Force a drop right now (manual 'D' trigger). Thread-safe enough —
+        a single bool set is atomic in CPython; consumed on the next hop."""
+        self._manual_drop = True
+
+    def run(self) -> None:
+        log.info("AudioAnalyzer thread started.")
+        while not self._stop.is_set():
+            try:
+                chunk = self.in_queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                self._process(chunk)
+            except Exception as e:
+                log.exception("Analyzer error: %s", e)
+        log.info("AudioAnalyzer thread exiting.")
+
+    # ── Tap-tempo API (thread-safe; called from WS handler) ──────────────
+    def register_tap(self) -> None:
+        """Record a manual beat tap. Folded into is_beat on the next hop."""
+        with self._tap_lock:
+            self._pending_taps.append(time.perf_counter())
+
+    def _consume_taps(self) -> bool:
+        with self._tap_lock:
+            if not self._pending_taps:
+                return False
+            self._tap_history.extend(self._pending_taps)
+            self._pending_taps.clear()
+        return True
+
+    # ── Performance pads (thread-safe; called from WS handler) ───────────
+    def register_pad(self, pad_id: int) -> None:
+        """Record a manual pad hit (jam mode). Latched on the next hop."""
+        if 0 <= pad_id < cfg.NUM_PADS:
+            with self._pad_lock:
+                self._pending_pads.append(pad_id)
+
+    def _consume_pads(self, now: float) -> None:
+        with self._pad_lock:
+            pending = self._pending_pads
+            self._pending_pads = []
+        for pid in pending:
+            self._pad_last_t[pid] = now
+
+    def _compute_tap_bpm(self, now: float) -> float:
+        """Derive BPM from recent tap intervals; 0 if fewer than 2 recent taps."""
+        # Snapshot under lock so the deque isn't mutated mid-iteration.
+        with self._tap_lock:
+            taps = list(self._tap_history)
+        if len(taps) < 2:
+            return 0.0
+        # Only consider taps in the last 4 s — older taps are stale (user
+        # stopped tapping or changed tempo).
+        recent = [t for t in taps if now - t < 4.0]
+        if len(recent) < 2:
+            return 0.0
+        intervals = np.diff(recent)
+        median_interval = float(np.median(intervals))
+        if not (0.15 <= median_interval <= 2.0):   # 30–400 BPM sanity bounds
+            return 0.0
+        return 60.0 / median_interval
+
+    def _process(self, chunk: np.ndarray) -> None:
+        now = time.perf_counter()
+
+        # ── Manual pads + fast pulse follower (per-hop time resolution) ──
+        self._consume_pads(now)
+        hop_rms = float(np.sqrt(np.mean(chunk ** 2))) if chunk.size else 0.0
+        self._pulse.update(hop_rms, now)   # latches last_pulse_t / last_level
+        pulse_rate = self._pulse.rate(now)
+
+        # Shift FFT buffer and append newest chunk.
+        n = chunk.shape[0]
+        if n >= cfg.FFT_CHUNK:
+            self._fft_buf = chunk[-cfg.FFT_CHUNK:].copy()
+        else:
+            self._fft_buf = np.roll(self._fft_buf, -n)
+            self._fft_buf[-n:] = chunk
+
+        # ── aubio BPM + beat tracker ─────────────────────────────────────
+        hop_chunk = chunk[: cfg.HOP_SIZE]
+        is_aubio_beat = False
+        confidence = 0.0
+        raw_bpm = 0.0
+        if self._tempo is not None:
+            beat = self._tempo(hop_chunk)
+            is_aubio_beat = bool(beat[0])
+            confidence = float(self._tempo.get_confidence())
+            raw_bpm = float(self._tempo.get_bpm())
+
+        # ── FFT + log-magnitude spectrum (shared input to onset detectors) ─
+        windowed = self._fft_buf * self._window
+        spectrum = np.abs(np.fft.rfft(windowed, n=cfg.FFT_CHUNK))
+        # log1p compresses the dynamic range so attacks are visible above
+        # baseline at any input level — and unlike AGC, the compression is
+        # per-sample (no history), so it can't drift over time and mask
+        # the next hit. This is the single biggest fix vs. the old
+        # post-AGC scheme.
+        log_spectrum = np.log1p(spectrum).astype(np.float32)
+
+        # ── Kick / snare / hat onsets ────────────────────────────────────
+        # The flux detectors always run (they feed the BeatClock envelope and
+        # the A/B dashboard); the BeatNet — when loaded — always runs in
+        # shadow (kick_prob/hat_prob). BEAT_ENGINE picks which one drives
+        # is_kick / is_hat. Snare is flux-only (not a trained class).
+        is_snare = self._snare_onset.update(log_spectrum, now)
+        flux_kick = self._kick_onset.update(log_spectrum, now)
+        flux_hat = self._hat_onset.update(log_spectrum, now)
+        kick_prob = hat_prob = drop_prob = 0.0
+        nn_drop = False
+        if self._beatnet is not None:
+            # Scale the spectrum so the NN sees training-level audio (peak
+            # ~0.9) regardless of Windows volume. Linear spectrum scaling is
+            # exactly equivalent to scaling the waveform.
+            m = float(np.max(np.abs(chunk))) if chunk.size else 0.0
+            if m > self._live_peak:
+                self._live_peak = m
+            else:
+                self._live_peak = max(self._live_peak * 0.9995, 1e-4)
+            nn_gain = float(np.clip(0.9 / self._live_peak, 0.05, 40.0))
+            res = self._beatnet.update(spectrum * nn_gain, now)
+            kick_prob, hat_prob = res.kick_prob, res.hat_prob
+            drop_prob, nn_drop = res.drop_prob, res.is_drop
+            if self.beat_engine == "nn":
+                is_kick, is_hat = res.is_kick, res.is_hat
+            else:
+                is_kick, is_hat = flux_kick, flux_hat
+        else:
+            is_kick, is_hat = flux_kick, flux_hat
+        is_energy_beat = is_kick or is_snare or is_hat   # any onset this frame
+        is_peak = is_energy_beat   # `sample_peak` = any transient this frame
+
+        # ── BeatClock: feed envelope + onsets ────────────────────────────
+        # Tempo comes from autocorrelating this kick-weighted flux envelope;
+        # phase is pulled by real onsets. Hats are not fed — 8th/16th-note
+        # rolls would bias the phase off the quarter-note.
+        env = self._kick_onset.last_flux + 0.5 * self._snare_onset.last_flux
+        self._clock.feed_frame(env, now)
+        if is_kick:
+            self._clock.on_onset(now, 1.0)
+        elif is_snare:
+            self._clock.on_onset(now, 0.5)
+
+        # ── Tap fold-in ─────────────────────────────────────────────────
+        # Taps bypass refractory entirely — user intent always wins. A run
+        # of taps also forces the clock's tempo + phase outright.
+        is_tap_beat = self._consume_taps()
+        tap_bpm = self._compute_tap_bpm(now)
+        if is_tap_beat:
+            if tap_bpm > 0:
+                self._clock.force_tempo(tap_bpm, now)
+            else:
+                self._clock.on_onset(now, 1.0)
+
+        # ── Real (non-predicted) musical beat ────────────────────────────
+        # Hats are deliberately NOT included — they're typically 8th/16th
+        # notes and would over-trigger beat-locked visuals like cascade.
+        # aubio is no longer a beat source: it's a BPM cross-check only.
+        is_real_beat = is_kick or is_snare or is_tap_beat
+        if is_real_beat:
+            self._last_beat_time = now
+
+        # ── Grid-fill: the clock covers beat slots no onset claimed ─────
+        # This is what keeps beat-locked effects pulsing through breakdowns.
+        is_predicted_beat = self._clock.maybe_grid_beat(now)
+        if is_predicted_beat:
+            self._last_beat_time = now
+        is_beat = is_real_beat or is_predicted_beat
+
+        # Bar position: kicks vote for the downbeat slot.
+        if is_beat:
+            self._structure.on_beat(is_kick)
+
+        # ── BPM: tap > clock > aubio fallback ────────────────────────────
+        grid_conf = self._clock.confidence
+        # aubio cross-check, median-smoothed with octave correction (shown
+        # on the dashboard next to the clock; also the fallback source).
+        if raw_bpm > 0 and confidence >= cfg.BPM_CONFIDENCE_THRESHOLD:
+            candidate = raw_bpm
+            if confidence >= cfg.BPM_DOUBLE_CONFIDENCE:
+                if candidate < cfg.BPM_DOUBLING_THRESHOLD:
+                    candidate *= 2.0
+                elif candidate > cfg.BPM_HALVING_THRESHOLD:
+                    candidate *= 0.5
+            self._bpm_history.append(candidate)
+        aubio_bpm = float(np.median(self._bpm_history)) if self._bpm_history else 0.0
+
+        if tap_bpm > 0:
+            bpm = tap_bpm
+            bpm_source = "tap"
+        elif self._clock.bpm > 0 and grid_conf >= cfg.BEATCLOCK_MIN_CONFIDENCE:
+            bpm = self._clock.bpm
+            bpm_source = "clock"
+        elif aubio_bpm > 0:
+            bpm = aubio_bpm
+            bpm_source = "audio"
+        else:
+            bpm = self._smoothed_bpm
+            bpm_source = "audio"
+        if bpm > 0:
+            self._smoothed_bpm = bpm
+        self.bpm_source = bpm_source
+
+        # ── 16-band aggregation (for display / WLED V2 packets) ─────────
+        freqs = np.fft.rfftfreq(cfg.FFT_CHUNK, d=1.0 / cfg.SAMPLE_RATE)
+        raw_bands = np.zeros(cfg.FFT_BANDS, dtype=np.float32)
+        for i in range(cfg.FFT_BANDS):
+            lo, hi = BAND_EDGES[i], BAND_EDGES[i + 1]
+            mask = (freqs >= lo) & (freqs < hi)
+            if mask.any():
+                raw_bands[i] = float(np.mean(spectrum[mask]))
+
+        # ── AGC normalization (visuals only — onset detection bypasses it) ─
+        current_max = float(np.max(raw_bands)) if raw_bands.size else 0.0
+        self._band_history.append(current_max)
+        if cfg.AGC_ENABLED:
+            # Rolling max with decay/attack envelope.
+            self._agc_max *= cfg.AGC_DECAY
+            if current_max > self._agc_max:
+                self._agc_max += (current_max - self._agc_max) * cfg.AGC_ATTACK
+            scale_ref = max(self._agc_max, cfg.AGC_FLOOR)
+        else:
+            scale_ref = max(np.max(list(self._band_history) + [1e-3]), cfg.AGC_FLOOR)
+
+        norm_bands = np.clip(raw_bands / scale_ref * cfg.AGC_TARGET * 2.0, 0, 255)
+        fft_bands_u8 = norm_bands.astype(np.uint8)
+
+        # ── Beat phase 0..1 within current beat ─────────────────────────
+        # Clock-driven when the grid is locked (the clock's confidence
+        # decays in silence, so visuals naturally freeze); falls back to
+        # since-last-beat estimation when there's no grid lock.
+        if grid_conf >= cfg.BEATCLOCK_MIN_CONFIDENCE:
+            beat_phase = self._clock.beat_phase(now)
+            next_beat_eta = self._clock.next_beat_eta(now)
+        else:
+            beat_phase = 0.0
+            next_beat_eta = -1.0
+            if bpm > 0:
+                beat_period = 60.0 / bpm
+                since_beat = now - self._last_beat_time
+                if since_beat < beat_period * 4:
+                    beat_phase = (since_beat / beat_period) % 1.0
+
+        # ── Volume metrics ────────────────────────────────────────────────
+        rms = float(np.sqrt(np.mean(self._fft_buf ** 2)))
+        sample_raw = float(np.clip(rms * 4.0 / scale_ref * cfg.AGC_TARGET * 8.0, 0, 255))
+        # EMA smooth.
+        a = 0.2
+        self._sample_smth = a * sample_raw + (1 - a) * self._sample_smth
+
+        # ── Structure: build / drop / breakdown over raw band trends ─────
+        # Raw (pre-AGC) sums — AGC flattens exactly the trends this needs.
+        raw_low = float(np.sum(raw_bands[0:3]))
+        raw_high = float(np.sum(raw_bands[10:16]))
+        is_drop = self._structure.update(raw_low, raw_high, rms,
+                                         is_energy_beat, is_kick,
+                                         self._frame_dt)
+        # Trained drop head can also fire — only when NN_DROP_THRESHOLD is
+        # set (None = probe-only: probability on the dashboard, no firing).
+        # Manual "D" trigger always forces a drop.
+        manual_drop = self._manual_drop
+        self._manual_drop = False
+        is_drop = is_drop or nn_drop or manual_drop
+        if is_drop:
+            # Timestamp latch: is_drop lives for one 11.6 ms analyzer frame,
+            # which 20 fps effect/WS consumers can miss — they react to the
+            # age of last_drop_t instead.
+            self._last_drop_t = now
+            log.info("STRUCTURE: drop detected (section=%s, bpm=%.0f)",
+                     self._structure.section, bpm)
+
+        # ── Spectrum extras ───────────────────────────────────────────────
+        fft_magnitude = float(np.sum(raw_bands))
+        if spectrum.size:
+            peak_idx = int(np.argmax(spectrum))
+            fft_major_peak = float(freqs[peak_idx])
+        else:
+            fft_major_peak = 0.0
+
+        # Melody peak: strongest bin in the lead/vocal range. The full-
+        # spectrum peak above almost always locks onto the bass fundamental;
+        # this one follows the actual melodic line.
+        bin_res = cfg.SAMPLE_RATE / cfg.FFT_CHUNK
+        mlo, mhi = int(180 / bin_res), int(4500 / bin_res)
+        if spectrum.size > mhi:
+            seg = spectrum[mlo:mhi]
+            mi = int(np.argmax(seg))
+            melody_freq = float((mlo + mi) * bin_res)
+            melody_mag = float(seg[mi])
+        else:
+            melody_freq = melody_mag = 0.0
+
+        # ── Energy buckets ────────────────────────────────────────────────
+        energy_low = float(np.mean(fft_bands_u8[0:3]))
+        energy_mid = float(np.mean(fft_bands_u8[4:10]))
+        energy_high = float(np.mean(fft_bands_u8[10:16]))
+
+        self._frame_counter = (self._frame_counter + 1) & 0xFF
+
+        new_state = AudioState(
+            sample_raw=sample_raw,
+            sample_smth=self._sample_smth,
+            sample_peak=is_peak,
+            fft_bands=fft_bands_u8,
+            fft_magnitude=fft_magnitude,
+            fft_major_peak=fft_major_peak,
+            melody_freq=melody_freq,
+            melody_mag=melody_mag,
+            is_beat=is_beat,
+            is_aubio_beat=is_aubio_beat,
+            is_kick=is_kick,
+            is_snare=is_snare,
+            is_hat=is_hat,
+            is_energy_beat=is_energy_beat,
+            is_tap_beat=is_tap_beat,
+            is_predicted_beat=is_predicted_beat,
+            beat_phase=beat_phase,
+            bpm=bpm,
+            confidence=confidence,
+            bpm_source=bpm_source,
+            grid_confidence=grid_conf,
+            next_beat_eta_s=next_beat_eta,
+            aubio_bpm=aubio_bpm,
+            section=self._structure.section,
+            build_intensity=self._structure.build_intensity,
+            is_drop=is_drop,
+            last_drop_t=self._last_drop_t,
+            beat_in_bar=self._structure.beat_in_bar,
+            bar_phase=self._structure.bar_phase(beat_phase),
+            kick_prob=kick_prob,
+            hat_prob=hat_prob,
+            drop_prob=drop_prob,
+            last_pulse_t=self._pulse.last_pulse_t,
+            pulse_level=self._pulse.last_level,
+            pulse_rate=pulse_rate,
+            pad_last_t=self._pad_last_t.copy(),
+            energy_low=energy_low,
+            energy_mid=energy_mid,
+            energy_high=energy_high,
+            frame_counter=self._frame_counter,
+            device_name=self.device_name,
+            audio_source=self.audio_source,
+        )
+        self.shared.replace(new_state)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# UDP sender (50 fps WLED V2 packets, unicast)
+# ──────────────────────────────────────────────────────────────────────
+class UDPSender(threading.Thread):
+    def __init__(self, shared: SharedState) -> None:
+        super().__init__(daemon=True, name="UDPSender")
+        self.shared = shared
+        self._stop = threading.Event()
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # Best-effort low latency; ignored on most OSes.
+        try:
+            self._sock.setsockopt(socket.IPPROTO_IP, socket.IP_TOS, 0xB8)
+        except OSError:
+            pass
+        # When a Python effect is streaming pixels, WLED is in realtime
+        # override and ignores these V2 audio-sync packets — so sending them
+        # is pure RX-buffer contention that knocks out tail pixel packets.
+        # Set by main() so we can pause V2 except in wled_builtin mode.
+        self.runner: Optional["EffectRunner"] = None
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _v2_useful(self) -> bool:
+        """V2 packets only drive output in wled_builtin mode (no Python effect)."""
+        if self.runner is None:
+            return True
+        return self.runner.current_name() == "wled_builtin"
+
+    def run(self) -> None:
+        target = (cfg.WLED_IP, cfg.WLED_UDP_PORT)
+        period = 1.0 / cfg.TARGET_FPS
+        next_t = time.perf_counter()
+        log.info("UDP sender → %s at %d fps", target, cfg.TARGET_FPS)
+        sent = 0
+        last_report = time.perf_counter()
+        while not self._stop.is_set():
+            now = time.perf_counter()
+            if now < next_t:
+                time.sleep(max(0.0, next_t - now))
+            next_t += period
+            # If we fell behind, snap forward.
+            if time.perf_counter() - next_t > period * 4:
+                next_t = time.perf_counter() + period
+
+            if not self._v2_useful():
+                continue          # Python effect active — don't contend for RX
+            state = self.shared.snapshot()
+            try:
+                pkt = build_v2_packet(state)
+                self._sock.sendto(pkt, target)
+                sent += 1
+            except OSError as e:
+                log.warning("UDP send failed: %s", e)
+
+            if time.perf_counter() - last_report > 10.0:
+                log.debug("UDP packets sent in last 10s: %d", sent)
+                sent = 0
+                last_report = time.perf_counter()
+        log.info("UDP sender exiting.")
+
+
+# ──────────────────────────────────────────────────────────────────────
+# WLED HTTP JSON controller
+# ──────────────────────────────────────────────────────────────────────
+class WLEDController:
+    """
+    Wraps the WLED JSON API. Maintains a small worker thread + bounded queue
+    so effects can fire-and-forget without blocking the audio loop.
+    """
+
+    # DNRGB protocol: 1 header byte (4), 1 timeout byte, 2-byte start index,
+    # then RGB triplets. Standard MTU caps us at 489 LEDs/packet.
+    _DNRGB_MAX_LEDS = 489
+
+    def __init__(self) -> None:
+        self.base = f"http://{cfg.WLED_IP}:{cfg.WLED_HTTP_PORT}/json"
+        self._session = requests.Session()
+        # Maxsize=1 keeps only the freshest pixel buffer; older ones drop.
+        self._queue: "queue.Queue[dict]" = queue.Queue(maxsize=2)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self._worker, daemon=True, name="WLEDController",
+        )
+        # Dedicated UDP socket for realtime pixel streaming (DNRGB on :21324).
+        self._rt_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self._rt_sock.setsockopt(socket.IPPROTO_IP, socket.IP_TOS, 0xB8)
+        except OSError:
+            pass
+        self._rt_target = (cfg.WLED_IP, cfg.WLED_REALTIME_UDP_PORT)
+        self._rt_timeout = max(1, min(255, int(cfg.REALTIME_TIMEOUT_S)))
+        self._protocol = getattr(cfg, "OUTPUT_PROTOCOL", "dnrgb").lower()
+        self._ddp_target = (cfg.WLED_IP, getattr(cfg, "DDP_PORT", 4048))
+        self._ddp_seq = 0
+        self._pkt_gap = max(0.0, float(getattr(cfg, "REALTIME_PACKET_GAP_S", 0.0)))
+        log.info("Realtime pixel transport: %s (packet gap %.1f ms)",
+                 self._protocol.upper(), self._pkt_gap * 1000)
+        # Reachability is updated by the worker (on POST success/fail) and by
+        # a small background probe thread; the public reachable() is non-blocking.
+        self._reachable = False
+        self._reach_thread = threading.Thread(
+            target=self._reach_loop, daemon=True, name="WLEDReachProbe",
+        )
+        self._thread.start()
+        self._reach_thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        try:
+            self._rt_sock.close()
+        except OSError:
+            pass
+
+    @classmethod
+    def _equal_chunk(cls, total: int, target_packets: int) -> int:
+        """Pick a chunk size so the strand splits into N equal-sized packets.
+
+        Avoids a small trailing packet (e.g. 489/489/489/133) — the runt
+        rides behind a burst of full-sized packets and is the most likely
+        to be dropped on a congested ESP32 RX buffer, leaving the *tail*
+        strip stuck on stale pixels.
+        """
+        n = max(1, target_packets)
+        # Bump n until each packet fits the DNRGB protocol limit.
+        while -(-total // n) > cls._DNRGB_MAX_LEDS:
+            n += 1
+        return -(-total // n)   # ceil(total / n)
+
+    # ── Public API ────────────────────────────────────────────────────
+    def set_pixels(self, pixels: np.ndarray) -> None:
+        """
+        pixels: shape (NUM_STRIPS, LEDS_PER_STRIP, 3), uint8.
+        Streams via WLED's DNRGB UDP realtime protocol. Strips are assumed
+        wired in sequence (strip 0 → LEDs 0..LEDS_PER_STRIP-1, etc.) per the
+        README's "wired in sequence" layout — that matches the segment config.
+
+        Packets are equal-sized so no runt packet rides behind a burst of
+        full-sized ones (the runt was the most-likely-dropped → tail strip
+        stale). At this LED count the bottleneck is WS2812 render time on
+        the ESP32 (~48 ms for 1600 LEDs), not network throughput — so we
+        rely on EFFECT_HTTP_FPS being capped to ~25 fps instead of trying
+        to pace at the packet level.
+        """
+        flat = np.ascontiguousarray(pixels, dtype=np.uint8).reshape(-1, 3)
+        if self._protocol == "ddp":
+            self._send_ddp(flat)
+            return
+        total = flat.shape[0]
+        chunk = self._equal_chunk(total, cfg.DNRGB_TARGET_PACKETS)
+        starts = list(range(0, total, chunk))
+        try:
+            for i, start in enumerate(starts):
+                end = min(start + chunk, total)
+                # >BBH = big-endian: protocol byte, timeout, start index (uint16)
+                header = struct.pack(">BBH", 4, self._rt_timeout, start)
+                self._rt_sock.sendto(header + flat[start:end].tobytes(),
+                                     self._rt_target)
+                # Pace the burst so the ESP32 RX buffer doesn't drop tail packets.
+                if self._pkt_gap and i < len(starts) - 1:
+                    time.sleep(self._pkt_gap)
+        except OSError as e:
+            log.debug("DNRGB send failed: %s", e)
+            self._reachable = False
+
+    # DDP: 10-byte header + RGB data. ~1440 data bytes/packet (480 LEDs) is the
+    # conventional MTU-safe cap. The PUSH flag (0x01) is set only on the final
+    # packet of a frame so WLED renders the whole frame once.
+    _DDP_MAX_LEDS = 480
+
+    def _send_ddp(self, flat: np.ndarray) -> None:
+        data = flat.tobytes()
+        total = len(data)                      # bytes
+        chunk = self._DDP_MAX_LEDS * 3
+        self._ddp_seq = (self._ddp_seq % 15) + 1   # 1..15 (0 = "not used")
+        offsets = list(range(0, total, chunk))
+        try:
+            for i, offset in enumerate(offsets):
+                end = min(offset + chunk, total)
+                last = end >= total
+                flags = 0x40 | (0x01 if last else 0x00)   # VER1 | PUSH-on-last
+                # >BBBBIH: flags, seq, datatype(RGB888=0x01), dest-id(1),
+                #          byte offset (uint32), byte length (uint16)
+                header = struct.pack(">BBBBIH", flags, self._ddp_seq, 0x01, 1,
+                                     offset, end - offset)
+                self._rt_sock.sendto(header + data[offset:end], self._ddp_target)
+                if self._pkt_gap and i < len(offsets) - 1:
+                    time.sleep(self._pkt_gap)
+        except OSError as e:
+            log.debug("DDP send failed: %s", e)
+            self._reachable = False
+
+    def set_all_segments_solid(self, colors: list[tuple[int, int, int]]) -> None:
+        """Set each segment to a flat color (much smaller payload than `i`)."""
+        seg_list = [
+            {"id": i, "fx": 0, "col": [[int(r), int(g), int(b)]], "tt": 0}
+            for i, (r, g, b) in enumerate(colors)
+        ]
+        self._enqueue({"seg": seg_list})
+
+    def select_wled_builtin(self, fx_id: int = 11) -> None:
+        """Hand control back to WLED's own audio-reactive effect (UDP-driven)."""
+        seg_list = [{"id": i, "fx": fx_id} for i in range(cfg.NUM_STRIPS)]
+        self._enqueue({"seg": seg_list})
+
+    def reachable(self) -> bool:
+        # Non-blocking — value is maintained by worker + reach probe threads.
+        return self._reachable
+
+    # ── Internal ──────────────────────────────────────────────────────
+    def _enqueue(self, payload: dict) -> None:
+        try:
+            # Replace stale payload so we always send the newest frame.
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                pass
+            self._queue.put_nowait(payload)
+        except queue.Full:
+            pass
+
+    def _worker(self) -> None:
+        while not self._stop.is_set():
+            try:
+                payload = self._queue.get(timeout=0.25)
+            except queue.Empty:
+                continue
+            try:
+                self._session.post(f"{self.base}/state", json=payload, timeout=0.5)
+                self._reachable = True
+            except requests.RequestException as e:
+                log.debug("WLED HTTP error: %s", e)
+                self._reachable = False
+
+    def _reach_loop(self) -> None:
+        # Probes /info every 5s so the dashboard "WLED" indicator stays fresh
+        # even when no HTTP traffic flows (e.g., in wled_builtin mode).
+        while not self._stop.is_set():
+            try:
+                r = self._session.get(f"{self.base}/info", timeout=1.0)
+                self._reachable = (r.status_code == 200)
+            except requests.RequestException:
+                self._reachable = False
+            # Sleep in small slices so stop() is responsive.
+            for _ in range(50):
+                if self._stop.is_set():
+                    return
+                time.sleep(0.1)
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Effect runner thread
+# ──────────────────────────────────────────────────────────────────────
+class EffectRunner(threading.Thread):
+    def __init__(self, shared: SharedState, wled: WLEDController) -> None:
+        super().__init__(daemon=True, name="EffectRunner")
+        self.shared = shared
+        self.wled = wled
+        self._stop = threading.Event()
+        self._current_name: Optional[str] = None
+        self._current: Optional[object] = None
+        self._lock = threading.Lock()
+        # Predictive beat scheduling: the grid instant we last fired for, so
+        # one beat is scheduled exactly once even across multiple frames.
+        self._last_sched_target = -1.0
+        # Manual-drop berserk overlay (the "D" button).
+        from effects.berserk_drop import BerserkDrop
+        self._berserk = BerserkDrop(wled, cfg)
+        self._berserk_until = -1.0
+        self._berserk_active = False
+        self.set_effect(cfg.DEFAULT_EFFECT)
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def set_effect(self, name: str) -> bool:
+        with self._lock:
+            if name == "wled_builtin":
+                if self._current is not None:
+                    try:
+                        self._current.on_exit()
+                    except Exception:
+                        pass
+                self._current = None
+                self._current_name = "wled_builtin"
+                self.wled.select_wled_builtin(11)   # 11 = GEQ
+                log.info("Effect → wled_builtin (GEQ)")
+                return True
+
+            if name not in EFFECTS:
+                log.warning("Unknown effect %r; available: %s",
+                            name, list(EFFECTS.keys()))
+                return False
+            if self._current is not None:
+                try:
+                    self._current.on_exit()
+                except Exception:
+                    pass
+            klass = EFFECTS[name]
+            self._current = klass(self.wled, cfg)
+            self._current_name = name
+            try:
+                self._current.on_enter()
+            except Exception as e:
+                log.exception("on_enter failed: %s", e)
+            log.info("Effect → %s", name)
+            return True
+
+    def current_name(self) -> Optional[str]:
+        return self._current_name
+
+    def trigger_drop(self) -> None:
+        """Manual 'D' button: overlay the berserk burst for BERSERK_DROP_S,
+        regardless of the selected effect."""
+        self._berserk_until = time.perf_counter() + cfg.BERSERK_DROP_S
+
+    def toggle_mode(self) -> "Optional[str]":
+        """V key: cycle the current effect's internal variant (e.g. cascade
+        direction). Operates on the selected effect, not the berserk overlay."""
+        with self._lock:
+            if self._current is None:
+                return None
+            try:
+                label = self._current.toggle_mode()
+                if label is not None:
+                    log.info("Effect %s mode → %s", self._current_name, label)
+                return label
+            except Exception as e:
+                log.debug("toggle_mode failed: %s", e)
+                return None
+
+    def run(self) -> None:
+        log.info("EffectRunner thread started.")
+        while not self._stop.is_set():
+            now = time.perf_counter()
+            # ── Berserk overlay (manual drop) supersedes the current effect ─
+            berserk = now < self._berserk_until
+            if berserk and not self._berserk_active:
+                self._berserk.on_enter()
+                self._berserk_active = True
+            elif not berserk and self._berserk_active:
+                self._berserk_active = False
+                if self._current is not None:   # resume the underlying effect clean
+                    try:
+                        self._current.on_enter()
+                    except Exception:
+                        pass
+
+            with self._lock:
+                effect = self._berserk if berserk else self._current
+                name = "berserk_drop" if berserk else self._current_name
+            if effect is None:
+                time.sleep(0.05)
+                continue
+            fps = cfg.EFFECT_HTTP_FPS.get(name, getattr(cfg, "DEFAULT_EFFECT_FPS", 30))
+            period = 1.0 / max(1, fps)
+            t0 = time.perf_counter()
+            state = self.shared.snapshot()
+            # ── Predictive beat scheduling ───────────────────────────────
+            # If the next grid beat lands before our next frame (plus the
+            # send/render latency), flag it NOW — the packet arrives at the
+            # ESP32 right as the beat hits, instead of one frame after it.
+            eta = state.next_beat_eta_s
+            if 0.0 <= eta <= period + cfg.TRANSPORT_LATENCY_S:
+                target = t0 + eta
+                if abs(target - self._last_sched_target) > 0.2:
+                    state.is_beat_scheduled = True
+                    self._last_sched_target = target
+            try:
+                effect.update(state)
+            except Exception as e:
+                log.exception("Effect %s update error: %s", name, e)
+            elapsed = time.perf_counter() - t0
+            time.sleep(max(0.0, period - elapsed))
+        log.info("EffectRunner thread exiting.")
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Dashboard (FastAPI + WebSocket)
+# ──────────────────────────────────────────────────────────────────────
+def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
+             analyzer: "AudioAnalyzer", capture: "AudioCapture") -> FastAPI:
+    here = Path(__file__).parent
+    dash_dir = here / "dashboard"
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        log.info("Dashboard server up.")
+        yield
+        log.info("Dashboard server shutting down.")
+
+    app = FastAPI(lifespan=lifespan)
+
+    @app.get("/")
+    async def index():
+        idx = dash_dir / "index.html"
+        if not idx.exists():
+            return JSONResponse({"error": "dashboard/index.html missing"}, status_code=404)
+        return FileResponse(idx)
+
+    @app.get("/status")
+    async def status():
+        s = shared.snapshot()
+        return {
+            "effect": runner.current_name(),
+            "available_effects": list(EFFECTS.keys()) + ["wled_builtin"],
+            "wled_reachable": wled.reachable(),
+            "bpm": s.bpm,
+            "confidence": s.confidence,
+        }
+
+    @app.post("/manual_drop")
+    async def manual_drop():
+        analyzer.register_manual_drop()
+        runner.trigger_drop()
+        return {"ok": True}
+
+    @app.post("/effect/{name}")
+    async def set_effect(name: str):
+        ok = runner.set_effect(name)
+        return {"ok": ok, "effect": runner.current_name()}
+
+    @app.post("/audio_source/{source}")
+    async def set_audio_source(source: str):
+        ok = capture.set_source(source)
+        return {"ok": ok, "audio_source": capture.source}
+
+    @app.websocket("/ws")
+    async def ws_stream(ws: WebSocket):
+        await ws.accept()
+        loop = asyncio.get_running_loop()
+        q: asyncio.Queue = asyncio.Queue(maxsize=4)
+
+        # Bridge thread-side state updates into this asyncio queue.
+        def push(state: AudioState):
+            try:
+                loop.call_soon_threadsafe(q.put_nowait, state)
+            except RuntimeError:
+                pass
+
+        # We don't add `push` to the listeners list (listeners are asyncio
+        # queues), so poll snapshot at DASHBOARD_WS_FPS instead.
+        period = 1.0 / cfg.DASHBOARD_WS_FPS
+        try:
+            while True:
+                s = shared.snapshot()
+                payload = {
+                    "ts": time.time(),
+                    "sample_raw": s.sample_raw,
+                    "sample_smth": s.sample_smth,
+                    "sample_peak": s.sample_peak,
+                    "fft_bands": [int(b) for b in s.fft_bands],
+                    "fft_magnitude": s.fft_magnitude,
+                    "fft_major_peak": s.fft_major_peak,
+                    "is_beat": bool(s.is_beat),
+                    "is_aubio_beat": bool(s.is_aubio_beat),
+                    "is_kick": bool(s.is_kick),
+                    "is_snare": bool(s.is_snare),
+                    "is_hat": bool(s.is_hat),
+                    "is_energy_beat": bool(s.is_energy_beat),
+                    "is_tap_beat": bool(s.is_tap_beat),
+                    "is_predicted_beat": bool(s.is_predicted_beat),
+                    "beat_phase": s.beat_phase,
+                    "bpm": s.bpm,
+                    "confidence": s.confidence,
+                    "bpm_source": s.bpm_source,
+                    "grid_confidence": s.grid_confidence,
+                    "aubio_bpm": s.aubio_bpm,
+                    "section": s.section,
+                    "build_intensity": s.build_intensity,
+                    # Age-based so a 30 fps consumer can't miss the one-frame
+                    # event; the dashboard's flash handler is idempotent.
+                    "is_drop": bool(s.last_drop_t > 0
+                                    and time.perf_counter() - s.last_drop_t < 0.15),
+                    "beat_in_bar": int(s.beat_in_bar),
+                    "kick_prob": s.kick_prob,
+                    "hat_prob": s.hat_prob,
+                    "drop_prob": s.drop_prob,
+                    "energy_low": s.energy_low,
+                    "energy_mid": s.energy_mid,
+                    "energy_high": s.energy_high,
+                    "device_name": s.device_name,
+                    "audio_source": s.audio_source,
+                    "effect": runner.current_name(),
+                    "wled_reachable": wled.reachable(),
+                }
+                await ws.send_text(json.dumps(payload))
+                # Allow command messages to interleave.
+                try:
+                    msg = await asyncio.wait_for(ws.receive_text(), timeout=period)
+                    try:
+                        data = json.loads(msg)
+                        mtype = data.get("type")
+                        if mtype == "set_effect":
+                            runner.set_effect(str(data.get("name", "")))
+                        elif mtype == "tap_beat":
+                            analyzer.register_tap()
+                        elif mtype == "pad":
+                            analyzer.register_pad(int(data.get("id", -1)))
+                        elif mtype == "manual_drop":
+                            analyzer.register_manual_drop()
+                            runner.trigger_drop()
+                        elif mtype == "toggle_mode":
+                            runner.toggle_mode()
+                        elif mtype == "set_audio_source":
+                            capture.set_source(str(data.get("source", "")))
+                    except (json.JSONDecodeError, AttributeError):
+                        pass
+                except asyncio.TimeoutError:
+                    pass
+        except WebSocketDisconnect:
+            return
+        except Exception as e:
+            log.debug("WS error: %s", e)
+            try:
+                await ws.close()
+            except Exception:
+                pass
+
+    return app
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Main
+# ──────────────────────────────────────────────────────────────────────
+def main() -> int:
+    log.info("WLED audio server starting. Target: %s:%d (UDP)",
+             cfg.WLED_IP, cfg.WLED_UDP_PORT)
+    log.info("Strip layout: %d strips × %d LEDs = %d total",
+             cfg.NUM_STRIPS, cfg.LEDS_PER_STRIP, cfg.TOTAL_LEDS)
+
+    audio_q: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=8)
+    shared = SharedState()
+
+    analyzer = AudioAnalyzer(audio_q, shared)
+    capture = AudioCapture(audio_q, analyzer=analyzer, source=cfg.AUDIO_SOURCE)
+    sender = UDPSender(shared)
+    wled = WLEDController()
+    runner = EffectRunner(shared, wled)
+    sender.runner = runner   # let the V2 sender pause itself during Python effects
+
+    try:
+        capture.start()
+    except Exception as e:
+        log.error("Failed to start audio capture: %s", e)
+        log.error("On non-Windows systems, install pyaudiowpatch on Windows.")
+        return 1
+
+    analyzer.start()
+    sender.start()
+    runner.start()
+
+    app = make_app(shared, runner, wled, analyzer, capture)
+
+    import uvicorn  # local import so module import is cheap
+
+    config_uvicorn = uvicorn.Config(
+        app,
+        host=cfg.DASHBOARD_HOST,
+        port=cfg.DASHBOARD_PORT,
+        log_level=cfg.LOG_LEVEL.lower(),
+        access_log=False,
+    )
+    server = uvicorn.Server(config_uvicorn)
+
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        log.info("Ctrl-C received, shutting down.")
+    finally:
+        runner.stop()
+        sender.stop()
+        analyzer.stop()
+        wled.stop()
+        capture.stop()
+        # Brief grace period for threads to exit.
+        time.sleep(0.2)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

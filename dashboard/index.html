@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WLED::AUDIO_REACTIVE — soundserver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@300;400;700&display=swap" rel="stylesheet" />
+<style>
+  /* ── Variables ────────────────────────────────────────────────── */
+  :root {
+    --bg: #000;
+    --phosphor: #2dff7f;       /* primary phosphor green */
+    --phosphor-dim: #0d4f29;
+    --phosphor-bright: #b8ffd0;
+    --amber: #ffb84d;
+    --red: #ff3344;
+    --mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
+    --crt: "VT323", "JetBrains Mono", monospace;
+    --glow: 0 0 6px var(--phosphor), 0 0 14px rgba(45,255,127,0.4);
+    --glow-strong: 0 0 8px var(--phosphor), 0 0 22px rgba(45,255,127,0.6), 0 0 40px rgba(45,255,127,0.25);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--phosphor);
+    font-family: var(--mono);
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  /* ── CRT effects layer (scan lines + vignette + flicker) ────────── */
+  body::before {
+    /* Horizontal scan lines */
+    content: "";
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0,0,0,0) 0px,
+      rgba(0,0,0,0) 2px,
+      rgba(0,0,0,0.18) 3px,
+      rgba(0,0,0,0) 4px
+    );
+    pointer-events: none;
+    z-index: 200;
+    mix-blend-mode: multiply;
+  }
+  body::after {
+    /* Vignette + faint green wash */
+    content: "";
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse at center, rgba(45,255,127,0.04) 0%, rgba(0,0,0,0) 60%),
+      radial-gradient(ellipse at center, rgba(0,0,0,0) 50%, rgba(0,0,0,0.65) 100%);
+    pointer-events: none;
+    z-index: 201;
+  }
+  @keyframes flicker {
+    0%, 100% { opacity: 1; }
+    97%      { opacity: 1; }
+    97.5%    { opacity: 0.92; }
+    98%      { opacity: 1; }
+    98.5%    { opacity: 0.95; }
+  }
+  .crt-wrap { animation: flicker 6s infinite; }
+
+  /* ── Layout ─────────────────────────────────────────────────────── */
+  .shell {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    height: 100vh;
+    padding: 18px 22px 14px;
+    gap: 12px;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    border-bottom: 1px dashed var(--phosphor-dim);
+    padding-bottom: 10px;
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    text-shadow: var(--glow);
+  }
+  header h1 { font-weight: 700; font-size: 15px; }
+  header h1::before { content: "▌ "; opacity: 0.7; }
+  header .id { color: var(--phosphor-dim); font-size: 11px; }
+  header .conn { display: flex; gap: 14px; align-items: center; font-size: 11px; }
+  .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--red); box-shadow: 0 0 10px var(--red);
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .dot.ok { background: var(--phosphor); box-shadow: 0 0 10px var(--phosphor); }
+
+  main {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    grid-template-rows: 1fr 0.5fr;
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .panel {
+    border: 1px solid var(--phosphor-dim);
+    background:
+      linear-gradient(180deg, rgba(45,255,127,0.025) 0%, rgba(45,255,127,0) 100%),
+      #050a07;
+    padding: 14px 16px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .panel .title {
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--phosphor-dim);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  .panel .title::after {
+    content: " " attr(data-tag);
+    color: var(--phosphor);
+    opacity: 0.5;
+  }
+
+  /* corner ticks for that CRT bezel feel */
+  .panel::before, .panel::after,
+  .panel > .corner-bl, .panel > .corner-br {
+    content: "";
+    position: absolute; width: 8px; height: 8px;
+    border-color: var(--phosphor); border-style: solid; border-width: 0;
+  }
+  .panel::before { top: -1px; left: -1px;   border-top-width: 1px; border-left-width: 1px; }
+  .panel::after  { top: -1px; right: -1px;  border-top-width: 1px; border-right-width: 1px; }
+  .panel > .corner-bl { bottom: -1px; left: -1px;  border-bottom-width: 1px; border-left-width: 1px; }
+  .panel > .corner-br { bottom: -1px; right: -1px; border-bottom-width: 1px; border-right-width: 1px; }
+
+  /* ── FFT visualizer ─────────────────────────────────────────────── */
+  .fft {
+    grid-column: 1 / 2;
+    grid-row: 1 / 2;
+  }
+  #fft-canvas {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    min-height: 0;
+  }
+
+  /* ── BPM + phase block ──────────────────────────────────────────── */
+  .telemetry {
+    grid-column: 2 / 3;
+    grid-row: 1 / 2;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 10px;
+  }
+  .bpm-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 14px;
+  }
+  .bpm {
+    font-family: var(--crt);
+    font-size: 96px;
+    line-height: 0.9;
+    color: var(--phosphor-bright);
+    letter-spacing: 0.02em;
+    text-shadow:
+      0 0 6px var(--phosphor),
+      0 0 22px rgba(45,255,127,0.5),
+      2px 0 0 rgba(255, 0, 80, 0.18),
+      -2px 0 0 rgba(0, 200, 255, 0.18);
+  }
+  .bpm small {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--phosphor-dim);
+    letter-spacing: 0.2em;
+    text-shadow: none;
+  }
+  .phase-ring {
+    width: 96px; height: 96px;
+  }
+  .phase-ring circle.track {
+    fill: none; stroke: var(--phosphor-dim); stroke-width: 3;
+  }
+  .phase-ring circle.fill {
+    fill: none; stroke: var(--phosphor); stroke-width: 3;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 4px var(--phosphor));
+    transform-origin: center; transform: rotate(-90deg);
+    transition: stroke-dashoffset 0.05s linear;
+  }
+  .phase-ring text {
+    fill: var(--phosphor); font-family: var(--mono); font-size: 11px;
+    text-anchor: middle; dominant-baseline: central;
+  }
+
+  .energy {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    align-content: center;
+  }
+  .em {
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .em .lbl {
+    font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+  }
+  .em .bar {
+    height: 8px; border: 1px solid var(--phosphor-dim); position: relative; background: #000;
+  }
+  .em .bar > i {
+    position: absolute; top: 0; left: 0; bottom: 0;
+    background: linear-gradient(90deg, var(--phosphor-dim), var(--phosphor) 60%, var(--amber));
+    box-shadow: 0 0 10px rgba(45,255,127,0.5);
+    width: 0%;
+    transition: width 0.06s linear;
+  }
+  .em .val {
+    font-family: var(--crt); font-size: 26px; line-height: 1;
+    color: var(--phosphor);
+    text-shadow: var(--glow);
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 18px;
+    font-size: 11px;
+    color: var(--phosphor);
+    border-top: 1px dashed var(--phosphor-dim);
+    padding-top: 10px;
+  }
+  .stats .k { color: var(--phosphor-dim); letter-spacing: 0.16em; }
+  .stats .v { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* ── Structure row (section / bar pips / build) ─────────────────── */
+  .struct-row {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    gap: 14px;
+    align-items: center;
+    border-top: 1px dashed var(--phosphor-dim);
+    padding-top: 10px;
+  }
+  .section-chip {
+    padding: 2px 10px;
+    border: 1px solid var(--phosphor-dim);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--phosphor-dim);
+    text-transform: uppercase;
+    min-width: 96px;
+    text-align: center;
+  }
+  .section-chip.build {
+    border-color: var(--amber); color: var(--amber);
+    text-shadow: 0 0 8px rgba(255,184,77,0.6);
+  }
+  .section-chip.drop {
+    border-color: var(--red); color: var(--red);
+    text-shadow: 0 0 10px rgba(255,51,68,0.8);
+  }
+  .section-chip.breakdown {
+    border-color: #5ce0ff; color: #5ce0ff;
+  }
+  .bar-pips { display: flex; gap: 5px; }
+  .bar-pips i {
+    width: 10px; height: 10px;
+    border: 1px solid var(--phosphor-dim);
+    background: #050a07;
+  }
+  .bar-pips i.on {
+    background: var(--phosphor);
+    box-shadow: 0 0 8px var(--phosphor);
+  }
+  .bar-pips i.downbeat.on {
+    background: var(--phosphor-bright);
+    box-shadow: 0 0 12px var(--phosphor-bright);
+  }
+  .build-wrap { display: flex; align-items: center; gap: 8px; }
+  .build-wrap .lbl {
+    font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+  }
+  .build-wrap .bar {
+    flex: 1; height: 8px;
+    border: 1px solid var(--phosphor-dim); background: #000; position: relative;
+  }
+  .build-wrap .bar > i {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 0%;
+    background: linear-gradient(90deg, var(--phosphor-dim), var(--amber) 70%, var(--red));
+    box-shadow: 0 0 10px rgba(255,184,77,0.5);
+    transition: width 0.08s linear;
+  }
+  .beat-flash.drop-flash {
+    background: radial-gradient(ellipse at center, rgba(255,184,77,0.4) 0%, rgba(255,51,68,0.15) 40%, rgba(0,0,0,0) 70%);
+  }
+
+  /* ── Beat visualization ─────────────────────────────────────────── */
+  .beat-row {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 14px;
+    align-items: center;
+    border-top: 1px dashed var(--phosphor-dim);
+    padding-top: 10px;
+    margin-top: 4px;
+  }
+  .beat-dots { display: flex; gap: 8px; align-items: center; }
+  .beat-dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #050a07; border: 1px solid var(--phosphor-dim);
+    box-shadow: inset 0 0 4px rgba(0,0,0,0.6);
+    transition: background 0.18s ease-out, box-shadow 0.18s ease-out;
+  }
+  .beat-dot.lit-aubio {
+    background: var(--phosphor);
+    box-shadow: 0 0 14px var(--phosphor), inset 0 0 4px rgba(0,0,0,0.4);
+    transition: background 0s, box-shadow 0s;
+  }
+  .beat-dot.lit-kick {
+    background: #ff5530;
+    box-shadow: 0 0 14px #ff5530, inset 0 0 4px rgba(0,0,0,0.4);
+    transition: background 0s, box-shadow 0s;
+  }
+  .beat-dot.lit-hat {
+    background: #5ce0ff;
+    box-shadow: 0 0 14px #5ce0ff, inset 0 0 4px rgba(0,0,0,0.4);
+    transition: background 0s, box-shadow 0s;
+  }
+  .beat-dot.lit-tap {
+    background: var(--amber);
+    box-shadow: 0 0 14px var(--amber), inset 0 0 4px rgba(0,0,0,0.4);
+    transition: background 0s, box-shadow 0s;
+  }
+  .beat-legend {
+    font-size: 9px; letter-spacing: 0.18em; color: var(--phosphor-dim);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .beat-legend .lg-a { color: var(--phosphor); }
+  .beat-legend .lg-k { color: #ff5530; }
+  .beat-legend .lg-h { color: #5ce0ff; }
+  .beat-legend .lg-t { color: var(--amber); }
+  .efx .key {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 6px;
+    border: 1px solid var(--phosphor-dim);
+    border-radius: 2px;
+    font-size: 9px;
+    color: var(--phosphor);
+    letter-spacing: 0.1em;
+    vertical-align: middle;
+  }
+  .efx.active .key { border-color: var(--phosphor); color: var(--phosphor-bright); }
+  .bpm-source {
+    display: inline-block; margin-left: 8px;
+    padding: 1px 5px; font-size: 9px; letter-spacing: 0.18em;
+    border: 1px solid var(--phosphor-dim); color: var(--phosphor-dim);
+  }
+  .bpm-source.tap { border-color: var(--amber); color: var(--amber); }
+  .bpm-source.clock { border-color: var(--phosphor); color: var(--phosphor); }
+
+  /* ── Audio source chip (header toggle) ──────────────────────────── */
+  .src-chip {
+    cursor: pointer;
+    user-select: none;
+    padding: 3px 10px;
+    border: 1px solid var(--phosphor-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: var(--phosphor);
+    background: #050a07;
+    text-transform: uppercase;
+    transition: background 0.1s, border-color 0.1s, color 0.1s;
+  }
+  .src-chip:hover {
+    border-color: var(--phosphor);
+    background: rgba(45,255,127,0.08);
+  }
+  .src-chip.mic {
+    color: var(--amber);
+    border-color: var(--amber);
+    background: rgba(255,184,77,0.06);
+  }
+  .src-chip.mic:hover { background: rgba(255,184,77,0.12); }
+
+  /* Manual drop button — red, punchy */
+  .drop-btn {
+    cursor: pointer; user-select: none;
+    padding: 3px 12px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--red); border: 1px solid var(--red); background: rgba(255,51,68,0.08);
+    transition: background .08s, transform .05s;
+  }
+  .drop-btn:hover { background: rgba(255,51,68,0.18); }
+  .drop-btn.fire { background: var(--red); color: #fff;
+                   box-shadow: 0 0 16px var(--red); transform: scale(1.08); }
+  #beat-history {
+    width: 100%;
+    height: 36px;
+    image-rendering: pixelated;
+    border: 1px solid var(--phosphor-dim);
+    background: #000;
+  }
+
+  /* ── Effect selector ────────────────────────────────────────────── */
+  .effects {
+    grid-column: 1 / 3;
+    grid-row: 2 / 3;
+    overflow: hidden;
+  }
+  .effects-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding-right: 4px;
+  }
+  .efx {
+    background: #000;
+    border: 1px solid var(--phosphor-dim);
+    color: var(--phosphor);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    padding: 14px 12px 12px;
+    cursor: pointer;
+    text-align: left;
+    position: relative;
+    transition: background 0.12s, border-color 0.12s, color 0.12s;
+    text-transform: uppercase;
+  }
+  .efx:hover {
+    background: rgba(45,255,127,0.06);
+    border-color: var(--phosphor);
+    color: var(--phosphor-bright);
+    box-shadow: var(--glow);
+  }
+  .efx.active {
+    background: rgba(45,255,127,0.12);
+    border-color: var(--phosphor);
+    color: var(--phosphor-bright);
+    box-shadow: var(--glow-strong);
+  }
+  .efx .num {
+    display: block;
+    font-size: 9px;
+    color: var(--phosphor-dim);
+    letter-spacing: 0.3em;
+    margin-bottom: 4px;
+  }
+  .efx.active .num { color: var(--phosphor); }
+  .efx .desc {
+    display: block;
+    font-size: 10px;
+    color: var(--phosphor-dim);
+    letter-spacing: 0.04em;
+    text-transform: none;
+    margin-top: 6px;
+    line-height: 1.4;
+    font-weight: 300;
+  }
+
+  /* ── Beat flash overlay ─────────────────────────────────────────── */
+  .beat-flash {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(45,255,127,0.18) 0%, rgba(0,0,0,0) 60%);
+    opacity: 0;
+    z-index: 150;
+    transition: opacity 0.15s ease-out;
+  }
+  .beat-flash.on { opacity: 1; transition: opacity 0s; }
+
+  /* ── Footer mini status line ───────────────────────────────────── */
+  footer {
+    grid-column: 1 / 3;
+    font-size: 10px;
+    color: var(--phosphor-dim);
+    letter-spacing: 0.22em;
+    display: flex; justify-content: space-between;
+  }
+
+  /* responsive collapse */
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr 0.6fr; }
+    .fft { grid-column: 1; grid-row: 1; }
+    .telemetry { grid-column: 1; grid-row: 2; }
+    .effects { grid-column: 1; grid-row: 3; }
+    .bpm { font-size: 64px; }
+  }
+</style>
+</head>
+<body>
+<div class="crt-wrap">
+<div class="beat-flash" id="beatFlash"></div>
+<div class="shell">
+
+  <header>
+    <h1>WLED::AUDIO_REACTIVE</h1>
+    <span class="id">soundserver/v1 · proto v2 · 50fps</span>
+    <span class="conn">
+      <span class="drop-btn" id="dropBtn" title="manual drop — go berserk (key: D)">⚡ DROP</span>
+      <span class="src-chip" id="srcChip" title="toggle audio source (key: M) — SYS=loopback, MIC=room input">SRC: SYS</span>
+      <span><span class="dot" id="wsDot"></span>WS</span>
+      <span><span class="dot" id="wledDot"></span>WLED</span>
+    </span>
+  </header>
+
+  <main>
+    <!-- FFT VISUALIZER -->
+    <section class="panel fft">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[16-BAND]">SPECTRUM</div>
+      <canvas id="fft-canvas"></canvas>
+    </section>
+
+    <!-- TELEMETRY -->
+    <section class="panel telemetry">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[TEMPO]">TELEMETRY</div>
+
+      <div class="bpm-row">
+        <div>
+          <div class="bpm" id="bpm">---</div>
+          <small>BPM · LOCK <span id="conf">0.00</span>
+            <span class="bpm-source" id="bpmSrc">CLOCK</span>
+          </small>
+        </div>
+        <svg class="phase-ring" viewBox="0 0 100 100">
+          <circle class="track" cx="50" cy="50" r="42"></circle>
+          <circle class="fill"  cx="50" cy="50" r="42"
+                  id="phaseArc"
+                  stroke-dasharray="263.9"
+                  stroke-dashoffset="263.9"></circle>
+          <text x="50" y="50" id="phaseText">0.00</text>
+        </svg>
+      </div>
+
+      <div class="energy">
+        <div class="em">
+          <span class="lbl">LOW</span>
+          <span class="val" id="loVal">0</span>
+          <div class="bar"><i id="loBar"></i></div>
+        </div>
+        <div class="em">
+          <span class="lbl">MID</span>
+          <span class="val" id="miVal">0</span>
+          <div class="bar"><i id="miBar"></i></div>
+        </div>
+        <div class="em">
+          <span class="lbl">HIGH</span>
+          <span class="val" id="hiVal">0</span>
+          <div class="bar"><i id="hiBar"></i></div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <span class="k">PEAK FREQ</span>     <span class="v" id="peakHz">0 Hz</span>
+        <span class="k">MAGNITUDE</span>     <span class="v" id="mag">0</span>
+        <span class="k">SAMPLE RMS</span>    <span class="v" id="smpRaw">0</span>
+        <span class="k">SAMPLE SMTH</span>   <span class="v" id="smpSmth">0</span>
+        <span class="k">AUBIO BPM</span>     <span class="v" id="aubioBpm">---</span>
+        <span class="k">NN K/H/D</span>      <span class="v" id="nnProbs">--/--/--</span>
+      </div>
+
+      <div class="struct-row">
+        <span class="section-chip" id="sectionChip" title="musical section (structure tracker)">STEADY</span>
+        <div class="bar-pips" id="barPips" title="beat position within the bar (bright = downbeat)">
+          <i class="downbeat"></i><i></i><i></i><i></i>
+        </div>
+        <div class="build-wrap" title="build-up intensity 0..1">
+          <span class="lbl">BUILD</span>
+          <div class="bar"><i id="buildBar"></i></div>
+        </div>
+      </div>
+
+      <div class="beat-row">
+        <div class="beat-dots">
+          <div class="beat-dot" id="beatDotA" title="aubio BPM grid beat"></div>
+          <div class="beat-dot" id="beatDotK" title="kick onset — spectral flux, MAX of bands 0-2 (~40–112 Hz)"></div>
+          <div class="beat-dot" id="beatDotH" title="hat onset — spectral flux, MAX of bands 13-15 (~5–20 kHz)"></div>
+          <div class="beat-dot" id="beatDotT" title="manual tap (←/→/space)"></div>
+          <div class="beat-legend">
+            <span class="lg-a">TEMPO</span>
+            <span class="lg-k">KICK</span>
+            <span class="lg-h">HAT</span>
+            <span class="lg-t">TAP</span>
+          </div>
+        </div>
+        <canvas id="beat-history" title="last 5 s — green=tempo, orange=kick, cyan=hat, amber=tap"></canvas>
+      </div>
+    </section>
+
+    <!-- EFFECT SELECTOR -->
+    <section class="panel effects">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[SELECT]">EFFECTS</div>
+      <div class="effects-grid" id="efxGrid"></div>
+    </section>
+
+    <footer>
+      <span id="footStat">STATUS: BOOTING…</span>
+      <span id="footDev">DEV: —</span>
+      <span>KEYS: ←/→/SPACE = TAP · D = DROP · V = VARIANT · A = AUTO · 1–9 = EFX · J = JAM (QWERTYUI pads) · P = PULSE · 0 = WLED · M = MIC/SYS</span>
+    </footer>
+  </main>
+
+</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const EFFECT_DESCRIPTIONS = {
+    auto_pilot:     "Hands-free show director: grooves rotate per phrase, builds charge, drops strobe. Leave it running.",
+    beat_flash:     "Kick-driven full-strip flash. Colour tracks dominant frequency.",
+    freq_bars:      "8 strips as center-out VU bars, one frequency band each.",
+    cascade:        "Pulse-driven shockwave across the strips. V cycles direction: centre-out / front-to-back / horizontal.",
+    bass_kick:      "Kick-triggered convergent pulses, rotating strips per hit.",
+    rainbow_rain:   "Warm slow drops on kicks, cool fast drops on hats.",
+    dual_pulse:     "Bottom strips flash on kicks (warm); top strips sparkle on hats (cool).",
+    note_fall:      "Piano-roll waterfall: top row is the melody now (position=pitch, color=note), scrolling down on the half-beat.",
+    build_drop:     "Structure-aware: bar-synced pulse, charge-up on builds, slam on drops.",
+    strobe_drop:    "Understated pulse until the DROP: white slam + 6s hard strobe burst. Builds shimmer faster as they peak.",
+    drop_wave:      "Drops erupt as center-out shockwaves with echoes; builds charge a glowing core.",
+    build_strobe:   "build_drop's edge-to-center charge + the punchiest drop: double slam into an 8s hard strobe.",
+    jam:            "Play the lights: keys Q W E R T Y U I are 8 pads (one per strip). Tap along, chords + rolls build.",
+    stutter_pulse:  "Locks onto gated/stutter sections (Rumble, Five Hours): flashes each pulse, full strobe when dense.",
+    wled_builtin:   "Hand off to WLED's built-in audio-reactive effect (GEQ).",
+  };
+
+  // Effect → key binding (1-9, A = auto-pilot, 0 = WLED handoff).
+  const EFFECT_KEYS = {
+    auto_pilot:   "a",
+    beat_flash:   "1",
+    freq_bars:    "2",
+    cascade:      "3",
+    bass_kick:    "4",
+    rainbow_rain: "5",
+    dual_pulse:   "6",
+    build_drop:   "7",
+    strobe_drop:  "8",
+    drop_wave:    "9",
+    build_strobe: "b",
+    note_fall:    "c",
+    jam:          "j",
+    stutter_pulse: "p",
+    wled_builtin: "0",
+  };
+  // Jam pads: a conflict-free key row. Sent to the server always; only the
+  // "jam" effect renders them. Index = position along the row = strip.
+  const PAD_KEYS = { q:0, w:1, e:2, r:3, t:4, y:5, u:6, i:7 };
+  // Reverse lookup for the keydown handler.
+  const KEY_TO_EFFECT = Object.fromEntries(
+    Object.entries(EFFECT_KEYS).map(([k, v]) => [v, k])
+  );
+  // Tap keys: arrows + space. Multiple bindings so you can alternate hands
+  // at fast tempo without missing taps.
+  const TAP_KEYS = new Set(["ArrowLeft", "ArrowRight", "Space"]);
+
+  // ── DOM refs ──────────────────────────────────────────────────────
+  const canvas = document.getElementById("fft-canvas");
+  const ctx = canvas.getContext("2d");
+  const bpmEl = document.getElementById("bpm");
+  const confEl = document.getElementById("conf");
+  const phaseArc = document.getElementById("phaseArc");
+  const phaseText = document.getElementById("phaseText");
+  const loVal = document.getElementById("loVal");
+  const miVal = document.getElementById("miVal");
+  const hiVal = document.getElementById("hiVal");
+  const loBar = document.getElementById("loBar");
+  const miBar = document.getElementById("miBar");
+  const hiBar = document.getElementById("hiBar");
+  const peakHz = document.getElementById("peakHz");
+  const magEl = document.getElementById("mag");
+  const smpRaw = document.getElementById("smpRaw");
+  const smpSmth = document.getElementById("smpSmth");
+  const wsDot = document.getElementById("wsDot");
+  const wledDot = document.getElementById("wledDot");
+  const beatFlashEl = document.getElementById("beatFlash");
+  const efxGrid = document.getElementById("efxGrid");
+  const footStat = document.getElementById("footStat");
+  const footDev = document.getElementById("footDev");
+  const srcChip = document.getElementById("srcChip");
+  const beatDotA = document.getElementById("beatDotA");
+  const beatDotK = document.getElementById("beatDotK");
+  const beatDotH = document.getElementById("beatDotH");
+  const beatDotT = document.getElementById("beatDotT");
+  const bpmSrc = document.getElementById("bpmSrc");
+  const beatHistory = document.getElementById("beat-history");
+  const beatHistoryCtx = beatHistory.getContext("2d");
+  const aubioBpmEl = document.getElementById("aubioBpm");
+  const nnProbsEl = document.getElementById("nnProbs");
+  const sectionChip = document.getElementById("sectionChip");
+  const barPips = [...document.querySelectorAll("#barPips i")];
+  const buildBar = document.getElementById("buildBar");
+
+  // ── State ─────────────────────────────────────────────────────────
+  let bands = new Array(16).fill(0);
+  let peakHold = new Array(16).fill(0);
+  let lastTs = performance.now();
+  let currentEffect = null;
+  let availableEffects = [];
+  let ws = null;
+  const ARC_CIRC = 2 * Math.PI * 42; // ≈ 263.89
+
+  // Beat history: rolling window of timestamped events, drawn as marks.
+  const BEAT_WINDOW_MS = 5000;
+  const beatEvents = []; // { t, kind: "tempo"|"kick"|"hat"|"tap" }
+  let lastTempoFlash = 0;
+  let lastKickFlash = 0;
+  let lastHatFlash = 0;
+  let lastTapFlash = 0;
+  let currentSource = "system";
+
+  // ── Canvas sizing ─────────────────────────────────────────────────
+  function resizeCanvas() {
+    const ratio = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.floor(rect.width * ratio);
+    canvas.height = Math.floor(rect.height * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+
+  // ── FFT renderer ──────────────────────────────────────────────────
+  function drawFFT() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w === 0 || h === 0) return;
+    ctx.clearRect(0, 0, w, h);
+
+    // Background grid
+    ctx.strokeStyle = "rgba(45,255,127,0.06)";
+    ctx.lineWidth = 1;
+    for (let y = 0; y < 5; y++) {
+      const yy = (h / 4) * y;
+      ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(w, yy); ctx.stroke();
+    }
+
+    const n = 16;
+    const gap = 4;
+    const bw = (w - gap * (n + 1)) / n;
+    const baseY = h - 14;
+
+    // Frequency labels along bottom
+    ctx.fillStyle = "rgba(45,255,127,0.4)";
+    ctx.font = "9px JetBrains Mono, monospace";
+    ctx.textAlign = "center";
+    // Labels reflect the actual geometric-mean center of each log-spaced
+    // band (40 Hz → 20 kHz, 16 bands). Even-index slots only, to avoid
+    // visual crowding.
+    const labels = ["50", "", "100", "", "230", "", "500", "", "1.1k", "", "2.4k", "", "5k", "", "11k", ""];
+
+    for (let i = 0; i < n; i++) {
+      const x = gap + i * (bw + gap);
+      const value = Math.max(0, Math.min(255, bands[i] || 0));
+      // Slight decay of peak indicator.
+      peakHold[i] = Math.max(peakHold[i] * 0.93, value);
+
+      const barH = (value / 255) * (h - 20);
+      const peakH = (peakHold[i] / 255) * (h - 20);
+
+      // Bar gradient: deep green → bright green → amber → red at top
+      const grad = ctx.createLinearGradient(0, baseY - barH, 0, baseY);
+      grad.addColorStop(0.0, "#ff3344");
+      grad.addColorStop(0.18, "#ffb84d");
+      grad.addColorStop(0.45, "#2dff7f");
+      grad.addColorStop(1.0, "#0d4f29");
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, baseY - barH, bw, barH);
+
+      // Glow halo
+      ctx.shadowColor = "rgba(45,255,127,0.6)";
+      ctx.shadowBlur = 12;
+      ctx.fillRect(x, baseY - barH, bw, Math.min(6, barH));
+      ctx.shadowBlur = 0;
+
+      // Peak hat
+      ctx.fillStyle = "#b8ffd0";
+      ctx.fillRect(x, baseY - peakH - 2, bw, 2);
+
+      // Segmented LED look (horizontal lines clipped through the bar)
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      for (let s = 0; s < (h - 20); s += 5) {
+        ctx.fillRect(x, baseY - s, bw, 1);
+      }
+
+      // Label
+      ctx.fillStyle = "rgba(45,255,127,0.55)";
+      ctx.fillText(labels[i] || "·", x + bw / 2, h - 2);
+    }
+
+    // Baseline
+    ctx.strokeStyle = "rgba(45,255,127,0.5)";
+    ctx.beginPath(); ctx.moveTo(0, baseY); ctx.lineTo(w, baseY); ctx.stroke();
+  }
+
+  // ── Beat history strip ────────────────────────────────────────────
+  function resizeBeatHistory() {
+    const ratio = window.devicePixelRatio || 1;
+    const rect = beatHistory.getBoundingClientRect();
+    beatHistory.width = Math.floor(rect.width * ratio);
+    beatHistory.height = Math.floor(rect.height * ratio);
+    beatHistoryCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+  window.addEventListener("resize", resizeBeatHistory);
+
+  function drawBeatHistory() {
+    const w = beatHistory.clientWidth, h = beatHistory.clientHeight;
+    if (w === 0 || h === 0) return;
+    const c = beatHistoryCtx;
+    c.clearRect(0, 0, w, h);
+
+    // Background grid + center line.
+    c.strokeStyle = "rgba(45,255,127,0.10)";
+    c.lineWidth = 1;
+    for (let i = 1; i < 5; i++) {
+      const x = (i / 5) * w;
+      c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke();
+    }
+    c.strokeStyle = "rgba(45,255,127,0.20)";
+    c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
+
+    // Time axis: "now" at right edge, "now - BEAT_WINDOW_MS" at left.
+    const now = performance.now();
+    // Evict expired.
+    while (beatEvents.length && now - beatEvents[0].t > BEAT_WINDOW_MS) {
+      beatEvents.shift();
+    }
+
+    // 4 horizontal lanes — tempo (top), kick, hat, tap (bottom).
+    const laneH = (h - 4) / 4;
+    const LANE = {
+      tempo: { y: 2 + laneH * 0,
+               fill: "rgba(45,255,127,$a)",   glow: "rgba(45,255,127,0.7)" },
+      kick:  { y: 2 + laneH * 1,
+               fill: "rgba(255,85,48,$a)",    glow: "rgba(255,85,48,0.8)" },
+      hat:   { y: 2 + laneH * 2,
+               fill: "rgba(92,224,255,$a)",   glow: "rgba(92,224,255,0.8)" },
+      tap:   { y: 2 + laneH * 3,
+               fill: "rgba(255,184,77,$a)",   glow: "rgba(255,184,77,0.8)" },
+    };
+
+    for (const ev of beatEvents) {
+      const age = now - ev.t;
+      const x = w - (age / BEAT_WINDOW_MS) * w;
+      const alpha = Math.max(0.15, 1 - age / BEAT_WINDOW_MS);
+      const lane = LANE[ev.kind];
+      if (!lane) continue;
+      c.fillStyle = lane.fill.replace("$a", alpha.toFixed(2));
+      c.shadowColor = lane.glow;
+      c.shadowBlur = 6;
+      c.fillRect(x - 1, lane.y, 2, laneH - 2);
+      c.shadowBlur = 0;
+    }
+
+    // Dim each dot 120 ms after its last flash.
+    if (now - lastTempoFlash > 120) beatDotA.classList.remove("lit-aubio");
+    if (now - lastKickFlash  > 120) beatDotK.classList.remove("lit-kick");
+    if (now - lastHatFlash   > 120) beatDotH.classList.remove("lit-hat");
+    if (now - lastTapFlash   > 120) beatDotT.classList.remove("lit-tap");
+  }
+
+  // Animation loop (independent of WS rate for smoothness)
+  function tick() {
+    drawFFT();
+    drawBeatHistory();
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(() => { resizeCanvas(); resizeBeatHistory(); tick(); });
+
+  // ── Beat flash ────────────────────────────────────────────────────
+  function flashBeat() {
+    beatFlashEl.classList.add("on");
+    // BPM number chromatic kick
+    bpmEl.style.transform = "translateX(2px)";
+    setTimeout(() => {
+      beatFlashEl.classList.remove("on");
+      bpmEl.style.transform = "translateX(0)";
+    }, 90);
+  }
+
+  // ── Effect grid ───────────────────────────────────────────────────
+  function buildEfxGrid(list) {
+    availableEffects = list.slice();
+    efxGrid.innerHTML = "";
+    list.forEach((name, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "efx" + (name === currentEffect ? " active" : "");
+      btn.dataset.name = name;
+      const keyTag = EFFECT_KEYS[name]
+        ? `<span class="key">[${EFFECT_KEYS[name]}]</span>`
+        : "";
+      btn.innerHTML =
+        `<span class="num">FX#${String(idx).padStart(2, "0")}${keyTag}</span>` +
+        `<span class="nm">${name.replace(/_/g, " ")}</span>` +
+        `<span class="desc">${EFFECT_DESCRIPTIONS[name] || ""}</span>`;
+      btn.onclick = () => selectEffect(name);
+      efxGrid.appendChild(btn);
+    });
+  }
+
+  function setActiveEffect(name) {
+    currentEffect = name;
+    [...efxGrid.querySelectorAll(".efx")].forEach(b => {
+      b.classList.toggle("active", b.dataset.name === name);
+    });
+  }
+
+  function selectEffect(name) {
+    setActiveEffect(name);
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "set_effect", name }));
+    } else {
+      // fallback HTTP
+      fetch("/effect/" + encodeURIComponent(name), { method: "POST" })
+        .catch(() => {});
+    }
+  }
+
+  function sendTap() {
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "tap_beat" }));
+    }
+    // Optimistic UI: light the tap dot + push to history immediately so
+    // the user gets sub-frame feedback (don't wait for the server round-trip).
+    const now = performance.now();
+    beatDotT.classList.add("lit-tap");
+    lastTapFlash = now;
+    beatEvents.push({ t: now, kind: "tap" });
+    flashBeat();
+  }
+
+  function setAudioSource(source) {
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "set_audio_source", source }));
+    } else {
+      fetch("/audio_source/" + encodeURIComponent(source), { method: "POST" })
+        .catch(() => {});
+    }
+    // Optimistic UI update — server will confirm on next WS frame.
+    updateSrcChip(source);
+  }
+
+  function toggleAudioSource() {
+    setAudioSource(currentSource === "mic" ? "system" : "mic");
+  }
+
+  function updateSrcChip(source) {
+    currentSource = source;
+    const isMic = source === "mic";
+    srcChip.textContent = "SRC: " + (isMic ? "MIC" : "SYS");
+    srcChip.classList.toggle("mic", isMic);
+  }
+
+  srcChip.addEventListener("click", toggleAudioSource);
+
+  // ── Manual drop ("D") — go berserk on command ─────────────────────
+  const dropBtn = document.getElementById("dropBtn");
+  function sendManualDrop() {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "manual_drop" }));
+    else fetch("/manual_drop", { method: "POST" }).catch(() => {});
+    dropBtn.classList.add("fire");
+    flashBeat();
+    setTimeout(() => dropBtn.classList.remove("fire"), 400);
+  }
+  dropBtn.addEventListener("click", sendManualDrop);
+
+  // ── Global keyboard bindings ──────────────────────────────────────
+  // Repeats (held key) are ignored so you can hold space without spamming.
+  document.addEventListener("keydown", (ev) => {
+    if (ev.repeat) return;
+    const tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+    if (TAP_KEYS.has(ev.code)) {
+      ev.preventDefault();
+      sendTap();
+      return;
+    }
+    // Jam pads (Q W E R T Y U I) — fire a pad event; the jam effect renders.
+    const pad = PAD_KEYS[ev.key.toLowerCase()];
+    if (pad !== undefined) {
+      ev.preventDefault();
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "pad", id: pad }));
+      flashBeat();                       // local feedback while you play
+      return;
+    }
+    // D fires a manual drop (berserk burst over any effect).
+    if (ev.key === "d" || ev.key === "D") {
+      ev.preventDefault();
+      sendManualDrop();
+      return;
+    }
+    // V cycles the current effect's variant (e.g. cascade direction).
+    if (ev.key === "v" || ev.key === "V") {
+      ev.preventDefault();
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "toggle_mode" }));
+      return;
+    }
+    // M toggles audio source (system loopback ↔ mic input).
+    if (ev.key === "m" || ev.key === "M") {
+      ev.preventDefault();
+      toggleAudioSource();
+      return;
+    }
+    // Number keys for effects (use ev.key so it works with both top-row
+    // digits and numpad).
+    if (KEY_TO_EFFECT[ev.key]) {
+      ev.preventDefault();
+      selectEffect(KEY_TO_EFFECT[ev.key]);
+    }
+  });
+
+  // ── WebSocket loop ────────────────────────────────────────────────
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(proto + "//" + location.host + "/ws");
+
+    ws.addEventListener("open", () => {
+      wsDot.classList.add("ok");
+      footStat.textContent = "STATUS: LIVE · STREAMING";
+    });
+
+    ws.addEventListener("close", () => {
+      wsDot.classList.remove("ok");
+      wledDot.classList.remove("ok");
+      footStat.textContent = "STATUS: DISCONNECTED · RETRYING…";
+      setTimeout(connect, 1000);
+    });
+
+    ws.addEventListener("error", () => {
+      try { ws.close(); } catch (_) {}
+    });
+
+    ws.addEventListener("message", (ev) => {
+      let data;
+      try { data = JSON.parse(ev.data); } catch (_) { return; }
+      bands = data.fft_bands || bands;
+
+      // BPM — big number is the active source; LOCK = BeatClock confidence.
+      const bpmTxt = (data.bpm && data.bpm > 1) ? Math.round(data.bpm) : "---";
+      bpmEl.textContent = bpmTxt;
+      confEl.textContent = (data.grid_confidence || 0).toFixed(2);
+      aubioBpmEl.textContent = (data.aubio_bpm && data.aubio_bpm > 1)
+        ? Math.round(data.aubio_bpm) : "---";
+      // Shadow NN probabilities (--/--/-- until a model is loaded).
+      nnProbsEl.textContent = (data.kick_prob || data.hat_prob || data.drop_prob)
+        ? (data.kick_prob || 0).toFixed(2) + "/" + (data.hat_prob || 0).toFixed(2)
+          + "/" + (data.drop_prob || 0).toFixed(2)
+        : "--/--/--";
+
+      // Structure: section chip + build bar + bar pips.
+      const section = data.section || "steady";
+      sectionChip.textContent = section.toUpperCase();
+      sectionChip.classList.toggle("build", section === "build");
+      sectionChip.classList.toggle("breakdown", section === "breakdown");
+      buildBar.style.width = Math.round((data.build_intensity || 0) * 100) + "%";
+      const bib = data.beat_in_bar || 0;
+      barPips.forEach((p, i) => p.classList.toggle("on", i === bib));
+      if (data.is_drop) {
+        sectionChip.textContent = "DROP";
+        sectionChip.classList.add("drop");
+        beatFlashEl.classList.add("drop-flash");
+        setTimeout(() => {
+          sectionChip.classList.remove("drop");
+          beatFlashEl.classList.remove("drop-flash");
+        }, 800);
+        flashBeat();
+      }
+
+      // Phase ring
+      const ph = Math.max(0, Math.min(1, data.beat_phase || 0));
+      phaseArc.setAttribute("stroke-dashoffset", String((1 - ph) * ARC_CIRC));
+      phaseText.textContent = ph.toFixed(2);
+
+      // Energy
+      const lo = data.energy_low || 0, mi = data.energy_mid || 0, hi = data.energy_high || 0;
+      loVal.textContent = Math.round(lo);
+      miVal.textContent = Math.round(mi);
+      hiVal.textContent = Math.round(hi);
+      loBar.style.width = Math.min(100, (lo / 255) * 100) + "%";
+      miBar.style.width = Math.min(100, (mi / 255) * 100) + "%";
+      hiBar.style.width = Math.min(100, (hi / 255) * 100) + "%";
+
+      // Stats
+      peakHz.textContent = Math.round(data.fft_major_peak || 0) + " Hz";
+      magEl.textContent = Math.round(data.fft_magnitude || 0);
+      smpRaw.textContent = Math.round(data.sample_raw || 0);
+      smpSmth.textContent = Math.round(data.sample_smth || 0);
+
+      // Beat flash + history (per-channel)
+      if (data.is_beat) flashBeat();
+      const aub  = !!data.is_aubio_beat;
+      const kick = !!data.is_kick;
+      const hat  = !!data.is_hat;
+      const tap  = !!data.is_tap_beat;
+      const now = performance.now();
+      if (aub)  { beatDotA.classList.add("lit-aubio"); lastTempoFlash = now;
+                  beatEvents.push({ t: now, kind: "tempo" }); }
+      if (kick) { beatDotK.classList.add("lit-kick");  lastKickFlash  = now;
+                  beatEvents.push({ t: now, kind: "kick" }); }
+      if (hat)  { beatDotH.classList.add("lit-hat");   lastHatFlash   = now;
+                  beatEvents.push({ t: now, kind: "hat" }); }
+      if (tap)  { beatDotT.classList.add("lit-tap");   lastTapFlash   = now;
+                  beatEvents.push({ t: now, kind: "tap" }); }
+
+      // BPM source badge: CLOCK (BeatClock grid) / TAP / AUDIO (aubio fallback).
+      const src = data.bpm_source || "clock";
+      bpmSrc.textContent = src.toUpperCase();
+      bpmSrc.classList.toggle("tap", src === "tap");
+      bpmSrc.classList.toggle("clock", src === "clock");
+
+      // Device name in footer (USB hot-swap visibility)
+      if (data.device_name) {
+        footDev.textContent = "DEV: " + data.device_name;
+      }
+
+      // Audio source chip — server is the source of truth.
+      if (data.audio_source && data.audio_source !== currentSource) {
+        updateSrcChip(data.audio_source);
+      }
+
+      // WLED reach
+      wledDot.classList.toggle("ok", !!data.wled_reachable);
+
+      // Effect tracking
+      if (data.effect && data.effect !== currentEffect) {
+        setActiveEffect(data.effect);
+      }
+    });
+  }
+
+  // Initial status fetch to populate effect list & current.
+  fetch("/status")
+    .then(r => r.json())
+    .then(s => {
+      currentEffect = s.effect;
+      buildEfxGrid(s.available_effects || []);
+      wledDot.classList.toggle("ok", !!s.wled_reachable);
+    })
+    .catch(() => {
+      buildEfxGrid(["auto_pilot","beat_flash","freq_bars","cascade","bass_kick","rainbow_rain","dual_pulse","note_fall","build_drop","strobe_drop","drop_wave","build_strobe","jam","stutter_pulse","wled_builtin"]);
+    })
+    .finally(connect);
+
+})();
+</script>
+</body>
+</html>

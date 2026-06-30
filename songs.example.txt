@@ -1,0 +1,13 @@
+# songs.example.txt — one song per line for fetch_songs.py
+# Copy to songs.txt, edit, then run:  python fetch_songs.py songs.txt
+#
+# Plain "Artist - Title" lines are searched on Spotify; full Spotify
+# track/album/playlist URLs also work. Lines starting with # are ignored.
+#
+# Tip: variety beats volume — mix the genres/tempos you actually play.
+
+Daft Punk - One More Time
+Fred again.. - Delilah (pull me out of this)
+Skrillex - Rumble
+Disclosure - Latch
+# https://open.spotify.com/track/0DiWol3AO6WpXZgp0goxAV

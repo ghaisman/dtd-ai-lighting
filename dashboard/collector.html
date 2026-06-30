@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BeatNet — Training Data Collector</title>
+<style>
+  :root {
+    --bg: #0c0e14; --panel: #151823; --panel2: #1c2030; --line: #272c3d;
+    --txt: #e6e9f2; --dim: #8a93a8; --accent: #5b8cff;
+    --kick: #ff5b6e; --hat: #4fd6c7; --drop: #ffd24f; --strobe: #c08bff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--txt);
+    font: 14px/1.5 -apple-system, Segoe UI, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 22px 18px 60px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .3px; }
+  h1 .sub { color: var(--dim); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 18px;
+  }
+  .grow { flex: 1 1 0; min-width: 280px; }
+
+  /* Header / status */
+  header { display: flex; align-items: center; justify-content: space-between;
+           margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; }
+  .dot.on { background: #36d17a; box-shadow: 0 0 8px #36d17a88; }
+
+  /* Transport */
+  .transport { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .rec-btn {
+    border: none; border-radius: 12px; padding: 14px 22px; font-size: 16px;
+    font-weight: 700; cursor: pointer; color: #fff; background: var(--accent);
+    transition: transform .05s ease, background .2s ease;
+  }
+  .rec-btn:active { transform: scale(.97); }
+  .rec-btn.recording { background: var(--kick); }
+  .rec-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .ghost-btn {
+    border: 1px solid var(--line); background: var(--panel2); color: var(--txt);
+    border-radius: 12px; padding: 14px 18px; font-size: 14px; cursor: pointer;
+  }
+  .ghost-btn:disabled { opacity: .4; cursor: not-allowed; }
+  input.name {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--txt);
+    border-radius: 10px; padding: 12px 14px; font-size: 14px; min-width: 200px; flex: 1;
+  }
+  .timer { font-variant-numeric: tabular-nums; font-size: 26px; font-weight: 700;
+           min-width: 92px; }
+  .rec-pill { display: inline-flex; align-items: center; gap: 7px; color: var(--kick);
+              font-weight: 600; opacity: 0; transition: opacity .2s; }
+  .rec-pill.on { opacity: 1; }
+  .rec-pill .blink { width: 10px; height: 10px; border-radius: 50%; background: var(--kick);
+                     animation: blink 1s steps(2,start) infinite; }
+  @keyframes blink { 50% { opacity: .15; } }
+
+  /* Keys */
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 4px; }
+  .key {
+    position: relative; border-radius: 14px; padding: 16px 12px; text-align: center;
+    background: var(--panel2); border: 1px solid var(--line); overflow: hidden;
+    transition: transform .04s ease;
+  }
+  .key .cap { font-size: 13px; font-weight: 700; letter-spacing: .4px; }
+  .key .desc { color: var(--dim); font-size: 12px; margin-top: 2px; }
+  .key .count { font-size: 24px; font-weight: 800; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .key .flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+  .key.kick   { box-shadow: inset 0 0 0 1px #ff5b6e30; } .key.kick .cap, .key.kick .count { color: var(--kick); }
+  .key.hat    { box-shadow: inset 0 0 0 1px #4fd6c730; } .key.hat .cap, .key.hat .count { color: var(--hat); }
+  .key.drop   { box-shadow: inset 0 0 0 1px #ffd24f30; } .key.drop .cap, .key.drop .count { color: var(--drop); }
+  .key.strobe { box-shadow: inset 0 0 0 1px #c08bff30; } .key.strobe .cap, .key.strobe .count { color: var(--strobe); }
+  .key.hit .flash { animation: flash .25s ease-out; }
+  .key.kick   .flash { background: radial-gradient(circle at 50% 40%, #ff5b6e55, transparent 70%); }
+  .key.hat    .flash { background: radial-gradient(circle at 50% 40%, #4fd6c755, transparent 70%); }
+  .key.drop   .flash { background: radial-gradient(circle at 50% 40%, #ffd24f55, transparent 70%); }
+  .key.strobe .flash { background: radial-gradient(circle at 50% 40%, #c08bff55, transparent 70%); }
+  @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
+
+  /* Meters */
+  .meter { height: 10px; border-radius: 6px; background: var(--panel2); overflow: hidden; margin: 6px 0; }
+  .meter > div { height: 100%; width: 0%; border-radius: 6px; transition: width .05s linear; }
+  .mlabel { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; }
+  .lo > div { background: linear-gradient(90deg,#ff7b6e,#ff5b6e); }
+  .mi > div { background: linear-gradient(90deg,#7be0d6,#4fd6c7); }
+  .hi > div { background: linear-gradient(90deg,#caa6ff,#c08bff); }
+  .vol > div { background: linear-gradient(90deg,#5b8cff,#9b7bff); }
+
+  /* Timeline */
+  .timeline { display: flex; gap: 6px; flex-wrap: wrap; min-height: 26px; align-items: center; }
+  .ev { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--panel2);
+        border: 1px solid var(--line); }
+  .ev.kick { color: var(--kick); } .ev.hat { color: var(--hat); }
+  .ev.drop { color: var(--drop); } .ev.strobe { color: var(--strobe); }
+
+  /* Library */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { display: inline-block; min-width: 22px; text-align: center; }
+  .del { background: none; border: 1px solid var(--line); color: var(--dim);
+         border-radius: 8px; padding: 4px 9px; cursor: pointer; }
+  .del:hover { color: var(--kick); border-color: var(--kick); }
+  a.audio { color: var(--accent); text-decoration: none; }
+  .totals { color: var(--dim); margin-top: 10px; font-size: 13px; }
+  .hint { color: var(--dim); font-size: 12.5px; line-height: 1.6; }
+  code { background: var(--panel2); padding: 2px 6px; border-radius: 6px; color: #cdd6f4; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+           background: var(--panel2); border: 1px solid var(--line); color: var(--txt);
+           padding: 12px 18px; border-radius: 12px; opacity: 0; transition: opacity .3s;
+           pointer-events: none; }
+  .toast.on { opacity: 1; }
+  section { margin-top: 16px; }
+  .section-title { font-size: 13px; color: var(--dim); text-transform: uppercase;
+                   letter-spacing: .6px; margin: 0 0 10px; }
+
+  /* Overdub / replay */
+  .seekwrap { position: relative; margin: 16px 0 6px; height: 34px; }
+  .markers { position: absolute; left: 0; right: 0; top: 0; height: 22px;
+             pointer-events: none; }
+  .markers .tick { position: absolute; top: 0; width: 2px; height: 22px;
+                   border-radius: 1px; transform: translateX(-1px); }
+  .markers .tick.kick { background: var(--kick); }
+  .markers .tick.hat { background: var(--hat); }
+  .markers .tick.drop { background: var(--drop); }
+  .markers .tick.strobe { background: var(--strobe); }
+  .markers .tick.pass { top: 0; height: 22px; width: 3px; background: #fff;
+                        box-shadow: 0 0 5px #fff; opacity: .9; }
+  #seek { position: absolute; bottom: 0; left: 0; width: 100%; margin: 0;
+          -webkit-appearance: none; appearance: none; height: 8px;
+          background: var(--panel2); border-radius: 5px; outline: none; }
+  #seek::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px;
+          border-radius: 50%; background: var(--accent); cursor: pointer;
+          box-shadow: 0 0 6px var(--accent); }
+  #seek::-moz-range-thumb { width: 16px; height: 16px; border: none; border-radius: 50%;
+          background: var(--accent); cursor: pointer; }
+  .overdub-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+                 margin-top: 12px; }
+  .chk { display: inline-flex; align-items: center; gap: 5px; font-size: 13px;
+         color: var(--dim); cursor: pointer; }
+  .chk input { accent-color: var(--accent); }
+  .lib-btn { background: none; border: 1px solid var(--line); color: var(--accent);
+             border-radius: 8px; padding: 4px 9px; cursor: pointer; }
+  .lib-btn:hover { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>BeatNet <span class="sub">training data collector</span></h1>
+    <div class="status">
+      <span class="dot" id="connDot"></span><span id="connTxt">connecting…</span>
+      <span style="margin-left:14px" id="deviceTxt"></span>
+    </div>
+  </header>
+
+  <!-- Transport (live recording) -->
+  <div class="panel" id="livePanel">
+    <div class="transport">
+      <button class="rec-btn" id="recBtn">● Record</button>
+      <button class="ghost-btn" id="cancelBtn" disabled>Discard</button>
+      <input class="name" id="nameInput" placeholder="track name (optional)" />
+      <div class="timer" id="timer">0:00</div>
+      <div class="rec-pill" id="recPill"><span class="blink"></span> recording</div>
+    </div>
+    <div class="hint" style="margin-top:12px">
+      Play music through your default output, hit <b>Record</b>, then drum along.
+      Click anywhere on this page first so it has keyboard focus. Can't tap
+      everything in one pass? Save it, then <b>Overdub</b> from the library below
+      to replay the clip and add more cues.
+    </div>
+  </div>
+
+  <!-- Transport (overdub / replay) -->
+  <div class="panel" id="replayPanel" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <div>
+        <span style="font-weight:700" id="replayName">—</span>
+        <span class="hint" id="replayExisting" style="margin-left:8px"></span>
+      </div>
+      <button class="ghost-btn" id="replayExit">← Back to live</button>
+    </div>
+
+    <div class="transport" style="margin-top:14px">
+      <button class="rec-btn" id="playBtn">▶ Play</button>
+      <div class="timer" id="replayTime">0:00</div>
+    </div>
+
+    <div class="seekwrap">
+      <div class="markers" id="markers"></div>
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" />
+    </div>
+
+    <div class="overdub-bar">
+      <span class="hint">Redo a class (clears its existing cues on save):</span>
+      <label class="chk"><input type="checkbox" data-clear="kick"> kick</label>
+      <label class="chk"><input type="checkbox" data-clear="hat"> hat</label>
+      <label class="chk"><input type="checkbox" data-clear="drop"> drop</label>
+      <label class="chk"><input type="checkbox" data-clear="strobe"> strobe</label>
+    </div>
+
+    <div class="transport" style="margin-top:14px">
+      <button class="rec-btn" id="saveOverdubBtn">■ Save pass</button>
+      <button class="ghost-btn" id="resetPassBtn">Clear this pass</button>
+      <span class="hint">Tap along as it plays — adds to the cues already on this clip.</span>
+    </div>
+    <audio id="player" preload="auto"></audio>
+  </div>
+
+  <!-- Keys -->
+  <section class="panel">
+    <p class="section-title">Tap along — counts this session</p>
+    <div class="keys">
+      <div class="key kick" data-label="kick">
+        <div class="flash"></div>
+        <div class="cap">SPACE</div><div class="desc">kick</div>
+        <div class="count" id="c_kick">0</div>
+      </div>
+      <div class="key hat" data-label="hat">
+        <div class="flash"></div>
+        <div class="cap">← / →</div><div class="desc">hat</div>
+        <div class="count" id="c_hat">0</div>
+      </div>
+      <div class="key drop" data-label="drop">
+        <div class="flash"></div>
+        <div class="cap">ENTER</div><div class="desc">drop</div>
+        <div class="count" id="c_drop">0</div>
+      </div>
+      <div class="key strobe" data-label="strobe">
+        <div class="flash"></div>
+        <div class="cap">, / .</div><div class="desc">strobe</div>
+        <div class="count" id="c_strobe">0</div>
+      </div>
+    </div>
+    <section>
+      <p class="section-title">Recent</p>
+      <div class="timeline" id="timeline"><span class="hint">no events yet</span></div>
+    </section>
+  </section>
+
+  <div class="row" style="margin-top:16px">
+    <!-- Meters -->
+    <div class="panel grow">
+      <p class="section-title">Live audio</p>
+      <div class="mlabel"><span>volume</span></div>
+      <div class="meter vol"><div id="m_vol"></div></div>
+      <div class="mlabel"><span>low</span></div>
+      <div class="meter lo"><div id="m_lo"></div></div>
+      <div class="mlabel"><span>mid</span></div>
+      <div class="meter mi"><div id="m_mi"></div></div>
+      <div class="mlabel"><span>high</span></div>
+      <div class="meter hi"><div id="m_hi"></div></div>
+    </div>
+
+    <!-- How it works -->
+    <div class="panel grow">
+      <p class="section-title">How it works</p>
+      <div class="hint">
+        Your taps are recorded with the audio, then automatically <b>snapped onto the
+        nearest real transient</b> — so your reaction-time lag is corrected and the
+        labels land on the true onset.<br><br>
+        Each session is saved to <code>training_data/</code>. When you have a few
+        songs, train the model:<br>
+        <code>python train_model.py</code><br><br>
+        Then set <code>BEAT_ENGINE = "nn"</code> in <code>config.py</code> and run
+        <code>python soundserver.py</code> to use it live.
+      </div>
+    </div>
+  </div>
+
+  <!-- Library -->
+  <section class="panel">
+    <p class="section-title">Library</p>
+    <table id="libTable">
+      <thead><tr>
+        <th>session</th><th>created</th><th class="num">dur</th>
+        <th class="num" style="color:var(--kick)">kick</th>
+        <th class="num" style="color:var(--hat)">hat</th>
+        <th class="num" style="color:var(--drop)">drop</th>
+        <th class="num" style="color:var(--strobe)">strobe</th>
+        <th></th><th></th><th></th>
+      </tr></thead>
+      <tbody id="libBody"></tbody>
+    </table>
+    <div class="totals" id="totals"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEYMAP = {
+    " ": "kick", "Spacebar": "kick",
+    "ArrowLeft": "hat", "ArrowRight": "hat",
+    "Enter": "drop",
+    ",": "strobe", ".": "strobe",
+  };
+  let ws = null, recording = false, connected = false;
+  let mode = "live";   // "live" = record from system audio, "replay" = overdub a clip
+  const player = $("player");
+  let replay = { sid: null, name: "", duration: 0, events: [], existing: {} };
+
+  // ── WebSocket ───────────────────────────────────────────────────────
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onopen = () => { connected = true; setConn(true); };
+    ws.onclose = () => { connected = false; setConn(false); setTimeout(connect, 1000); };
+    ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    ws.onmessage = (e) => {
+      const d = JSON.parse(e.data);
+      if (d.type === "saved") return onSaved(d.summary);
+      render(d);
+    };
+  }
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  function setConn(on) {
+    $("connDot").classList.toggle("on", on);
+    $("connTxt").textContent = on ? "connected" : "disconnected";
+  }
+
+  // ── Live render ─────────────────────────────────────────────────────
+  function render(d) {
+    if (d.device) $("deviceTxt").textContent = `${d.source} · ${d.device}`;
+    $("m_vol").style.width = (d.level * 100).toFixed(0) + "%";
+    $("m_lo").style.width = (d.bands[0] * 100).toFixed(0) + "%";
+    $("m_mi").style.width = (d.bands[1] * 100).toFixed(0) + "%";
+    $("m_hi").style.width = (d.bands[2] * 100).toFixed(0) + "%";
+
+    // In replay mode the key tiles show this-pass counts, so don't let the
+    // live WS snapshot overwrite them.
+    if (mode === "replay") return;
+
+    $("c_kick").textContent = d.counts.kick;
+    $("c_hat").textContent = d.counts.hat;
+    $("c_drop").textContent = d.counts.drop;
+    $("c_strobe").textContent = d.counts.strobe;
+
+    // Reflect server-authoritative recording state.
+    if (d.recording !== recording) setRecordingUI(d.recording);
+    if (d.recording) $("timer").textContent = fmtTime(d.elapsed);
+
+    const tl = $("timeline");
+    if (d.recent && d.recent.length) {
+      tl.innerHTML = d.recent.map(e =>
+        `<span class="ev ${e.label}">${e.label} ${e.t.toFixed(2)}s</span>`).join("");
+    } else if (!d.recording) {
+      tl.innerHTML = '<span class="hint">no events yet</span>';
+    }
+  }
+
+  function fmtTime(s) {
+    s = Math.max(0, s | 0);
+    return `${(s / 60) | 0}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  // ── Recording transport ─────────────────────────────────────────────
+  function setRecordingUI(on) {
+    recording = on;
+    const btn = $("recBtn");
+    btn.classList.toggle("recording", on);
+    btn.textContent = on ? "■ Stop & Save" : "● Record";
+    $("recPill").classList.toggle("on", on);
+    $("cancelBtn").disabled = !on;
+    if (!on) $("timer").textContent = "0:00";
+  }
+
+  $("recBtn").onclick = () => {
+    if (!connected) return;
+    if (recording) send({ type: "stop", name: $("nameInput").value || "" });
+    else { send({ type: "start" }); setRecordingUI(true); }
+  };
+  $("cancelBtn").onclick = () => {
+    if (recording) { send({ type: "cancel" }); setRecordingUI(false); }
+  };
+
+  function onSaved(s) {
+    setRecordingUI(false);
+    if (!s || !s.ok) { toast("Save failed: " + (s && s.error || "unknown")); return; }
+    const c = s.counts;
+    toast(`Saved “${s.name}” · ${s.duration_s}s · ${c.kick} kick / ${c.hat} hat`);
+    $("nameInput").value = "";
+    loadLibrary();
+  }
+
+  // ── Keyboard ────────────────────────────────────────────────────────
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;          // typing a name
+    const label = KEYMAP[e.key];
+    if (!label) return;
+    e.preventDefault();                                // also stops space/enter
+    if (e.repeat) return;                              // from activating buttons
+    if (mode === "replay") {
+      if (!player.paused) replayTap(label);            // only while it's playing
+    } else if (recording) {
+      send({ type: "event", label });
+    }
+    flashKey(label);
+  });
+
+  function flashKey(label) {
+    const el = document.querySelector(`.key[data-label="${label}"]`);
+    if (!el) return;
+    el.classList.remove("hit");
+    void el.offsetWidth;                               // restart the animation
+    el.classList.add("hit");
+  }
+
+  // ── Library ─────────────────────────────────────────────────────────
+  async function loadLibrary() {
+    try {
+      const r = await fetch("/sessions");
+      const d = await r.json();
+      const body = $("libBody");
+      body.innerHTML = (d.sessions || []).map(s => `
+        <tr>
+          <td>${esc(s.name)}</td>
+          <td>${esc(s.created_at).replace("T", " ")}</td>
+          <td class="num">${s.duration_s.toFixed(0)}s</td>
+          <td class="num pill">${s.counts.kick || 0}</td>
+          <td class="num pill">${s.counts.hat || 0}</td>
+          <td class="num pill">${s.counts.drop || 0}</td>
+          <td class="num pill">${s.counts.strobe || 0}</td>
+          <td><a class="audio" href="/sessions/${s.id}/audio" target="_blank">▶</a></td>
+          <td><button class="lib-btn" data-overdub="${s.id}">overdub</button></td>
+          <td><button class="del" data-id="${s.id}">delete</button></td>
+        </tr>`).join("") ||
+        `<tr><td colspan="10" class="hint">No sessions yet — record your first one above.</td></tr>`;
+      body.querySelectorAll(".del").forEach(b =>
+        b.onclick = () => delSession(b.dataset.id));
+      body.querySelectorAll("[data-overdub]").forEach(b =>
+        b.onclick = () => enterReplay(b.dataset.overdub));
+      const t = d.totals || {};
+      $("totals").textContent =
+        `${t.sessions || 0} sessions · ${fmtTime(t.duration_s || 0)} total · ` +
+        `${t.kick || 0} kicks · ${t.hat || 0} hats · ${t.drop || 0} drops · ${t.strobe || 0} strobes`;
+    } catch (e) { /* portal may still be starting */ }
+  }
+  async function delSession(id) {
+    if (!confirm("Delete this session permanently?")) return;
+    await fetch("/sessions/" + id, { method: "DELETE" });
+    loadLibrary();
+  }
+
+  function esc(s) { return (s || "").replace(/[&<>"]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("on"), 3500);
+  }
+
+  // ── Overdub / replay ────────────────────────────────────────────────
+  let audioBlobUrl = null;
+  async function enterReplay(sid) {
+    try {
+      const r = await fetch(`/sessions/${sid}/detail`);
+      if (!r.ok) { toast("Could not load session"); return; }
+      const d = await r.json();
+      replay = { sid, name: d.name, duration: d.duration_s || 0,
+                 events: [], existing: d.label_times || {} };
+      mode = "replay";
+      $("livePanel").style.display = "none";
+      $("replayPanel").style.display = "block";
+      $("replayName").textContent = d.name;
+      const c = d.counts || {};
+      $("replayExisting").textContent =
+        `existing: ${c.kick||0} kick · ${c.hat||0} hat · ${c.drop||0} drop · ${c.strobe||0} strobe`;
+      document.querySelectorAll("[data-clear]").forEach(cb => cb.checked = false);
+      // Load the clip as a blob: blob URLs are always seekable, unlike a
+      // server stream without HTTP Range support (where setting currentTime
+      // snaps playback back to 0 — i.e. scrubbing doesn't work).
+      toast("Loading audio…");
+      const ar = await fetch(`/sessions/${sid}/audio`);
+      if (!ar.ok) { toast("Could not load audio"); return; }
+      const blob = await ar.blob();
+      if (audioBlobUrl) URL.revokeObjectURL(audioBlobUrl);
+      audioBlobUrl = URL.createObjectURL(blob);
+      player.src = audioBlobUrl;
+      player.currentTime = 0;
+      $("seek").value = 0;
+      $("replayTime").textContent = "0:00";
+      $("playBtn").textContent = "▶ Play";
+      resetPassCounts();
+      renderMarkers();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) { toast("Replay error"); }
+  }
+
+  function exitReplay() {
+    player.pause();
+    mode = "live";
+    $("replayPanel").style.display = "none";
+    $("livePanel").style.display = "block";
+  }
+
+  function clearedClasses() {
+    return [...document.querySelectorAll("[data-clear]:checked")].map(cb => cb.dataset.clear);
+  }
+  function resetPassCounts() {
+    ["kick", "hat", "drop", "strobe"].forEach(c => $("c_" + c).textContent = "0");
+  }
+  function updatePassCounts() {
+    const cnt = { kick: 0, hat: 0, drop: 0, strobe: 0 };
+    replay.events.forEach(e => cnt[e.label]++);
+    for (const k in cnt) $("c_" + k).textContent = cnt[k];
+  }
+  function replayTap(label) {
+    replay.events.push({ t: player.currentTime, label });
+    updatePassCounts();
+    renderMarkers();
+  }
+  function renderMarkers() {
+    const dur = (replay.duration && isFinite(replay.duration)) ? replay.duration
+              : (player.duration || 1);
+    const cleared = new Set(clearedClasses());
+    let html = "";
+    for (const cls of ["kick", "hat", "drop", "strobe"]) {
+      if (cleared.has(cls)) continue;
+      for (const t of (replay.existing[cls] || []))
+        html += `<div class="tick ${cls}" style="left:${(t / dur * 100).toFixed(2)}%"></div>`;
+    }
+    for (const e of replay.events)
+      html += `<div class="tick pass" style="left:${(e.t / dur * 100).toFixed(2)}%"></div>`;
+    $("markers").innerHTML = html;
+  }
+
+  $("playBtn").onclick = () => {
+    if (player.paused) { player.play(); $("playBtn").textContent = "❚❚ Pause"; }
+    else { player.pause(); $("playBtn").textContent = "▶ Play"; }
+  };
+  player.addEventListener("timeupdate", () => {
+    const dur = player.duration || replay.duration || 1;
+    $("seek").value = Math.round(player.currentTime / dur * 1000);
+    $("replayTime").textContent = fmtTime(player.currentTime);
+  });
+  player.addEventListener("ended", () => { $("playBtn").textContent = "▶ Play"; });
+  player.addEventListener("loadedmetadata", () => {
+    if (!replay.duration || !isFinite(replay.duration)) replay.duration = player.duration;
+    renderMarkers();
+  });
+  $("seek").addEventListener("input", () => {
+    const dur = player.duration || replay.duration || 1;
+    player.currentTime = ($("seek").value / 1000) * dur;
+    $("replayTime").textContent = fmtTime(player.currentTime);
+  });
+  document.querySelectorAll("[data-clear]").forEach(cb =>
+    cb.addEventListener("change", renderMarkers));
+  $("replayExit").onclick = exitReplay;
+  $("resetPassBtn").onclick = () => { replay.events = []; resetPassCounts(); renderMarkers(); };
+  $("saveOverdubBtn").onclick = async () => {
+    if (!replay.sid) return;
+    try {
+      const r = await fetch(`/sessions/${replay.sid}/overdub`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ events: replay.events, clear: clearedClasses() }),
+      });
+      const d = await r.json();
+      if (!d.ok) { toast("Overdub failed: " + (d.error || "?")); return; }
+      const c = d.counts;
+      toast(`Saved pass · now ${c.kick} kick / ${c.hat} hat / ${c.drop} drop / ${c.strobe} strobe`);
+      loadLibrary();
+      exitReplay();
+    } catch (e) { toast("Overdub request failed"); }
+  };
+
+  // Blur buttons after a click so SPACE/ENTER taps don't re-activate them.
+  document.querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => b.blur()));
+
+  connect();
+  loadLibrary();
+})();
+</script>
+</body>
+</html>
