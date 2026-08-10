@@ -60,6 +60,21 @@ SEGMENTS = [
 #   Strip 6: treble
 #   Strip 7: air / high treble
 
+# ── Triangle strip (second WLED device, over the DJ booth) ────────────
+# A separate ESP running WLED, independent of the 8-strip ceiling rig at
+# WLED_IP. It's a distinct shape (a triangle over the booth), so rather than
+# pretend it's strip #9 wired in sequence it gets its OWN WLEDController and a
+# dedicated renderer (effects/triangle.py) that paints it every frame from the
+# same analyzed audio as the main effect — beat flashes, a pulse lapping the
+# perimeter, build ramps, drop bursts — so it stays coherent with the ceiling
+# whatever effect is selected (including wled_builtin). It reuses the shared
+# realtime transport (OUTPUT_PROTOCOL / DDP_PORT / WLED_REALTIME_UDP_PORT) and
+# WLED_HTTP_PORT, just aimed at TRIANGLE_WLED_IP.
+# NOTE: not 192.168.0.101 — that IP is the Art-Net→DMX adapter (ARTNET_IP).
+TRIANGLE_ENABLED = True
+TRIANGLE_WLED_IP = "192.168.0.100"   # ESP running WLED for the booth triangle
+TRIANGLE_LEDS = 1014                  # LEDs around the triangle perimeter
+
 # ── Audio capture / analysis ──────────────────────────────────────────
 SAMPLE_RATE = 44100
 HOP_SIZE = 512                   # PyAudio frames_per_buffer; ~11.6 ms @ 44.1k
@@ -308,6 +323,97 @@ TRAINING_DATA_DIR = "training_data"   # session library root
 MODELS_DIR = "models"             # trained checkpoints land here
 MUSIC_DIR = "music"               # fetch_songs.py downloads land here before
                                   # autolabel.py turns them into sessions
+
+# ══════════════════════════════════════════════════════════════════════
+# DMX / Art-Net rig: 12 moving heads (+ 2 lasers, TODO) — an EDM light show
+# ══════════════════════════════════════════════════════════════════════
+# Off until you set ARTNET_IP and the patch below. The show runs alongside
+# the LED effects in soundserver, reading the same analyzed audio; scenes are
+# triggered as a cue list (dashboard MOVERS bar / Shift+digit keys) and modulate
+# themselves from the ROBUST audio signals (build_intensity, section, band
+# energy, the pulse follower, BeatClock only when confident) — not is_beat,
+# since beat extraction is still unreliable.
+DMX_ENABLED = True               # moving-head show runs inside soundserver
+ARTNET_IP = "192.168.0.101"      # the ESP Art-Net→DMX adapter wired to the
+                                 # fixtures (NOT the Pi/QLC+ at .107 — QLC+
+                                 # just forwards to this adapter). Unicast here
+                                 # keeps our Art-Net off the WLED ESP.
+# Fallback if this IP is wrong: "192.168.0.255" (subnet broadcast) is proven to
+# reach the adapter, but also sprays the WLED ESP — prefer the exact IP.
+# NOTE: only ONE Art-Net source may drive the adapter at a time. Turn OFF QLC+'s
+# Art-Net output (or close QLC+) before running soundserver.py / dmx_calibrate.py.
+ARTNET_PORT = 6454               # standard Art-Net UDP port
+DMX_FPS = 40                     # DMX refresh rate (DMX512 tops out ~44 Hz)
+
+# ── Moving head: 120W white BEAM, 12-channel mode ─────────────────────
+# Channel map (1-based, from the fixture doc):
+#   1 pan  2 pan-fine  3 tilt  4 tilt-fine  5 speed  6 dimmer  7 strobe
+#   8 color-wheel  9 gobo  10 prism  11 auto-mode  12 reset
+# NOTE: single white LED — colour is an 8-slot WHEEL (ch 8), not RGB mixing.
+MH_CHANNELS = 12
+MH_PAN_RANGE_DEG = 540
+MH_TILT_RANGE_DEG = 180
+MH_SPEED = 0                     # ch5: 0 = fastest tracking on most heads, so
+                                 # our software LFOs control the motion smoothly
+MH_PAN_INVERT = False            # flip if a head pans mirror-image (calibrate)
+MH_TILT_INVERT = False
+MH_PAN_TILT_SWAP = False         # set True only if the fixture physically moves
+                                 # the WRONG axis (your clone wired pan/tilt
+                                 # motors opposite its own DMX chart)
+# Usable pan/tilt arc. Scenes emit 0..1 which maps into [MIN, MAX] — fractions
+# of the fixture's FULL mechanical range — so you aim beams at a useful arc
+# (sweep the floor, not the ceiling) and set where "centre" (scene 0.5) points.
+# Full range = 0.0/1.0. Find these in dmx_calibrate.py: move with p/t, then
+# pmin/pmax/tmin/tmax to record the edges; 'q' prints the values to paste.
+MH_PAN_MIN = 0.0
+MH_PAN_MAX = 1.0
+MH_TILT_MIN = 0.0
+MH_TILT_MAX = 1.0
+MH_STROBE_MIN = 20               # ch7 value where the fixture's strobe begins
+                                 # (0 = open/no strobe); recalibrate to yours
+
+# Colour-wheel slots — APPROXIMATE centres (0-127), 8 presets evenly spaced.
+# Recalibrate to your fixture's actual wheel order; names are what scenes ask for.
+MH_COLORS = {
+    "red": 16,
+    "green": 32,
+    "blue": 48,
+    "magenta": 64,
+    "yellow": 80,
+    "orange": 96,
+    "cyan": 112,
+}
+# Gobo slots (0-127): open + a few patterns. Recalibrate as needed.
+MH_GOBOS = {"open": 0, "dots": 20, "lines": 40, "break": 60, "star": 80}
+
+# ── Patch table ───────────────────────────────────────────────────────
+# One row per fixture: (name, ART-NET universe, start_channel[1-based], zone).
+# The universe field is the ART-NET universe number (0-based). QLC+'s
+# "Universe 1" is Art-Net universe 0 — confirmed by the broadcast scan — so
+# these use 0. The 8 booth heads (12-ch beam) are at ch 300-395, LEFT→RIGHT
+# from the booth's view so scene fans read correctly. The 4 middle heads are a
+# DIFFERENT 11-channel model at ch 400-443 — DISABLED until their DMX chart is
+# provided (they'd need a separate fixture class; the 12-ch map would be wrong).
+DMX_MOVING_HEADS = [
+    ("booth1", 0, 300, "booth"),   # leftmost
+    ("booth2", 0, 312, "booth"),
+    ("booth3", 0, 324, "booth"),
+    ("booth4", 0, 336, "booth"),
+    ("booth5", 0, 348, "booth"),
+    ("booth6", 0, 360, "booth"),
+    ("booth7", 0, 372, "booth"),
+    ("booth8", 0, 384, "booth"),   # rightmost
+    # ── Middle 4 (11-ch, different model) — enable once specs are in ──
+    # ("mid1", 0, 400, "middle"),
+    # ("mid2", 0, 411, "middle"),
+    # ("mid3", 0, 422, "middle"),
+    # ("mid4", 0, 433, "middle"),
+]
+
+DMX_DEFAULT_SCENE = "ambient_wash"   # scene on startup
+
+# ── Lasers (2×, DMX) — TODO when docs arrive ──────────────────────────
+# DMX_LASERS = [("laser_l", 1, 460, ...), ...]   # add channel map + patch later
 
 # ── Logging ───────────────────────────────────────────────────────────
 LOG_LEVEL = "INFO"               # DEBUG, INFO, WARNING, ERROR

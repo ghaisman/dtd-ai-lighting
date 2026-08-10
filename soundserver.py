@@ -1133,8 +1133,15 @@ class WLEDController:
     # then RGB triplets. Standard MTU caps us at 489 LEDs/packet.
     _DNRGB_MAX_LEDS = 489
 
-    def __init__(self) -> None:
-        self.base = f"http://{cfg.WLED_IP}:{cfg.WLED_HTTP_PORT}/json"
+    def __init__(self, ip: Optional[str] = None,
+                 num_strips: Optional[int] = None,
+                 label: str = "main") -> None:
+        # Defaults target the main ceiling rig; pass ip/num_strips to drive a
+        # second device (e.g. the booth triangle) from its own instance.
+        self._ip = ip or cfg.WLED_IP
+        self._num_strips = cfg.NUM_STRIPS if num_strips is None else int(num_strips)
+        self._label = label
+        self.base = f"http://{self._ip}:{cfg.WLED_HTTP_PORT}/json"
         self._session = requests.Session()
         # Maxsize=1 keeps only the freshest pixel buffer; older ones drop.
         self._queue: "queue.Queue[dict]" = queue.Queue(maxsize=2)
@@ -1148,14 +1155,14 @@ class WLEDController:
             self._rt_sock.setsockopt(socket.IPPROTO_IP, socket.IP_TOS, 0xB8)
         except OSError:
             pass
-        self._rt_target = (cfg.WLED_IP, cfg.WLED_REALTIME_UDP_PORT)
+        self._rt_target = (self._ip, cfg.WLED_REALTIME_UDP_PORT)
         self._rt_timeout = max(1, min(255, int(cfg.REALTIME_TIMEOUT_S)))
         self._protocol = getattr(cfg, "OUTPUT_PROTOCOL", "dnrgb").lower()
-        self._ddp_target = (cfg.WLED_IP, getattr(cfg, "DDP_PORT", 4048))
+        self._ddp_target = (self._ip, getattr(cfg, "DDP_PORT", 4048))
         self._ddp_seq = 0
         self._pkt_gap = max(0.0, float(getattr(cfg, "REALTIME_PACKET_GAP_S", 0.0)))
-        log.info("Realtime pixel transport: %s (packet gap %.1f ms)",
-                 self._protocol.upper(), self._pkt_gap * 1000)
+        log.info("WLED[%s] %s realtime pixel transport: %s (packet gap %.1f ms)",
+                 self._label, self._ip, self._protocol.upper(), self._pkt_gap * 1000)
         # Reachability is updated by the worker (on POST success/fail) and by
         # a small background probe thread; the public reachable() is non-blocking.
         self._reachable = False
@@ -1258,9 +1265,14 @@ class WLEDController:
         ]
         self._enqueue({"seg": seg_list})
 
+    def set_power(self, on: bool) -> None:
+        """Turn the whole device on/off via the JSON API. Persists after the
+        realtime override times out (used to park the triangle when disabled)."""
+        self._enqueue({"on": bool(on)})
+
     def select_wled_builtin(self, fx_id: int = 11) -> None:
         """Hand control back to WLED's own audio-reactive effect (UDP-driven)."""
-        seg_list = [{"id": i, "fx": fx_id} for i in range(cfg.NUM_STRIPS)]
+        seg_list = [{"id": i, "fx": fx_id} for i in range(self._num_strips)]
         self._enqueue({"seg": seg_list})
 
     def reachable(self) -> bool:
@@ -1312,10 +1324,17 @@ class WLEDController:
 # Effect runner thread
 # ──────────────────────────────────────────────────────────────────────
 class EffectRunner(threading.Thread):
-    def __init__(self, shared: SharedState, wled: WLEDController) -> None:
+    def __init__(self, shared: SharedState, wled: WLEDController,
+                 triangle: Optional[object] = None) -> None:
         super().__init__(daemon=True, name="EffectRunner")
         self.shared = shared
         self.wled = wled
+        # Booth triangle (second WLED). Driven every frame alongside the main
+        # effect from the same AudioState so its look stays coherent with the
+        # ceiling regardless of which effect (or wled_builtin) is selected.
+        # Runtime-toggleable from the dashboard (disable → park it dark).
+        self._triangle = triangle
+        self._triangle_enabled = triangle is not None
         self._stop = threading.Event()
         self._current_name: Optional[str] = None
         self._current: Optional[object] = None
@@ -1328,6 +1347,11 @@ class EffectRunner(threading.Thread):
         self._berserk = BerserkDrop(wled, cfg)
         self._berserk_until = -1.0
         self._berserk_active = False
+        if self._triangle is not None:
+            try:
+                self._triangle.on_enter()
+            except Exception as e:
+                log.exception("Triangle on_enter failed: %s", e)
         self.set_effect(cfg.DEFAULT_EFFECT)
 
     def stop(self) -> None:
@@ -1369,6 +1393,35 @@ class EffectRunner(threading.Thread):
     def current_name(self) -> Optional[str]:
         return self._current_name
 
+    # ── Booth triangle enable/disable (dashboard toggle) ─────────────────
+    def triangle_available(self) -> bool:
+        """True if a triangle device is configured (regardless of on/off)."""
+        return self._triangle is not None
+
+    def triangle_enabled(self) -> bool:
+        """True if the triangle is configured AND currently being driven."""
+        return self._triangle is not None and self._triangle_enabled
+
+    def set_triangle_enabled(self, on: bool) -> Optional[bool]:
+        """Enable/disable the booth triangle at runtime. Returns the new state,
+        or None if no triangle is configured. Disabling parks it dark (a black
+        frame + power-off); enabling resets it and resumes rendering."""
+        if self._triangle is None:
+            return None
+        on = bool(on)
+        with self._lock:
+            self._triangle_enabled = on
+        try:
+            if on:
+                self._triangle.wled.set_power(True)
+                self._triangle.on_enter()
+            else:
+                self._triangle.blackout()
+        except Exception as e:
+            log.exception("Triangle %s failed: %s", "enable" if on else "disable", e)
+        log.info("Booth triangle %s", "enabled" if on else "disabled")
+        return on
+
     def trigger_drop(self) -> None:
         """Manual 'D' button: overlay the berserk burst for BERSERK_DROP_S,
         regardless of the selected effect."""
@@ -1409,10 +1462,13 @@ class EffectRunner(threading.Thread):
             with self._lock:
                 effect = self._berserk if berserk else self._current
                 name = "berserk_drop" if berserk else self._current_name
-            if effect is None:
-                time.sleep(0.05)
-                continue
-            fps = cfg.EFFECT_HTTP_FPS.get(name, getattr(cfg, "DEFAULT_EFFECT_FPS", 30))
+            # Frame rate follows the active effect; when control is handed to
+            # WLED's own audio effects (effect is None) idle at 20 fps so the
+            # triangle renderer still gets regular frames.
+            if effect is not None:
+                fps = cfg.EFFECT_HTTP_FPS.get(name, getattr(cfg, "DEFAULT_EFFECT_FPS", 30))
+            else:
+                fps = 20
             period = 1.0 / max(1, fps)
             t0 = time.perf_counter()
             state = self.shared.snapshot()
@@ -1426,10 +1482,17 @@ class EffectRunner(threading.Thread):
                 if abs(target - self._last_sched_target) > 0.2:
                     state.is_beat_scheduled = True
                     self._last_sched_target = target
-            try:
-                effect.update(state)
-            except Exception as e:
-                log.exception("Effect %s update error: %s", name, e)
+            if effect is not None:
+                try:
+                    effect.update(state)
+                except Exception as e:
+                    log.exception("Effect %s update error: %s", name, e)
+            # ── Booth triangle (second WLED): same state, every frame ────
+            if self._triangle is not None and self._triangle_enabled:
+                try:
+                    self._triangle.update(state)
+                except Exception as e:
+                    log.exception("Triangle update error: %s", e)
             elapsed = time.perf_counter() - t0
             time.sleep(max(0.0, period - elapsed))
         log.info("EffectRunner thread exiting.")
@@ -1439,7 +1502,8 @@ class EffectRunner(threading.Thread):
 # Dashboard (FastAPI + WebSocket)
 # ──────────────────────────────────────────────────────────────────────
 def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
-             analyzer: "AudioAnalyzer", capture: "AudioCapture") -> FastAPI:
+             analyzer: "AudioAnalyzer", capture: "AudioCapture",
+             dmx_show=None, triangle_wled: Optional[WLEDController] = None) -> FastAPI:
     here = Path(__file__).parent
     dash_dir = here / "dashboard"
 
@@ -1465,8 +1529,14 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "effect": runner.current_name(),
             "available_effects": list(EFFECTS.keys()) + ["wled_builtin"],
             "wled_reachable": wled.reachable(),
+            "triangle_available": triangle_wled is not None,
+            "triangle_on": runner.triangle_enabled(),
+            "triangle_reachable": triangle_wled.reachable() if triangle_wled else None,
             "bpm": s.bpm,
             "confidence": s.confidence,
+            "dmx_enabled": dmx_show is not None,
+            "dmx_scenes": dmx_show.scene_list() if dmx_show else [],
+            "dmx_scene": dmx_show.current_scene() if dmx_show else None,
         }
 
     @app.post("/manual_drop")
@@ -1474,6 +1544,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         analyzer.register_manual_drop()
         runner.trigger_drop()
         return {"ok": True}
+
+    @app.post("/dmx_scene/{name}")
+    async def dmx_scene(name: str):
+        if dmx_show is None:
+            return {"ok": False, "error": "DMX disabled"}
+        return {"ok": dmx_show.set_scene(name), "dmx_scene": dmx_show.current_scene()}
 
     @app.post("/effect/{name}")
     async def set_effect(name: str):
@@ -1484,6 +1560,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
     async def set_audio_source(source: str):
         ok = capture.set_source(source)
         return {"ok": ok, "audio_source": capture.source}
+
+    @app.post("/triangle/{state}")
+    async def set_triangle(state: str):
+        on = state.lower() in ("on", "1", "true", "enable", "enabled")
+        result = runner.set_triangle_enabled(on)
+        return {"ok": result is not None, "triangle_on": runner.triangle_enabled()}
 
     @app.websocket("/ws")
     async def ws_stream(ws: WebSocket):
@@ -1543,6 +1625,10 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                     "audio_source": s.audio_source,
                     "effect": runner.current_name(),
                     "wled_reachable": wled.reachable(),
+                    "triangle_reachable": (triangle_wled.reachable()
+                                           if triangle_wled else None),
+                    "triangle_available": triangle_wled is not None,
+                    "triangle_on": runner.triangle_enabled(),
                 }
                 await ws.send_text(json.dumps(payload))
                 # Allow command messages to interleave.
@@ -1562,8 +1648,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                             runner.trigger_drop()
                         elif mtype == "toggle_mode":
                             runner.toggle_mode()
+                        elif mtype == "dmx_scene" and dmx_show is not None:
+                            dmx_show.set_scene(str(data.get("name", "")))
                         elif mtype == "set_audio_source":
                             capture.set_source(str(data.get("source", "")))
+                        elif mtype == "set_triangle":
+                            runner.set_triangle_enabled(bool(data.get("enabled", True)))
                     except (json.JSONDecodeError, AttributeError):
                         pass
                 except asyncio.TimeoutError:
@@ -1596,7 +1686,24 @@ def main() -> int:
     capture = AudioCapture(audio_q, analyzer=analyzer, source=cfg.AUDIO_SOURCE)
     sender = UDPSender(shared)
     wled = WLEDController()
-    runner = EffectRunner(shared, wled)
+
+    # ── Booth triangle (optional second WLED device) ────────────────────
+    triangle_wled: Optional[WLEDController] = None
+    triangle_renderer = None
+    if getattr(cfg, "TRIANGLE_ENABLED", False):
+        try:
+            triangle_wled = WLEDController(
+                ip=cfg.TRIANGLE_WLED_IP, num_strips=1, label="triangle")
+            from effects.triangle import TriangleRenderer
+            triangle_renderer = TriangleRenderer(triangle_wled, cfg)
+            log.info("Booth triangle enabled → %s (%d LEDs)",
+                     cfg.TRIANGLE_WLED_IP, cfg.TRIANGLE_LEDS)
+        except Exception as e:
+            log.error("Triangle init failed (%s) — continuing without it.", e)
+            triangle_wled = None
+            triangle_renderer = None
+
+    runner = EffectRunner(shared, wled, triangle=triangle_renderer)
     sender.runner = runner   # let the V2 sender pause itself during Python effects
 
     try:
@@ -1610,7 +1717,19 @@ def main() -> int:
     sender.start()
     runner.start()
 
-    app = make_app(shared, runner, wled, analyzer, capture)
+    # ── DMX / Art-Net moving-head show (optional) ────────────────────
+    dmx_show = None
+    if getattr(cfg, "DMX_ENABLED", False):
+        try:
+            from dmx.show import DMXShow
+            dmx_show = DMXShow(shared)
+            dmx_show.start()
+        except Exception as e:
+            log.error("DMX show failed to start (%s) — continuing without it.", e)
+            dmx_show = None
+
+    app = make_app(shared, runner, wled, analyzer, capture, dmx_show,
+                   triangle_wled)
 
     import uvicorn  # local import so module import is cheap
 
@@ -1632,7 +1751,11 @@ def main() -> int:
         sender.stop()
         analyzer.stop()
         wled.stop()
+        if triangle_wled is not None:
+            triangle_wled.stop()
         capture.stop()
+        if dmx_show is not None:
+            dmx_show.stop()
         # Brief grace period for threads to exit.
         time.sleep(0.2)
     return 0

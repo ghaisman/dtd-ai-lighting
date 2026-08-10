@@ -400,6 +400,31 @@
   }
   .src-chip.mic:hover { background: rgba(255,184,77,0.12); }
 
+  /* ── Triangle strip toggle chip (header) ────────────────────────── */
+  .tri-chip {
+    cursor: pointer;
+    user-select: none;
+    padding: 3px 10px;
+    border: 1px solid var(--phosphor-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: var(--phosphor);
+    background: #050a07;
+    text-transform: uppercase;
+    transition: background 0.1s, border-color 0.1s, color 0.1s;
+  }
+  .tri-chip:hover {
+    border-color: var(--phosphor);
+    background: rgba(45,255,127,0.08);
+  }
+  .tri-chip.off {
+    color: #4a5a50;
+    border-color: #23302a;
+    background: #050a07;
+  }
+  .tri-chip.off:hover { background: rgba(255,255,255,0.05); }
+
   /* Manual drop button — red, punchy */
   .drop-btn {
     cursor: pointer; user-select: none;
@@ -479,6 +504,35 @@
     font-weight: 300;
   }
 
+  /* ── DMX movers scene bar (amber, distinct from green effects) ──── */
+  .effects { grid-row: 2 / 3; }
+  .movers {
+    grid-column: 1 / 3;
+    grid-row: 3 / 4;
+    overflow: hidden;
+  }
+  .movers .title::after { content: ""; }
+  .movers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px; overflow: auto; padding-right: 4px;
+  }
+  .mv {
+    background: #000; border: 1px solid #4a3410; color: var(--amber);
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em;
+    padding: 10px 10px 9px; cursor: pointer; text-align: left;
+    text-transform: uppercase; transition: background .12s, border-color .12s, color .12s;
+  }
+  .mv:hover { background: rgba(255,184,77,0.08); border-color: var(--amber);
+              box-shadow: 0 0 6px rgba(255,184,77,0.4); }
+  .mv.active { background: rgba(255,184,77,0.15); border-color: var(--amber);
+               color: #ffd9a0; box-shadow: 0 0 10px rgba(255,184,77,0.5); }
+  .mv .num { display: block; font-size: 9px; color: #6b5220; letter-spacing: 0.3em; }
+  .mv.active .num { color: var(--amber); }
+
+  /* When DMX is on, make room for the movers row. */
+  main.has-dmx { grid-template-rows: 1fr 0.5fr 0.4fr; }
+
   /* ── Beat flash overlay ─────────────────────────────────────────── */
   .beat-flash {
     position: fixed; inset: 0;
@@ -520,6 +574,7 @@
     <span class="conn">
       <span class="drop-btn" id="dropBtn" title="manual drop — go berserk (key: D)">⚡ DROP</span>
       <span class="src-chip" id="srcChip" title="toggle audio source (key: M) — SYS=loopback, MIC=room input">SRC: SYS</span>
+      <span class="tri-chip" id="triChip" title="toggle the booth triangle strip" style="display:none">△ TRI: ON</span>
       <span><span class="dot" id="wsDot"></span>WS</span>
       <span><span class="dot" id="wledDot"></span>WLED</span>
     </span>
@@ -617,10 +672,17 @@
       <div class="effects-grid" id="efxGrid"></div>
     </section>
 
+    <!-- DMX MOVING-HEAD SCENES (hidden until DMX enabled) -->
+    <section class="panel movers" id="moversPanel" style="display:none">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[SHIFT+1–8]">MOVERS · <span id="moverScene">—</span></div>
+      <div class="movers-grid" id="moversGrid"></div>
+    </section>
+
     <footer>
       <span id="footStat">STATUS: BOOTING…</span>
       <span id="footDev">DEV: —</span>
-      <span>KEYS: ←/→/SPACE = TAP · D = DROP · V = VARIANT · A = AUTO · 1–9 = EFX · J = JAM (QWERTYUI pads) · P = PULSE · 0 = WLED · M = MIC/SYS</span>
+      <span>KEYS: ←/→/SPACE = TAP · D = DROP · V = VARIANT · 1–9 = EFX · SHIFT+1–8 = MOVERS · J = JAM · P = PULSE · A = AUTO · 0 = WLED · M = MIC/SYS</span>
     </footer>
   </main>
 
@@ -702,6 +764,7 @@
   const footStat = document.getElementById("footStat");
   const footDev = document.getElementById("footDev");
   const srcChip = document.getElementById("srcChip");
+  const triChip = document.getElementById("triChip");
   const beatDotA = document.getElementById("beatDotA");
   const beatDotK = document.getElementById("beatDotK");
   const beatDotH = document.getElementById("beatDotH");
@@ -976,6 +1039,26 @@
 
   srcChip.addEventListener("click", toggleAudioSource);
 
+  // ── Booth triangle enable/disable chip ────────────────────────────
+  // Hidden until /status reports a triangle device is configured.
+  let triangleAvailable = false;
+  let triangleOn = true;
+  function updateTriChip() {
+    triChip.style.display = triangleAvailable ? "" : "none";
+    triChip.textContent = "△ TRI: " + (triangleOn ? "ON" : "OFF");
+    triChip.classList.toggle("off", !triangleOn);
+  }
+  function setTriangle(on) {
+    triangleOn = on;                    // optimistic — server confirms via WS
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify({ type: "set_triangle", enabled: on }));
+    } else {
+      fetch("/triangle/" + (on ? "on" : "off"), { method: "POST" }).catch(() => {});
+    }
+    updateTriChip();
+  }
+  triChip.addEventListener("click", () => setTriangle(!triangleOn));
+
   // ── Manual drop ("D") — go berserk on command ─────────────────────
   const dropBtn = document.getElementById("dropBtn");
   function sendManualDrop() {
@@ -1018,6 +1101,11 @@
       ev.preventDefault();
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "toggle_mode" }));
       return;
+    }
+    // Shift+1..8 fire DMX moving-head scenes (ev.code = DigitN with Shift).
+    if (ev.shiftKey && /^Digit[1-9]$/.test(ev.code) && dmxScenes.length) {
+      const idx = parseInt(ev.code.slice(5), 10) - 1;
+      if (idx < dmxScenes.length) { ev.preventDefault(); selectScene(dmxScenes[idx]); return; }
     }
     // M toggles audio source (system loopback ↔ mic input).
     if (ev.key === "m" || ev.key === "M") {
@@ -1145,11 +1233,61 @@
       // WLED reach
       wledDot.classList.toggle("ok", !!data.wled_reachable);
 
+      // Booth triangle — server is the source of truth for availability + state.
+      if (typeof data.triangle_available === "boolean"
+          && data.triangle_available !== triangleAvailable) {
+        triangleAvailable = data.triangle_available;
+        updateTriChip();
+      }
+      if (typeof data.triangle_on === "boolean" && data.triangle_on !== triangleOn) {
+        triangleOn = data.triangle_on;
+        updateTriChip();
+      }
+
       // Effect tracking
       if (data.effect && data.effect !== currentEffect) {
         setActiveEffect(data.effect);
       }
     });
+  }
+
+  // ── DMX moving-head scenes ──────────────────────────────────────────
+  const moversPanel = document.getElementById("moversPanel");
+  const moversGrid = document.getElementById("moversGrid");
+  const moverSceneEl = document.getElementById("moverScene");
+  let dmxScenes = [];
+  let currentScene = null;
+
+  function buildMoversGrid(list) {
+    dmxScenes = list.slice();
+    moversGrid.innerHTML = "";
+    list.forEach((name, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "mv" + (name === currentScene ? " active" : "");
+      btn.dataset.name = name;
+      const keyTag = idx < 9 ? `SH+${idx + 1}` : "";
+      btn.innerHTML = `<span class="num">${keyTag}</span>${name.replace(/_/g, " ")}`;
+      btn.onclick = () => selectScene(name);
+      moversGrid.appendChild(btn);
+    });
+  }
+  function setActiveScene(name) {
+    currentScene = name;
+    moverSceneEl.textContent = (name || "—").replace(/_/g, " ");
+    [...moversGrid.querySelectorAll(".mv")].forEach(b =>
+      b.classList.toggle("active", b.dataset.name === name));
+  }
+  function selectScene(name) {
+    setActiveScene(name);
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "dmx_scene", name }));
+    else fetch("/dmx_scene/" + encodeURIComponent(name), { method: "POST" }).catch(() => {});
+  }
+  function enableDmxUI(scenes, active) {
+    document.querySelector("main").classList.add("has-dmx");
+    moversPanel.style.display = "";
+    currentScene = active;
+    buildMoversGrid(scenes);
+    setActiveScene(active);
   }
 
   // Initial status fetch to populate effect list & current.
@@ -1159,6 +1297,10 @@
       currentEffect = s.effect;
       buildEfxGrid(s.available_effects || []);
       wledDot.classList.toggle("ok", !!s.wled_reachable);
+      triangleAvailable = !!s.triangle_available;
+      triangleOn = s.triangle_on !== false;
+      updateTriChip();
+      if (s.dmx_enabled) enableDmxUI(s.dmx_scenes || [], s.dmx_scene);
     })
     .catch(() => {
       buildEfxGrid(["auto_pilot","beat_flash","freq_bars","cascade","bass_kick","rainbow_rain","dual_pulse","note_fall","build_drop","strobe_drop","drop_wave","build_strobe","jam","stutter_pulse","wled_builtin"]);
