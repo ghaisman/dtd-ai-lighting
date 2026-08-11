@@ -15,11 +15,20 @@ coherent with the ceiling no matter which effect (or wled_builtin) is selected:
                (age of last_drop_t — matches the ceiling's drop effects and the
                manual "D" berserk overlay).
 
+When the EffectRunner hands us the Director's ShowFrame, two of those decisions
+stop being ours: the hue eases toward the PALETTE the whole room agreed on
+(chasing the melody instead made the triangle argue with the ceiling all night,
+which is the exact problem the Director exists to fix), and the drop burst runs
+for the room-wide envelope's hit+burst phases instead of a private 0.6 s guess.
+Everything else is unchanged, and with no frame (no Director, bench runs, the
+old call signature) the legacy behaviour is bit-for-bit intact.
+
 The triangle is treated as a single ring of cfg.TRIANGLE_LEDS pixels; set_pixels
 takes a (1, N, 3) buffer (the controller flattens it to the DDP/DNRGB stream).
 """
 from __future__ import annotations
 
+import colorsys
 import time
 
 import numpy as np
@@ -46,6 +55,32 @@ class TriangleRenderer(Effect):
         self._last_beat_t = 0.0
         self._beat_color = (255, 255, 255)
         self._hue = 0.0
+        # Palette hue memo: one name -> one hue, so the per-frame path is a
+        # dict compare instead of an import + colour conversion.
+        self._pal_name: str | None = None
+        self._pal_hue: float | None = None
+
+    # ── Palette anchor hue (the room's colour agreement) ─────────────────
+    def _palette_hue(self, frame) -> float | None:
+        """Hue of the palette's MID anchor — the middle of the gradient the
+        ceiling is painting, so the triangle lands in the same family instead
+        of on whichever end happens to be first. None = no usable palette,
+        caller falls back to the melody hue."""
+        name = str(getattr(frame, "palette", "") or "")
+        if name == self._pal_name:
+            return self._pal_hue
+        hue = None
+        try:
+            from show.palettes import PALETTES     # lazy: optional layer
+            p = PALETTES.get(name)
+            if p is not None:
+                r, g, b = p.led_gradient(0.5)
+                hue = float(colorsys.rgb_to_hsv(r / 255.0, g / 255.0,
+                                                b / 255.0)[0])
+        except Exception:  # noqa: BLE001 - colour is decoration, never fatal
+            hue = None
+        self._pal_name, self._pal_hue = name, hue
+        return hue
 
     def on_enter(self) -> None:
         # Blank the triangle (segment 0 on its own controller).
@@ -62,13 +97,16 @@ class TriangleRenderer(Effect):
         self.wled.set_power(False)
         self._last_beat_t = 0.0
 
-    def update(self, state: AudioState) -> None:
+    def update(self, state: AudioState, frame=None) -> None:
         now = time.perf_counter()
         n = self.n
 
-        # ── Hue eases toward the melody (falls back to the dominant peak) ─
-        pitch = state.melody_freq if state.melody_mag > 0 else state.fft_major_peak
-        target_hue = self.freq_to_hue(pitch)
+        # ── Hue target: the room's palette when there is one, else melody ─
+        target_hue = self._palette_hue(frame) if frame is not None else None
+        if target_hue is None:
+            pitch = (state.melody_freq if state.melody_mag > 0
+                     else state.fft_major_peak)
+            target_hue = self.freq_to_hue(pitch)
         # Shortest-path easing around the hue circle (no red↔violet snap).
         self._hue = (self._hue
                      + self.HUE_EASE * (((target_hue - self._hue + 0.5) % 1.0) - 0.5)) % 1.0
@@ -108,7 +146,18 @@ class TriangleRenderer(Effect):
                               dtype=np.float32) * (0.25 * bi)
 
         # ── Drop burst: white-hot strobe for a short window post-drop ────
-        if state.last_drop_t > 0.0:
+        # With a ShowFrame the window is the room's own hit+burst phases and
+        # the brightness is its envelope, so the triangle, the ceiling, the
+        # movers and the lasers come down together. Without one, the private
+        # DROP_BURST_S timer (unchanged legacy behaviour).
+        if frame is not None:
+            if str(getattr(frame, "drop_phase", "none")) in ("hit", "burst"):
+                drop_age = max(0.0, now - float(getattr(frame, "last_drop_t", 0.0)))
+                k = float(np.clip(getattr(frame, "drop_env", 1.0), 0.0, 1.0))
+                # ~20 Hz on/off within the burst so it reads as a drop, not a wash.
+                if int(drop_age * 40.0) % 2 == 0:
+                    strip += 255.0 * k
+        elif state.last_drop_t > 0.0:
             drop_age = now - state.last_drop_t
             if 0.0 <= drop_age < self.DROP_BURST_S:
                 k = 1.0 - drop_age / self.DROP_BURST_S

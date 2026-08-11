@@ -18,6 +18,14 @@ other effect and delegates each frame to the one that fits the music:
                 song starts on a fresh groove with a reshuffled order.
 
 The director itself never draws (except the idle breath) — it conducts.
+
+When the show Director is running, the EffectRunner pushes its ShowFrame in
+(set_show_frame) and two decisions get better: groove rotations land on PHRASE
+boundaries rather than on a stopwatch plus the next downbeat, and the arc hold
+follows the room-wide drop envelope (tail included) instead of a private
+AUTOPILOT_DROP_HOLD_S timer — so the ceiling stops cutting back to a groove
+while the movers and lasers are still coming down. Without a frame (or with an
+unreliable beat grid) the original timer behaviour is exactly what runs.
 """
 from __future__ import annotations
 
@@ -71,6 +79,16 @@ class AutoPilot(Effect):
         self._rotate_s = float(getattr(cfg, "AUTOPILOT_ROTATE_S", 45.0))
         self._silence_s = float(getattr(cfg, "AUTOPILOT_SILENCE_S", 3.0))
         self._drop_hold_s = float(getattr(cfg, "AUTOPILOT_DROP_HOLD_S", 3.0))
+        # Latest Director ShowFrame (None = no Director attached).
+        self._frame = None
+        self._phrase_seen: int | None = None
+
+    # ── Show director hook ────────────────────────────────────────────
+    def set_show_frame(self, frame) -> None:
+        """The EffectRunner pushes the Director's current ShowFrame here just
+        before update(). Frames are immutable and may be None; we only ever
+        read the one handed to us for this frame."""
+        self._frame = frame
 
     # ── Lifecycle ─────────────────────────────────────────────────────
     def on_enter(self) -> None:
@@ -124,10 +142,16 @@ class AutoPilot(Effect):
                 self._idle = False
             self._quiet_since = None
 
+        frame = self._frame
         drop_age = (now - state.last_drop_t
                     if state.last_drop_t > 0 else 1e9)
         in_arc = (state.section in ("build", "breakdown")
                   or drop_age < self._drop_hold_s)
+        if frame is not None and float(getattr(frame, "drop_env", 0.0)) > 0.0:
+            # The room-wide envelope outlives our 3 s hold (its tail runs to
+            # DROP_TAIL_S), and the whole point of the Director is that every
+            # surface lets go of the drop at the same moment.
+            in_arc = True
 
         if in_arc:
             # Builds, drops and breakdowns belong to the arc effect; it has
@@ -141,6 +165,17 @@ class AutoPilot(Effect):
                 # groove immediately.
                 self._arc_i = (self._arc_i + 1) % len(self.ARCS)
                 self._rotate_groove(now)
+            elif frame is not None and getattr(frame, "beat_reliable", False):
+                # Phrase-quantized variety: the cut lands where the music turns
+                # over, not AUTOPILOT_ROTATE_S after the last one. The timer is
+                # still the spacing rule — it just no longer picks the moment.
+                phrase = int(getattr(frame, "phrase_count", 0))
+                if self._phrase_seen is None:
+                    self._phrase_seen = phrase       # adopt: never rotate on
+                elif phrase != self._phrase_seen:    #   the first frame seen
+                    self._phrase_seen = phrase
+                    if now - self._last_rotate > self._rotate_s:
+                        self._rotate_groove(now)
             elif (now - self._last_rotate > self._rotate_s
                     and (state.beat_in_bar == 0
                          or state.grid_confidence < 0.2)):

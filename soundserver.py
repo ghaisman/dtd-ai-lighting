@@ -1161,6 +1161,14 @@ class WLEDController:
         self._ddp_target = (self._ip, getattr(cfg, "DDP_PORT", 4048))
         self._ddp_seq = 0
         self._pkt_gap = max(0.0, float(getattr(cfg, "REALTIME_PACKET_GAP_S", 0.0)))
+        # Show-wide output gain, refreshed each frame by the EffectRunner from
+        # the Director's ShowFrame. It is applied HERE, not inside the effects,
+        # because every effect calls set_pixels itself — this is the single
+        # point every pixel path (effects, the berserk overlay, the triangle)
+        # passes through, so neither the grand master nor a panic blackout can
+        # be bypassed by an effect that forgot about them.
+        self._master = 1.0
+        self._blackout = False
         log.info("WLED[%s] %s realtime pixel transport: %s (packet gap %.1f ms)",
                  self._label, self._ip, self._protocol.upper(), self._pkt_gap * 1000)
         # Reachability is updated by the worker (on POST success/fail) and by
@@ -1195,6 +1203,18 @@ class WLEDController:
         return -(-total // n)   # ceil(total / n)
 
     # ── Public API ────────────────────────────────────────────────────
+    def set_output_gain(self, master: float = 1.0, blackout: bool = False) -> None:
+        """Grand master + panic blackout for everything this controller sends.
+        Called once per frame by the EffectRunner; a bad value fails LOUD-safe
+        (full brightness) rather than dark, since silence on this path would be
+        indistinguishable from a crashed renderer."""
+        try:
+            m = float(master)
+        except (TypeError, ValueError):
+            m = 1.0
+        self._master = 0.0 if m < 0.0 else 1.0 if m > 1.0 else m
+        self._blackout = bool(blackout)
+
     def set_pixels(self, pixels: np.ndarray) -> None:
         """
         pixels: shape (NUM_STRIPS, LEDS_PER_STRIP, 3), uint8.
@@ -1210,6 +1230,12 @@ class WLEDController:
         to pace at the packet level.
         """
         flat = np.ascontiguousarray(pixels, dtype=np.uint8).reshape(-1, 3)
+        # Grand master / blackout, applied to the finished frame right before
+        # it goes on the wire (see set_output_gain).
+        if self._blackout:
+            flat = np.zeros_like(flat)
+        elif self._master < 0.999:
+            flat = (flat * self._master).astype(np.uint8)
         if self._protocol == "ddp":
             self._send_ddp(flat)
             return
@@ -1325,10 +1351,14 @@ class WLEDController:
 # ──────────────────────────────────────────────────────────────────────
 class EffectRunner(threading.Thread):
     def __init__(self, shared: SharedState, wled: WLEDController,
-                 triangle: Optional[object] = None) -> None:
+                 triangle: Optional[object] = None,
+                 director: Optional[object] = None) -> None:
         super().__init__(daemon=True, name="EffectRunner")
         self.shared = shared
         self.wled = wled
+        # Show director (show/director.py). Optional: without one the LED side
+        # runs exactly as it did before the show layer existed.
+        self.director = director
         # Booth triangle (second WLED). Driven every frame alongside the main
         # effect from the same AudioState so its look stays coherent with the
         # ceiling regardless of which effect (or wled_builtin) is selected.
@@ -1472,6 +1502,20 @@ class EffectRunner(threading.Thread):
             period = 1.0 / max(1, fps)
             t0 = time.perf_counter()
             state = self.shared.snapshot()
+            # ── Show frame: snapshot ONCE per frame ──────────────────────
+            # Every consumer below reads the same immutable frame, so the
+            # master the triangle used can't differ from the one the ceiling
+            # used, and a mid-frame panic can't half-apply.
+            frame = (self.director.snapshot()
+                     if self.director is not None else None)
+            master = float(frame.grand_master) if frame is not None else 1.0
+            blackout = bool(frame.blackout) if frame is not None else False
+            self.wled.set_output_gain(master, blackout)
+            if self._triangle is not None:
+                try:
+                    self._triangle.wled.set_output_gain(master, blackout)
+                except AttributeError:
+                    pass
             # ── Predictive beat scheduling ───────────────────────────────
             # If the next grid beat lands before our next frame (plus the
             # send/render latency), flag it NOW — the packet arrives at the
@@ -1483,6 +1527,14 @@ class EffectRunner(threading.Thread):
                     state.is_beat_scheduled = True
                     self._last_sched_target = target
             if effect is not None:
+                if name == "auto_pilot":
+                    # auto_pilot is the only LED effect that CONDUCTS, so it is
+                    # the only one that needs the phrase clock and the drop
+                    # envelope; the rest stay pure AudioState renderers.
+                    try:
+                        effect.set_show_frame(frame)
+                    except AttributeError:
+                        pass
                 try:
                     effect.update(state)
                 except Exception as e:
@@ -1490,7 +1542,7 @@ class EffectRunner(threading.Thread):
             # ── Booth triangle (second WLED): same state, every frame ────
             if self._triangle is not None and self._triangle_enabled:
                 try:
-                    self._triangle.update(state)
+                    self._triangle.update(state, frame)
                 except Exception as e:
                     log.exception("Triangle update error: %s", e)
             elapsed = time.perf_counter() - t0
@@ -1501,11 +1553,92 @@ class EffectRunner(threading.Thread):
 # ──────────────────────────────────────────────────────────────────────
 # Dashboard (FastAPI + WebSocket)
 # ──────────────────────────────────────────────────────────────────────
+def _flag(v) -> bool:
+    """REST path flag: /show/arm/1, /show/arm/on, /show/arm/true all arm."""
+    return str(v).strip().lower() in ("1", "on", "true", "yes", "arm", "armed",
+                                      "enable", "enabled")
+
+
+def _auto_name(v):
+    """Override names: "auto" (REST) and null / "" (WS) all mean "back to
+    automatic", i.e. the None the Director's setters expect."""
+    if v is None:
+        return None
+    s = str(v).strip()
+    return None if (s == "" or s.lower() in ("auto", "none", "clear")) else s
+
+
 def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
              analyzer: "AudioAnalyzer", capture: "AudioCapture",
-             dmx_show=None, triangle_wled: Optional[WLEDController] = None) -> FastAPI:
+             dmx_show=None, triangle_wled: Optional[WLEDController] = None,
+             director=None) -> FastAPI:
     here = Path(__file__).parent
     dash_dir = here / "dashboard"
+
+    # ── Show registries ──────────────────────────────────────────────────
+    # Constant for the life of the process, so they are resolved once here and
+    # shipped on /status only. The 30 Hz WS payload carries the live scalars
+    # alone — re-sending four static name lists thirty times a second is pure
+    # bandwidth, and the dashboard builds its grids once at load.
+    show_lists = {"laser_cues": [], "mover_programs": [], "palettes": [],
+                  "looks": []}
+    if director is not None:
+        try:
+            from dmx.laser import CUE_ORDER
+            from dmx.mover_programs import PROGRAM_ORDER
+            from show.director import LOOK_ORDER
+            from show.palettes import PALETTE_ORDER
+            show_lists = {
+                "laser_cues": list(CUE_ORDER),
+                "mover_programs": list(PROGRAM_ORDER),
+                "palettes": list(PALETTE_ORDER),
+                "looks": list(LOOK_ORDER),
+            }
+        except Exception as e:
+            log.error("Show registries unavailable for /status: %s", e)
+
+    def show_state() -> Optional[dict]:
+        """Live show scalars — cheap enough for the 30 Hz WS loop (no numpy,
+        no lists). None when no Director is running, which is how the
+        dashboard knows to hide the SHOW strip entirely."""
+        if director is None:
+            return None
+        f = director.snapshot()
+        return {
+            "look": f.look,
+            "palette": f.palette,
+            "energy": round(float(f.energy), 4),
+            "mode": f.mode,
+            "mover_program": f.mover_program,
+            "laser_cue": f.laser_cue,
+            "mover_override": f.mover_override,
+            "laser_override": f.laser_override,
+            "laser_armed": bool(f.laser_armed),
+            "grand_master": round(float(f.grand_master), 4),
+            "blackout": bool(f.blackout),
+            "phrase_count": int(f.phrase_count),
+            "beat_reliable": bool(f.beat_reliable),
+        }
+
+    def show_full() -> Optional[dict]:
+        """Scalars + the static registries (for /status)."""
+        s = show_state()
+        if s is not None:
+            s.update(show_lists)
+        return s
+
+    def show_reply(ok: bool, error: str = "") -> dict:
+        """Every /show/* answer carries the resulting state, so a dashboard
+        never has to guess whether its click landed. A rejected name (the
+        Director's setters return False on unknown ones) is an explicit error
+        rather than a silent no-op."""
+        r: dict = {"ok": bool(ok), "show": show_state()}
+        if not ok and error:
+            r["error"] = error
+        return r
+
+    def no_director() -> dict:
+        return {"ok": False, "error": "show director not running", "show": None}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -1537,13 +1670,86 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "dmx_enabled": dmx_show is not None,
             "dmx_scenes": dmx_show.scene_list() if dmx_show else [],
             "dmx_scene": dmx_show.current_scene() if dmx_show else None,
+            "show": show_full(),
         }
 
     @app.post("/manual_drop")
     async def manual_drop():
         analyzer.register_manual_drop()
         runner.trigger_drop()
+        # Mirror it into the Director so ONE drop envelope drives the movers,
+        # the lasers and the LEDs instead of the LED overlay running alone.
+        if director is not None:
+            director.register_manual_drop()
         return {"ok": True}
+
+    # ── Show director (SHOW_ARCHITECTURE section 6) ──────────────────────
+    @app.post("/show/mode/{mode}")
+    async def show_mode(mode: str):
+        if director is None:
+            return no_director()
+        ok = director.set_mode(str(mode).lower())
+        return show_reply(ok, f"unknown mode {mode!r} (auto|manual)")
+
+    @app.post("/show/arm/{state}")
+    async def show_arm(state: str):
+        if director is None:
+            return no_director()
+        director.arm_lasers(_flag(state))
+        return show_reply(True)
+
+    @app.post("/show/panic")
+    async def show_panic():
+        if director is None:
+            return no_director()
+        director.panic()
+        return show_reply(True)
+
+    @app.post("/show/resume")
+    async def show_resume():
+        if director is None:
+            return no_director()
+        director.resume()
+        return show_reply(True)
+
+    @app.post("/show/master/{v}")
+    async def show_master(v: str):
+        if director is None:
+            return no_director()
+        try:
+            level = float(v)
+        except (TypeError, ValueError):
+            return show_reply(False, f"bad master value {v!r}")
+        director.set_master(level)
+        return show_reply(True)
+
+    @app.post("/show/look/{name}")
+    async def show_look(name: str):
+        if director is None:
+            return no_director()
+        ok = director.force_look(_auto_name(name))
+        return show_reply(ok, f"unknown look {name!r}")
+
+    @app.post("/show/palette/{name}")
+    async def show_palette(name: str):
+        if director is None:
+            return no_director()
+        ok = director.force_palette(_auto_name(name))
+        return show_reply(ok, f"unknown palette {name!r}")
+
+    @app.post("/show/mover/{scene}")
+    async def show_mover(scene: str):
+        if director is None:
+            return no_director()
+        ok = director.set_mover_override(_auto_name(scene))
+        return show_reply(ok, f"unknown mover scene/program {scene!r}")
+
+    @app.post("/show/laser/{cue}")
+    async def show_laser(cue: str):
+        if director is None:
+            return no_director()
+        ok = director.set_laser_override(_auto_name(cue))
+        return show_reply(ok, f"unknown laser cue {cue!r}")
 
     @app.post("/dmx_scene/{name}")
     async def dmx_scene(name: str):
@@ -1629,6 +1835,9 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                                            if triangle_wled else None),
                     "triangle_available": triangle_wled is not None,
                     "triangle_on": runner.triangle_enabled(),
+                    # Live show state (null when no Director is running). The
+                    # static cue/program/palette/look lists come from /status.
+                    "show": show_state(),
                 }
                 await ws.send_text(json.dumps(payload))
                 # Allow command messages to interleave.
@@ -1646,6 +1855,30 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                         elif mtype == "manual_drop":
                             analyzer.register_manual_drop()
                             runner.trigger_drop()
+                            if director is not None:
+                                director.register_manual_drop()
+                        # ── Show director commands (section 6) ──────────
+                        # Fire-and-forget like every other WS command: a
+                        # rejected name is logged by the Director and shows up
+                        # as "unchanged" in the very next status frame (33 ms).
+                        elif mtype == "set_dmx_mode" and director is not None:
+                            director.set_mode(str(data.get("mode", "")).lower())
+                        elif mtype == "set_mover_override" and director is not None:
+                            director.set_mover_override(_auto_name(data.get("scene")))
+                        elif mtype == "set_laser_override" and director is not None:
+                            director.set_laser_override(_auto_name(data.get("cue")))
+                        elif mtype == "arm_lasers" and director is not None:
+                            director.arm_lasers(bool(data.get("armed", False)))
+                        elif mtype == "set_master" and director is not None:
+                            director.set_master(data.get("v", 1.0))
+                        elif mtype == "panic" and director is not None:
+                            director.panic()
+                        elif mtype == "resume" and director is not None:
+                            director.resume()
+                        elif mtype == "force_look" and director is not None:
+                            director.force_look(_auto_name(data.get("look")))
+                        elif mtype == "force_palette" and director is not None:
+                            director.force_palette(_auto_name(data.get("name")))
                         elif mtype == "toggle_mode":
                             runner.toggle_mode()
                         elif mtype == "dmx_scene" and dmx_show is not None:
@@ -1703,7 +1936,21 @@ def main() -> int:
             triangle_wled = None
             triangle_renderer = None
 
-    runner = EffectRunner(shared, wled, triangle=triangle_renderer)
+    # ── Show director ("Conductor") ─────────────────────────────────────
+    # One musical + creative authority (beat, phrase, energy, drop envelope,
+    # look, palette, master, panic) that the LEDs, the triangle, the movers and
+    # the lasers all read. Built before the consumers so each can hold on to
+    # it; started after the analyzer so its first ticks see real audio.
+    director = None
+    try:
+        from show.director import Director
+        director = Director(shared)
+    except Exception as e:
+        log.error("Show director unavailable (%s) — running unconducted.", e)
+        director = None
+
+    runner = EffectRunner(shared, wled, triangle=triangle_renderer,
+                          director=director)
     sender.runner = runner   # let the V2 sender pause itself during Python effects
 
     try:
@@ -1715,21 +1962,23 @@ def main() -> int:
 
     analyzer.start()
     sender.start()
+    if director is not None:
+        director.start()
     runner.start()
 
-    # ── DMX / Art-Net moving-head show (optional) ────────────────────
+    # ── DMX / Art-Net moving-head + laser show (optional) ────────────
     dmx_show = None
     if getattr(cfg, "DMX_ENABLED", False):
         try:
             from dmx.show import DMXShow
-            dmx_show = DMXShow(shared)
+            dmx_show = DMXShow(shared, director)
             dmx_show.start()
         except Exception as e:
             log.error("DMX show failed to start (%s) — continuing without it.", e)
             dmx_show = None
 
     app = make_app(shared, runner, wled, analyzer, capture, dmx_show,
-                   triangle_wled)
+                   triangle_wled, director)
 
     import uvicorn  # local import so module import is cheap
 
@@ -1756,6 +2005,13 @@ def main() -> int:
         capture.stop()
         if dmx_show is not None:
             dmx_show.stop()
+        if director is not None:
+            # Unlike the other show threads the Director does not shadow
+            # Thread._stop, so it is genuinely joinable — wait for it, so the
+            # DMX thread's last frames still read a live frame instead of a
+            # half-torn one.
+            director.stop()
+            director.join(timeout=1.0)
         # Brief grace period for threads to exit.
         time.sleep(0.2)
     return 0

@@ -1,18 +1,28 @@
 # DMX / Art-Net moving-head show
 
-Coordinates 12 moving heads (8 over the DJ booth, 4 in the room) as an EDM
-light show, running inside `soundserver.py` alongside the LED effects and
-reading the same analyzed audio. Scenes are a **cue list you trigger**; they
-modulate themselves from the **robust** audio signals (build_intensity,
-section, band energy, the pulse follower, BeatClock only when confident) — not
-`is_beat`, which is still unreliable. Lasers are stubbed for later.
+Coordinates the moving heads and the two lasers as an EDM light show, running
+inside `soundserver.py` alongside the LED effects and reading the same analyzed
+audio. There are two ways to drive them:
+
+* **the cue list** (this file) — scenes you trigger by hand, which modulate
+  themselves from the **robust** audio signals (build_intensity, section, band
+  energy, the pulse follower, BeatClock only when confident) — not `is_beat`,
+  which is still unreliable;
+* **the show director** (`show/director.py`) — one brain that picks the look,
+  the palette, the mover program and the laser cue from musical structure.
+  That is the normal way to run a gig: see **[SHOW.md](SHOW.md)** for the
+  operator manual and **[SHOW_ARCHITECTURE.md](SHOW_ARCHITECTURE.md)** for the
+  design contract.
 
 ```
 dmx/
-  artnet.py    ArtDMX packet + UDP link (port 6454)
-  fixtures.py  MovingHead (12-ch beam) + patch/zone loading
-  scenes.py    the cue list (audio-reactive looks) + registry
-  show.py      DMXShow thread: runs the active scene, sends Art-Net at 40 fps
+  artnet.py         ArtDMX packet + UDP link (port 6454)
+  fixtures.py       MovingHead (12-ch beam) + patch/zone loading + finalize()
+                      (per-frame slew limit, grand master, blackout)
+  scenes.py         the cue list (audio-reactive looks) + registry
+  mover_programs.py the AUTO looks the director selects (read the ShowFrame)
+  laser.py          ZQ03251Laser fixture + the laser cue list + safety gates
+  show.py           DMXShow thread: resolves both layers, sends Art-Net at 40 fps
 ```
 
 ## 1. Turn it on
@@ -20,42 +30,80 @@ dmx/
 In `config.py`:
 ```python
 DMX_ENABLED = True
-ARTNET_IP   = "192.168.0.50"   # your Art-Net node's IP
+ARTNET_IP   = "192.168.0.101"   # the ESP Art-Net->DMX adapter
 ```
-Then run `python soundserver.py`. The dashboard grows a **MOVERS** bar; fire
-scenes by clicking or with **Shift+1 … Shift+8**.
+`.101` is the adapter wired to the fixtures. It is **not** `.107` (the Pi
+running QLC+, which just forwards to this adapter) and not `.100` / `.104`
+(the WLED ESPs). Then run `python soundserver.py`. The dashboard grows a
+**MOVERS** bar — fire scenes by clicking or with **Shift+1 ... Shift+8** — and,
+when the director is running, a **SHOW** strip above it.
 
-## 2. Patch your fixtures
+## 2. The rig as patched
 
-Edit `DMX_MOVING_HEADS` in `config.py` — one row per head:
+| Zone | Count | Model | Channels | Address |
+|---|---|---|---|---|
+| `booth` | **8** | 120 W white beam | 12-ch | 300, 312, ... 384 (left -> right) |
+| `middle` | 4 | a DIFFERENT model | 11-ch | 400-443 — **reserved, commented out** |
+| lasers | 2 | WZYBUTA ZQ03251 (UKING OEM) | 16-ch | 450 (left), 470 (right, mirrored) |
+
+Only the 8 booth heads are live. The middle 4 are a different fixture with an
+11-channel map, so driving them with the 12-channel `MovingHead` would write
+the wrong channels — they stay commented out in `DMX_MOVING_HEADS` until their
+chart arrives, and they need their own fixture class when it does. Everything
+in `mover_programs.py` walks `ctx.heads` in patch order rather than assuming
+eight, so enabling them later just makes the waves longer.
+
+Edit `DMX_MOVING_HEADS` to re-patch — one row per head:
 ```python
-("booth1", 0, 1,  "booth"),   # (name, universe, start_channel[1-based], zone)
+("booth1", 0, 300, "booth"),   # (name, universe, start_channel[1-based], zone)
 ```
-The addresses shipped are **placeholders** (booth on ch 1,13,…85; middle at
-201…237, all universe 0). Set each fixture's DMX start address in its menu to
-match, or edit these rows to match your real patch. Multiple universes: just
-use different universe numbers. Each head is 12 channels (12-ch mode).
+The universe field is the **Art-Net** universe (0-based): QLC+'s "Universe 1"
+is Art-Net universe 0. Patch order within a zone = physical order, so fans and
+sweeps read left-to-right.
 
-Zones: `"booth"` (the 8 over the DJ) and `"middle"` (the 4 in the room) are
-driven distinctly by the scenes — patch order within a zone = physical order,
-so fans/sweeps read left-to-right.
+## 3. Lasers
 
-## 3. Calibrate (do this once with the rig)
+```python
+DMX_LASERS = [            # (name, universe, addr, mirror)
+    ("laser_l", 0, 450, False),
+    ("laser_r", 0, 470, True),
+]
+LASER_CHANNELS = 16
+```
+Both units must be set on their own panel to **`CHND = CH 16`** and
+**`ADDR = 450` (left) / `470` (right)**. The right unit is patched
+`mirror=True`: X position and rotation direction invert inside the fixture, so
+a cue writes one set of values and the room reads symmetric.
 
-The fixture is a **single white LED with an 8-slot colour wheel** (no RGB), so
-"colour" is discrete wheel positions. These are approximate — fix them to your
-wheel:
-- `MH_COLORS` — map colour names → wheel DMX value (0-127).
+These have **no dimmer and no shutter** — channel 1 is a hard on/off switch —
+so all safety is structural, inside `ZQ03251Laser`, not in the cues: CH1 is
+gated on armed + not-blacked-out + master, CH14 is clamped into the calibrated
+safe band with the auto-move range never written, CH11 is position-mode only,
+every speed write is capped at 220, and the CH1 gate-strobe is capped at 10 Hz.
+The full channel map is in SHOW_ARCHITECTURE.md section 0.1; the bench
+procedure for the safe band and the DMX-loss test is in SHOW.md section 6.2.
+
+Lasers start **disarmed** every run (`LASER_ARM_ON_START = False`) and are armed
+from the dashboard's two-step switch.
+
+## 4. Calibrate (do this once with the rig)
+
+The head is a **single white LED with an 8-slot colour wheel** (no RGB), so
+"colour" is discrete wheel positions. Run `dmx_calibrate.py` (soundserver and
+QLC+ stopped) and paste its output into `config.py`:
+- `MH_COLORS` — colour name -> wheel DMX value (0-127). `"white": 0` is the
+  wheel's OPEN slot; the `mono` palette and every drop hit use it, so verify it
+  really is clean open white on your wheel.
 - `MH_GOBOS` — gobo slots.
+- `MH_PAN_MIN/MAX`, `MH_TILT_MIN/MAX` — the usable arc a scene's 0..1 maps into.
 - `MH_STROBE_MIN` — where ch7 strobe starts (0 = open).
 - `MH_PAN_INVERT` / `MH_TILT_INVERT` — flip a head that mirrors.
 - `MH_SPEED` — ch5. 0 = fastest tracking (our software LFOs do the smoothing);
-  raise it if you want the fixture to slew slowly instead.
+  raise it only if you want the fixture to slew slowly instead.
 
-Tip: select the **Blackout** scene, then temporarily hard-set one head's
-channels to find the real wheel/gobo values, and drop them into config.
+Lasers get their own session — `laser_test.py`, see SHOW.md section 6.2.
 
-## 4. The scenes (Shift+1 … Shift+8)
+## 5. The manual scenes (Shift+1 ... Shift+8)
 
 | # | Scene | What it does | Main signal |
 |---|---|---|---|
@@ -66,24 +114,47 @@ channels to find the real wheel/gobo values, and drop them into config.
 | 5 | Build/Riser | tilt lifts + intensifies with the build, snaps down + strobes on the drop | build_intensity |
 | 6 | Drop Strobe | full strobe, fast wide movement, prism spin | manual moment |
 | 7 | Colour Cycle | steps the wheel (on beat when confident, else timer) | level + beat? |
-| 8 | Blackout | heads dark | — |
+| 8 | Blackout | heads dark | - |
 
 **Weak-beat friendly:** scenes 4 (Pulse Hits) and 5 (Build/Riser) rely on the
 most reliable signals (the pulse follower and the build ramp), so they look
 tight even when beat tracking doesn't. Lean on those.
 
-**Drop overlay:** pressing the LED **D** button (manual drop) also makes the
-movers slam into the coordinated Drop-Strobe look for the same window, so LEDs
-and movers hit together — no matter which scene is selected.
+**Drop overlay — manual scenes only.** Pressing the LED **D** button (manual
+drop) makes the movers slam into the coordinated Drop-Strobe look for the same
+window as the LED berserk burst (`DROP_BURST_S == BERSERK_DROP_S`), so LEDs and
+movers hit together — but **only while a manual SCENE is driving the heads**.
+Under an auto program the overlay is suppressed: `drop_slam` reads the same
+drop envelope itself, and forcing both would just fight. Blackout is nobody's
+to override.
 
-## Adding scenes
+## 6. Layer resolution (what DMXShow decides each frame)
 
-Subclass `Scene` in `dmx/scenes.py`, implement `render(ctx)` (set fixture
-dimmer/pan/tilt/colour/strobe from `ctx.state` + `ctx.pulse`/`ctx.beat`/
-`ctx.drop_age`), and add it to `SCENES` + `SCENE_ORDER`.
+* **movers** — blackout wins outright; then the operator (manual mode, or an
+  override naming *either* a manual scene or an auto program); then the
+  director's `mover_program`. Then `finalize()` (slew + grand master +
+  blackout), then blit.
+* **lasers** — dark unless armed, un-blacked-out, above the master threshold
+  AND a cue asked to emit. The per-frame order `reset_defaults -> set_gate ->
+  render_cue -> blit` is not optional: `set_gate` is what derives armed/emit_ok
+  for that frame, `render_cue` turns a raising cue into a dark frame, and
+  `blit` re-asserts every clamp on the way out.
 
-## Lasers (TODO)
+With no director attached everything degrades to the pre-director behaviour:
+the manual cue list drives the movers and the lasers stay gated off.
 
-Two cheap DMX lasers will slot in the same way: a `Laser` fixture in
-`fixtures.py` with its channel map, a `DMX_LASERS` patch table in config, and
-laser behavior added to the scenes. Send the laser DMX chart when you have it.
+## Adding looks
+
+* A manual scene: subclass `Scene` in `dmx/scenes.py`, implement `render(ctx)`
+  (set dimmer/pan/tilt/colour/strobe from `ctx.state` + `ctx.pulse` /
+  `ctx.beat` / `ctx.drop_age`), add it to `SCENES` + `SCENE_ORDER`.
+* An auto program: subclass `_MoverProgram` in `dmx/mover_programs.py` and read
+  `ctx.show` (the ShowFrame) instead of raw audio — counters, never one-frame
+  flags. Add it to `MOVER_PROGRAMS` + `PROGRAM_ORDER`, then reference it from a
+  look in `show/director.py`.
+* A laser cue: subclass `LaserCue` in `dmx/laser.py`, add it to `LASER_CUES` +
+  `CUE_ORDER`. Use the fixture's normalized API (`pos`, `rotate_angle`, ... all
+  take 0..1) and never write `ch[]` directly.
+
+Then run `tests\test_show_sim.py` — it renders every look x program x cue
+combination and audits the safety invariants on the resulting DMX bytes.

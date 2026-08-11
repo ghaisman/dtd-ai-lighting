@@ -325,7 +325,7 @@ MUSIC_DIR = "music"               # fetch_songs.py downloads land here before
                                   # autolabel.py turns them into sessions
 
 # ══════════════════════════════════════════════════════════════════════
-# DMX / Art-Net rig: 12 moving heads (+ 2 lasers, TODO) — an EDM light show
+# DMX / Art-Net rig: 12 moving heads + 2 lasers — an EDM light show
 # ══════════════════════════════════════════════════════════════════════
 # Off until you set ARTNET_IP and the patch below. The show runs alongside
 # the LED effects in soundserver, reading the same analyzed audio; scenes are
@@ -382,6 +382,10 @@ MH_COLORS = {
     "yellow": 80,
     "orange": 96,
     "cyan": 112,
+    # The wheel's OPEN slot. These are single white-LED beams, so "no filter"
+    # is literally white — palettes (show/palettes.py, "mono") name it, and
+    # programs use it for drop hits where a colour would only dull the punch.
+    "white": 0,
 }
 # Gobo slots (0-127): open + a few patterns. Recalibrate as needed.
 MH_GOBOS = {"open": 0, "dots": 20, "lines": 40, "break": 60, "star": 80}
@@ -412,8 +416,44 @@ DMX_MOVING_HEADS = [
 
 DMX_DEFAULT_SCENE = "ambient_wash"   # scene on startup
 
-# ── Lasers (2×, DMX) — TODO when docs arrive ──────────────────────────
-# DMX_LASERS = [("laser_l", 1, 460, ...), ...]   # add channel map + patch later
-
 # ── Logging ───────────────────────────────────────────────────────────
 LOG_LEVEL = "INFO"               # DEBUG, INFO, WARNING, ERROR
+
+# ══════════════════════════════════════════════════════════════════════
+# Show director ("Conductor") — see SHOW_ARCHITECTURE.md
+# ══════════════════════════════════════════════════════════════════════
+# One brain (show/director.py) decides beat / phrase / energy / drop / look /
+# palette once per tick and publishes an immutable ShowFrame; the LED effects,
+# the triangle, the movers and the lasers all read THAT instead of each
+# improvising from raw audio. These are its tunables.
+
+# ── Show director ──
+DIRECTOR_FPS = 100        # > the 86 Hz analyzer, so no analyzer frame is missed
+PHRASE_BARS = 8
+LOOK_MIN_S = 8.0
+DROP_HIT_S = 0.5
+DROP_BURST_S = 2.6        # MUST equal BERSERK_DROP_S (2.6): the LED berserk
+                          # window and the DMX/laser burst are one moment, and
+                          # they only end together if these two agree. Change
+                          # both or neither.
+DROP_TAIL_S = 8.0
+ENERGY_PEAK_THRESHOLD = 0.65
+GRAND_MASTER_DEFAULT = 1.0
+# ── Movers ──
+MH_MAX_SLEW_PER_S = 1.4   # calibrated-arc fractions/sec (finalize clamp)
+# ── Lasers (ZQ03251, 16-ch mode) ──
+# Both units must be set on their panel to CHND = CH 16. Addresses sit clear
+# of the movers (300-395) and the reserved middle heads (400-443).
+DMX_LASERS = [            # (name, universe, addr, mirror)
+    ("laser_l", 0, 450, False),
+    ("laser_r", 0, 470, True),
+]
+LASER_CHANNELS = 16
+LASER_ARM_ON_START = False
+LASER_Y_MIN = 70          # CH14 safe band — CONSERVATIVE GUESS, bench-calibrate
+LASER_Y_MAX = 127         #   with laser_test.py and paste real values
+LASER_Y_INVERT = False    # set True if bench shows 0 = up
+LASER_XFLIP_MIN = 0       # CH11 allowed band (0 = flat)
+LASER_XFLIP_MAX = 0
+LASER_MAX_SPEED_VAL = 220 # scanner-protection cap on all speed-range writes
+LASER_STROBE_MAX_HZ = 8.0 # CH1 gate-strobe cap (< 10 Hz house rule)

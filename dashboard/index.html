@@ -16,6 +16,7 @@
     --phosphor-bright: #b8ffd0;
     --amber: #ffb84d;
     --red: #ff3344;
+    --cyan: #5ce0ff;           /* laser layer — never the movers' amber */
     --mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
     --crt: "VT323", "JetBrains Mono", monospace;
     --glow: 0 0 6px var(--phosphor), 0 0 14px rgba(45,255,127,0.4);
@@ -533,6 +534,252 @@
   /* When DMX is on, make room for the movers row. */
   main.has-dmx { grid-template-rows: 1fr 0.5fr 0.4fr; }
 
+  /* ── SHOW strip (the conductor) ─────────────────────────────────── */
+  /* Sits between the effects grid and the movers bar; only rendered once
+     /status reports a `show` object (i.e. a Director is running). */
+  .show-strip {
+    grid-column: 1 / 3;
+    grid-row: 3 / 4;
+    overflow: hidden;
+  }
+  main.has-show { grid-template-rows: 1fr 0.5fr auto; }
+  main.has-show.has-dmx { grid-template-rows: 1fr 0.5fr auto 0.4fr; }
+  main.has-show .movers { grid-row: 4 / 5; }
+
+  .show-top {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 10px 18px; flex: 0 0 auto;
+    padding-bottom: 9px;
+    border-bottom: 1px dashed var(--phosphor-dim);
+  }
+  .show-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .show-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; }
+
+  /* status cluster */
+  .show-chip {
+    padding: 3px 10px; border: 1px solid var(--phosphor-dim);
+    font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--phosphor); background: #050a07; white-space: nowrap;
+  }
+  .show-chip .k { color: var(--phosphor-dim); letter-spacing: 0.16em; margin-right: 7px; }
+  .show-chip.look-idle    { color: var(--phosphor-dim); }
+  .show-chip.look-deep    { border-color: var(--cyan);  color: var(--cyan); }
+  .show-chip.look-lift    { border-color: var(--amber); color: var(--amber);
+                            text-shadow: 0 0 8px rgba(255,184,77,0.6); }
+  .show-chip.look-impact  { border-color: var(--red);   color: var(--red);
+                            text-shadow: 0 0 10px rgba(255,51,68,0.8); }
+  .show-chip.look-peak    { border-color: var(--phosphor); color: var(--phosphor-bright);
+                            text-shadow: var(--glow); }
+  .pal-swatch {
+    display: inline-block; width: 36px; height: 10px; margin-right: 8px;
+    border: 1px solid var(--phosphor-dim); background: #000; vertical-align: middle;
+  }
+  .show-meter { display: flex; align-items: center; gap: 8px; }
+  .show-meter .lbl,
+  .phrase .lbl,
+  .master .lbl { font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim); }
+  .show-meter .bar {
+    width: 92px; height: 8px; border: 1px solid var(--phosphor-dim);
+    background: #000; position: relative;
+  }
+  .show-meter .bar > i {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 0%;
+    background: linear-gradient(90deg, var(--phosphor-dim), var(--phosphor) 60%, var(--amber));
+    box-shadow: 0 0 10px rgba(45,255,127,0.5);
+    transition: width 0.08s linear;
+  }
+  .phrase { display: flex; align-items: center; gap: 8px; }
+  .phrase .lbl b { color: var(--phosphor); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .phrase-pips { display: flex; gap: 3px; }
+  .phrase-pips i {
+    width: 7px; height: 13px;
+    border: 1px solid var(--phosphor-dim); background: #050a07;
+  }
+  .phrase-pips i.on   { background: var(--phosphor-dim); }
+  .phrase-pips i.tick { background: var(--phosphor); box-shadow: 0 0 8px var(--phosphor); }
+  /* phrase boundary: the whole row flares, then falls back to its own state */
+  .phrase.pulse .phrase-pips i { animation: phrasePulse 0.45s ease-out; }
+  @keyframes phrasePulse {
+    0%   { background: var(--phosphor-bright); box-shadow: 0 0 14px var(--phosphor-bright); }
+    100% { background: #050a07; box-shadow: none; }
+  }
+  .show-beat { font-size: 9px; letter-spacing: 0.2em; color: var(--phosphor-dim); }
+
+  /* AUTO / MANUAL */
+  .mode-toggle { display: flex; border: 1px solid var(--phosphor-dim); }
+  .mode-seg {
+    background: #000; border: 0; color: var(--phosphor-dim);
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em;
+    padding: 6px 12px; cursor: pointer; text-transform: uppercase;
+    transition: background .12s, color .12s;
+  }
+  .mode-seg + .mode-seg { border-left: 1px solid var(--phosphor-dim); }
+  .mode-seg:hover { background: rgba(45,255,127,0.08); color: var(--phosphor); }
+  .mode-seg.on { background: rgba(45,255,127,0.14); color: var(--phosphor-bright);
+                 text-shadow: var(--glow); }
+  .mode-seg.on[data-mode="manual"] {
+    background: rgba(255,184,77,0.16); color: #ffd9a0;
+    text-shadow: 0 0 8px rgba(255,184,77,0.7);
+  }
+
+  /* grand master */
+  .master { display: flex; align-items: center; gap: 9px; }
+  .master input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 130px; height: 20px; background: transparent; cursor: ew-resize;
+  }
+  .master input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px; background: #000; border: 1px solid var(--phosphor-dim);
+  }
+  .master input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 8px; height: 18px; margin-top: -5px;
+    background: var(--phosphor); border: 0; box-shadow: 0 0 8px var(--phosphor);
+  }
+  .master input[type="range"]::-moz-range-track {
+    height: 8px; background: #000; border: 1px solid var(--phosphor-dim);
+  }
+  .master input[type="range"]::-moz-range-thumb {
+    width: 8px; height: 18px; border: 0; border-radius: 0;
+    background: var(--phosphor); box-shadow: 0 0 8px var(--phosphor);
+  }
+  .master .val {
+    font-family: var(--crt); font-size: 22px; line-height: 1;
+    color: var(--phosphor); text-shadow: var(--glow);
+    min-width: 54px; text-align: right;
+  }
+  .master.low .val { color: var(--amber); text-shadow: 0 0 8px rgba(255,184,77,0.6); }
+
+  /* laser arm — two-step safety switch */
+  .arm-switch {
+    display: flex; align-items: center; gap: 9px;
+    background: #050a07; border: 1px solid #4a1a1e; color: #7a4a50;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em;
+    padding: 6px 13px; cursor: pointer; text-transform: uppercase;
+    transition: background .12s, border-color .12s, color .12s, box-shadow .12s;
+  }
+  .arm-switch:hover { border-color: var(--red); color: var(--red); }
+  .arm-switch .led {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: #2a0a0d; border: 1px solid #4a1a1e;
+  }
+  .arm-switch.confirm {
+    border-color: var(--amber); color: var(--amber);
+    background: rgba(255,184,77,0.10);
+    animation: hardBlink 0.5s steps(2, end) infinite;
+  }
+  .arm-switch.confirm .led {
+    background: var(--amber); border-color: var(--amber); box-shadow: 0 0 10px var(--amber);
+  }
+  .arm-switch.armed {
+    border-color: var(--red); color: #fff; background: rgba(255,51,68,0.22);
+    text-shadow: 0 0 8px rgba(255,51,68,0.9);
+    box-shadow: 0 0 16px rgba(255,51,68,0.75), inset 0 0 12px rgba(255,51,68,0.35);
+  }
+  .arm-switch.armed .led {
+    background: var(--red); border-color: var(--red); box-shadow: 0 0 12px var(--red);
+  }
+  @keyframes hardBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+  /* PANIC — deliberately the loudest thing on the page */
+  .panic-btn {
+    font-family: var(--mono); font-weight: 700; font-size: 15px;
+    letter-spacing: 0.28em; text-transform: uppercase;
+    color: #fff; background: #b00c1a; border: 2px solid #ff6b76;
+    padding: 9px 26px; cursor: pointer;
+    text-shadow: 0 0 8px rgba(0,0,0,0.7);
+    box-shadow: 0 0 18px rgba(255,51,68,0.55), inset 0 0 14px rgba(0,0,0,0.5);
+    transition: transform .05s, box-shadow .12s, background .12s;
+  }
+  .panic-btn:hover { background: var(--red); box-shadow: 0 0 28px rgba(255,51,68,0.9); }
+  .panic-btn:active { transform: scale(0.96); }
+  .panic-btn.latched {
+    background: #3a0a0f; border-color: var(--red); color: var(--red);
+    animation: hardBlink 0.7s steps(2, end) infinite;
+  }
+
+  /* override grids — movers amber (matches the MOVERS bar), lasers cyan */
+  .show-grids {
+    display: flex; flex-direction: column; gap: 6px;
+    margin-top: 3px; flex: 1 1 auto; min-height: 0;
+    overflow: auto;
+    padding: 9px 7px 2px 0;    /* headroom so the PIN badge isn't clipped */
+  }
+  .show-row { display: flex; align-items: flex-start; gap: 10px; }
+  .row-lbl {
+    font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+    min-width: 66px; padding-top: 7px;
+  }
+  .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+  .sc {
+    position: relative; background: #000;
+    border: 1px solid #4a3410; color: var(--amber);
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em;
+    padding: 6px 11px; cursor: pointer; text-transform: uppercase; white-space: nowrap;
+    transition: background .12s, border-color .12s, color .12s;
+  }
+  .sc:hover { background: rgba(255,184,77,0.08); border-color: var(--amber); }
+  .sc.active {
+    background: rgba(255,184,77,0.15); border-color: var(--amber); color: #ffd9a0;
+    box-shadow: 0 0 10px rgba(255,184,77,0.45);
+  }
+  /* an override is PINNED: it survives the Director's look changes */
+  .sc.pinned { border-style: dashed; border-width: 2px; padding: 5px 10px; }
+  .sc.pinned::after {
+    content: "PIN"; position: absolute; top: -7px; right: -3px;
+    font-size: 7px; letter-spacing: 0.08em; padding: 0 3px;
+    background: #050a07; color: var(--amber); border: 1px solid var(--amber);
+  }
+  .chip-grid.lsr .sc { border-color: #1c4a58; color: var(--cyan); }
+  .chip-grid.lsr .sc:hover { background: rgba(92,224,255,0.08); border-color: var(--cyan); }
+  .chip-grid.lsr .sc.active {
+    background: rgba(92,224,255,0.15); border-color: var(--cyan); color: #c9f2ff;
+    box-shadow: 0 0 10px rgba(92,224,255,0.45);
+  }
+  .chip-grid.lsr .sc.pinned::after { color: var(--cyan); border-color: var(--cyan); }
+  .chip-grid .sc.auto { border-color: var(--phosphor-dim); color: var(--phosphor-dim); }
+  .chip-grid .sc.auto:hover { background: rgba(45,255,127,0.08); border-color: var(--phosphor); }
+  .chip-grid .sc.auto.active {
+    background: rgba(45,255,127,0.14); border-color: var(--phosphor);
+    color: var(--phosphor-bright); box-shadow: var(--glow);
+  }
+
+  /* panic latch banner */
+  .blackout-banner {
+    display: none; align-items: center; flex-wrap: wrap; gap: 16px;
+    flex: 0 0 auto; margin-top: 9px; padding: 8px 14px;
+    border: 1px solid var(--red); background: rgba(255,51,68,0.10);
+    color: var(--red); font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase;
+    text-shadow: 0 0 10px rgba(255,51,68,0.6);
+  }
+  .blackout-banner.on { display: flex; }
+  .blackout-banner .note {
+    color: var(--amber); font-size: 9px; letter-spacing: 0.18em; text-shadow: none;
+  }
+  .resume-btn {
+    font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.24em;
+    text-transform: uppercase; color: var(--phosphor); background: #050a07;
+    border: 1px solid var(--phosphor); padding: 6px 18px; cursor: pointer;
+    box-shadow: var(--glow); transition: background .12s, color .12s;
+  }
+  .resume-btn:hover { background: rgba(45,255,127,0.14); color: var(--phosphor-bright); }
+  .show-strip.blackout { border-color: var(--red); }
+  .show-strip.blackout::before, .show-strip.blackout::after,
+  .show-strip.blackout > .corner-bl, .show-strip.blackout > .corner-br {
+    border-color: var(--red);
+  }
+
+  /* rejected command / hint toast (the WS commands get no reply) */
+  .show-toast {
+    position: absolute; top: 8px; right: 12px; z-index: 5;
+    padding: 4px 10px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase;
+    border: 1px solid var(--phosphor-dim); background: #050a07; color: var(--phosphor);
+    opacity: 0; pointer-events: none; transition: opacity 0.18s;
+  }
+  .show-toast.on { opacity: 1; }
+  .show-toast.err {
+    border-color: var(--red); color: var(--red); text-shadow: 0 0 8px rgba(255,51,68,0.6);
+  }
+
   /* ── Beat flash overlay ─────────────────────────────────────────── */
   .beat-flash {
     position: fixed; inset: 0;
@@ -556,9 +803,15 @@
   /* responsive collapse */
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr 0.6fr; }
+    main.has-show, main.has-show.has-dmx {
+      grid-template-rows: 1fr 1fr 0.6fr auto auto;
+    }
     .fft { grid-column: 1; grid-row: 1; }
     .telemetry { grid-column: 1; grid-row: 2; }
     .effects { grid-column: 1; grid-row: 3; }
+    .show-strip { grid-column: 1; grid-row: 4 / 5; }
+    .movers, main.has-show .movers { grid-column: 1; grid-row: 5 / 6; }
+    .show-ctl { margin-left: 0; }
     .bpm { font-size: 64px; }
   }
 </style>
@@ -672,6 +925,70 @@
       <div class="effects-grid" id="efxGrid"></div>
     </section>
 
+    <!-- SHOW STRIP — the conductor (hidden until /status reports a director) -->
+    <section class="panel show-strip" id="showPanel" style="display:none">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[CONDUCTOR]">SHOW</div>
+      <div class="show-toast" id="showToast"></div>
+
+      <div class="show-top">
+        <div class="show-status">
+          <span class="show-chip" id="showLook" title="current look — the room-wide mood the director is holding">
+            <span class="k">LOOK</span><span id="showLookName">—</span>
+          </span>
+          <span class="show-chip" id="showPal" title="active palette — every layer resolves its colour from this">
+            <i class="pal-swatch" id="showSwatch"></i><span id="showPalName">—</span>
+          </span>
+          <div class="show-meter" title="macro energy (raw magnitude, rolling-peak normalised)">
+            <span class="lbl">ENERGY</span>
+            <div class="bar"><i id="showEnergyBar"></i></div>
+          </div>
+          <div class="phrase" id="phraseWrap" title="phrase clock — one pip per bar, whole row flares on the phrase boundary">
+            <span class="lbl">PHRASE <b id="phraseNum">0</b></span>
+            <div class="phrase-pips" id="phrasePips">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+          </div>
+          <span class="show-beat" title="beat grid trusted (grid confidence ≥ 0.4) — otherwise cues fall back to pulses">
+            <span class="dot" id="beatRelDot"></span>BEAT
+          </span>
+        </div>
+
+        <div class="show-ctl">
+          <div class="mode-toggle" id="modeToggle" title="AUTO = director drives movers + lasers · MANUAL = your overrides only (key: SHIFT+M)">
+            <button class="mode-seg" data-mode="auto">AUTO</button>
+            <button class="mode-seg" data-mode="manual">MANUAL</button>
+          </div>
+          <div class="master" id="masterWrap" title="grand master — scales every layer (LEDs, triangle, movers); &lt; 5% also kills the lasers">
+            <span class="lbl">MASTER</span>
+            <input type="range" id="masterSlider" min="0" max="100" step="1" value="100" />
+            <span class="val" id="masterVal">100%</span>
+          </div>
+          <button class="arm-switch" id="armBtn" title="laser arm — click, then click again within 3 s to confirm. Disarm is immediate.">
+            <span class="led"></span><span id="armTxt">LASERS DISARMED</span>
+          </button>
+          <button class="panic-btn" id="panicBtn" title="kill all output — blackout latch (key: ESC ESC)">PANIC</button>
+        </div>
+      </div>
+
+      <div class="show-grids">
+        <div class="show-row">
+          <span class="row-lbl">MOVERS</span>
+          <div class="chip-grid mvp" id="programGrid"></div>
+        </div>
+        <div class="show-row">
+          <span class="row-lbl">LASERS</span>
+          <div class="chip-grid lsr" id="cueGrid"></div>
+        </div>
+      </div>
+
+      <div class="blackout-banner" id="blackoutBanner">
+        <span>▮ BLACKOUT — ALL OUTPUT KILLED</span>
+        <button class="resume-btn" id="resumeBtn">RESUME</button>
+        <span class="note">lasers stay disarmed after resume — re-arm by hand</span>
+      </div>
+    </section>
+
     <!-- DMX MOVING-HEAD SCENES (hidden until DMX enabled) -->
     <section class="panel movers" id="moversPanel" style="display:none">
       <div class="corner-bl"></div><div class="corner-br"></div>
@@ -682,7 +999,7 @@
     <footer>
       <span id="footStat">STATUS: BOOTING…</span>
       <span id="footDev">DEV: —</span>
-      <span>KEYS: ←/→/SPACE = TAP · D = DROP · V = VARIANT · 1–9 = EFX · SHIFT+1–8 = MOVERS · J = JAM · P = PULSE · A = AUTO · 0 = WLED · M = MIC/SYS</span>
+      <span>KEYS: ←/→/SPACE = TAP · D = DROP · V = VARIANT · 1–9 = EFX · SHIFT+1–8 = MOVERS · J = JAM · P = PULSE · A = AUTO · 0 = WLED · M = MIC/SYS · SHIFT+M = SHOW MODE · ESC ESC = PANIC</span>
     </footer>
   </main>
 
@@ -1074,6 +1391,17 @@
   // Repeats (held key) are ignored so you can hold space without spamming.
   document.addEventListener("keydown", (ev) => {
     if (ev.repeat) return;
+    // ESC ESC (double-press < 600 ms) = PANIC. Deliberately checked before the
+    // input-focus guard below: the grand-master slider is an <input>, and the
+    // kill switch has to work whatever happens to have focus. A single ESC only
+    // arms the second one, so a stray press can never black out the room.
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      const now = performance.now();
+      if (now - lastEscT < PANIC_DOUBLE_MS) { lastEscT = 0; sendPanic(); }
+      else { lastEscT = now; showToast("ESC AGAIN = PANIC"); }
+      return;
+    }
     const tag = (ev.target && ev.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA") return;
 
@@ -1107,6 +1435,14 @@
       const idx = parseInt(ev.code.slice(5), 10) - 1;
       if (idx < dmxScenes.length) { ev.preventDefault(); selectScene(dmxScenes[idx]); return; }
     }
+    // SHIFT+M toggles the show mode. Plain M has been MIC/SYS since v1 (and is
+    // advertised on the SRC chip), so the show layer takes the shifted key —
+    // this deviates from SHOW_ARCHITECTURE §7, which specified a bare M.
+    if (ev.shiftKey && (ev.key === "m" || ev.key === "M")) {
+      ev.preventDefault();
+      toggleShowMode();
+      return;
+    }
     // M toggles audio source (system loopback ↔ mic input).
     if (ev.key === "m" || ev.key === "M") {
       ev.preventDefault();
@@ -1129,6 +1465,11 @@
     ws.addEventListener("open", () => {
       wsDot.classList.add("ok");
       footStat.textContent = "STATUS: LIVE · STREAMING";
+      // Re-sync on reconnect: the WS carries cheap per-frame fields only, so
+      // the lists (effects, scenes, programs, cues) come from /status — and a
+      // reconnect may have crossed a server restart that changed them.
+      if (wsEverOpen) syncStatus();
+      wsEverOpen = true;
     });
 
     ws.addEventListener("close", () => {
@@ -1167,6 +1508,7 @@
       buildBar.style.width = Math.round((data.build_intensity || 0) * 100) + "%";
       const bib = data.beat_in_bar || 0;
       barPips.forEach((p, i) => p.classList.toggle("on", i === bib));
+      noteBeatInBar(bib);                    // drives the SHOW phrase clock
       if (data.is_drop) {
         sectionChip.textContent = "DROP";
         sectionChip.classList.add("drop");
@@ -1248,6 +1590,14 @@
       if (data.effect && data.effect !== currentEffect) {
         setActiveEffect(data.effect);
       }
+
+      // SHOW block — the Director's published frame. Single source of truth
+      // for the whole strip; if it turns up before we have the lists (server
+      // restarted into a show build) pull /status once, rate-limited.
+      if (data.show) {
+        if (showAvailable) applyShow(data.show);
+        else requestShowSync();
+      }
     });
   }
 
@@ -1279,6 +1629,10 @@
   }
   function selectScene(name) {
     setActiveScene(name);
+    // Wave 2: the Director owns layer resolution, so picking a manual scene is
+    // just a mover override — the server treats SCENES and MOVER_PROGRAMS as
+    // one namespace. Fall back to the legacy endpoint on a pre-show server.
+    if (showAvailable) { setMoverOverride(name); return; }
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "dmx_scene", name }));
     else fetch("/dmx_scene/" + encodeURIComponent(name), { method: "POST" }).catch(() => {});
   }
@@ -1290,18 +1644,452 @@
     setActiveScene(active);
   }
 
+  // ── SHOW strip — the conductor ──────────────────────────────────────
+  // Every widget here is a view of the Director's ShowFrame: the `show` block
+  // on the WS stream is the only source of truth. Clicks update the UI
+  // optimistically and the next frame corrects them, which is also how a
+  // rejected name surfaces (the WS commands are fire-and-forget — the server
+  // never answers them) — see expectShow().
+
+  const PHRASE_BARS = 8;        // cfg.PHRASE_BARS — pips in the phrase clock
+  const MASTER_MIN_MS = 100;    // grand-master throttle: ~10 msg/s while dragging
+  const ARM_CONFIRM_MS = 3000;  // laser arm: second click must land inside this
+  const PANIC_DOUBLE_MS = 600;  // ESC ESC window
+  const REJECT_MS = 900;        // no echo in the show block by now ⇒ rejected
+
+  // Palette anchors, mirrored from show/palettes.py (keep in sync). The status
+  // block names a palette but carries no colours, so the swatch is drawn here.
+  const PALETTE_SWATCHES = {
+    dusk:      ["#ff6c18", "#ff3a5c", "#6c28b2"],
+    ocean:     ["#00808c", "#00c8dc", "#0a28a0"],
+    bloodmoon: ["#96000c", "#ff2018", "#ff8014"],
+    ultra:     ["#7814c8", "#e628be", "#283ceb"],
+    mono:      ["#ffffff", "#96a5b9", "#78beff"],
+    jungle:    ["#0a9628", "#8ceb28", "#00aa96"],
+  };
+  const PROGRAM_DESC = {
+    drift:           "slow ambient drift — the idle bed",
+    line_wave:       "travelling wave along the line of 8 (runs hot at peak energy)",
+    crossover:       "beams cross through the centre pair",
+    phrase_fan:      "pan fan opens and closes over exactly one phrase",
+    center_bloom:    "blooms out from the centre pair on every beat",
+    build_rise:      "tilt rises and dimmer charges with build intensity",
+    drop_slam:       "drop authority: slam, ≤10 Hz burst, decaying bounces",
+    breakdown_drift: "wide, dim and slow — the breakdown bed",
+  };
+  const CUE_DESC = {
+    off:            "lasers dark (CH1 = 0)",
+    ambient_lines:  "one slow line, gentle wave — the liquid sky",
+    sky_fan:        "beam fan held high, L/R counter-rotating",
+    beat_step:      "pattern angle steps on every beat, size breathes with energy",
+    build_spin:     "rotation and size ramp with the build",
+    drop_burst:     "rainbow slam into a gate-strobe, then settles",
+    breakdown_dots: "small near-static dots, slow colour flow",
+  };
+  // If /status ever omits the lists, fall back to the contract's own
+  // PROGRAM_ORDER / CUE_ORDER so the strip is still operable.
+  const PROGRAM_ORDER_FALLBACK = Object.keys(PROGRAM_DESC);
+  const CUE_ORDER_FALLBACK = Object.keys(CUE_DESC);
+
+  const showPanel = document.getElementById("showPanel");
+  const showLook = document.getElementById("showLook");
+  const showLookName = document.getElementById("showLookName");
+  const showSwatch = document.getElementById("showSwatch");
+  const showPalName = document.getElementById("showPalName");
+  const showEnergyBar = document.getElementById("showEnergyBar");
+  const phraseWrap = document.getElementById("phraseWrap");
+  const phraseNum = document.getElementById("phraseNum");
+  const phrasePips = [...document.querySelectorAll("#phrasePips i")];
+  const beatRelDot = document.getElementById("beatRelDot");
+  const modeToggle = document.getElementById("modeToggle");
+  const masterWrap = document.getElementById("masterWrap");
+  const masterSlider = document.getElementById("masterSlider");
+  const masterVal = document.getElementById("masterVal");
+  const armBtn = document.getElementById("armBtn");
+  const armTxt = document.getElementById("armTxt");
+  const panicBtn = document.getElementById("panicBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const blackoutBanner = document.getElementById("blackoutBanner");
+  const programGrid = document.getElementById("programGrid");
+  const cueGrid = document.getElementById("cueGrid");
+  const toastEl = document.getElementById("showToast");
+
+  let showAvailable = false;
+  let showState = null;          // last `show` block seen
+  let showPrograms = [];         // PROGRAM_ORDER from /status
+  let showCues = [];             // CUE_ORDER from /status
+  let armConfirmUntil = 0;
+  let masterHoldUntil = 0;       // don't fight the operator's hand on the fader
+  let lastBarIdx = -1;
+  let lastPhraseCount = -1;
+  let lastLook = null;
+  let lastPal = null;
+  let lastEscT = 0;
+  let showSyncAfter = 0;
+  let statusFetching = false;
+  let wsEverOpen = false;
+
+  // Bar ticks for the phrase clock. Counted here from the analyzer's
+  // beat_in_bar wrapping to 0 (a downbeat) because the WS show block is
+  // scalars-only; applyShow() re-zeros it on every phrase boundary, so a
+  // missed downbeat can never drift more than one phrase.
+  let localBarIdx = 0;
+  let lastBeatInBar = -1;
+  function noteBeatInBar(bib) {
+    if (bib === 0 && lastBeatInBar > 0) localBarIdx = (localBarIdx + 1) % PHRASE_BARS;
+    lastBeatInBar = bib;
+  }
+
+  function clamp01(v) { return v > 1 ? 1 : v > 0 ? v : 0; }
+  function sameList(a, b) {
+    return a.length === b.length && a.every((x, i) => x === b[i]);
+  }
+
+  let toastTimer = null;
+  function showToast(msg, isErr) {
+    toastEl.textContent = msg;
+    toastEl.classList.toggle("err", !!isErr);
+    toastEl.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("on"), 2500);
+  }
+
+  // WS first (one hop, no round-trip), REST when the socket is down — and REST
+  // is the only path that can report {"ok": false} for an unknown name.
+  function showSend(msg, restPath) {
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify(msg)); return; } catch (_) { /* fall through */ }
+    }
+    fetch(restPath, { method: "POST" })
+      .then(r => r.json().catch(() => ({ ok: r.ok })))
+      .then(b => {
+        if (!b) return;
+        if (b.ok === false) showToast("REJECTED: " + (b.error || restPath), true);
+        // Every /show/* reply carries the resulting state — with the socket
+        // down that reply is the only fresh frame the strip will get.
+        if (b.show && showAvailable) applyShow(b.show);
+      })
+      .catch(() => showToast("SEND FAILED", true));
+  }
+
+  // Director setters return False on unknown names but say nothing over the
+  // WS, so a command is "confirmed" by the show block echoing it back. If it
+  // never does, the operator gets told rather than staring at a dead chip.
+  const showPending = [];
+  function expectShow(label, test) {
+    showPending.push({ label, test, until: performance.now() + REJECT_MS });
+  }
+  function reconcileShow(s) {
+    if (!showPending.length) return;
+    const now = performance.now();
+    for (let i = showPending.length - 1; i >= 0; i--) {
+      const p = showPending[i];
+      if (s && p.test(s)) { showPending.splice(i, 1); continue; }
+      if (now > p.until) { showPending.splice(i, 1); showToast("REJECTED: " + p.label, true); }
+    }
+  }
+  setInterval(() => reconcileShow(null), 250);   // also fires when the WS is down
+
+  // ── commands ────────────────────────────────────────────────────────
+  function setShowMode(mode) {
+    showSend({ type: "set_dmx_mode", mode }, "/show/mode/" + encodeURIComponent(mode));
+    expectShow("MODE " + mode.toUpperCase(), s => s.mode === mode);
+    if (showState) showState.mode = mode;
+    paintMode(mode);
+  }
+  function toggleShowMode() {
+    if (!showAvailable) return;
+    setShowMode(showState && showState.mode === "manual" ? "auto" : "manual");
+  }
+  function setMoverOverride(name) {
+    showSend({ type: "set_mover_override", scene: name || null },
+             "/show/mover/" + encodeURIComponent(name || "auto"));
+    expectShow("MOVER " + (name || "AUTO"),
+               s => (s.mover_override || null) === (name || null));
+  }
+  function setLaserOverride(name) {
+    showSend({ type: "set_laser_override", cue: name || null },
+             "/show/laser/" + encodeURIComponent(name || "auto"));
+    expectShow("LASER " + (name || "AUTO"),
+               s => (s.laser_override || null) === (name || null));
+  }
+  function setArmed(on) {
+    showSend({ type: "arm_lasers", armed: !!on }, "/show/arm/" + (on ? "1" : "0"));
+    expectShow(on ? "ARM LASERS" : "DISARM LASERS", s => !!s.laser_armed === !!on);
+    if (showState) showState.laser_armed = !!on;
+  }
+  function sendPanic() {
+    // Fire both transports: panic() is an idempotent latch, so a duplicate
+    // costs nothing while a dropped frame would cost the room.
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify({ type: "panic" })); } catch (_) {}
+    }
+    fetch("/show/panic", { method: "POST" })
+      .catch(() => showToast("PANIC: HTTP FAILED", true));
+    armConfirmUntil = 0;
+    if (showState) { showState.blackout = true; showState.laser_armed = false; }
+    paintBlackout(true);
+    paintArm(false);
+  }
+  function sendResume() {
+    showSend({ type: "resume" }, "/show/resume");
+    expectShow("RESUME", s => !s.blackout);
+    showToast("RESUMED — LASERS STILL DISARMED");
+  }
+
+  // Grand master: the WS reader drains one command per frame (30 Hz), so a
+  // raw drag would queue behind itself. Throttle to ~10 msg/s and always let
+  // the released value through.
+  let masterLastSent = 0, masterQueued = null, masterTimer = null;
+  function sendMaster(v) {
+    const wait = MASTER_MIN_MS - (performance.now() - masterLastSent);
+    if (wait <= 0) {
+      masterLastSent = performance.now();
+      masterQueued = null;
+      showSend({ type: "set_master", v }, "/show/master/" + v.toFixed(3));
+      return;
+    }
+    masterQueued = v;
+    if (masterTimer === null) {
+      masterTimer = setTimeout(() => {
+        masterTimer = null;
+        if (masterQueued !== null) { const q = masterQueued; masterQueued = null; sendMaster(q); }
+      }, wait);
+    }
+  }
+  function flushMaster(v) {
+    if (masterTimer !== null) { clearTimeout(masterTimer); masterTimer = null; }
+    masterQueued = null;
+    masterLastSent = 0;          // punch through the throttle for the final value
+    sendMaster(v);
+  }
+
+  // ── painting (all driven by the show block) ─────────────────────────
+  function paintMode(mode) {
+    [...modeToggle.querySelectorAll(".mode-seg")].forEach(b =>
+      b.classList.toggle("on", b.dataset.mode === mode));
+  }
+  function paintMaster(v) {
+    masterVal.textContent = Math.round(v * 100) + "%";
+    masterWrap.classList.toggle("low", v < 0.999);
+  }
+  function paintArm(armed) {
+    const confirming = !armed && performance.now() < armConfirmUntil;
+    armBtn.classList.toggle("armed", armed);
+    armBtn.classList.toggle("confirm", confirming);
+    const txt = armed ? "LASERS ARMED" : confirming ? "CONFIRM ARM" : "LASERS DISARMED";
+    if (armTxt.textContent !== txt) armTxt.textContent = txt;
+  }
+  function paintBlackout(on) {
+    blackoutBanner.classList.toggle("on", on);
+    showPanel.classList.toggle("blackout", on);
+    panicBtn.classList.toggle("latched", on);
+    const txt = on ? "BLACKOUT" : "PANIC";
+    if (panicBtn.textContent !== txt) panicBtn.textContent = txt;
+  }
+  function paintGrid(grid, active, override) {
+    [...grid.querySelectorAll(".sc")].forEach(b => {
+      const n = b.dataset.name || null;
+      // AUTO chip lights when nothing is pinned; the running program/cue always
+      // lights, pinned ones additionally get the dashed PIN border.
+      b.classList.toggle("active", n === null ? !override : n === active);
+      b.classList.toggle("pinned", !!override && n === override);
+    });
+  }
+
+  function makeChip(name, label, title, onClick) {
+    const b = document.createElement("button");
+    b.className = "sc" + (name === null ? " auto" : "");
+    b.dataset.name = name === null ? "" : name;
+    b.title = title;
+    b.textContent = label;
+    b.onclick = onClick;
+    return b;
+  }
+  function buildShowGrids() {
+    programGrid.innerHTML = "";
+    cueGrid.innerHTML = "";
+    programGrid.appendChild(makeChip(
+      null, "AUTO", "clear the override — hand the movers back to the director",
+      () => setMoverOverride(null)));
+    showPrograms.forEach(n => programGrid.appendChild(makeChip(
+      n, n.replace(/_/g, " "), PROGRAM_DESC[n] || "", () => setMoverOverride(n))));
+    cueGrid.appendChild(makeChip(
+      null, "AUTO", "clear the override — hand the lasers back to the director",
+      () => setLaserOverride(null)));
+    showCues.forEach(n => cueGrid.appendChild(makeChip(
+      n, n.replace(/_/g, " "), CUE_DESC[n] || "", () => setLaserOverride(n))));
+  }
+
+  function applyShow(s) {
+    showState = s;
+
+    // look + palette change once every few phrases — don't rewrite them 30×/s
+    const look = s.look || "idle";
+    if (look !== lastLook) {
+      lastLook = look;
+      showLookName.textContent = look;
+      showLook.className = "show-chip look-" + look;
+    }
+    const pal = s.palette || "";
+    if (pal !== lastPal) {
+      lastPal = pal;
+      showPalName.textContent = pal.replace(/_/g, " ");
+      const cols = PALETTE_SWATCHES[pal];
+      showSwatch.style.background = cols
+        ? "linear-gradient(90deg, " + cols.join(", ") + ")"
+        : "#000";
+    }
+
+    showEnergyBar.style.width = Math.round(clamp01(s.energy || 0) * 100) + "%";
+
+    // Phrase clock: one pip per bar, filling across the phrase, whole row
+    // flares when the phrase rolls. The 30 Hz show block is scalars-only and
+    // carries phrase_count but no bar_count, so the bar within the phrase is
+    // derived from the analyzer's beat_in_bar wrap (noteBeatInBar) and
+    // re-zeroed on every phrase — a real bar_count/phrase_pos wins if the
+    // server ever ships one.
+    if (typeof s.phrase_count === "number") {
+      phraseNum.textContent = s.phrase_count;
+      if (lastPhraseCount >= 0 && s.phrase_count !== lastPhraseCount) {
+        localBarIdx = 0;
+        phraseWrap.classList.remove("pulse");
+        void phraseWrap.offsetWidth;          // restart the CSS animation
+        phraseWrap.classList.add("pulse");
+      }
+      lastPhraseCount = s.phrase_count;
+    }
+    let barIdx;
+    if (typeof s.bar_count === "number") {
+      barIdx = ((s.bar_count % PHRASE_BARS) + PHRASE_BARS) % PHRASE_BARS;
+    } else if (typeof s.phrase_pos === "number") {
+      barIdx = Math.min(PHRASE_BARS - 1, Math.floor(clamp01(s.phrase_pos) * PHRASE_BARS));
+    } else {
+      barIdx = localBarIdx;
+    }
+    if (barIdx !== lastBarIdx) {
+      lastBarIdx = barIdx;
+      phrasePips.forEach((p, i) => {
+        p.classList.toggle("on", i <= barIdx);
+        p.classList.toggle("tick", i === barIdx);
+      });
+    }
+
+    beatRelDot.classList.toggle("ok", !!s.beat_reliable);
+    paintMode(s.mode || "auto");
+
+    if (typeof s.grand_master === "number" && performance.now() > masterHoldUntil) {
+      const pct = Math.round(clamp01(s.grand_master) * 100);
+      if (Number(masterSlider.value) !== pct) masterSlider.value = pct;
+      paintMaster(clamp01(s.grand_master));
+    }
+
+    if (s.laser_armed) armConfirmUntil = 0;   // armed by anyone ⇒ confirm is moot
+    paintArm(!!s.laser_armed);
+    paintBlackout(!!s.blackout);
+
+    const moverOv = s.mover_override || null;
+    const laserOv = s.laser_override || null;
+    paintGrid(programGrid, moverOv || s.mover_program || null, moverOv);
+    paintGrid(cueGrid, laserOv || s.laser_cue || null, laserOv);
+    // The manual-scene bar is the same override slot, one namespace.
+    if (dmxScenes.length) setActiveScene(moverOv || s.mover_program || null);
+
+    reconcileShow(s);
+  }
+
+  function enableShowUI(s) {
+    showAvailable = true;
+    document.querySelector("main").classList.add("has-show");
+    showPanel.style.display = "";
+    const progs = (s.mover_programs && s.mover_programs.length)
+      ? s.mover_programs : PROGRAM_ORDER_FALLBACK;
+    const cues = (s.laser_cues && s.laser_cues.length)
+      ? s.laser_cues : CUE_ORDER_FALLBACK;
+    if (!sameList(progs, showPrograms) || !sameList(cues, showCues)) {
+      showPrograms = progs.slice();
+      showCues = cues.slice();
+      buildShowGrids();
+    }
+    applyShow(s);
+  }
+
+  function requestShowSync() {
+    const now = performance.now();
+    if (now < showSyncAfter) return;
+    showSyncAfter = now + 3000;
+    syncStatus();
+  }
+
+  modeToggle.addEventListener("click", (ev) => {
+    const seg = ev.target.closest(".mode-seg");
+    if (seg) setShowMode(seg.dataset.mode);
+  });
+  masterSlider.addEventListener("input", () => {
+    const v = clamp01(Number(masterSlider.value) / 100);
+    masterHoldUntil = performance.now() + 700;
+    paintMaster(v);
+    sendMaster(v);
+  });
+  masterSlider.addEventListener("change", () => {
+    const v = clamp01(Number(masterSlider.value) / 100);
+    masterHoldUntil = performance.now() + 400;
+    paintMaster(v);
+    flushMaster(v);
+  });
+  armBtn.addEventListener("click", () => {
+    if (showState && showState.laser_armed) {   // disarming is never two-step
+      armConfirmUntil = 0;
+      setArmed(false);
+      paintArm(false);
+      return;
+    }
+    const now = performance.now();
+    if (now < armConfirmUntil) {
+      armConfirmUntil = 0;
+      setArmed(true);
+      paintArm(true);
+      return;
+    }
+    armConfirmUntil = now + ARM_CONFIRM_MS;
+    showToast("CLICK AGAIN TO ARM LASERS");
+    paintArm(false);
+    setTimeout(() => {
+      if (performance.now() >= armConfirmUntil) {
+        paintArm(!!(showState && showState.laser_armed));
+      }
+    }, ARM_CONFIRM_MS + 60);
+  });
+  panicBtn.addEventListener("click", sendPanic);
+  resumeBtn.addEventListener("click", sendResume);
+
+  // ── /status → UI (initial load and every WS reconnect) ──────────────
+  function applyStatus(s) {
+    currentEffect = s.effect;
+    const list = s.available_effects || [];
+    if (!sameList(list, availableEffects)) buildEfxGrid(list);
+    else setActiveEffect(s.effect);
+    wledDot.classList.toggle("ok", !!s.wled_reachable);
+    triangleAvailable = !!s.triangle_available;
+    triangleOn = s.triangle_on !== false;
+    updateTriChip();
+    if (s.dmx_enabled) enableDmxUI(s.dmx_scenes || [], s.dmx_scene);
+    if (s.show) enableShowUI(s.show);
+  }
+  function syncStatus() {
+    if (statusFetching) return Promise.resolve();
+    statusFetching = true;
+    return fetch("/status")
+      .then(r => r.json())
+      .then(applyStatus)
+      .catch(() => {})
+      .finally(() => { statusFetching = false; });
+  }
+
   // Initial status fetch to populate effect list & current.
   fetch("/status")
     .then(r => r.json())
-    .then(s => {
-      currentEffect = s.effect;
-      buildEfxGrid(s.available_effects || []);
-      wledDot.classList.toggle("ok", !!s.wled_reachable);
-      triangleAvailable = !!s.triangle_available;
-      triangleOn = s.triangle_on !== false;
-      updateTriChip();
-      if (s.dmx_enabled) enableDmxUI(s.dmx_scenes || [], s.dmx_scene);
-    })
+    .then(applyStatus)
     .catch(() => {
       buildEfxGrid(["auto_pilot","beat_flash","freq_bars","cascade","bass_kick","rainbow_rain","dual_pulse","note_fall","build_drop","strobe_drop","drop_wave","build_strobe","jam","stutter_pulse","wled_builtin"]);
     })
