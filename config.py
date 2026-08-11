@@ -372,8 +372,9 @@ MH_TILT_MAX = 1.0
 MH_STROBE_MIN = 20               # ch7 value where the fixture's strobe begins
                                  # (0 = open/no strobe); recalibrate to yours
 
-# Colour-wheel slots — APPROXIMATE centres (0-127), 8 presets evenly spaced.
-# Recalibrate to your fixture's actual wheel order; names are what scenes ask for.
+# Colour-wheel slots (0-127) — CALIBRATED on the real fixtures (verified
+# 2026-08-10: these render the named colours correctly). Do NOT retune these;
+# names are what scenes/programs/palettes ask for.
 MH_COLORS = {
     "red": 16,
     "green": 32,

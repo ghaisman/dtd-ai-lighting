@@ -232,26 +232,23 @@ QLC+ first**.
 .venv\Scripts\python.exe dmx_calibrate.py
 ```
 
-Two jobs:
+One job — **the usable arc**. (`MH_COLORS` is already calibrated on the real
+fixtures — colours render correctly; do NOT re-tag them. `"white"` = 0 = the
+wheel's open slot, confirmed by how the rig has always rendered it.)
 
-* **The usable arc.** Move with `p <0-1>` / `t <0-1>` (or `p+ p- t+ t-` to
+* Move with `p <0-1>` / `t <0-1>` (or `p+ p- t+ t-` to
   nudge, `pdeg` / `tdeg` for degrees), then record the edges with
   `pmin` `pmax` `tmin` `tmax`. This is what makes a scene's `0..1` land on the
   crowd instead of the ceiling — the mover programs assume tilt 0.30-0.88 is
   "over the crowd, not in their eyes", and that is only true once the arc is
   real. `f booth1` drives a single head if one is hung differently.
-* **The real colour wheel.** `c <0-127>` steps ch8, `tag <name>` records the
-  current value: `tag red`, `tag orange`, ... `csweep` walks the whole wheel.
-  Same with `g` / `gtag` for gobos.
-  **Verify `white`.** `MH_COLORS["white"] = 0` is the wheel's OPEN slot, and
-  the `mono` palette plus every drop hit relies on it. Set `c 0`, confirm the
-  beam is a clean open white (no filter creeping into the gate), and if the
-  open slot is somewhere else on your wheel, `tag white` there.
+* Optionally `g` / `gtag` to record real gobo slots (still evenly-spaced
+  guesses in config).
 
-`q` prints a paste-ready block. **Paste into `config.py`:** `MH_COLORS` and
-`MH_GOBOS` in the "Moving head" section, and `MH_PAN_MIN` / `MH_PAN_MAX` /
-`MH_TILT_MIN` / `MH_TILT_MAX` just below them. If a head sweeps mirror-image,
-set `MH_PAN_INVERT` / `MH_TILT_INVERT` instead of re-patching.
+`q` prints a paste-ready block. **Paste into `config.py`:** `MH_PAN_MIN` /
+`MH_PAN_MAX` / `MH_TILT_MIN` / `MH_TILT_MAX` (and `MH_GOBOS` if you tagged
+gobos) — leave `MH_COLORS` as it is. If a head sweeps mirror-image, set
+`MH_PAN_INVERT` / `MH_TILT_INVERT` instead of re-patching.
 
 ### 6.2 Lasers — `laser_test.py`
 
