@@ -15,10 +15,13 @@ Two layers, resolved fresh every frame:
     auto program: `drop_slam` reads the same drop envelope and driving it twice
     would just fight itself.
   * lasers — dark unless armed, un-blacked-out, above the master threshold AND
-    a cue asked to emit. The per-frame order (reset_defaults -> set_gate ->
-    render_cue -> blit) is not optional: set_gate is what derives armed/emit_ok
-    for that frame, render_cue turns a raising cue into a dark frame instead of
-    half-written state, and blit re-asserts every safety clamp on the way out.
+    a cue asked to emit. MANUAL mode takes this layer too (the mode switch is
+    "who drives movers AND lasers"): in manual the operator's cue override is
+    the only thing that emits, never the Director's look-driven cue. The
+    per-frame order (reset_defaults -> set_gate -> render_cue -> blit) is not
+    optional: set_gate is what derives armed/emit_ok for that frame, render_cue
+    turns a raising cue into a dark frame instead of half-written state, and
+    blit re-asserts every safety clamp on the way out.
 
 With no Director attached everything degrades to the pre-Director behaviour:
 the manual cue list drives the movers, the lasers stay gated off every frame,
@@ -50,6 +53,19 @@ def _drop_window() -> float:
     design (config keeps them equal), so the LED berserk and this overlay end
     on the same frame."""
     return float(getattr(cfg, "DROP_BURST_S", getattr(cfg, "BERSERK_DROP_S", 2.6)))
+
+
+# Looks the manual-drop overlay may NEVER replace, whichever path selected
+# them. `blackout` is the operator saying "heads dark"; the overlay is full
+# dimmer + full strobe on all eight, which is the exact opposite. The panic
+# latch has always been protected — this protects the same scene reached
+# through an operator override, through manual mode, and through the legacy
+# no-director cue list (DMX.md: "Blackout is nobody's to override").
+_NEVER_OVERLAID = ("blackout",)
+
+
+def _overlayable(name) -> bool:
+    return str(name) not in _NEVER_OVERLAID
 
 
 class ShowContext:
@@ -103,6 +119,7 @@ class DMXShow(threading.Thread):
         self._active_mover_name = None
         self._active_cue = None
         self._active_cue_name = None
+        self._render_mover_name = None         # incl. the drop overlay
         self._bad_mover_name = None            # so a bad name warns once, not
         self._bad_cue_name = None              #   40x per second
 
@@ -211,9 +228,13 @@ class DMXShow(threading.Thread):
         return inst
 
     def _resolve_mover(self, frame, scene, scene_name):
-        """(instance, name, manual) for this frame's mover look."""
+        """(instance, name, manual) for this frame's mover look.
+
+        The third element is what licenses the manual-drop overlay to take the
+        frame. Every path runs it through `_overlayable`, so the Blackout scene
+        keeps the heads dark no matter how it was selected."""
         if frame is None:
-            return scene, scene_name, True
+            return scene, scene_name, _overlayable(scene_name)
         if frame.blackout:
             # Panic is not a look the drop overlay may steal (manual=False).
             inst, _from_scenes = self._mover_instance("blackout")
@@ -221,21 +242,45 @@ class DMXShow(threading.Thread):
         if frame.mover_override:
             inst, manual = self._mover_instance(frame.mover_override)
             if inst is not None:
-                return inst, frame.mover_override, manual
+                return (inst, frame.mover_override,
+                        manual and _overlayable(frame.mover_override))
         elif frame.mode != "manual":
             inst, manual = self._mover_instance(frame.mover_program)
             if inst is not None:
-                return inst, frame.mover_program, manual
+                return (inst, frame.mover_program,
+                        manual and _overlayable(frame.mover_program))
         # Manual mode, or a name we could not resolve: the operator's scene.
-        return scene, scene_name, True
+        return scene, scene_name, _overlayable(scene_name)
 
     def _resolve_cue(self, frame) -> str:
         """Laser cue name for this frame. Disarmed / blacked out / no director
         all mean `off` — the fixture gate enforces it too, but asking for a
-        live cue we intend to gate away would only make the logs lie."""
+        live cue we intend to gate away would only make the logs lie.
+
+        MANUAL takes BOTH layers, the same way it takes the movers: the mode
+        switch is advertised as "who drives movers + lasers", so in manual the
+        lasers follow the operator's cue or nothing at all. `frame.laser_cue`
+        is the Director's look talking, and in manual the Director is not
+        conducting this layer — without this, arming plus a detected drop puts
+        `drop_burst` on the wire that no operator asked for."""
         if frame is None or frame.blackout or not frame.laser_armed:
             return "off"
-        return frame.laser_override or frame.laser_cue or "off"
+        if frame.laser_override:
+            return frame.laser_override
+        if frame.mode == "manual":
+            return "off"
+        return frame.laser_cue or "off"
+
+    # ── What is ACTUALLY on the wire (for /status) ────────────────────
+    def current_mover(self):
+        """Name of the mover look being rendered right now — the resolved one,
+        which is not always `frame.mover_program`: an override, manual mode,
+        the blackout scene and the manual-drop overlay all land here."""
+        return self._render_mover_name
+
+    def current_cue(self):
+        """Name of the laser cue being rendered right now (`off` when gated)."""
+        return self._active_cue_name
 
     # ── Frame loop ────────────────────────────────────────────────────
     def _update_triggers(self, state, frame, now: float) -> None:
@@ -285,73 +330,101 @@ class DMXShow(threading.Thread):
 
         c.drop_age = (now - last_drop_t) if last_drop_t > 0 else 1e9
 
+    def _frame(self, state, frame, now: float) -> None:
+        """Render and ship exactly one DMX frame from an already-taken pair of
+        snapshots. run() owns only the clock; everything that decides what goes
+        on the wire lives here, so the sim can drive the REAL frame body
+        (tests/test_show_sim.py) instead of a copy that can drift from it."""
+        self._update_triggers(state, frame, now)
+
+        master = float(frame.grand_master) if frame is not None else 1.0
+        blackout = bool(frame.blackout) if frame is not None else False
+        armed = bool(frame.laser_armed) if frame is not None else False
+
+        # ── Pick this frame's looks ──────────────────────────────────────
+        with self._lock:
+            scene, scene_name = self._scene, self._scene_name
+        inst, name, manual_look = self._resolve_mover(frame, scene, scene_name)
+        self._select_mover(inst, name)
+        active = inst
+        # A manual drop overlays the coordinated DROP look for the same
+        # window as the LED berserk — but only over a MANUAL scene. The
+        # auto programs read the same drop envelope themselves, and
+        # blackout is nobody's to override.
+        overlay = (manual_look and not blackout
+                   and self._ctx.drop_age < _drop_window())
+        if overlay:
+            active = self._drop_overlay
+        self._render_mover_name = (
+            getattr(self._drop_overlay, "name", "drop_strobe") if overlay
+            else name)
+        cue = self._select_cue(self._resolve_cue(frame))
+
+        # ── Render ───────────────────────────────────────────────────────
+        for h in self.heads:
+            h.reset_defaults()
+        for las in self.lasers:
+            las.reset_defaults()
+            # MANDATORY every frame: this is what derives armed/emit_ok,
+            # and a fixture that never sees it can never emit.
+            las.set_gate(armed, blackout, master)
+
+        try:
+            if active is not None:
+                active.render(self._ctx)
+        except Exception as e:  # noqa: BLE001
+            log.exception("scene render error: %s", e)
+        if cue is not None:
+            render_cue(cue, self._ctx)   # a raising cue renders DARK
+
+        # ── Output ───────────────────────────────────────────────────────
+        for h in self.heads:
+            h.finalize(self._ctx.dt, master=master, blackout=blackout)
+            h.blit(self._buffers)
+        for las in self.lasers:
+            las.blit(self._buffers)      # final safety gate lives in here
+        for u in self._universes:
+            self._link.send(u, bytes(self._buffers[u]))
+
+    def _blackout_exit(self, repeats: int = 3, gap_s: float = 0.025) -> None:
+        """Blackout on exit so fixtures don't hold their last frame. The
+        all-zero universe write covers the lasers too (CH1 = 0 = dark).
+
+        Sent REPEATEDLY. Art-Net is unacknowledged UDP over a Wi-Fi adapter and
+        the node refreshes whatever it last received, so a single lost datagram
+        would leave the heads — and, far worse, two shutterless lasers — holding
+        the last look with the show process already gone. Everything else in
+        this thread survives loss by re-sending 40x a second; the one frame that
+        cannot afford to be dropped was the one frame sent once.
+        laser_test.finish() has always done this on the same fixtures."""
+        for las in self.lasers:
+            las.reset_defaults()
+        for i in range(max(1, repeats)):
+            if i:
+                time.sleep(max(0.0, gap_s))
+            for u in self._universes:
+                self._link.send(u, bytes(512))
+        self._link.close()
+
     def run(self) -> None:
         log.info("DMXShow thread started.")
         period = 1.0 / max(1, cfg.DMX_FPS)
         next_t = time.perf_counter()
-        while not self._stop.is_set():
-            now = time.perf_counter()
-            if now < next_t:
-                time.sleep(max(0.0, next_t - now))
-            next_t += period
-            if time.perf_counter() - next_t > period * 4:
-                next_t = time.perf_counter() + period
+        try:
+            while not self._stop.is_set():
+                now = time.perf_counter()
+                if now < next_t:
+                    time.sleep(max(0.0, next_t - now))
+                next_t += period
+                if time.perf_counter() - next_t > period * 4:
+                    next_t = time.perf_counter() + period
 
-            state = self.shared.snapshot()
-            frame = self.director.snapshot() if self.director is not None else None
-            now = time.perf_counter()
-            self._update_triggers(state, frame, now)
-
-            master = float(frame.grand_master) if frame is not None else 1.0
-            blackout = bool(frame.blackout) if frame is not None else False
-            armed = bool(frame.laser_armed) if frame is not None else False
-
-            # ── Pick this frame's looks ──────────────────────────────────
-            with self._lock:
-                scene, scene_name = self._scene, self._scene_name
-            inst, name, manual_look = self._resolve_mover(frame, scene, scene_name)
-            self._select_mover(inst, name)
-            active = inst
-            # A manual drop overlays the coordinated DROP look for the same
-            # window as the LED berserk — but only over a MANUAL scene. The
-            # auto programs read the same drop envelope themselves, and
-            # blackout is nobody's to override.
-            if (manual_look and not blackout
-                    and self._ctx.drop_age < _drop_window()):
-                active = self._drop_overlay
-            cue = self._select_cue(self._resolve_cue(frame))
-
-            # ── Render ───────────────────────────────────────────────────
-            for h in self.heads:
-                h.reset_defaults()
-            for las in self.lasers:
-                las.reset_defaults()
-                # MANDATORY every frame: this is what derives armed/emit_ok,
-                # and a fixture that never sees it can never emit.
-                las.set_gate(armed, blackout, master)
-
-            try:
-                if active is not None:
-                    active.render(self._ctx)
-            except Exception as e:  # noqa: BLE001
-                log.exception("scene render error: %s", e)
-            if cue is not None:
-                render_cue(cue, self._ctx)   # a raising cue renders DARK
-
-            # ── Output ───────────────────────────────────────────────────
-            for h in self.heads:
-                h.finalize(self._ctx.dt, master=master, blackout=blackout)
-                h.blit(self._buffers)
-            for las in self.lasers:
-                las.blit(self._buffers)      # final safety gate lives in here
-            for u in self._universes:
-                self._link.send(u, bytes(self._buffers[u]))
-
-        # Blackout on exit so fixtures don't hold their last frame. The
-        # all-zero universe write covers the lasers too (CH1 = 0 = dark).
-        for las in self.lasers:
-            las.reset_defaults()
-        for u in self._universes:
-            self._link.send(u, bytes(512))
-        self._link.close()
+                state = self.shared.snapshot()
+                frame = (self.director.snapshot()
+                         if self.director is not None else None)
+                self._frame(state, frame, time.perf_counter())
+        finally:
+            # try/finally, not a trailing block: an exception escaping the loop
+            # must still blank the rig rather than leave it lit forever.
+            self._blackout_exit()
         log.info("DMXShow thread exiting.")

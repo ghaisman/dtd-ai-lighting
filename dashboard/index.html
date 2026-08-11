@@ -516,9 +516,11 @@
   .movers-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 8px; overflow: auto; padding-right: 4px;
+    gap: 8px; overflow: auto;
+    padding: 8px 4px 2px 0;    /* headroom so the PIN badge isn't clipped */
   }
   .mv {
+    position: relative;
     background: #000; border: 1px solid #4a3410; color: var(--amber);
     font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em;
     padding: 10px 10px 9px; cursor: pointer; text-align: left;
@@ -530,6 +532,15 @@
                color: #ffd9a0; box-shadow: 0 0 10px rgba(255,184,77,0.5); }
   .mv .num { display: block; font-size: 9px; color: #6b5220; letter-spacing: 0.3em; }
   .mv.active .num { color: var(--amber); }
+  /* A mover override may name a manual SCENE (the server treats SCENES and
+     MOVER_PROGRAMS as one namespace), and the SHOW strip's program grid has no
+     chip for those — so the pin is shown here, exactly like the strip's. */
+  .mv.pinned { border-style: dashed; border-width: 2px; padding: 9px 9px 8px; }
+  .mv.pinned::after {
+    content: "PIN"; position: absolute; top: -7px; right: -3px;
+    font-size: 7px; letter-spacing: 0.08em; padding: 0 3px;
+    background: #050a07; color: var(--amber); border: 1px solid var(--amber);
+  }
 
   /* When DMX is on, make room for the movers row. */
   main.has-dmx { grid-template-rows: 1fr 0.5fr 0.4fr; }
@@ -709,6 +720,16 @@
     font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim);
     min-width: 66px; padding-top: 7px;
   }
+  /* The row is showing a name this grid has no chip for (a manual SCENE lives
+     in the MOVERS bar, not in MOVER_PROGRAMS) — say so here instead of leaving
+     the whole row dark. */
+  .row-lbl .row-note {
+    display: none; max-width: 66px; margin-top: 4px;
+    font-size: 8px; font-style: normal; letter-spacing: 0.1em;
+    color: var(--amber); text-shadow: 0 0 6px rgba(255,184,77,0.5);
+    word-break: break-word;
+  }
+  .row-lbl .row-note.on { display: block; }
   .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
   .sc {
     position: relative; background: #000;
@@ -755,6 +776,15 @@
   .blackout-banner .note {
     color: var(--amber); font-size: 9px; letter-spacing: 0.18em; text-shadow: none;
   }
+  /* The panic latch is optimistic (safety first), but if the server never
+     confirms the kill we say so rather than painting a blackout that may not
+     have happened. Amber + blink = "we do not know", red = "confirmed dead". */
+  .blackout-banner.unconfirmed {
+    border-color: var(--amber); background: rgba(255,184,77,0.12); color: var(--amber);
+    text-shadow: 0 0 10px rgba(255,184,77,0.6);
+    animation: hardBlink 0.6s steps(2, end) infinite;
+  }
+  .blackout-banner.unconfirmed .note { color: var(--red); }
   .resume-btn {
     font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.24em;
     text-transform: uppercase; color: var(--phosphor); background: #050a07;
@@ -766,6 +796,12 @@
   .show-strip.blackout::before, .show-strip.blackout::after,
   .show-strip.blackout > .corner-bl, .show-strip.blackout > .corner-br {
     border-color: var(--red);
+  }
+  /* after .blackout on purpose: an unconfirmed kill is amber, not red */
+  .show-strip.unconfirmed { border-color: var(--amber); }
+  .show-strip.unconfirmed::before, .show-strip.unconfirmed::after,
+  .show-strip.unconfirmed > .corner-bl, .show-strip.unconfirmed > .corner-br {
+    border-color: var(--amber);
   }
 
   /* rejected command / hint toast (the WS commands get no reply) */
@@ -955,7 +991,7 @@
         </div>
 
         <div class="show-ctl">
-          <div class="mode-toggle" id="modeToggle" title="AUTO = director drives movers + lasers · MANUAL = your overrides only (key: SHIFT+M)">
+          <div class="mode-toggle" id="modeToggle" title="AUTO = the director drives movers + lasers · MANUAL = it stops choosing BOTH layers: movers hold your override (or the manual scene), lasers run your cue override or stay off (key: SHIFT+M)">
             <button class="mode-seg" data-mode="auto">AUTO</button>
             <button class="mode-seg" data-mode="manual">MANUAL</button>
           </div>
@@ -973,7 +1009,7 @@
 
       <div class="show-grids">
         <div class="show-row">
-          <span class="row-lbl">MOVERS</span>
+          <span class="row-lbl">MOVERS<i class="row-note" id="moverNote"></i></span>
           <div class="chip-grid mvp" id="programGrid"></div>
         </div>
         <div class="show-row">
@@ -983,9 +1019,9 @@
       </div>
 
       <div class="blackout-banner" id="blackoutBanner">
-        <span>▮ BLACKOUT — ALL OUTPUT KILLED</span>
+        <span id="blackoutMsg">▮ BLACKOUT — ALL OUTPUT KILLED</span>
         <button class="resume-btn" id="resumeBtn">RESUME</button>
-        <span class="note">lasers stay disarmed after resume — re-arm by hand</span>
+        <span class="note" id="blackoutNote">lasers stay disarmed after resume — re-arm by hand</span>
       </div>
     </section>
 
@@ -1402,10 +1438,24 @@
       else { lastEscT = now; showToast("ESC AGAIN = PANIC"); }
       return;
     }
-    const tag = (ev.target && ev.target.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    // Only real text entry swallows the shortcuts. The grand-master fader is
+    // the page's only <input> and it keeps focus after a click, so the old
+    // blanket INPUT guard killed every binding the moment the operator touched
+    // MASTER — including TAP and DROP. (The fader also blurs itself when the
+    // pointer lets go; see the pointerup handler.)
+    const t = ev.target;
+    const tag = (t && t.tagName) || "";
+    const textEntry = tag === "TEXTAREA"
+      || (tag === "INPUT" && t.type !== "range")
+      || !!(t && t.isContentEditable);
+    if (textEntry) return;
+    const onFader = t === masterSlider;
 
     if (TAP_KEYS.has(ev.code)) {
+      // ←/→ are the fader's own native step keys. While it genuinely has
+      // focus (someone tabbed to it and is nudging by hand) leave them to it;
+      // SPACE still taps, since a range does nothing with it.
+      if (onFader && ev.code !== "Space") return;
       ev.preventDefault();
       sendTap();
       return;
@@ -1607,6 +1657,10 @@
   const moverSceneEl = document.getElementById("moverScene");
   let dmxScenes = [];
   let currentScene = null;
+  // The manual scene DMXShow is holding (/status.dmx_scene). Distinct from
+  // currentScene, which is whatever chip is lit — with a Director attached that
+  // is usually the Director's own resolution, not the manual scene underneath.
+  let dmxSceneName = null;
 
   function buildMoversGrid(list) {
     dmxScenes = list.slice();
@@ -1621,18 +1675,26 @@
       moversGrid.appendChild(btn);
     });
   }
-  function setActiveScene(name) {
+  // `pinned` is the name the Director is pinned to (a mover override). It only
+  // shows up here when the override names a manual SCENE — the SHOW strip's
+  // program grid has no chip for those, so this bar carries the PIN badge.
+  function setActiveScene(name, pinned) {
     currentScene = name;
+    const pin = pinned || null;
     moverSceneEl.textContent = (name || "—").replace(/_/g, " ");
-    [...moversGrid.querySelectorAll(".mv")].forEach(b =>
-      b.classList.toggle("active", b.dataset.name === name));
+    [...moversGrid.querySelectorAll(".mv")].forEach(b => {
+      b.classList.toggle("active", b.dataset.name === name);
+      b.classList.toggle("pinned", !!pin && b.dataset.name === pin);
+    });
   }
   function selectScene(name) {
-    setActiveScene(name);
     // Wave 2: the Director owns layer resolution, so picking a manual scene is
     // just a mover override — the server treats SCENES and MOVER_PROGRAMS as
-    // one namespace. Fall back to the legacy endpoint on a pre-show server.
-    if (showAvailable) { setMoverOverride(name); return; }
+    // one namespace. Fall back to the legacy endpoint on a pre-show server, or
+    // on one whose director died (applyStatus tears the SHOW strip down).
+    if (showAvailable) { setActiveScene(name, name); setMoverOverride(name); return; }
+    setActiveScene(name);
+    dmxSceneName = name;              // the legacy path really does set _scene
     if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "dmx_scene", name }));
     else fetch("/dmx_scene/" + encodeURIComponent(name), { method: "POST" }).catch(() => {});
   }
@@ -1640,8 +1702,20 @@
     document.querySelector("main").classList.add("has-dmx");
     moversPanel.style.display = "";
     currentScene = active;
+    dmxSceneName = active || null;
     buildMoversGrid(scenes);
     setActiveScene(active);
+  }
+  // /status says DMX is gone (a restart into a DMX-less build): drop the bar
+  // rather than leaving dead chips that send commands nothing listens to.
+  function disableDmxUI() {
+    document.querySelector("main").classList.remove("has-dmx");
+    moversPanel.style.display = "none";
+    dmxScenes = [];
+    currentScene = null;
+    dmxSceneName = null;
+    moversGrid.innerHTML = "";
+    moverSceneEl.textContent = "—";
   }
 
   // ── SHOW strip — the conductor ──────────────────────────────────────
@@ -1656,6 +1730,7 @@
   const ARM_CONFIRM_MS = 3000;  // laser arm: second click must land inside this
   const PANIC_DOUBLE_MS = 600;  // ESC ESC window
   const REJECT_MS = 900;        // no echo in the show block by now ⇒ rejected
+  const PANIC_CONFIRM_MS = 1500; // no confirmed blackout by now ⇒ say so
 
   // Palette anchors, mirrored from show/palettes.py (keep in sync). The status
   // block names a palette but carries no colours, so the swatch is drawn here.
@@ -1710,6 +1785,9 @@
   const panicBtn = document.getElementById("panicBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const blackoutBanner = document.getElementById("blackoutBanner");
+  const blackoutMsg = document.getElementById("blackoutMsg");
+  const blackoutNote = document.getElementById("blackoutNote");
+  const moverNoteEl = document.getElementById("moverNote");
   const programGrid = document.getElementById("programGrid");
   const cueGrid = document.getElementById("cueGrid");
   const toastEl = document.getElementById("showToast");
@@ -1818,14 +1896,64 @@
     expectShow(on ? "ARM LASERS" : "DISARM LASERS", s => !!s.laser_armed === !!on);
     if (showState) showState.laser_armed = !!on;
   }
+  // PANIC is the one command that paints before it is confirmed — the latch is
+  // idempotent and the room comes first. But an unconfirmed kill must never
+  // look like a confirmed one: /show/panic answers {"ok": false} with HTTP 200
+  // when no Director is running, and the WS drops the message silently, so a
+  // failed panic used to paint a perfectly convincing BLACKOUT over a live rig.
+  let panicWaitTimer = null;     // running ⇒ a panic is awaiting confirmation
+  let panicUnconfirmed = false;  // true ⇒ we told it to die and never heard back
+  function panicAwait() {
+    panicUnconfirmed = false;
+    clearTimeout(panicWaitTimer);
+    panicWaitTimer = setTimeout(() => {
+      panicWaitTimer = null;
+      panicUnconfirmed = true;
+      paintBlackout(true);
+      showToast("PANIC UNCONFIRMED — CHECK RIG", true);
+    }, PANIC_CONFIRM_MS);
+  }
+  function panicConfirmed() {
+    if (panicWaitTimer === null && !panicUnconfirmed) return;
+    clearTimeout(panicWaitTimer);
+    panicWaitTimer = null;
+    panicUnconfirmed = false;
+    paintBlackout(true);
+  }
+  function panicFailed(reason) {
+    clearTimeout(panicWaitTimer);
+    panicWaitTimer = null;
+    panicUnconfirmed = true;
+    paintBlackout(true);
+    showToast("PANIC UNCONFIRMED: " + reason, true);
+  }
+  function panicReset() {
+    clearTimeout(panicWaitTimer);
+    panicWaitTimer = null;
+    panicUnconfirmed = false;
+  }
   function sendPanic() {
     // Fire both transports: panic() is an idempotent latch, so a duplicate
     // costs nothing while a dropped frame would cost the room.
     if (ws && ws.readyState === 1) {
       try { ws.send(JSON.stringify({ type: "panic" })); } catch (_) {}
     }
+    panicAwait();
+    // The catch sits on the fetch itself, not on the tail of the chain, so
+    // only a real network failure can raise the alarm.
     fetch("/show/panic", { method: "POST" })
-      .catch(() => showToast("PANIC: HTTP FAILED", true));
+      .catch(() => { panicFailed("HTTP FAILED"); return null; })
+      .then(r => (r ? r.json().catch(() => ({ ok: r.ok })) : null))
+      .then(b => {
+        if (!b) return;
+        // {"ok": false, "error": "show director not running"} comes back with
+        // HTTP 200 — reading the body is the only way to see it.
+        if (b.ok === false) { panicFailed(b.error || "REJECTED"); return; }
+        // The reply carries the resulting state — with the socket down it is
+        // the only proof the latch actually took.
+        if (b.show && b.show.blackout) panicConfirmed();
+        if (b.show && showAvailable) applyShow(b.show);
+      });
     armConfirmUntil = 0;
     if (showState) { showState.blackout = true; showState.laser_armed = false; }
     paintBlackout(true);
@@ -1834,6 +1962,10 @@
   function sendResume() {
     showSend({ type: "resume" }, "/show/resume");
     expectShow("RESUME", s => !s.blackout);
+    // RESUME is also the operator acknowledging an unconfirmed kill: they have
+    // seen the warning and are taking the rig back by hand.
+    panicReset();
+    paintBlackout(!!(showState && showState.blackout));
     showToast("RESUMED — LASERS STILL DISARMED");
   }
 
@@ -1881,10 +2013,23 @@
     if (armTxt.textContent !== txt) armTxt.textContent = txt;
   }
   function paintBlackout(on) {
-    blackoutBanner.classList.toggle("on", on);
-    showPanel.classList.toggle("blackout", on);
-    panicBtn.classList.toggle("latched", on);
-    const txt = on ? "BLACKOUT" : "PANIC";
+    // An unconfirmed panic keeps the banner up even if the show block says the
+    // rig is live — that disagreement is exactly what the operator must see.
+    const unsure = panicUnconfirmed;
+    const show = on || unsure;
+    blackoutBanner.classList.toggle("on", show);
+    blackoutBanner.classList.toggle("unconfirmed", unsure);
+    showPanel.classList.toggle("blackout", show && !unsure);
+    showPanel.classList.toggle("unconfirmed", unsure);
+    panicBtn.classList.toggle("latched", show);
+    const msg = unsure ? "▮ PANIC UNCONFIRMED — CHECK RIG"
+                       : "▮ BLACKOUT — ALL OUTPUT KILLED";
+    if (blackoutMsg.textContent !== msg) blackoutMsg.textContent = msg;
+    const note = unsure
+      ? "the server never confirmed the kill — assume the rig is LIVE"
+      : "lasers stay disarmed after resume — re-arm by hand";
+    if (blackoutNote.textContent !== note) blackoutNote.textContent = note;
+    const txt = unsure ? "UNCONFIRMED" : show ? "BLACKOUT" : "PANIC";
     if (panicBtn.textContent !== txt) panicBtn.textContent = txt;
   }
   function paintGrid(grid, active, override) {
@@ -1895,6 +2040,24 @@
       b.classList.toggle("active", n === null ? !override : n === active);
       b.classList.toggle("pinned", !!override && n === override);
     });
+  }
+  // The MOVERS row is built from MOVER_PROGRAMS, but the override slot shares
+  // its namespace with the manual SCENES — and in MANUAL mode a scene is what
+  // renders. Those names have no chip here, so the row would go silently blank
+  // (finding: "no active chip, no PIN badge"). Name them next to the row label;
+  // the MOVERS bar below carries the lit chip and the PIN badge itself.
+  let lastMoverNote = null;
+  function setMoverNote(text) {
+    if (text === lastMoverNote) return;
+    lastMoverNote = text;
+    moverNoteEl.classList.toggle("on", !!text);
+    moverNoteEl.textContent = text || "";
+  }
+  function moverNoteFor(active, override) {
+    const off = n => !!n && showPrograms.indexOf(n) < 0;   // no chip in this grid
+    if (off(override)) return "PIN: " + override.replace(/_/g, " ");
+    if (!override && off(active)) return "NOW: " + active.replace(/_/g, " ");
+    return null;
   }
 
   function makeChip(name, label, title, onClick) {
@@ -1986,19 +2149,49 @@
 
     if (s.laser_armed) armConfirmUntil = 0;   // armed by anyone ⇒ confirm is moot
     paintArm(!!s.laser_armed);
+    if (s.blackout) panicConfirmed();         // the latch really took
     paintBlackout(!!s.blackout);
 
     const moverOv = s.mover_override || null;
     const laserOv = s.laser_override || null;
-    paintGrid(programGrid, moverOv || s.mover_program || null, moverOv);
-    paintGrid(cueGrid, laserOv || s.laser_cue || null, laserOv);
-    // The manual-scene bar is the same override slot, one namespace.
-    if (dmxScenes.length) setActiveScene(moverOv || s.mover_program || null);
+    const moverNow = resolveMover(s);
+    const laserNow = resolveLaser(s);
+    paintGrid(programGrid, moverNow, moverOv);
+    setMoverNote(moverNoteFor(moverNow, moverOv));
+    paintGrid(cueGrid, laserNow, laserOv);
+    // The manual-scene bar is the same override slot, one namespace — and it
+    // is the only grid that can show a pinned SCENE, so it carries the badge.
+    if (dmxScenes.length) setActiveScene(moverNow, moverOv);
 
     reconcileShow(s);
   }
 
+  // ── what is actually RENDERING ──────────────────────────────────────
+  // `mover_program` / `laser_cue` are what AUTO *wants*, published every frame
+  // whatever the mode — they are not what the rig is doing. The server resolves
+  // the real names into `mover_active` / `laser_active`; everything after that
+  // first line is the fallback for a server that does not ship them yet, and
+  // only ever claims things dmx/show.py already guarantees.
+  function resolveMover(s) {
+    if (s.mover_active) return s.mover_active;
+    if (s.blackout) return "blackout";              // panic is nobody's look
+    if (s.mover_override) return s.mover_override;
+    // MANUAL with no override: _resolve_mover holds the operator's scene and
+    // ignores mover_program entirely, so the auto ring must not be lit here.
+    if ((s.mode || "auto") === "manual") return dmxSceneName || null;
+    return s.mover_program || null;
+  }
+  function resolveLaser(s) {
+    if (s.laser_active) return s.laser_active;
+    // Disarmed or blacked out is `off` in every build — the gate enforces it.
+    if (s.blackout || !s.laser_armed) return "off";
+    return s.laser_override || s.laser_cue || "off";
+  }
+
   function enableShowUI(s) {
+    // A director we did not have a moment ago is a fresh one: no latch of ours
+    // survives it (applyShow paints the real blackout state below).
+    if (!showAvailable) panicReset();
     showAvailable = true;
     document.querySelector("main").classList.add("has-show");
     showPanel.style.display = "";
@@ -2012,6 +2205,37 @@
       buildShowGrids();
     }
     applyShow(s);
+  }
+
+  // /status says there is no Director (a restart that failed to build one, or
+  // a plain pre-show server). Everything on the strip is now the *previous*
+  // process's frozen state, and every show command is dropped on the floor —
+  // so tear the whole thing down instead of leaving a fake-live conductor UI.
+  // The MOVERS bar goes back to its legacy dmx_scene path automatically:
+  // selectScene checks showAvailable.
+  function disableShowUI() {
+    if (!showAvailable && showPanel.style.display === "none") return;
+    showAvailable = false;
+    showState = null;
+    showPrograms = [];
+    showCues = [];
+    showPending.length = 0;         // their UI is gone; don't toast about them
+    document.querySelector("main").classList.remove("has-show");
+    showPanel.style.display = "none";
+    programGrid.innerHTML = "";     // takes the override pins with it
+    cueGrid.innerHTML = "";
+    setMoverNote(null);
+    panicReset();
+    armConfirmUntil = 0;
+    masterHoldUntil = 0;
+    paintBlackout(false);           // no latch survives the director that held it
+    paintArm(false);                // and nothing is armed on a rig we can't reach
+    // Force a full repaint if a director ever comes back on this page.
+    lastLook = null; lastPal = null;
+    lastPhraseCount = -1; lastBarIdx = -1;
+    // Drop the show-derived pin from the MOVERS bar; /status.dmx_scene (already
+    // applied by enableDmxUI above) is the truth again.
+    if (dmxScenes.length) setActiveScene(dmxSceneName, null);
   }
 
   function requestShowSync() {
@@ -2036,7 +2260,23 @@
     masterHoldUntil = performance.now() + 400;
     paintMaster(v);
     flushMaster(v);
+    releaseFader();
   });
+  // A range input keeps focus after a click or drag. Hand focus back to the
+  // page as soon as the pointer lets go, so the keyboard shortcuts (TAP, DROP,
+  // effects, pads, SHIFT+M …) work again without clicking elsewhere first.
+  // Only pointer interaction releases it: tab to the fader and ←/→ still nudge.
+  // The release listens on the window because the pointer is usually let go
+  // outside the 130 px track after a drag.
+  let faderPointer = false;
+  function releaseFader() {
+    if (!faderPointer) return;
+    faderPointer = false;
+    if (document.activeElement === masterSlider) masterSlider.blur();
+  }
+  masterSlider.addEventListener("pointerdown", () => { faderPointer = true; });
+  window.addEventListener("pointerup", releaseFader);
+  window.addEventListener("pointercancel", releaseFader);
   armBtn.addEventListener("click", () => {
     if (showState && showState.laser_armed) {   // disarming is never two-step
       armConfirmUntil = 0;
@@ -2073,8 +2313,14 @@
     triangleAvailable = !!s.triangle_available;
     triangleOn = s.triangle_on !== false;
     updateTriChip();
+    // Both are two-way: a reconnect may have crossed a restart that lost the
+    // DMX link or the Director, and a strip that keeps painting the old
+    // process's state is worse than no strip at all. DMX first, so the show
+    // layer resolves against the scene list /status just confirmed.
     if (s.dmx_enabled) enableDmxUI(s.dmx_scenes || [], s.dmx_scene);
+    else disableDmxUI();
     if (s.show) enableShowUI(s.show);
+    else disableShowUI();
   }
   function syncStatus() {
     if (statusFetching) return Promise.resolve();

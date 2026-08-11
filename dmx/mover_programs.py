@@ -561,9 +561,15 @@ class CenterBloom(_MoverProgram):
         drift = self._phase(ctx, f, "drift", 8.0)
         strength = _clip01(0.55 + 0.45 * max(low, f.energy))
         env = self._ripple(ctx, n, 0.38 * _beat_s(f), self._accent, strength)
+        # A drop tail still belongs to the drop. This program IS the
+        # `afterglow` look, so it takes over from drop_slam mid-decay; without
+        # a floor on the room's envelope the whole line cut from the burst
+        # (full / strobing) to the ambient level in one 25 ms frame. Floor the
+        # bloom on drop_env and the come-down decays instead of dropping.
+        tail = f.drop_env if f.drop_phase == "tail" else 0.0
 
         for i, h in enumerate(heads):
-            e = env[i]
+            e = max(env[i], tail)
             # Kept inside what a 120 W head can physically track in one beat —
             # a bigger swing would just sit against the slew clamp and mush.
             h.set_pan(0.5 + _spread(i, n) * (0.28 + 0.42 * e)
@@ -597,7 +603,12 @@ class BuildRise(_MoverProgram):
         p = self._phase(ctx, f, "rise", 4.0 - 3.0 * lift)   # tightens as it climbs
         # Pre-hits are timestamp-gated, so a missed frame costs brightness, not
         # the flash: on for 100 ms after each accent, final bar only.
-        final_bar = f.phrase_pos > 0.875 and f.build_intensity > 0.6
+        # `beat_reliable` is part of the gate: "one bar out" is a claim about
+        # the phrase clock, and an untrusted grid has no phrase clock to make
+        # it with. Without this the strobe fired on every pulse of an entire
+        # filtered riser — the exact material where the grid drops out.
+        final_bar = (f.beat_reliable and f.phrase_pos > 0.875
+                     and f.build_intensity > 0.6)
         age = _now(ctx) - self._last_accent_t
         flash = final_bar and 0.0 <= age < 0.10
 
@@ -625,6 +636,12 @@ class DropSlam(_MoverProgram):
       tail   per-beat tilt bounces rippling out from the centre and decaying
              with drop_env, prism off, fan easing back in — the come-down, not
              a second drop.
+
+    In AUTO the look hands over to `afterglow` (center_bloom) on the first
+    trusted beat after the burst, so the `tail` branch renders the part-beat in
+    between; pinned as an override it owns the whole tail, which is what it was
+    written for. center_bloom floors its bloom on drop_env, so the two agree
+    across the seam instead of cutting.
     """
     name, label = "drop_slam", "Drop Slam"
 
@@ -641,7 +658,13 @@ class DropSlam(_MoverProgram):
             env = self._envs(n)
             for i, h in enumerate(heads):
                 h.snap = True                      # bypass the slew clamp
-                h.set_pan(0.5 + _spread(i, n) * 1.8)
+                # Widest fan the CALIBRATED ARC holds. _spread is +/-0.5, so
+                # the factor is the full-width span in scene space: 1.8 asked
+                # for -0.40..1.40 and set_pan clipped it, collapsing heads 0+1
+                # and 6+7 onto identical raw values at the mechanical stops —
+                # and `snap` had just removed the slew clamp that would
+                # otherwise have softened the slam into them.
+                h.set_pan(0.5 + _spread(i, n) * 0.96)
                 h.set_tilt(_tilt(0.52))
                 h.set_dimmer(1.0)
                 h.set_strobe(0.0)
@@ -658,7 +681,10 @@ class DropSlam(_MoverProgram):
             env = self._envs(n)
             for i, h in enumerate(heads):
                 lit = (i % 2) == group
-                h.set_pan(0.5 + _spread(i, n) * (1.2 + 0.6 * _wave(p)))
+                # Same reason as the hit: 1.2..1.8 was always wider than the
+                # arc, so the outer heads sat on the stops for the whole burst
+                # and the sweep only moved the inner ones.
+                h.set_pan(0.5 + _spread(i, n) * (0.66 + 0.30 * _wave(p)))
                 h.set_tilt(_tilt(0.50 + 0.14 * _swing(p * 2.0 + _pos(i, n))))
                 h.set_dimmer(1.0 if lit else 0.30)
                 _strobe(h, STROBE_MAX if lit else 0.0)

@@ -186,17 +186,28 @@ class LaserBench:
                     las.on(True)
                 print("CH1 = on")
         elif cmd == "off":
+            # ALL units, not just `sel`. The gate-strobe is global (_send_loop
+            # drives every laser from self.strobe_hz) and nothing rewrites CH1
+            # once it is back to 0, so an `off` limited to the selection left a
+            # deselected unit latched on whatever the last strobe frame wrote —
+            # emitting at full output, forever, while the tool printed CH1 = 0.
+            # `off` is the command for stopping emission WITHOUT disarming, so
+            # it is the one that must not have a blind spot.
             self.strobe_hz = 0.0
-            for las in sel:
+            for las in self.lasers:
                 las.on(False)
-            print("CH1 = 0")
+            print("CH1 = 0 (both units, gate-strobe cleared)")
         elif cmd == "strobe" and args:
             self.strobe_hz = max(0.0, _clampf(args[0], 0.0, 40.0))
             if self.strobe_hz <= 0.0:
-                for las in sel:
-                    las.on(self.armed)
-            print(f"gate-strobe = {self.strobe_hz:.1f} Hz requested "
-                  f"(fixture caps at LASER_STROBE_MAX_HZ)")
+                # "0 = off" per the command help — and over every unit, for the
+                # same reason `off` is.
+                for las in self.lasers:
+                    las.on(False)
+                print("gate-strobe off, CH1 = 0 (both units)")
+            else:
+                print(f"gate-strobe = {self.strobe_hz:.1f} Hz requested "
+                      f"(fixture caps at LASER_STROBE_MAX_HZ)")
         elif cmd in ("color", "col") and args:
             val = FIXED_COLORS.get(args[0].lower())
             if val is None:

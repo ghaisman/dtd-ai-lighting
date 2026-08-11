@@ -18,11 +18,12 @@ Why it drives internals instead of free-running the threads: the interesting
 assertions are about a TIMELINE (an 11 s drop envelope, a 32-beat phrase) and
 about consecutive frames (slew). Waiting for those in wall time would take a
 minute and still be flaky. So the Director is stepped through _tick() with a
-synthetic clock, and DMXShow's frame is stepped through its own methods in the
-mandated order (reset_defaults -> set_gate -> render_cue -> blit for lasers,
-render -> finalize -> blit for heads). One short bounded run of the real
-DMXShow.run() loop is included as well, so the wiring of the real loop is
-covered and not only the pieces.
+synthetic clock, and DMXShow through _frame() — the REAL per-frame body, which
+run() does nothing but pace. The mandated order (reset_defaults -> set_gate ->
+render_cue -> blit for lasers, render -> finalize -> blit for heads) is
+therefore the shipped one being audited, not a copy of it that could drift.
+One short bounded run of the real DMXShow.run() loop is included as well, so
+the pacing/shutdown wiring is covered too.
 
 Six assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
 """
@@ -46,7 +47,8 @@ from dmx.mover_programs import MOVER_PROGRAMS, PROGRAM_ORDER      # noqa: E402
 from dmx.scenes import SCENES                                     # noqa: E402
 from dmx.show import DMXShow, ShowContext, _drop_window           # noqa: E402
 from show import palettes                                         # noqa: E402
-from show.director import LOOK_ORDER, Director, ShowFrame         # noqa: E402
+from show.director import (LOOK_ORDER, QUANTIZE_STALE_S,          # noqa: E402
+                           STRUCT_EXIT_MIN_S, Director, ShowFrame)
 
 BPM = 124.0
 BEAT_S = 60.0 / BPM
@@ -215,46 +217,48 @@ def xflip_band() -> tuple:
 # One DMXShow frame, in the mandated order
 # ══════════════════════════════════════════════════════════════════════
 def show_step(show: DMXShow, state, frame, now: float) -> dict:
-    """Exactly DMXShow.run()'s body for one frame, driven from an injected
-    clock. Returns what the audits need, including each head's `snap` read
-    BEFORE finalize (finalize clears it)."""
-    show._update_triggers(state, frame, now)
+    """One frame of the REAL DMXShow._frame() — the shipped frame body itself,
+    not a re-implementation of it — driven from an injected clock. run() owns
+    only the pacing, so stepping _frame() is stepping production code: a change
+    to the mandated order (reset_defaults -> set_gate -> render_cue -> blit,
+    render -> finalize -> blit) is now a change this sim actually executes.
+
+    Everything the audits need is read back off the show afterwards. The one
+    exception is each head's `snap`, which finalize clears: so finalize is
+    spied on for the duration of the call and the flag is recorded at the real
+    call site, immediately before the real finalize runs. A render that raises
+    is swallowed and logged by production code, so `err` is any ERROR record
+    that landed during THIS frame."""
     master = float(frame.grand_master) if frame is not None else 1.0
     blackout = bool(frame.blackout) if frame is not None else False
     armed = bool(frame.laser_armed) if frame is not None else False
 
-    with show._lock:
-        scene, scene_name = show._scene, show._scene_name
-    inst, name, manual_look = show._resolve_mover(frame, scene, scene_name)
-    show._select_mover(inst, name)
-    active = inst
-    if manual_look and not blackout and show._ctx.drop_age < _drop_window():
-        active = show._drop_overlay
-    cue = show._select_cue(show._resolve_cue(frame))
+    snaps = [False] * len(show.heads)
+    n_err = len(SINK.records)
 
-    for h in show.heads:
-        h.reset_defaults()
-    for las in show.lasers:
-        las.reset_defaults()
-        las.set_gate(armed, blackout, master)       # MANDATORY every frame
+    def spy_for(i, head):
+        real = type(head).finalize.__get__(head)     # bound, class-level
 
+        def spy(*a, **kw):
+            snaps[i] = head.snap                     # read BEFORE finalize
+            return real(*a, **kw)
+        return spy
+
+    for i, h in enumerate(show.heads):
+        h.finalize = spy_for(i, h)                   # instance attr shadows class
+    try:
+        show._frame(state, frame, now)
+    finally:
+        for h in show.heads:
+            del h.finalize                           # back to the class method
+
+    new_errs = SINK.records[n_err:]
     err = None
-    if active is not None:
-        try:
-            active.render(show._ctx)
-        except Exception as e:                       # noqa: BLE001
-            err = "mover %r render raised: %r" % (name, e)
-    if cue is not None:
-        render_cue(cue, show._ctx)                   # a raising cue renders DARK
-
-    snaps = [h.snap for h in show.heads]             # read BEFORE finalize
-    dt = show._ctx.dt
-    for h in show.heads:
-        h.finalize(dt, master=master, blackout=blackout)
-        h.blit(show._buffers)
-    for las in show.lasers:
-        las.blit(show._buffers)                      # final safety gate
-    return {"snaps": snaps, "dt": dt, "mover": name, "cue": show._active_cue_name,
+    if new_errs:
+        r = new_errs[0]
+        err = ("frame logged %s: %s" % (r.name, r.getMessage()))[:200]
+    return {"snaps": snaps, "dt": show._ctx.dt,
+            "mover": show._active_mover_name, "cue": show._active_cue_name,
             "master": master, "blackout": blackout, "armed": armed, "err": err}
 
 
@@ -364,7 +368,10 @@ def run_timeline(g_laser: Group, g_mover: Group, g_drop: Group) -> dict:
                      where="timeline")
         audit.movers(show._buffers, show.heads, snaps=info["snaps"],
                      dt=info["dt"], blackout=info["blackout"], where="timeline")
-        rows.append((now, frame, info))
+        # Dimmer bytes as they reached the wire: the burst -> tail handoff is
+        # judged on brightness continuity, not just on the look name.
+        dims = [head_bytes(show._buffers, h)[DIMMER_CH] for h in show.heads]
+        rows.append((now, frame, info, dims))
 
     last_now = t0
     for now, k, phase, bib in beat_timeline(n_beats, t0):
@@ -657,7 +664,7 @@ def group_4_drop(g: Group, sim: dict) -> None:
     """One drop envelope for the whole room: phase order, monotonic decay, an
     immediate `impact` look, and a beat count that matches the tempo."""
     rows = sim["rows"]
-    phases = [(now, f.drop_phase, f.drop_env, f.look) for now, f, _ in rows]
+    phases = [(now, f.drop_phase, f.drop_env, f.look) for now, f, _, _ in rows]
 
     first_hit = next((i for i, p in enumerate(phases) if p[1] == "hit"), None)
     if not g.check(first_hit is not None, "the drop never produced a 'hit' phase"):
@@ -682,10 +689,33 @@ def group_4_drop(g: Group, sim: dict) -> None:
 
     g.check(phases[first_hit][3] == "impact",
             "look was %r on the hit frame, expected 'impact'" % phases[first_hit][3])
+
+    # impact -> afterglow: the burst boundary is a stopwatch, so the handoff is
+    # quantized to the NEXT TRUSTED BEAT rather than cutting the whole rig from
+    # full to ambient on an arbitrary off-beat frame. It must still land inside
+    # one beat, only `impact` may precede it, and drop_slam's own drop_env
+    # tail branch is what covers the gap — so the dimmers must not fall off a
+    # cliff across the seam either.
     tail_i = next((i for i, p in enumerate(phases) if p[1] == "tail"), None)
     if tail_i is not None:
-        g.check(phases[tail_i][3] == "afterglow",
-                "look was %r in the tail, expected 'afterglow'" % phases[tail_i][3])
+        after_i = next((i for i, p in enumerate(phases[tail_i:], tail_i)
+                        if p[3] == "afterglow"), None)
+        if g.check(after_i is not None, "the tail never reached 'afterglow'"):
+            g.check(all(p[3] == "impact" for p in phases[tail_i:after_i]),
+                    "a look other than impact/afterglow ran during the tail")
+            lag = phases[after_i][0] - phases[tail_i][0]
+            g.check(lag <= BEAT_S + DT + 1e-6,
+                    "afterglow arrived %.3f s into the tail, more than one beat"
+                    % lag)
+            g.check(rows[after_i][1].beat_count > rows[tail_i][1].beat_count
+                    or after_i == tail_i,
+                    "afterglow did not land on a beat (count %d -> %d)"
+                    % (rows[tail_i][1].beat_count, rows[after_i][1].beat_count))
+            before = sum(rows[after_i - 1][3]) / max(1, len(rows[after_i - 1][3]))
+            now_d = sum(rows[after_i][3]) / max(1, len(rows[after_i][3]))
+            g.check(now_d >= 0.5 * before,
+                    "burst->tail handoff cut the mean dimmer %.0f -> %.0f "
+                    "(drop_env was %.2f)" % (before, now_d, phases[after_i][2]))
 
     # The mover program and laser cue the drop asked for.
     hit_row = rows[first_hit][2]
@@ -901,6 +931,345 @@ def group_6_phrase(g: Group) -> None:
             "33 beats gave phrase_count %d, expected 2" % last.phrase_count)
 
 
+def drive(director: Director, shared: StubShared, t: float, dur: float,
+          **kw) -> float:
+    """Tick `dur` seconds of trusted-grid audio into a Director. Returns the
+    clock. Beats fall every SUBSTEPS ticks, so the phrase clock really runs."""
+    end, i = t + dur, 0
+    while t < end:
+        st = audio(t, phase=(i % SUBSTEPS) / SUBSTEPS,
+                   beat_in_bar=(i // SUBSTEPS) % 4, **kw)
+        shared.state = st
+        director._tick(st, t, DT)
+        t += DT
+        i += 1
+    return t
+
+
+def group_7_regressions(g: Group) -> None:
+    """Focused regressions for the wave-3 review fixes. One assertion per
+    defect, each written so it fails on the code as it was."""
+    # ── The manual-drop overlay may not steal `blackout` ──────────────────
+    shared = StubShared()
+    director = Director(shared)
+    dmx_show.ArtNetLink = FakeLink
+    show = DMXShow(shared, director=director)
+    now = time.perf_counter() + 9000.0
+    director.set_mover_override("blackout")
+    for drop_t in (0.0, now):            # first tick primes the drop latch
+        st = audio(now, drop_t=drop_t)
+        shared.state = st
+        director._tick(st, now, DT)
+        frame = director.snapshot()
+        info = show_step(show, st, frame, now)
+        now += DT
+    g.check(frame.drop_phase in ("hit", "burst") and not frame.blackout,
+            "the overlay window never opened (phase %r, blackout %r)"
+            % (frame.drop_phase, frame.blackout))
+    g.check(info["mover"] == "blackout",
+            "the blackout override resolved to %r" % info["mover"])
+    g.check(show.current_mover() == "blackout",
+            "the drop overlay stole the operator's blackout - rendering %r"
+            % show.current_mover())
+    for h in show.heads:
+        raw = head_bytes(show._buffers, h)
+        g.check(raw[DIMMER_CH] == 0,
+                "blackout override during a drop: %s dimmer=%d"
+                % (h.name, raw[DIMMER_CH]))
+        g.check(raw[6] == 0, "blackout override during a drop: %s strobing"
+                % h.name)
+    director.set_mover_override(None)
+
+    # ── MANUAL takes the lasers too, and pins what auto was already doing ──
+    director.arm_lasers(True)
+    now = drive(director, shared, now, 2.0, mag=900.0, level=140.0)
+    auto = director.snapshot()
+    g.check(auto.laser_cue != "off",
+            "the auto look had no live laser cue; the manual test proves nothing")
+    g.check(director.set_mode("manual"), "set_mode('manual') was rejected")
+    now = drive(director, shared, now, 0.2, mag=900.0, level=140.0)
+    frame = director.snapshot()
+    g.check(frame.mover_override == auto.mover_program,
+            "manual did not pin the running mover program (%r vs %r)"
+            % (frame.mover_override, auto.mover_program))
+    g.check(frame.laser_override == auto.laser_cue,
+            "manual did not pin the running laser cue (%r vs %r)"
+            % (frame.laser_override, auto.laser_cue))
+    st = audio(now)
+    shared.state = st
+    director._tick(st, now, DT)
+    info = show_step(show, st, director.snapshot(), now)
+    now += DT
+    g.check(info["cue"] == auto.laser_cue,
+            "the pinned laser cue resolved to %r" % info["cue"])
+    # Clearing the cue in MANUAL means the operator asked for nothing, and
+    # nothing on a laser is dark — never the Director's look-driven cue.
+    director.set_laser_override(None)
+    st = audio(now)
+    shared.state = st
+    director._tick(st, now, DT)
+    frame = director.snapshot()
+    info = show_step(show, st, frame, now)
+    now += DT
+    g.check(frame.laser_cue != "off",
+            "the Director stopped publishing a cue; the test proves nothing")
+    g.check(info["cue"] == "off",
+            "MANUAL with no cue pinned still fired %r" % info["cue"])
+    # Back to auto: what MANUAL pinned is handed back, what the operator
+    # pinned by hand is not.
+    director.set_mode("auto")
+    now = drive(director, shared, now, 0.2, mag=900.0, level=140.0)
+    g.check(director.snapshot().mover_override is None,
+            "leaving manual kept the auto-pinned mover override %r"
+            % director.snapshot().mover_override)
+    director.set_mover_override("crossover")
+    director.set_mode("manual")
+    director.set_mode("auto")
+    g.check(director.snapshot() is not None
+            and director._mover_override == "crossover",
+            "a hand-set override was cleared by a mode round-trip")
+    director.set_mover_override(None)
+
+    # ── Arming is refused behind the blackout latch; resume disarms ───────
+    director.panic()
+    director.arm_lasers(True)
+    now = drive(director, shared, now, 0.1, mag=900.0, level=140.0)
+    g.check(not director.snapshot().laser_armed,
+            "arm_lasers(True) was accepted while the blackout latch was held")
+    director.resume()
+    now = drive(director, shared, now, 0.1, mag=900.0, level=140.0)
+    frame = director.snapshot()
+    g.check(not frame.blackout, "resume() did not lift the blackout")
+    g.check(not frame.laser_armed, "resume() published an armed laser state")
+    director.arm_lasers(True)
+    g.check(director.snapshot() is not None and director._laser_armed,
+            "arming after resume was refused")
+    director.arm_lasers(False)
+
+    # ── Structural looks leave as soon as the structure does ─────────────
+    sh2 = StubShared()
+    d2 = Director(sh2)
+    t = time.perf_counter() + 11000.0
+    t = drive(d2, sh2, t, 12.0, mag=900.0, level=140.0)
+    t = drive(d2, sh2, t, 3.0, section="breakdown", mag=200.0, level=60.0)
+    g.check(d2.snapshot().look == "deep",
+            "a breakdown did not enter 'deep' (look %r)" % d2.snapshot().look)
+    t_back, left, end, i = t, None, t + float(cfg.LOOK_MIN_S) + 4.0, 0
+    while t < end:
+        st = audio(t, phase=(i % SUBSTEPS) / SUBSTEPS,
+                   beat_in_bar=(i // SUBSTEPS) % 4, mag=900.0, level=140.0)
+        sh2.state = st
+        d2._tick(st, t, DT)
+        if left is None and d2.snapshot().look != "deep":
+            left = t - t_back
+        t += DT
+        i += 1
+    if g.check(left is not None,
+               "the room never left 'deep' after the section returned"):
+        g.check(left <= STRUCT_EXIT_MIN_S + 0.5,
+                "'deep' held %.2f s into a full-energy section (LOOK_MIN_S is "
+                "%.1f s; structural looks must leave with the structure)"
+                % (left, float(cfg.LOOK_MIN_S)))
+
+    # ── phrase_pos must not freeze in the last bar when the grid goes ─────
+    sh3 = StubShared()
+    d3 = Director(sh3)
+    t0 = t = time.perf_counter() + 12000.0
+    for tnow, _k, phase, bib in beat_timeline(30, t0):
+        st = audio(tnow, phase=phase, beat_in_bar=bib)
+        sh3.state = st
+        d3._tick(st, tnow, DT)
+        t = tnow
+    locked = d3.snapshot().phrase_pos
+    g.check(locked > 0.875,
+            "the fixture did not park the clock in the last bar (%.3f)" % locked)
+    end = t + 3.0 * QUANTIZE_STALE_S
+    while t < end:
+        t += DT
+        st = audio(t, phase=0.0, grid=0.0, bpm=0.0)
+        sh3.state = st
+        d3._tick(st, t, DT)
+    stale = d3.snapshot().phrase_pos
+    g.check(stale == 0.0,
+            "phrase_pos froze at %.3f with the grid stale (was %.3f) - every "
+            "`phrase_pos > 0.875` gate latches on" % (stale, locked))
+    g.check(d3.snapshot().phrase_count > 0,
+            "the phrase clock was reset rather than held")
+
+    # ── Energy rolling peak decays on the clock, not on the tick count ────
+    def peak_after(dt: float, n: int) -> float:
+        d = Director(StubShared())
+        d._update_energy(audio(0.0, mag=1000.0), 0.01)
+        for _ in range(n):
+            d._update_energy(audio(0.0, mag=1.0), dt)
+        return d._energy_peak
+    fast, slow = peak_after(0.01, 100), peak_after(0.1, 10)
+    g.check(abs(fast - slow) <= 1e-9 * max(1.0, fast),
+            "one second of decay differs with the tick rate: %.6f at 100 Hz "
+            "vs %.6f at 10 Hz" % (fast, slow))
+
+    # ── Startup into a silent room parks at idle immediately ─────────────
+    sh4 = StubShared()
+    d4 = Director(sh4)
+    t = time.perf_counter() + 13000.0
+    st = audio(t, level=0.5, mag=2.0, grid=0.0, bpm=0.0)
+    sh4.state = st
+    d4._tick(st, t, DT)
+    f4 = d4.snapshot()
+    g.check(f4.look == "idle",
+            "the first tick of a silent startup published look %r" % f4.look)
+    g.check(f4.laser_cue == "off" and f4.mover_program == "drift",
+            "a silent startup published %r / %r"
+            % (f4.mover_program, f4.laser_cue))
+    end = t + float(cfg.AUTOPILOT_SILENCE_S) + float(cfg.LOOK_MIN_S) + 2.0
+    worst = "idle"
+    while t < end:
+        t += DT
+        st = audio(t, level=0.5, mag=2.0, grid=0.0, bpm=0.0)
+        sh4.state = st
+        d4._tick(st, t, DT)
+        if d4.snapshot().look != "idle":
+            worst = d4.snapshot().look
+    g.check(worst == "idle",
+            "a silent room reached look %r before parking" % worst)
+
+    # ── The palette rotation mark survives a look change ─────────────────
+    d5 = Director(StubShared())
+    d5._phrase_count, d5._palette_phrase_mark = 7, 5
+    d5._enter_look("impact", 100.0)
+    g.check(d5._palette_phrase_mark == 5,
+            "a look change reset the palette rotation mark to %d - drops and "
+            "builds restart the counter, so the palette never turns over"
+            % d5._palette_phrase_mark)
+
+    # ── BuildSpin keeps CH3 in the FORWARD flow band (10-127) ────────────
+    probe = ZQ03251Laser(name="flow_probe", universe=0, addr=1)
+    pbuf = {0: bytearray(512)}
+    cue = LASER_CUES["build_spin"]()
+    fctx = ShowContext([], {}, [probe])
+    fctx.state = audio(0.0)
+    fctx.now, fctx.dt = 6000.0, 0.025
+    prev_flow = -1
+    for i in range(41):
+        b = i / 40.0
+        fctx.show = ShowFrame(build_intensity=b, phrase_pos=0.5,
+                              laser_armed=True, grand_master=1.0,
+                              palette=palettes.DEFAULT_PALETTE)
+        probe.reset_defaults()
+        probe.set_gate(True, False, 1.0)
+        render_cue(cue, fctx)
+        probe.blit(pbuf)
+        flow = las_bytes(pbuf, probe)[2]
+        g.check(10 <= flow <= 127,
+                "build_intensity %.2f wrote CH3=%d - outside the 10-127 "
+                "forward-flow band (128+ is REVERSE)" % (b, flow))
+        g.check(flow >= prev_flow,
+                "colour flow went backwards at build_intensity %.2f "
+                "(%d -> %d)" % (b, prev_flow, flow))
+        prev_flow = flow
+
+    # ── DropSlam stays inside the calibrated pan arc ─────────────────────
+    heads = load_moving_heads()
+    slam = MOVER_PROGRAMS["drop_slam"]()
+    sctx = ShowContext(heads, zones_of(heads), [])
+    sctx.state = audio(0.0)
+    sctx.now, sctx.dt = 7000.0, 0.025
+    sctx.show = ShowFrame(drop_phase="hit", drop_env=1.0, bpm=BPM,
+                          beat_reliable=True, palette=palettes.DEFAULT_PALETTE)
+    slam.enter(sctx)
+    sbuf = {h.universe for h in heads}
+    sbuf = {u: bytearray(512) for u in sbuf}
+    for h in heads:
+        h.reset_defaults()
+    slam.render(sctx)
+    for h in heads:
+        h.finalize(0.025, master=1.0, blackout=False)
+        h.blit(sbuf)
+    pans = [read16(head_bytes(sbuf, h), PAN_CH) for h in heads]
+    g.check(len(set(pans)) == len(pans),
+            "drop_slam's hit fan collapsed heads onto the same pan value: %r "
+            "- the request is wider than the calibrated arc" % (pans,))
+    g.check(all(0 < p < 65535 for p in pans),
+            "drop_slam slammed a head into a mechanical stop: %r" % (pans,))
+
+    # ── The exit blackout is repeated, not a single UDP datagram ──────────
+    dmx_show.ArtNetLink = FakeLink
+    exiting = DMXShow(StubShared(audio(time.perf_counter())), director=None)
+    exiting._link.sent = []
+    exiting._blackout_exit()
+    zeros = [d for _u, d in exiting._link.sent if set(d) == {0}]
+    g.check(len(zeros) >= 3 * len(exiting._universes),
+            "the exit path sent %d all-zero frames for %d universe(s); one "
+            "lost datagram leaves the lasers emitting"
+            % (len(zeros), len(exiting._universes)))
+    g.check(exiting._link.closed, "the exit path did not close the link")
+
+    # ── laser_test 'off' clears BOTH units, not just the selection ────────
+    import io
+    import contextlib
+    import laser_test
+    old_link = laser_test.ArtNetLink
+    laser_test.ArtNetLink = FakeLink
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            bench = laser_test.LaserBench()
+            bench._set_armed(True, quiet=True)
+            bench._select("l")                    # drive the LEFT unit only
+            bench.apply("strobe 6")
+            for las in bench.lasers:              # _send_loop strobes them ALL
+                las.strobe(6.0, 0.0)
+            latched = all(las.ch[0] > 0 for las in bench.lasers)
+            bench.apply("off")
+            after_off = [las.ch[0] for las in bench.lasers]
+            strobe_off = bench.strobe_hz
+            bench.apply("strobe 6")
+            for las in bench.lasers:
+                las.strobe(6.0, 0.0)
+            bench.apply("strobe 0")
+            after_zero = [las.ch[0] for las in bench.lasers]
+        g.check(latched, "the global gate-strobe did not latch both units; "
+                         "the laser_test case is not set up")
+        g.check(all(v == 0 for v in after_off),
+                "laser_test 'off' left CH1 %r - a deselected unit keeps "
+                "emitting while the tool prints CH1 = 0" % (after_off,))
+        g.check(strobe_off == 0.0, "laser_test 'off' left the gate-strobe on")
+        g.check(all(v == 0 for v in after_zero),
+                "laser_test 'strobe 0' left CH1 %r ('0 = off' per its own "
+                "command help)" % (after_zero,))
+    finally:
+        laser_test.ArtNetLink = old_link
+
+    # ── The triangle drop burst still strobes at the 20 fps idle cadence ──
+    class StubWLED:
+        def set_pixels(self, buf) -> None:
+            pass
+
+        def set_all_segments_solid(self, cols) -> None:
+            pass
+
+        def set_power(self, on) -> None:
+            pass
+
+    from effects.triangle import TriangleRenderer
+    tri = TriangleRenderer(StubWLED(), cfg)
+    on_frames = off_frames = 0
+    for i in range(int(float(cfg.DROP_BURST_S) * 20.0)):
+        age = i / 20.0                            # wled_builtin idle cadence
+        base = time.perf_counter()
+        fr = ShowFrame(drop_phase=("hit" if age < float(cfg.DROP_HIT_S)
+                                   else "burst"),
+                       drop_env=1.0, last_drop_t=base - age,
+                       palette=palettes.DEFAULT_PALETTE)
+        tri.update(audio(base, level=40.0), frame=fr)
+        if int(tri._buf[0].max()) >= 250:
+            on_frames += 1
+        else:
+            off_frames += 1
+    g.check(on_frames > 0 and off_frames > 0,
+            "the triangle drop burst aliased at 20 fps: %d lit / %d dark "
+            "frames (a solid wash, not a strobe)" % (on_frames, off_frames))
+
+
 def group_2b_real_loop(g: Group) -> None:
     """One short, bounded run of the REAL DMXShow.run() loop: proves the shipped
     frame order works end to end, not just the pieces this script calls."""
@@ -946,6 +1315,7 @@ def main() -> int:
     g4 = Group(4, "drop envelope + beat authority")
     g5 = Group(5, "coverage: every look x program x cue")
     g6 = Group(6, "phrase clock")
+    g7 = Group(7, "wave-3 review regressions")
 
     sim = run_timeline(g1, g3, g4)
     show, director, shared = sim["show"], sim["director"], sim["shared"]
@@ -958,6 +1328,7 @@ def main() -> int:
     sweep_frames = group_5_coverage(g5, g1, g3, show, director, shared,
                                     frames_per_combo)
     group_6_phrase(g6)
+    group_7_regressions(g7)
 
     errors = SINK.drain()
     g5.check(not errors, "production code logged %d error(s); first: %s"
@@ -965,7 +1336,7 @@ def main() -> int:
 
     print("")
     ok = True
-    for g in (g1, g2, g3, g4, g5, g6):
+    for g in (g1, g2, g3, g4, g5, g6, g7):
         ok = g.report() and ok
     print("")
     print("timeline frames: %d, sweep frames: %d (%d per combination), wall %.2f s"

@@ -100,6 +100,42 @@ def _speed_cap() -> int:
     return _clampi(_cfg("LASER_MAX_SPEED_VAL", 220), 0, 220)
 
 
+def _flow_forward(v: float) -> int:
+    """0..1 -> CH3 in the FORWARD colour-flow band (10..127).
+
+    CH3 is not a monotonic 0-220 speed field, however much it looks like one:
+    0-9 is static, 10-127 is forward slow->fast, and 128-255 is the REVERSE
+    half of the same range starting over at slow. A ramp written as
+    `20 + 190*x` therefore accelerates forward to 100%, snaps to
+    reverse-slowest at x=0.57, and then accelerates BACKWARDS — the speed cap
+    never notices, because 128-210 is perfectly legal, just the wrong half.
+    Every ramping flow write goes through here so the direction cannot flip
+    mid-cue. (The cap still applies: config may only slow it down.)"""
+    hi = min(127, _speed_cap())
+    lo = min(10, hi)
+    return _clampi(int(round(lo + (hi - lo) * _clip01(v))), lo, hi)
+
+
+def _cap_rotate(raw: int) -> int:
+    """Speed-cap CH10 without changing what the byte MEANS.
+
+    Band math: 0-127 = static angle, 128-191 = CW spin, 192-255 = CCW spin —
+    the byte carries the DIRECTION as well as the rate, so a plain clamp is
+    wrong. Clamping the finished byte drags a CCW value (>=192) down into the
+    CW band, and a CW value below 128 into the static-angle band: lowering
+    LASER_MAX_SPEED_VAL would silently reverse a spin or stop it dead. So the
+    cap bites on the 0-63 OFFSET inside whichever band the value is already
+    in; a cap below the band base leaves offset 0 — the slowest spin in that
+    band, direction preserved. An angle (0-127) is not a speed and is left be.
+    """
+    raw = _clampi(raw, 0, 255)
+    if raw < 128:
+        return raw
+    base = 192 if raw >= 192 else 128
+    span = _clampi(_speed_cap() - base, 0, 63)
+    return base + min(raw - base, span)
+
+
 def _y_band(unlocked: bool = False) -> tuple[int, int]:
     """CH14 allowed range. `unlocked` is the laser_test.py bench escape hatch —
     it opens the band to the full MANUAL range but never past 127."""
@@ -244,8 +280,10 @@ class ZQ03251Laser:
             return
         if self.mirror:
             ccw = not ccw
+        # base + 0..63 offset inside the band; _cap_rotate applies the speed
+        # cap to the OFFSET so the cap can never change direction (see there).
         base = 192 if ccw else 128
-        self.ch[self.ROTATE] = _clampi(base + int(v * 63), 0, _speed_cap())
+        self.ch[self.ROTATE] = _cap_rotate(base + int(v * 63))
 
     def xflip(self, v: float) -> None:
         """CH11 flip POSITION only, 0..1 across the allowed band. This channel
@@ -315,7 +353,11 @@ class ZQ03251Laser:
         out[self.XFLIP] = _clampi(out[self.XFLIP], xlo, xhi)
         cap = _speed_cap()
         for i in self.SPEED_CHANNELS:
-            if out[i] > cap:
+            if i == self.ROTATE:
+                # CH10 is banded (angle / CW / CCW): cap the in-band offset,
+                # never the raw byte, or the cap itself flips direction.
+                out[i] = _cap_rotate(out[i])
+            elif out[i] > cap:
                 out[i] = cap
         start = self.addr - 1
         end = min(start + len(out), len(buf))     # a bad patch address must not
@@ -496,10 +538,18 @@ class BeatStep(LaserCue):
         energy = _clip01(_frame(ctx, "energy", 0.4))
         color, flow = palette_laser(ctx)
         g = _clip01(gain)
+        # A drop tail still belongs to the drop. This cue IS the `afterglow`
+        # look, so it takes over from drop_burst mid-decay; without a floor on
+        # the room's envelope the fan snaps from the burst's near-full size to
+        # the ambient one on the handoff frame. Floor it instead and the tail
+        # decays out of the burst the way every other surface does.
+        tail = (_clip01(_frame(ctx, "drop_env", 0.0))
+                if str(_frame(ctx, "drop_phase", "none")) == "tail" else 0.0)
         for las in _lasers(ctx):
             las.color(color, flow)
             las.pattern("geo", 0.50)
-            las.size(_clip01((0.30 + 0.35 * energy + 0.20 * env) * g))
+            las.size(_clip01(max(0.30 + 0.35 * energy + 0.20 * env,
+                                 0.45 + 0.55 * tail) * g))
             las.rotate_angle(self._i / self.STEPS)
             las.pos(0.5, 0.55 + 0.35 * energy)
             las.wave(0.0)
@@ -517,7 +567,10 @@ class BuildSpin(LaserCue):
         pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         color, _flow = palette_laser(ctx)
         for las in _lasers(ctx):
-            las.color(color, int(20 + 190 * b))     # flow accelerates with the build
+            # Flow accelerates with the build — and stays in CH3's FORWARD
+            # band. The old `20 + 190*b` crossed 128 at b=0.57, so the second
+            # half of every riser stalled and ran backwards.
+            las.color(color, _flow_forward(0.10 + 0.90 * b))
             las.pattern("geo", 0.35)
             las.size(0.30 + 0.60 * b)
             las.rotate_speed(0.12 + 0.80 * b)
@@ -574,6 +627,11 @@ class DropBurst(LaserCue):
         else:
             # tail (and the quiet frames either side): keep the beat alive,
             # shrinking with the envelope. env 0.0 renders dark.
+            # In AUTO the look hands over to `afterglow` (beat_step) on the
+            # first trusted beat after the burst, so this branch renders the
+            # part-beat in between; pinned as an override it owns the whole
+            # tail, which is what it was written for. Either way beat_step
+            # floors its size on drop_env, so the two agree across the seam.
             gain = (0.45 + 0.55 * env) if phase == "tail" else env
             self._step._render(ctx, gain)
 

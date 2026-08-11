@@ -154,8 +154,16 @@ class TriangleRenderer(Effect):
             if str(getattr(frame, "drop_phase", "none")) in ("hit", "burst"):
                 drop_age = max(0.0, now - float(getattr(frame, "last_drop_t", 0.0)))
                 k = float(np.clip(getattr(frame, "drop_env", 1.0), 0.0, 1.0))
-                # ~20 Hz on/off within the burst so it reads as a drop, not a wash.
-                if int(drop_age * 40.0) % 2 == 0:
+                # Gate phase from the WALL CLOCK, not from a per-frame counter
+                # parity. The legacy `int(age*40) % 2` is a 20 Hz square, and
+                # the EffectRunner's wled_builtin cadence is exactly 20 fps, so
+                # age*40 advanced by exactly 2.0 every frame and the parity
+                # never flipped: the burst became a solid 2.6 s white wash, or
+                # skipped entirely, depending on which side of a 25 ms boundary
+                # the drop landed. 8 Hz read off the timestamp (the same form
+                # the laser gate-strobe uses) reads as a strobe at 20, 50 or
+                # 72 fps alike, and stays under the 10 Hz house rule.
+                if ((drop_age * 8.0) % 1.0) < 0.5:
                     strip += 255.0 * k
         elif state.last_drop_t > 0.0:
             drop_age = now - state.last_drop_t

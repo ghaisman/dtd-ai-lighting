@@ -54,11 +54,22 @@ SILENCE_LEVEL = 3.0
 # stale (silence, a lost lock that has not decayed yet) and waiting for a
 # phrase boundary that will never arrive would freeze the room in the old look.
 QUANTIZE_STALE_S = 2.0
-# Energy macro shaping. The peak decays slowly (~20 s at 100 Hz) so a quiet
-# passage does not instantly re-normalize itself back up to "peak".
+# Energy macro shaping. The peak decays slowly so a quiet passage does not
+# instantly re-normalize itself back up to "peak". The decay is per SECOND and
+# applied through dt, not per tick: the EMA beside it is already dt-aware,
+# DIRECTOR_FPS is a documented config knob, and run()'s catch-up branch drops
+# ticks under load — a per-tick multiply would silently retune the peak/groove
+# threshold with the loop rate. 0.9512/s is exactly the old 0.9995/tick at the
+# default 100 Hz, so the shipped feel is unchanged.
 ENERGY_EMA_S = 0.25
-ENERGY_PEAK_DECAY = 0.9995
+ENERGY_PEAK_DECAY_PER_S = 0.9512
 ENERGY_PEAK_FLOOR = 1e-3
+# Structural looks (entered because the SONG is doing something) may be LEFT as
+# soon as that thing stops, instead of serving out LOOK_MIN_S — otherwise the
+# room sits in breakdown_drift over a full-energy section. This short dwell is
+# the only thing between them and a flapping section detector.
+STRUCTURAL_LOOKS = ("deep", "lift", "impact", "afterglow")
+STRUCT_EXIT_MIN_S = 1.5
 
 
 def _clip01(v: float) -> float:
@@ -108,8 +119,12 @@ LOOKS: dict[str, Look] = {
              ("line_wave", "crossover", "phrase_fan"), ("ambient_lines", "sky_fan"),
              mover_phrases=2, laser_phrases=4, palette_phrases=4),
         # peak: line_wave here is the same program run hot (it reads `energy`).
+        # peak rotates the palette on the same cadence as groove: a set that
+        # keeps crossing the energy threshold must not be a set that never
+        # changes colour (see _enter_look — the rotation mark survives look
+        # changes now, and holding here would still stall it in every hot set).
         Look("peak", "Peak", ("center_bloom", "line_wave"), ("beat_step",),
-             mover_phrases=2),
+             mover_phrases=2, palette_phrases=4),
         Look("lift", "Lift", ("build_rise",), ("build_spin",), immediate=True),
         Look("impact", "Impact", ("drop_slam",), ("drop_burst",), immediate=True),
         Look("afterglow", "Afterglow", ("center_bloom",), ("beat_step",)),
@@ -134,7 +149,8 @@ class ShowFrame:
     bar_count: int = 0          # ++ every 4 trusted beats (beat_in_bar==0 sync)
     beat_in_bar: int = 0        # pass-through
     phrase_count: int = 0       # ++ every PHRASE_BARS bars
-    phrase_pos: float = 0.0     # 0..1 position within current phrase
+    phrase_pos: float = 0.0     # 0..1 within the phrase; fades to 0 while the
+                                #   beat grid is stale (see _phrase_pos)
     # ── structure / energy ──
     section: str = "steady"     # pass-through
     build_intensity: float = 0.0  # pass-through
@@ -228,11 +244,17 @@ class Director(threading.Thread):
         self._forced_look: str | None = None
         self._forced_palette: str | None = None
         self._manual_drop_t = 0.0
+        # True while an override was pinned BY set_mode("manual") rather than
+        # by the operator, so returning to auto can hand the layer back.
+        self._mover_pin_auto = False
+        self._laser_pin_auto = False
 
         # ── Director state (thread-owned; only the run loop touches it) ──
         now = time.perf_counter()
         self._last_t = now
         self._prev_phase = 0.0
+        self._tick_err_n = 0       # rate-limits the tick failure log (see run)
+        self._tick_err_last_log = 0.0
         self._triggers_primed = False
         self._seen_pulse_t = 0.0
         self._seen_drop_t = 0.0
@@ -252,6 +274,8 @@ class Director(threading.Thread):
         self._energy_primed = False
         self._quiet_since = 0.0
         self._silent = False
+        self._heard_music = False  # False until real audio arrives even once
+        self._beat_edge = False    # a trusted beat landed on THIS tick
         self._look = "idle"
         self._look_since = now
         self._palette = palettes.DEFAULT_PALETTE
@@ -274,7 +298,17 @@ class Director(threading.Thread):
     # ── Consumer API ──────────────────────────────────────────────────
     def snapshot(self) -> ShowFrame:
         """The most recently published frame. Frozen — hold it as long as you
-        like; the next tick builds a new one instead of mutating this."""
+        like; the next tick builds a new one instead of mutating this.
+
+        Staleness: this is the LAST PUBLISHED frame, not a live read of the
+        Director's fields. The operator setters (set_mode, the overrides,
+        set_grand_master, set_blackout, …) mutate thread-owned state; the
+        change only becomes visible here once the next tick publishes — up to
+        one tick period (1/fps) later. That is deliberate: consumers get a
+        self-consistent frame rather than a mix of old and new fields. Callers
+        that must echo an operator action back immediately (the /show/* HTTP
+        replies) are accepting that one-tick lag, not reading it live.
+        """
         with self._lock:
             return self._frame
 
@@ -283,18 +317,45 @@ class Director(threading.Thread):
 
     # ── Operator API (called from FastAPI handler threads) ────────────
     def set_mode(self, mode: str) -> bool:
+        """auto/manual. MANUAL takes BOTH layers — movers AND lasers.
+
+        Entering it with nothing pinned would otherwise mean "movers jump to
+        whatever manual scene was last selected, lasers go dark", i.e. the room
+        changes at the exact moment the operator asked to freeze it. So pin the
+        auto choices that are already on the rig; from there every change is
+        the operator's. Leaving manual hands back only what WE pinned — an
+        override the operator set by hand survives, because clicking a chip has
+        always meant "hold this until I clear it"."""
         if mode not in ("auto", "manual"):
             log.warning("Director: unknown mode %r", mode)
             return False
         with self._lock:
             self._mode = mode
-        log.info("Show mode -> %s", mode)
+            if mode == "manual":
+                f = self._frame
+                if self._mover_override is None:
+                    self._mover_override = f.mover_program
+                    self._mover_pin_auto = True
+                if self._laser_override is None:
+                    self._laser_override = f.laser_cue
+                    self._laser_pin_auto = True
+            else:
+                if self._mover_pin_auto:
+                    self._mover_override = None
+                    self._mover_pin_auto = False
+                if self._laser_pin_auto:
+                    self._laser_override = None
+                    self._laser_pin_auto = False
+            pinned = (self._mover_override, self._laser_override)
+        log.info("Show mode -> %s (movers %s, lasers %s)", mode,
+                 pinned[0] or "auto", pinned[1] or "auto")
         return True
 
     def set_mover_override(self, scene: str | None) -> bool:
         if scene is None:
             with self._lock:
                 self._mover_override = None
+                self._mover_pin_auto = False
             log.info("Mover override -> auto")
             return True
         known = _mover_names()
@@ -306,6 +367,7 @@ class Director(threading.Thread):
                         "unvalidated", scene)
         with self._lock:
             self._mover_override = scene
+            self._mover_pin_auto = False      # the operator owns it now
         log.info("Mover override -> %s", scene)
         return True
 
@@ -313,6 +375,7 @@ class Director(threading.Thread):
         if cue is None:
             with self._lock:
                 self._laser_override = None
+                self._laser_pin_auto = False
             log.info("Laser override -> auto")
             return True
         known = _laser_names()
@@ -324,11 +387,23 @@ class Director(threading.Thread):
                         "unvalidated", cue)
         with self._lock:
             self._laser_override = cue
+            self._laser_pin_auto = False      # the operator owns it now
         log.info("Laser override -> %s", cue)
         return True
 
     def arm_lasers(self, armed: bool) -> None:
+        """Operator intent only — the fixture gate still has the last word.
+
+        Arming is REFUSED while the blackout latch is held. Behind a blackout
+        the fixture gate keeps CH1 at 0, so an arm click there changes nothing
+        on the wire and everything about the next RESUME: emission would start
+        within one DMX frame of lifting the latch, from a click made minutes
+        earlier for a different reason. Disarming is never refused."""
         with self._lock:
+            if armed and self._blackout:
+                log.warning("LASER ARM REFUSED: blackout latched "
+                            "(resume first, then arm)")
+                return
             self._laser_armed = bool(armed)
         log.warning("LASERS %s", "ARMED" if armed else "disarmed")
 
@@ -350,9 +425,17 @@ class Director(threading.Thread):
         log.warning("PANIC: blackout latched, lasers disarmed")
 
     def resume(self) -> None:
-        """Lift the blackout. Lasers stay disarmed — re-arming is deliberate."""
+        """Lift the blackout. Lasers stay disarmed — re-arming is deliberate.
+
+        The disarm is re-asserted here rather than merely inherited from
+        panic(): the dashboard, SHOW.md and this docstring all promise RESUME
+        leaves the lasers dark, and a promise that depends on nothing having
+        touched the flag in between is not a promise. arm_lasers() already
+        refuses while the latch is held; this is the belt to that pair of
+        braces."""
         with self._lock:
             self._blackout = False
+            self._laser_armed = False
         log.warning("Blackout released (lasers still disarmed)")
 
     def force_look(self, look: str | None) -> bool:
@@ -420,6 +503,7 @@ class Director(threading.Thread):
         else:
             self._prev_phase = state.beat_phase
 
+        self._beat_edge = beat
         phrase_edge = False
         if beat:
             self._beat_count += 1
@@ -441,12 +525,33 @@ class Director(threading.Thread):
                     self._bar_in_phrase += 1
         return phrase_edge
 
-    def _phrase_pos(self, state) -> float:
-        """0..1 through the current phrase. 0 until the clock has a downbeat."""
+    def _phrase_pos(self, state, now: float) -> float:
+        """0..1 through the current phrase. 0 until the clock has a downbeat.
+
+        The clock only advances on TRUSTED beats, so when the grid goes away
+        (a filtered riser with no percussion is the normal case, not a corner
+        one) the raw position would freeze wherever it stopped — and every
+        consumer written as `phrase_pos > 0.875` ("one bar out") would latch
+        ON or OFF for the whole outage. Movers strobed pre-hits for a 30 s
+        build that way; more often the last-bar cue simply never fired.
+
+        So: hold the internal clock (it re-syncs on the next downbeat and the
+        bar/phrase counters stay put), but publish a position that FADES to 0
+        once the grid has been stale past QUANTIZE_STALE_S. A stale grid then
+        reads as "start of a phrase, nothing pending", which is the honest
+        answer, and every phrase gate relaxes instead of latching."""
         if self._bar_in_phrase < 0:
             return 0.0
         bar_prog = (self._bar_beat + _clip01(state.beat_phase)) / 4.0
-        return _clip01((self._bar_in_phrase + bar_prog) / self._phrase_bars)
+        pos = _clip01((self._bar_in_phrase + bar_prog) / self._phrase_bars)
+        if self._quantizing(now):
+            return pos                       # clock is live: as measured
+        if self._last_beat_t <= 0.0:
+            return 0.0
+        stale = now - self._last_beat_t
+        fade = _clip01(1.0 - (stale - QUANTIZE_STALE_S) / max(1e-6,
+                                                              QUANTIZE_STALE_S))
+        return pos * fade
 
     def _update_energy(self, state, dt: float) -> float:
         """Macro energy from the RAW band sum: the AGC deliberately flattens
@@ -458,8 +563,8 @@ class Director(threading.Thread):
         else:
             alpha = 1.0 - math.exp(-dt / ENERGY_EMA_S)
             self._energy_ema += alpha * (raw - self._energy_ema)
-        self._energy_peak = max(self._energy_peak * ENERGY_PEAK_DECAY,
-                                ENERGY_PEAK_FLOOR)
+        decay = ENERGY_PEAK_DECAY_PER_S ** max(0.0, dt)
+        self._energy_peak = max(self._energy_peak * decay, ENERGY_PEAK_FLOOR)
         if self._energy_ema > self._energy_peak:
             self._energy_peak = self._energy_ema     # attack: jump to new peaks
         self._energy = _clip01(self._energy_ema / self._energy_peak)
@@ -473,6 +578,16 @@ class Director(threading.Thread):
         else:
             self._quiet_since = 0.0
         silent = quiet and (now - self._quiet_since) >= self._silence_s
+        if not quiet:
+            self._heard_music = True
+        elif not self._heard_music:
+            # Startup into a silent room (soundserver before the music — the
+            # normal load-in order). AUTOPILOT_SILENCE_S exists to ride out a
+            # gap BETWEEN sounds; there is no sound yet to ride out from, and
+            # waiting it out publishes a full music look — line_wave sweeping
+            # at 22-50%, ambient_lines emitting if armed — over an empty room
+            # for the silence timer plus LOOK_MIN_S. Park immediately instead.
+            silent = True
         if self._silent and not silent:
             # Music is back after a gap: treat it as the next song and open on
             # a new colour. This is the whole "rotate palette" idle behaviour.
@@ -533,11 +648,27 @@ class Director(threading.Thread):
         # dark for LOOK_MIN_S, or a whole phrase, after the track starts.)
         if self._look == "idle":
             immediate = True
+        # Structural looks are entered because the SONG is doing something, so
+        # they are LEFT the moment it stops: holding LOOK_MIN_S (plus the next
+        # phrase edge — up to 23 s) on the way out is what parks the room in
+        # breakdown_drift over a full-energy section, or in build_rise over an
+        # ordinary groove after a build fizzles. LOOK_MIN_S is hysteresis for
+        # the steady family (groove <-> peak), which is where it earns its
+        # keep. STRUCT_EXIT_MIN_S is all that remains, to keep a flapping
+        # section detector from ping-ponging the room.
+        if (self._look in STRUCTURAL_LOOKS
+                and (now - self._look_since) >= STRUCT_EXIT_MIN_S):
+            immediate = True
         # The drop envelope owns the timing of its own aftermath: impact ends
         # when the burst ends, not LOOK_MIN_S later (which would make afterglow
-        # unreachable, since the tail is over by then).
+        # unreachable, since the tail is over by then). But the burst boundary
+        # is a stopwatch, not a musical event — cutting there dropped the whole
+        # rig from full to ambient on an arbitrary off-beat frame. Land it on
+        # the next trusted beat instead; with no trusted grid there is nothing
+        # to wait for, so it stays immediate. drop_slam / drop_burst keep
+        # rendering their own drop_env-driven `tail` branch until it lands.
         if self._look == "impact" and want == "afterglow":
-            immediate = True
+            immediate = self._beat_edge or not self._beat_reliable
         if immediate:
             self._enter_look(want, now)
             return
@@ -560,9 +691,14 @@ class Director(threading.Thread):
                  self._look, name, self._energy, self._phrase_count)
         self._look = name
         self._look_since = now
-        # Rotations are measured from the moment the look started, so a look
-        # never inherits a half-elapsed rotation window from the previous one.
-        self._palette_phrase_mark = self._phrase_count
+        # NOTE: the palette rotation mark is deliberately NOT reset here. It
+        # used to be, "so a look never inherits a half-elapsed window" — but
+        # rotation needs 4 consecutive phrases (~62 s) inside a rotating look,
+        # and every drop, build and breakdown crosses this line. Re-marking on
+        # each one meant the counter never reached 4: a whole set ran on the
+        # palette it started with. The mark now belongs to the PALETTE (only
+        # _rotate_palette moves it), so colour turns over on the phrase clock
+        # regardless of how many looks the song passes through.
 
     def _update_palette(self) -> None:
         with self._lock:
@@ -598,7 +734,7 @@ class Director(threading.Thread):
                 bar_count=self._bar_count,
                 beat_in_bar=int(state.beat_in_bar),
                 phrase_count=self._phrase_count,
-                phrase_pos=self._phrase_pos(state),
+                phrase_pos=self._phrase_pos(state, now),
                 section=str(state.section),
                 build_intensity=float(state.build_intensity),
                 energy=energy,
@@ -630,6 +766,23 @@ class Director(threading.Thread):
         self._update_palette()
         self._publish(state, now, energy, silent, drop_phase, drop_env)
 
+    def _log_tick_error(self, e: Exception) -> None:
+        """Rate-limited tick-failure logging. A fault that reproduces every
+        tick fires at the Director's full rate, and every traceback is the
+        same one — unthrottled it buries the rest of the log (and the disk)
+        within seconds. Keep the FULL traceback for the first failure, then
+        again every 100th failure or once every 5 s, whichever comes first;
+        in between, one counted line so the rate is still visible."""
+        self._tick_err_n += 1
+        now = time.perf_counter()
+        if (self._tick_err_n == 1 or self._tick_err_n % 100 == 0
+                or now - self._tick_err_last_log >= 5.0):
+            self._tick_err_last_log = now
+            log.exception("Director tick failed (#%d): %s", self._tick_err_n, e)
+        else:
+            log.warning("Director tick failed (#%d, traceback suppressed): %s",
+                        self._tick_err_n, e)
+
     def run(self) -> None:
         log.info("Director thread started.")
         period = 1.0 / self._fps
@@ -653,5 +806,5 @@ class Director(threading.Thread):
                 self._last_t = now
                 self._tick(state, now, dt)
             except Exception as e:  # noqa: BLE001 - the show must not stop
-                log.exception("Director tick failed: %s", e)
+                self._log_tick_error(e)
         log.info("Director thread exiting.")

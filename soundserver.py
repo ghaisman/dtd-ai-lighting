@@ -1377,6 +1377,11 @@ class EffectRunner(threading.Thread):
         self._berserk = BerserkDrop(wled, cfg)
         self._berserk_until = -1.0
         self._berserk_active = False
+        # Pre-allocated all-black full-rig frame, used to force the ceiling
+        # dark while a panic blackout is latched in wled_builtin mode (see
+        # the blackout branch in run()).
+        self._black_frame = np.zeros(
+            (cfg.NUM_STRIPS, cfg.LEDS_PER_STRIP, 3), dtype=np.uint8)
         if self._triangle is not None:
             try:
                 self._triangle.on_enter()
@@ -1539,6 +1544,21 @@ class EffectRunner(threading.Thread):
                     effect.update(state)
                 except Exception as e:
                     log.exception("Effect %s update error: %s", name, e)
+            elif blackout:
+                # wled_builtin mode: no Python effect calls set_pixels, so the
+                # gain/blackout applied inside set_pixels never runs and the
+                # ceiling would keep dancing to the V2 audio packets the
+                # UDPSender still streams in this mode. Push an explicit black
+                # frame instead: any realtime pixel packet (DDP/DNRGB) puts
+                # WLED into realtime override, which outranks its own effects
+                # for as long as frames keep arriving — so black wins over V2.
+                # We only send while blackout is latched; when it clears we
+                # stop, WLED's realtime override lapses after REALTIME_TIMEOUT_S
+                # and the builtin effect resumes on its own (no repaint needed).
+                try:
+                    self.wled.set_pixels(self._black_frame)
+                except Exception as e:
+                    log.exception("Blackout frame send error: %s", e)
             # ── Booth triangle (second WLED): same state, every frame ────
             if self._triangle is not None and self._triangle_enabled:
                 try:
@@ -1613,10 +1633,17 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "laser_cue": f.laser_cue,
             "mover_override": f.mover_override,
             "laser_override": f.laser_override,
+            # What is ACTUALLY on the wire this frame, which is not always what
+            # the Director asked for: an override, manual mode, the blackout
+            # scene and the manual-drop overlay all resolve inside DMXShow.
+            # None when there is no DMX layer to ask.
+            "mover_active": dmx_show.current_mover() if dmx_show else None,
+            "laser_active": dmx_show.current_cue() if dmx_show else None,
             "laser_armed": bool(f.laser_armed),
             "grand_master": round(float(f.grand_master), 4),
             "blackout": bool(f.blackout),
             "phrase_count": int(f.phrase_count),
+            "bar_count": int(f.bar_count),
             "beat_reliable": bool(f.beat_reliable),
         }
 

@@ -204,9 +204,12 @@ class MovingHead:
         buf = buffers.get(self.universe)
         if buf is None:
             return
+        out = bytes(max(0, min(255, c)) for c in self.ch[:cfg.MH_CHANNELS])
         start = self.addr - 1
-        buf[start:start + cfg.MH_CHANNELS] = bytes(
-            max(0, min(255, c)) for c in self.ch)
+        end = min(start + len(out), len(buf))     # a bad patch address must not
+        if start < 0 or end <= start:             # grow the universe buffer and
+            return                                # change the packet length
+        buf[start:end] = out[:end - start]
 
 
 def load_moving_heads() -> list[MovingHead]:

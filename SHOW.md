@@ -43,7 +43,13 @@ Two independent chains of command:
   and the laser cue. Changes are quantized to phrase boundaries (except
   build / drop / breakdown, which are immediate).
 * **MANUAL / overrides** — you pin a mover look or a laser cue and the Director
-  stops choosing that layer. Everything else keeps running.
+  stops choosing that layer. Everything else keeps running. `SHIFT+M` takes
+  BOTH layers at once: it pins whatever auto was already running (so the room
+  holds its look at the switch rather than changing under you) and from there
+  nothing moves unless you move it. Clearing the laser chip to **AUTO** while
+  in MANUAL means the lasers are dark — in manual, "nothing pinned" is nothing,
+  not the Director's cue. Going back to AUTO releases only what the mode switch
+  pinned; a chip you clicked yourself stays pinned until you clear it.
 
 The grand master, the laser arm switch and PANIC sit above both.
 
@@ -70,9 +76,11 @@ Preflight, in this order:
    no director — the movers fall back to the old manual cue list and the lasers
    stay dark.
 
-Shut down with Ctrl-C. DMXShow writes an all-zero universe on the way out, so
-the fixtures go dark rather than freezing on the last frame — but read the
-DMX-loss warning in section 7 before trusting that with the lasers armed.
+Shut down with Ctrl-C. DMXShow writes an all-zero universe on the way out —
+three times, ~25 ms apart, because Art-Net is unacknowledged UDP and a single
+lost datagram would leave the rig holding its last frame — so the fixtures go
+dark rather than freezing. Read the DMX-loss warning in section 7 before
+trusting that with the lasers armed.
 
 ---
 
@@ -107,7 +115,9 @@ mover override may name either a manual scene or an auto program.
 
 After a panic, a red **BLACKOUT** banner appears with a **RESUME** button.
 Resume lifts the blackout but deliberately leaves the lasers **disarmed** —
-re-arming is always a conscious act.
+re-arming is always a conscious act, and the arm switch is *refused* while the
+blackout is latched (arming behind it would look like nothing happened and then
+fire the instant you resumed). Resume first, then arm.
 
 Keys: `ESC ESC` panic, `SHIFT+M` mode, `SHIFT+1..8` manual mover scenes,
 `D` manual drop (fires the LED berserk overlay *and* the Director's drop
@@ -142,15 +152,25 @@ Director should own them.
 |---|---|---|---|---|
 | `idle` | silent for `AUTOPILOT_SILENCE_S` | `drift` | `off` | rotates for the next song |
 | `groove` | steady, energy < 0.65 | `line_wave` -> `crossover` -> `phrase_fan`, every 2 phrases | `ambient_lines` / `sky_fan`, every 4 phrases | rotates every 4 phrases |
-| `peak` | steady, energy >= 0.65 | `center_bloom` <-> `line_wave`, every 2 phrases | `beat_step` | holds |
+| `peak` | steady, energy >= 0.65 | `center_bloom` <-> `line_wave`, every 2 phrases | `beat_step` | rotates every 4 phrases |
 | `lift` | section == build | `build_rise` | `build_spin` | holds |
 | `impact` | drop_phase hit / burst | `drop_slam` | `drop_burst` | holds |
 | `afterglow` | drop tail | `center_bloom` | `beat_step` | holds |
 | `deep` | section == breakdown | `breakdown_drift` | `breakdown_dots` | holds |
 
 A look holds for at least `LOOK_MIN_S` (8 s) and changes on a phrase boundary —
-except `lift`, `impact` and `deep`, which are immediate, because arriving a
-phrase late to a drop is the most obvious way for lights to look deaf.
+except `lift`, `impact` and `deep`, which are ENTERED immediately, because
+arriving a phrase late to a drop is the most obvious way for lights to look
+deaf. The structural looks (`deep`, `lift`, `impact`, `afterglow`) are also
+LEFT as soon as the thing that caused them is over, after a 1.5 s debounce:
+`LOOK_MIN_S` is there to stop `groove` and `peak` flickering at each other, not
+to hold breakdown lighting over a chorus. `impact` hands over to `afterglow` on
+the next beat rather than mid-bar, so the come-down decays out of the burst
+instead of cutting.
+
+The palette rotation counter runs on the phrase clock and is NOT reset by a
+look change — a drop or a breakdown in the middle of a track no longer restarts
+the 4-phrase window, which is what used to leave a whole set on one palette.
 
 ### The drop envelope
 
