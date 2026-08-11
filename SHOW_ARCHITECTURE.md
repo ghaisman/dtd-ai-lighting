@@ -1,0 +1,433 @@
+# SHOW_ARCHITECTURE — the unified show director ("Conductor")
+
+**Status: build contract.** This document is the authoritative interface contract for the
+coordinated show system. Every module below is built against it; if an implementation
+must deviate, the deviation gets recorded here in the same commit.
+
+Goal: turn the three independent renderers (LED auto_pilot, TriangleRenderer, manual DMX
+cue list) plus a brand-new laser layer into **one coordinated room** — auto-directed from
+musical structure, phrase-quantized, palette-agreed, with per-layer manual override,
+a grand master, one panic blackout, and hard laser safety invariants.
+Reference aesthetic: RÜFÜS DU SOL / Levity — restrained, phrase-aware, big coordinated
+moments, not constant chaos.
+
+---
+
+## 0. Rig facts (fixed)
+
+| Surface | Hardware | Transport | Where |
+|---|---|---|---|
+| Ceiling LEDs | 8×200 WS2812, WLED @ 192.168.0.104 | DDP :4048 (or WLED-builtin V2 :11988) | horizontal rows, booth → back of room |
+| Triangle | 1014-LED perimeter, WLED @ 192.168.0.100 | DDP | at the booth |
+| Movers | 8× 120 W white beam, 12-ch (`MovingHead`) | Art-Net → DMX @ 192.168.0.101, universe 0, ch 300–395, left→right | line over the booth |
+| Lasers | 2× WZYBUTA ZQ03251 (UKING OEM), 16-ch mode | same DMX line, universe 0 | left + right of booth |
+| (reserved) | 4 middle heads, 11-ch, different model | ch 400–443 | disabled until chart arrives |
+
+- Only ONE Art-Net source may drive the adapter (QLC+ must stay closed).
+- Analyzer produces `AudioState` at ~86 Hz; consumers poll snapshots (no event bus).
+- One-frame booleans in `AudioState` can be missed by every consumer → **counters and
+  timestamps only** in the new layer, never one-frame flags.
+
+## 0.1 ZQ03251 DMX personality (16-ch mode) — AUTHORITATIVE, from manufacturer manual
+
+Both units must be set on their panel to `CHND = CH 16`; addresses: `laser_l ADDR = 450`,
+`laser_r ADDR = 470` (universe 0, clear of movers 300–395 and reserved 400–443).
+
+| CH | Function | Value map |
+|---|---|---|
+| 1 | Main switch | 0–9 **laser off**, 10–255 laser on. **No dimmer/shutter exists.** |
+| 2 | Color | 0–69 fixed colors (White Red Blue Pink Cyan Yellow Green); 70–79 whole-color flow; 80–89 pattern default color; 90–94 rainbow-7; 95–109 2-seg; 110–129 3-seg; 130–145 4-seg; 146–161 8-seg; 162–209 16-seg; 210–255 32-seg (flow speed = CH3) |
+| 3 | Color flow speed | 0–9 static; 10–127 forward slow→fast; 128–255 reverse slow→fast |
+| 4 | Graphics group | 0–63 group 1 geometric; 64–127 group 2 edge-highlight; 128–191 group 3 dots; 192–249 group 4 animation; 250–255 group 5 animation. (Manual prints 0–69/64–127 overlap; treat boundary as 63/64.) |
+| 5 | Pattern select | 0–255 within group chosen by CH4 |
+| 6 | Built-in dynamics | 0–1 none; 2–235 effect select (speed=CH7, color=CH2); 236–245 random geometric; 246–249 random animation; 250–255 random both |
+| 7 | Dynamics speed | 0–1 default; 2–255 slow→fast |
+| 8 | Pattern size | 0–255 manual size |
+| 9 | Auto scaling | 0–15 size sel; 16–55 grow; 56–95 shrink; 96–135 zoom cycle; 136–175 ½ irregular; 176–255 ⅓ irregular |
+| 10 | Rotation (center) | 0–127 angle; 128–191 CW speed; 192–255 CCW speed |
+| 11 | X-axis flip (vertical) | 0–127 flip position; 128–255 flip speed |
+| 12 | Y-axis flip (horizontal) | 0–127 flip position; 128–255 flip speed |
+| 13 | Horizontal position | 0–127 position; 128–255 auto-move speed |
+| 14 | Vertical position | 0–127 position (manual mislabels this range — it IS vertical position); 128–255 auto-move speed |
+| 15 | X wave | 0–9 none; 10–255 amplitude+speed, 8 gears of 32 |
+| 16 | Gradual drawing | 0–1 none; 2–63 manual 1; 64–127 manual 2; 128–153 auto grow; 154–179 auto shrink; 180–205 auto grow-then-shrink reverse; 206–255 same-direction |
+
+Manufacturer warning: do not drive scan-speed fields at max (scanner damage). Cap all
+speed-range writes at 220.
+
+### Laser SAFETY INVARIANTS (enforced in the fixture class, not in cues)
+
+User policy: **no audience scanning — all output stays above the crowd.**
+
+1. `CH1 = 0` unless (`armed` AND NOT `blackout` AND cue explicitly requests emission).
+   Park at 0 in `reset_defaults()`. On any exception in a cue: CH1 = 0 for that frame.
+2. `CH14` (vertical position): manual range only — **auto-move values 128–255 are
+   forbidden**. Position clamped to `[LASER_Y_MIN, LASER_Y_MAX]` (config; conservative
+   defaults until bench calibration via `laser_test.py`).
+3. `CH11` (vertical flip, tilts the fan out of plane): position mode only (0–127),
+   clamped to `[LASER_XFLIP_MIN, LASER_XFLIP_MAX]`; speed mode forbidden.
+4. All of CH3, CH7, CH9(16–135), CH10(128–255), CH13(128–255), CH15 speed writes
+   clamped ≤ `LASER_MAX_SPEED_VAL` (220).
+5. CH1 on/off gating used as "laser strobe" may not exceed `STROBE_MAX_HZ` (10 Hz).
+6. Grand master < 0.05, panic, or disarm ⇒ CH1 = 0 (checked at blit time — final gate).
+
+Bench facts still unknown (get from `laser_test.py` session): which end of CH14 0–127 is
+"up", DMX-signal-loss behavior (test: kill sender, observe — if the unit falls back to
+sound-active/auto, ALWAYS leave the show running or power the lasers via switched outlet).
+
+---
+
+## 1. Architecture
+
+```
+AudioAnalyzer (86 Hz) ──> SharedState ──> snapshot()
+                                            │
+                              ┌─────────────┴───────────┐
+                              │  Director (100 Hz)      │  show/director.py
+                              │  beat/pulse/drop        │
+                              │  counters, phrase clock,│
+                              │  energy macro, looks,   │
+                              │  palettes, drop env,    │
+                              │  master/panic/overrides │
+                              └────────┬────────────────┘
+                                       │ director.snapshot() -> ShowFrame
+              ┌───────────────┬────────┴───────┬──────────────────┐
+        EffectRunner     TriangleRenderer   DMXShow (40 Hz)   Dashboard WS
+        (50/72 Hz LEDs)  (palette + env)    movers + lasers   (status 30 Hz)
+```
+
+The Director is a **thread** (like DMXShow), polling `shared.snapshot()` at
+`DIRECTOR_FPS` (100 Hz > 86 Hz analyzer so no analyzer frame is missed), publishing an
+immutable `ShowFrame` guarded by a lock (`snapshot()` returns the current frame object;
+frames are never mutated after publish — build a new one each tick).
+
+Consumers keep their own cadence and detect events via **monotonic counters**
+(`beat_count`, `pulse_count`, `drop_count`, `phrase_count`) — never one-frame flags.
+
+## 2. `show/` package (NEW)
+
+### 2.1 `show/director.py`
+
+```python
+@dataclass(frozen=True)
+class ShowFrame:
+    t: float                    # perf_counter when computed
+    # ── beat authority (grid-confidence ≥ 0.4, else pulse fallback) ──
+    beat_count: int             # ++ on each trusted grid-beat phase wrap
+    last_beat_t: float
+    beat_phase: float           # pass-through
+    bpm: float
+    beat_reliable: bool         # grid_confidence ≥ 0.4 and bpm > 0
+    pulse_count: int            # ++ on each PulseFollower pulse (beat-free fallback)
+    # ── phrase clock ──
+    bar_count: int              # ++ every 4 trusted beats (uses beat_in_bar==0 sync)
+    beat_in_bar: int            # pass-through
+    phrase_count: int           # ++ every PHRASE_BARS bars
+    phrase_pos: float           # 0..1 position within current phrase
+    # ── structure / energy ──
+    section: str                # pass-through
+    build_intensity: float      # pass-through
+    energy: float               # 0..1 macro from RAW magnitude (not post-AGC),
+                                # rolling-peak normalized, ~250 ms EMA
+    silent: bool                # sample_smth < 3.0 for > AUTOPILOT_SILENCE_S
+    # ── unified drop envelope (single authority for the whole room) ──
+    drop_count: int
+    last_drop_t: float
+    drop_phase: str             # "none" | "hit" | "burst" | "tail"
+    drop_env: float             # 1.0 at hit → 0.0 at end of tail (piecewise linear)
+    # ── creative state ──
+    look: str                   # LOOKS key
+    look_since: float
+    palette: str                # PALETTES key
+    mover_program: str          # what auto mode wants movers doing
+    laser_cue: str              # what auto mode wants lasers doing
+    # ── operator state ──
+    mode: str                   # "auto" | "manual"  (movers+lasers direction)
+    mover_override: str | None  # manual scene name or None
+    laser_override: str | None  # manual cue name or None
+    laser_armed: bool
+    grand_master: float         # 0..1
+    blackout: bool              # panic latch
+```
+
+```python
+class Director(threading.Thread):
+    def __init__(self, shared): ...
+    def snapshot(self) -> ShowFrame          # thread-safe, non-blocking
+    def stop(self) -> None
+    # thread-safe operator setters (called from FastAPI handlers):
+    def set_mode(self, mode: str) -> bool                 # "auto"/"manual"
+    def set_mover_override(self, scene: str | None) -> bool
+    def set_laser_override(self, cue: str | None) -> bool
+    def arm_lasers(self, armed: bool) -> None
+    def set_master(self, v: float) -> None
+    def panic(self) -> None                  # blackout=True, laser_armed=False
+    def resume(self) -> None                 # blackout=False (lasers stay disarmed)
+    def force_look(self, look: str | None) -> bool   # None = back to auto looks
+    def force_palette(self, name: str | None) -> bool
+    def register_manual_drop(self) -> None   # optional mirror of analyzer's
+```
+
+**Drop envelope** (config `DROP_HIT_S=0.5`, `DROP_BURST_S=2.6`, `DROP_TAIL_S=8.0`):
+age = now − last_drop_t. `hit` for age<HIT_S (env 1.0), `burst` to BURST_S (env
+1.0→0.65), `tail` to TAIL_S (env 0.65→0.0), else `none` (env 0.0). BERSERK_DROP_S
+stays 2.6 == DROP_BURST_S so the LED berserk window and DMX burst agree by construction.
+
+**Look state machine** (looks are room-wide moods; changes quantized to phrase
+boundaries when `beat_reliable`, except `impact`/`lift` which are immediate):
+
+| Look | Enter when | Movers program | Laser cue | Palette behavior |
+|---|---|---|---|---|
+| `idle` | silent | `drift` | `off` | rotate palette for next song |
+| `deep` | section==breakdown | `breakdown_drift` | `breakdown_dots` | hold |
+| `groove` | steady, energy < 0.65 | rotate: `line_wave`→`crossover`→`phrase_fan` every 2 phrases | alternate `ambient_lines` / `sky_fan` every 4 phrases | rotate every 4 phrases |
+| `peak` | steady, energy ≥ 0.65 | rotate: `center_bloom`→`line_wave(fast)` | `beat_step` | hold |
+| `lift` | section==build | `build_rise` | `build_spin` | hold |
+| `impact` | drop_phase in (hit, burst) | `drop_slam` | `drop_burst` | hold |
+| `afterglow` | drop_phase==tail | `center_bloom` | `beat_step` | hold |
+
+Hysteresis: a look holds ≥ `LOOK_MIN_S` (8 s) except transitions into
+`lift`/`impact`/`deep`, which are immediate. `force_look` pins until cleared.
+
+### 2.2 `show/palettes.py`
+
+```python
+@dataclass(frozen=True)
+class Palette:
+    name: str
+    label: str
+    anchors: tuple                 # 3+ RGB tuples, LED gradient anchors
+    accent: tuple                  # RGB for hits/flashes
+    mover_color: str               # key into cfg.MH_COLORS ("white" allowed = 0/open)
+    laser_color: int               # ZQ03251 CH2 value (fixed band or segment mode)
+    laser_color_flow: int          # CH3 value to pair with it
+    def led_gradient(self, t: float) -> tuple[int,int,int]   # 0..1 → RGB interp
+
+PALETTES: dict[str, Palette]       # ≥6 curated, e.g.:
+#  dusk      amber/coral/violet      (RÜFÜS sunset)         mover orange, laser 2-seg warm
+#  ocean     teal/cyan/deep blue                            mover cyan,   laser blue/cyan
+#  bloodmoon red/crimson/amber                              mover red,    laser red
+#  ultra     violet/magenta/blue                            mover magenta,laser pink
+#  mono      white/steel/ice-blue                           mover white(0),laser white
+#  jungle    green/lime/teal                                mover green,  laser green
+PALETTE_ORDER: list[str]
+```
+
+`MH_COLORS` gains `"white": 0` (wave-2 config change) so palettes may name it.
+
+### 2.3 Beat/pulse/drop counters
+
+- beat: on `beat_phase` wrap while `grid_confidence ≥ 0.4 and bpm > 0` (same rule as
+  today's `DMXShow._update_triggers`) → `beat_count += 1`, `last_beat_t = now`.
+- bar: `beat_count % 4` synced to analyzer `beat_in_bar == 0` when observed.
+- phrase: every `PHRASE_BARS` (8) bars.
+- pulse: `state.last_pulse_t` advanced → `pulse_count += 1`.
+- drop: `state.last_drop_t` advanced → `drop_count += 1`.
+
+## 3. Mover choreography — `dmx/mover_programs.py` (NEW)
+
+Programs implement the existing `Scene` interface (`enter(ctx)` / `render(ctx)`) but read
+`ctx.show` (ShowFrame). Registered separately:
+
+```python
+MOVER_PROGRAMS: dict[str, type]   # keys above: drift, line_wave, crossover, phrase_fan,
+PROGRAM_ORDER: list[str]          # center_bloom, build_rise, drop_slam, breakdown_drift
+```
+
+Design language for a line of 8 heads over the booth (index 0 = leftmost):
+symmetric around the center pair (3,4); wave phase offsets along the line; dimmer chases;
+phrase-quantized formation changes (pan fans open/close over exactly one phrase);
+per-beat accents via `beat_count` change; `drop_slam` reads `drop_phase`:
+hit → wide symmetric fan, full dimmer, prism on, color=palette accent slot;
+burst → strobe at ≤10 Hz with alternating odd/even; tail → per-beat tilt bounces
+decaying with `drop_env`. All programs use `palette.mover_color`; `mono` accent = white.
+
+**Slew limiting** (added to `MovingHead`, `dmx/fixtures.py`):
+- New method `finalize(dt: float)` called by DMXShow after render, before blit:
+  clamps pan/tilt 16-bit targets to move ≤ `MH_MAX_SLEW_PER_S` (config, units: fraction
+  of calibrated arc per second, default 1.4) from the previous frame's output; keeps
+  last-output state across frames. `reset_defaults()` must NOT reset the slew memory.
+- Programs may set `head.snap = True` for the current frame to bypass (drop hits);
+  `finalize` clears it.
+- `set_dimmer` result additionally multiplied by `grand_master` at finalize time;
+  blackout ⇒ dimmer 0 + strobe 0.
+
+## 4. Laser layer — `dmx/laser.py` (NEW)
+
+```python
+@dataclass
+class ZQ03251Laser:
+    name: str; universe: int; addr: int; mirror: bool   # right unit mirrors X
+    ch: list[int]                                        # 16 bytes
+    armed: bool = False          # set by DMXShow from ShowFrame each frame
+    emit_ok: bool = False        # set by DMXShow: armed and not blackout and master ok
+    # API (all values normalized 0..1 unless stated; safety clamps inside):
+    def reset_defaults(self): ...          # ALL 16 ch to 0 (CH1=0 = dark)
+    def on(self, emitting: bool): ...      # CH1 = 235 iff emitting AND self.emit_ok
+    def color(self, ch2: int, flow: int = 0): ...
+    def pattern(self, group: str, sel: float): ...   # group: geo|edge|dots|anim1|anim2
+    def size(self, v: float): ...                    # CH8
+    def rotate_angle(self, v: float): ...            # CH10 0..127 (mirror → 127-v)
+    def rotate_speed(self, v: float, ccw: bool = False): ...  # capped, mirror flips ccw
+    def pos(self, x: float, y: float): ...  # CH13/CH14 manual, y clamped to safe band,
+                                            # x mirrored for the right unit
+    def wave(self, v: float): ...           # CH15, speed-capped
+    def draw(self, v: int): ...             # CH16 raw band value
+    def blit(self, buffers: dict): ...      # final gate: if not emit_ok → CH1=0
+```
+
+Cue interface + registry (module-level):
+
+```python
+class LaserCue:               # mirrors Scene
+    name: str; label: str
+    def enter(self, ctx): ...
+    def render(self, ctx): ...   # ctx.lasers = [laser_l, laser_r], ctx.show = ShowFrame
+
+LASER_CUES: dict[str, type]
+CUE_ORDER = ["off", "ambient_lines", "sky_fan", "beat_step",
+             "build_spin", "drop_burst", "breakdown_dots"]
+```
+
+Cue design (all Y positions in the safe band; L/R mirrored so the room reads symmetric):
+- `off` — CH1 0.
+- `ambient_lines` — single geometric line, palette color, slow flow, gentle X wave,
+  very slow rotate_angle drift. The "liquid sky" idle.
+- `sky_fan` — beam-group pattern, held high, slow opposing rotation L vs R.
+- `beat_step` — pattern angle steps on `beat_count` change (quantized 8 positions),
+  size breathes with energy; on `pulse_count` in unreliable-beat sections.
+- `build_spin` — rotation speed and size ramp with `build_intensity`; color flow
+  accelerates; final bar (phrase_pos > 0.875) adds X wave.
+- `drop_burst` — hit: rainbow-7 (CH2 90) wide fan max size; burst: 8-seg color fast
+  flow + CH1 gate-strobe at 8 Hz; tail: settle into `beat_step` behavior with drop_env.
+- `breakdown_dots` — dot group, small size, near-static, slow color flow.
+
+`laser_test.py` (NEW, root): interactive bench tool modeled on `dmx_calibrate.py`
+(same single-source warning): type-to-confirm ARM prompt; per-channel poke; guided
+Y-orientation + safe-band capture printing a paste-ready `LASER_Y_MIN/MAX` block;
+DMX-loss behavior test procedure (prompts you to kill it and observe); everything
+defaults dark.
+
+## 5. DMXShow rework (`dmx/show.py`, wave 2)
+
+- Constructor takes `(shared, director)`. Loads heads AND lasers
+  (`load_lasers()` from `dmx/laser.py`, patched via `cfg.DMX_LASERS`).
+- Each frame: audio snapshot + `director.snapshot()` → extended `ShowContext`
+  (existing fields unchanged; add `ctx.show`, `ctx.lasers`, and `ctx.beat`/`ctx.pulse`
+  now derived from ShowFrame counters so all consumers share one authority).
+- Layer resolution per frame:
+  - movers: `blackout` → Blackout; else `mode=="manual"` or `mover_override` → that
+    scene (existing SCENES); else `MOVER_PROGRAMS[frame.mover_program]`.
+  - lasers: `blackout`/disarmed → off; else `laser_override` or `frame.laser_cue`.
+  - The old `_drop_overlay` forcing is REMOVED in auto mode (drop_slam owns drops);
+    kept for manual scenes (unchanged behavior, window = DROP_BURST_S).
+- After render: `head.finalize(dt)` for slew+master, `laser.blit` final gate.
+- Program/cue instances cached per name; `enter()` on switch (same as scenes today).
+
+## 6. soundserver wiring (wave 2)
+
+- `main()`: construct `Director(shared)` before DMXShow; pass to `DMXShow`,
+  `EffectRunner`, and `make_app`. Start after analyzer, stop on shutdown.
+- `EffectRunner`: multiply the outgoing main-rig buffer by `grand_master` (and black on
+  `blackout`) just before `set_pixels`; same for triangle. **No other LED changes.**
+- `TriangleRenderer.update()` gains optional `frame: ShowFrame` param: hue eases toward
+  palette anchor hue instead of melody hue when frame present; drop burst window uses
+  `drop_phase in ("hit","burst")` instead of its private 0.6 s.
+- `AutoPilot.update` unchanged in wave 2 except: rotation uses phrase boundaries when
+  a ShowFrame is provided (EffectRunner passes it via a new optional setter;
+  fall back to current timer behavior when absent).
+
+### API additions (`make_app`)
+
+- `/status` adds: `show` object — `{look, palette, energy, mode, mover_program,
+  laser_cue, mover_override, laser_override, laser_armed, grand_master, blackout,
+  phrase_count, beat_reliable, laser_cues: CUE_ORDER, mover_programs: PROGRAM_ORDER,
+  palettes: PALETTE_ORDER, looks: [...]}`.
+- WS status payload (30 Hz) adds the same `show` block (cheap fields only).
+- WS commands (and matching REST for curl):
+  `set_dmx_mode {"mode"}`, `set_mover_override {"scene"|null}`,
+  `set_laser_override {"cue"|null}`, `arm_lasers {"armed"}`, `set_master {"v"}`,
+  `panic {}`, `resume {}`, `force_look {"look"|null}`, `force_palette {"name"|null}`.
+  REST: `POST /show/mode/{mode}`, `/show/arm/{0|1}`, `/show/panic`, `/show/resume`,
+  `/show/master/{v}`, `/show/look/{name|auto}`, `/show/palette/{name|auto}`,
+  `/show/mover/{scene|auto}`, `/show/laser/{cue|auto}`.
+
+## 7. Dashboard (wave 2)
+
+New SHOW strip above the MOVERS bar:
+- Status: look • palette • energy meter • phrase LED (blinks per bar, bright on phrase).
+- AUTO/MANUAL toggle; mover program grid + laser cue grid (act as overrides in auto —
+  selecting one sets override, "AUTO" chip clears).
+- Laser ARM toggle: styled as a safety switch, requires a confirm click, red when armed.
+- GRAND MASTER slider; **PANIC** button (biggest thing on the bar) → `/show/panic`;
+  RESUME appears after panic.
+- Existing MOVERS scene grid becomes the manual-scene override list (unchanged keys).
+- Keyboard: `Esc Esc` (double-press < 600 ms) = panic. `M` = mode toggle. Legend updated.
+
+## 8. Config additions (wave 2, single block appended; owner: integration agent)
+
+```python
+# ── Show director ──
+DIRECTOR_FPS = 100
+PHRASE_BARS = 8
+LOOK_MIN_S = 8.0
+DROP_HIT_S = 0.5
+DROP_BURST_S = 2.6        # == BERSERK_DROP_S by design; keep equal
+DROP_TAIL_S = 8.0
+ENERGY_PEAK_THRESHOLD = 0.65
+GRAND_MASTER_DEFAULT = 1.0
+# ── Movers ──
+MH_MAX_SLEW_PER_S = 1.4   # calibrated-arc fractions/sec (finalize clamp)
+# MH_COLORS gains "white": 0
+# ── Lasers (ZQ03251, 16-ch mode) ──
+DMX_LASERS = [            # (name, universe, addr, mirror)
+    ("laser_l", 0, 450, False),
+    ("laser_r", 0, 470, True),
+]
+LASER_CHANNELS = 16
+LASER_ARM_ON_START = False
+LASER_Y_MIN = 70          # CH14 safe band — CONSERVATIVE GUESS, bench-calibrate
+LASER_Y_MAX = 127         #   with laser_test.py and paste real values
+LASER_Y_INVERT = False    # set True if bench shows 0 = up
+LASER_XFLIP_MIN = 0       # CH11 allowed band (0 = flat)
+LASER_XFLIP_MAX = 0
+LASER_MAX_SPEED_VAL = 220 # scanner-protection cap on all speed-range writes
+LASER_STROBE_MAX_HZ = 8.0 # CH1 gate-strobe cap (< 10 Hz house rule)
+```
+
+## 9. Verification — `tests/test_show_sim.py` (NEW; plain script, no pytest dep)
+
+Synthesizes an `AudioState` timeline (steady 124 BPM → build → drop → breakdown, with
+grid-confident beats, pulses, silence gap) and drives Director + DMXShow's render path
+with a fake Art-Net link capturing buffers, plus every mover program and laser cue.
+Asserts (exit non-zero + readable FAIL lines):
+1. Laser CH14 always within `[LASER_Y_MIN, LASER_Y_MAX]`, CH14 < 128 always;
+   CH11 within its band; all speed writes ≤ 220.
+2. CH1 == 0 whenever disarmed or blackout or master < 0.05 — across every cue.
+3. Mover channel bytes 0–255; pan/tilt slew between consecutive frames ≤ limit
+   (except snap frames); dimmer 0 under blackout.
+4. Drop: `drop_phase` sequence none→hit→burst→tail→none with monotonic env; look
+   becomes `impact` immediately; `beat_count` advances ≈ (duration × bpm/60) ± 2.
+5. Every look/program/cue combination renders 200 frames without exception.
+6. Phrase counter: 32 trusted beats ⇒ exactly 1 phrase_count increment.
+
+Run: `.venv\Scripts\python tests\test_show_sim.py` (must pass before the build is done).
+
+## 10. Division of labor
+
+| Agent | Owns (writes) | Must not touch |
+|---|---|---|
+| A show-core | `show/__init__.py`, `show/director.py`, `show/palettes.py` | everything else |
+| B laser | `dmx/laser.py`, `laser_test.py` | fixtures.py, show.py |
+| C movers | `dmx/mover_programs.py`, `dmx/fixtures.py` (finalize/slew only) | scenes.py, show.py |
+| D integration | `config.py`, `soundserver.py`, `dmx/show.py`, `effects/triangle.py`, `effects/auto_pilot.py` (minimal edits per §6) | new modules' internals |
+| E dashboard | `dashboard/index.html` | server code |
+| F verify | `tests/test_show_sim.py`, `SHOW.md`, `DMX.md` update | production code |
+
+Wave 1 = A, B, C in parallel (new files + fixtures.py additions only).
+Wave 2 = D, E, F in parallel (D reads A/B/C's actual code).
+Wave 3 = adversarial review + fixes + sim must pass.
+
+All code: Python 3.11+, match existing style (module docstring explaining the WHY,
+dataclasses, `import config as cfg`, logging via `logging.getLogger`), ASCII-only in
+anything a .bat might touch, no new dependencies.

@@ -5,9 +5,17 @@ MovingHead encodes the 120W beam's 12-channel map and exposes a clean,
 normalized API for scenes (pan/tilt in 0..1, dimmer 0..1, colour by name,
 strobe rate 0..1). Each fixture owns its 12 DMX bytes; render() blits them
 into the right universe buffer at its start address.
+
+Two things belong to the fixture and NOT to the cues, so no scene can get them
+wrong: finalize() (run once per frame after render, before blit) slew-limits
+pan/tilt against what we actually sent last frame — a cue change or a program
+switch glides instead of slamming the gearbox — then applies the show-wide
+grand master and honours blackout. A program that genuinely wants to slam sets
+head.snap for that frame; finalize clears it.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import config as cfg
@@ -17,6 +25,17 @@ def _clip01(v: float) -> float:
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else v
 
 
+def _toward(cur: int, target: int, max_delta: float) -> int:
+    """Step cur toward target by at most max_delta raw units, never past it.
+    Rounds INWARD (floor going up, ceil going down) so the clamp is never
+    exceeded by the integer conversion."""
+    if target > cur + max_delta:
+        return min(65535, int(math.floor(cur + max_delta)))
+    if target < cur - max_delta:
+        return max(0, int(math.ceil(cur - max_delta)))
+    return target
+
+
 @dataclass
 class MovingHead:
     name: str
@@ -24,6 +43,17 @@ class MovingHead:
     addr: int                     # 1-based DMX start channel
     zone: str
     ch: list = field(default_factory=lambda: [0] * cfg.MH_CHANNELS)
+
+    # Set by a program for ONE frame to bypass the slew clamp (drop hits are
+    # supposed to slam). finalize() clears it every frame.
+    snap: bool = False
+    # Slew memory: the raw 16-bit pan/tilt we last SENT. Deliberately outside
+    # reset_defaults() — it describes where the fixture physically is, not what
+    # a scene is asking for, so wiping it every frame would defeat the clamp.
+    # None until the first finalize(), so startup adopts the target instead of
+    # crawling out of 0.
+    _last_pan: int | None = field(default=None, repr=False)
+    _last_tilt: int | None = field(default=None, repr=False)
 
     # ── Channel indices (0-based within this fixture) ─────────────────
     PAN, PAN_FINE, TILT, TILT_FINE = 0, 1, 2, 3
@@ -44,6 +74,16 @@ class MovingHead:
         raw = int(_clip01(frac) * 65535)
         self.ch[coarse_ch] = (raw >> 8) & 0xFF
         self.ch[coarse_ch + 1] = raw & 0xFF
+
+    def _write16_raw(self, coarse_ch: int, raw: int) -> None:
+        """Same as _write16 but in raw 16-bit units (used by the slew clamp,
+        which works in the units it last sent)."""
+        raw = 0 if raw < 0 else 65535 if raw > 65535 else int(raw)
+        self.ch[coarse_ch] = (raw >> 8) & 0xFF
+        self.ch[coarse_ch + 1] = raw & 0xFF
+
+    def _read16(self, coarse_ch: int) -> int:
+        return ((self.ch[coarse_ch] & 0xFF) << 8) | (self.ch[coarse_ch + 1] & 0xFF)
 
     def _pan_ch(self) -> int:
         return self.TILT if cfg.MH_PAN_TILT_SWAP else self.PAN
@@ -111,6 +151,52 @@ class MovingHead:
             self.ch[self.PRISM] = 110
         else:
             self.ch[self.PRISM] = int(128 + _clip01(rotate) * 127)
+
+    # ── Frame finalize (slew limit + grand master + blackout) ─────────
+    @staticmethod
+    def _arc_raw(lo: float, hi: float) -> float:
+        """Width of the calibrated arc in raw 16-bit units. A degenerate arc
+        (MIN == MAX, i.e. uncalibrated) falls back to the full sweep so the
+        slew budget still means something for raw/calibration writes."""
+        span = abs(float(hi) - float(lo))
+        return (span if span > 1e-6 else 1.0) * 65535.0
+
+    def finalize(self, dt: float, master: float = 1.0,
+                 blackout: bool = False) -> None:
+        """Called once per frame AFTER the scene rendered, BEFORE blit.
+
+        Three jobs the cues must not have to think about:
+          1. slew limit — pan/tilt may move at most MH_MAX_SLEW_PER_S (in
+             fractions of the calibrated arc per second) away from the frame we
+             actually sent. Compared against the OUTPUT, not the target, so a
+             scene spamming a far-away position still walks there smoothly.
+             `snap` opts this frame out; it is always cleared here.
+          2. grand master — applied to the dimmer byte, so no scene can escape
+             the show-wide fader.
+          3. blackout — panic beats everything: dark and not strobing.
+        """
+        pan_ch, tilt_ch = self._pan_ch(), self._tilt_ch()
+        pan, tilt = self._read16(pan_ch), self._read16(tilt_ch)
+
+        if self._last_pan is None or self._last_tilt is None:
+            pass                        # first frame: adopt wherever we point
+        elif not self.snap:
+            budget = (max(0.0, min(0.25, float(dt)))
+                      * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4)))
+            pan = _toward(self._last_pan, pan,
+                          budget * self._arc_raw(cfg.MH_PAN_MIN, cfg.MH_PAN_MAX))
+            tilt = _toward(self._last_tilt, tilt,
+                           budget * self._arc_raw(cfg.MH_TILT_MIN, cfg.MH_TILT_MAX))
+            self._write16_raw(pan_ch, pan)
+            self._write16_raw(tilt_ch, tilt)
+        self._last_pan, self._last_tilt = pan, tilt
+        self.snap = False
+
+        if blackout:
+            self.ch[self.DIMMER] = 0
+            self.ch[self.STROBE] = 0
+        else:
+            self.ch[self.DIMMER] = int(self.ch[self.DIMMER] * _clip01(master))
 
     # ── Output ────────────────────────────────────────────────────────
     def blit(self, buffers: dict) -> None:
