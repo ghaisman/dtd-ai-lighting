@@ -4,33 +4,38 @@ Design targets:
   * cheap enough to run live at 86 Hz alongside the analyzer
   * tempo-shift robust via QUERY-SIDE time-scale sweep (and optional log-freq offset
     for varispeed, where pitch moves with tempo)
-  * pure numpy/scipy — no new runtime deps
+  * pure numpy/scipy/soxr/soundfile — no new runtime deps
+
+Every constant here is MEASURED (R2), not guessed. The index and every query
+MUST use identical parameters — a mismatch builds a valid-looking index that
+simply never matches, with no error anywhere. `params()` exists so build_db.py
+can bake them into the .npz and match.DB can assert them on load.
 """
 from __future__ import annotations
 import numpy as np
 import scipy.ndimage as ndi
-import wave, time, os
+import time, os
 
 # ---------------------------------------------------------------- audio io
 SR = 8000
 
 def load_wav_mono(path, sr=SR, offset=0.0, dur=None):
+    """Mono float32 at `sr`, via soundfile (never the stdlib `wave` module —
+    it mis-reads odd-frame-count files, which is how 'HAARPER - The Alchemist'
+    presented as 'cannot reshape array of size 4718553 into shape (2)')."""
+    import soundfile as sf
     import soxr
-    w = wave.open(path, 'rb')
-    nch, sw, fr, nframes = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
-    assert sw == 2, sw
-    start = int(offset * fr)
-    n = nframes - start if dur is None else int(dur * fr)
-    n = max(0, min(n, nframes - start))
-    w.setpos(start)
-    raw = w.readframes(n)
-    w.close()
-    x = np.frombuffer(raw, dtype='<i2').astype(np.float32) / 32768.0
-    if nch > 1:
-        x = x.reshape(-1, nch).mean(axis=1)
+    info = sf.info(str(path))
+    fr = info.samplerate
+    start = max(0, int(offset * fr))
+    frames = -1 if dur is None else max(0, int(dur * fr))
+    x, fr = sf.read(str(path), dtype='float32', start=start, frames=frames,
+                    always_2d=True)
+    x = x.mean(axis=1) if x.shape[1] > 1 else x[:, 0]
+    x = np.ascontiguousarray(x, dtype=np.float32)
     if fr != sr:
         x = soxr.resample(x, fr, sr, quality='HQ')
-    return x
+    return np.asarray(x, dtype=np.float32)
 
 # ---------------------------------------------------------------- spectrogram
 NFFT = 512          # 64 ms @ 8 kHz
@@ -155,3 +160,30 @@ def fingerprint_audio(x, **kw):
     S = logspec(x)
     ti, fi = peaks(S, **kw)
     return ti, fi
+
+
+# ---------------------------------------------------------------- params
+# The silent footgun (R2): fp.set_dt() must be called identically before
+# building and before querying. Bake these into the index, assert on load.
+PARAM_KEYS = ('SR', 'NFFT', 'HOP', 'NBANDS', 'FMIN', 'FMAX', 'FANOUT',
+              'DT_MIN', 'DT_MAX', 'DT_Q', 'NDT', 'BLOCK', 'NGRP', 'PER_CELL')
+
+
+def params() -> dict:
+    """Current fingerprint parameters, as a flat dict of numbers."""
+    return dict(SR=SR, NFFT=NFFT, HOP=HOP, NBANDS=NBANDS, FMIN=_FMIN,
+                FMAX=_FMAX, FANOUT=FANOUT, DT_MIN=DT_MIN, DT_MAX=DT_MAX,
+                DT_Q=DT_Q, NDT=NDT, BLOCK=BLOCK, NGRP=NGRP, PER_CELL=PER_CELL)
+
+
+def assert_params(other: dict, where: str = 'index') -> None:
+    """Raise unless `other` matches the live parameters exactly."""
+    cur = params()
+    bad = {k: (other.get(k), cur[k]) for k in PARAM_KEYS
+           if not np.isclose(float(other.get(k, np.nan)), float(cur[k]))}
+    if bad:
+        detail = ', '.join(f'{k}: {where}={a!r} live={b!r}' for k, (a, b) in bad.items())
+        raise ValueError(
+            f'fingerprint parameter mismatch ({detail}). The {where} was built '
+            f'with different settings and would silently never match; rebuild '
+            f'it with songbrain/build_db.py.')

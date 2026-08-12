@@ -1,7 +1,10 @@
 import os, sys, time
 import numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fp
+if __package__ in (None, ''):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fp
+else:
+    from . import fp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -9,11 +12,35 @@ MAXPOST = 200        # stop-list: ignore query hashes hitting hotter keys than t
 
 class DB:
     def __init__(self, path=os.path.join(HERE, 'db.npz')):
-        z = np.load(path, allow_pickle=True)
+        z = np.load(path, allow_pickle=False)
         self.offs = z['offs']; self.sid = z['sid']; self.tim = z['tim']
-        self.durs = z['durs']; self.files = z['files']
+        self.durs = z['durs']; self.files = [str(s) for s in z['files']]
         self.nsongs = len(self.files)
         self.cnt = np.diff(self.offs)
+        # Stable content-hash ids. `sid` is only this build's row number: the
+        # library grows, and a positional id would renumber every song after an
+        # insert, silently repointing any stored reference (R2).
+        self.song_keys = ([str(s) for s in z['song_keys']]
+                          if 'song_keys' in z.files else [])
+        self.built_at = (str(z['built_at']) if 'built_at' in z.files else '?')
+        # Index and query MUST agree on every fingerprint parameter. A mismatch
+        # builds a valid-looking index that never matches, with no error — so
+        # the parameters are baked in at build time and asserted here.
+        if 'params_k' in z.files:
+            stored = {str(k): float(v)
+                      for k, v in zip(z['params_k'], z['params_v'])}
+            fp.assert_params(stored, where=os.path.basename(path))
+        else:
+            import warnings
+            warnings.warn(
+                f'{path} carries no baked fingerprint parameters (built by an '
+                f'older build_db). It cannot be verified against the live '
+                f'settings; rebuild with songbrain/build_db.py.', stacklevel=2)
+        z.close()
+
+    def key_of(self, sid: int) -> str:
+        """Stable content-hash id of a row, or '' for a legacy index."""
+        return self.song_keys[sid] if 0 <= sid < len(self.song_keys) else ''
 
     def lookup2(self, keys, qtimes, tscale, maxpost=MAXPOST, ncand=8,
                 off_bin=4, topk=3):

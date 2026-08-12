@@ -320,6 +320,8 @@ class _Frame:
     defaults so a missing Director degrades instead of raising."""
     beat_count: int = 0
     pulse_count: int = 0
+    next_beat_t: float = 0.0       # absolute instant of the NEXT grid beat
+    beat_lead_ok: bool = False     # that instant is trustworthy (else v2)
     bar_count: int = 0
     phrase_count: int = 0
     phrase_pos: float = 0.0
@@ -342,6 +344,16 @@ def _beat_s(f: _Frame) -> float:
 def _bars_hz(f: _Frame, bars: float) -> float:
     """Cycles/sec for one full cycle every `bars` bars of 4/4."""
     return 1.0 / (4.0 * max(0.25, bars) * _beat_s(f))
+
+
+# Send-ahead for this surface: Art-Net wait + DMX slot time + fixture dimmer
+# response, measured/derived in R1 as ~52 ms of the movers' +55..92 ms budget.
+# The consumer's own frame quantization is NOT in here — accent_due adds half
+# of its own measured poll period, so this stays correct at any DMX_FPS.
+MOVER_BEAT_LEAD_S = float(getattr(cfg, "MOVER_BEAT_LEAD_S", 0.052))
+# Longest call gap still treated as "our cadence" when accent_due measures its
+# own poll period: 0.25 s = 4 fps, slower than any surface the show runs.
+_ACCENT_GAP_MAX_S = 0.25
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -372,8 +384,14 @@ class _MoverProgram(Scene):
         self._snap_fx = _DarkSnap()    # the dark-move machinery (front voice)
         self._floor_fx = _DarkSnap()   # the floor voice's, one bar behind
         self._pose_mark = None         # (phrase, bar, t) of the last pose move
-        self._beat_seen = None         # adopted on the first rendered frame,
-        self._pulse_seen = None        #   so entering never fakes an accent
+        # Accent gate state (see accent_due). The counters are adopted on the
+        # first rendered frame, so entering never fakes an accent.
+        self._acc_call_t = -1.0
+        self._acc_period = 0.0
+        self._acc_target = -1.0
+        self._acc_sched_t = -1e9
+        self._acc_seen_beat = -1
+        self._acc_seen_pulse = -1
         self._accent = False           # this frame only — never read elsewhere
         self._accent_i = 0             # monotonic: survives missed frames
         self._last_accent_t = -1e9
@@ -400,6 +418,8 @@ class _MoverProgram(Scene):
         return _Frame(
             beat_count=int(g(show, "beat_count", 0)),
             pulse_count=int(g(show, "pulse_count", 0)),
+            next_beat_t=float(g(show, "next_beat_t", 0.0) or 0.0),
+            beat_lead_ok=bool(g(show, "beat_lead_ok", False)),
             bar_count=int(g(show, "bar_count", 0)),
             phrase_count=int(g(show, "phrase_count", 0)),
             phrase_pos=_clip01(float(g(show, "phrase_pos", 0.0))),
@@ -486,22 +506,74 @@ class _MoverProgram(Scene):
         """Read the show state and advance the accent edge detector. Every
         render() starts with this."""
         f = self._read_show(ctx)
-        if self._beat_seen is None:
-            self._beat_seen, self._pulse_seen = f.beat_count, f.pulse_count
-
-        # Beat when the grid is trusted, pulse otherwise — counters compared
-        # with !=, so a Director restart re-syncs instead of going deaf.
-        if f.beat_reliable:
-            hit = f.beat_count != self._beat_seen
-        else:
-            hit = f.pulse_count != self._pulse_seen
-        self._beat_seen, self._pulse_seen = f.beat_count, f.pulse_count
-
+        hit = self.accent_due(_now(ctx), f, MOVER_BEAT_LEAD_S)
         self._accent = hit
         if hit:
             self._accent_i += 1
             self._last_accent_t = _now(ctx)
         return f
+
+    # ── Scheduled beat accents (SONGBRAIN 1.2) ────────────────────────
+    def accent_due(self, now: float, frame, lead_s: float = 0.0) -> bool:
+        """True on the ONE call that should carry this grid beat's accent.
+
+        SCHEDULED path — a frame with `beat_lead_ok`: the accent is issued on
+        the poll NEAREST `next_beat_t - lead_s`, latched per grid beat so one
+        beat fires exactly once however fast we are called. "Nearest", not "the
+        first poll at or after": a consumer running at F Hz can only land
+        within 1/(2F) of any instant, so firing on the first poll PAST the
+        target is systematically half a frame late — which is exactly the
+        +12.1 ms R1 measured on this 40 fps path. The half-frame term comes
+        from this helper's OWN observed call interval, so one config lead per
+        surface stays correct at 20, 40, 50 and 72 fps alike.
+
+        FALLBACK — no grid trust, no eta, no Director: exactly the v2 edge this
+        replaces, so every anticipatory behaviour degrades to reactive
+        behaviour instead of forking. Beat when the grid is trusted, pulse
+        otherwise; counters compared with !=, so a Director restart re-syncs
+        instead of going deaf.
+
+        beat_count keeps every phase and pattern job it already had — only the
+        ACCENT moved onto the schedule.
+        """
+        # Our own cadence — half of it is the centring term.
+        prev = self._acc_call_t
+        self._acc_call_t = now
+        if prev > 0.0:
+            gap = now - prev
+            if 0.0 < gap <= _ACCENT_GAP_MAX_S:
+                self._acc_period = (gap if self._acc_period <= 0.0 else
+                                    self._acc_period + 0.25 * (gap - self._acc_period))
+
+        beat_s = _beat_s(frame)
+        nbt = float(getattr(frame, "next_beat_t", 0.0) or 0.0)
+        if bool(getattr(frame, "beat_lead_ok", False)) and nbt > 0.0:
+            # One latch per grid beat: the Director republishes next_beat_t
+            # every tick and it wobbles by milliseconds, while a genuinely new
+            # beat (or a re-anchored clock) moves it by half a period or more.
+            if abs(nbt - self._acc_target) < 0.5 * beat_s:
+                return False
+            if now + lead_s + 0.5 * self._acc_period < nbt:
+                return False              # armed, but the beat is still ahead
+            self._acc_target = nbt
+            self._acc_sched_t = now
+            return True
+
+        beat = int(getattr(frame, "beat_count", 0) or 0)
+        pulse = int(getattr(frame, "pulse_count", 0) or 0)
+        if self._acc_seen_beat < 0:          # adopt: entering never fakes one
+            self._acc_seen_beat, self._acc_seen_pulse = beat, pulse
+            return False
+        if bool(getattr(frame, "beat_reliable", False)):
+            hit = beat != self._acc_seen_beat
+        else:
+            hit = pulse != self._acc_seen_pulse
+        self._acc_seen_beat, self._acc_seen_pulse = beat, pulse
+        # A grid that loses trust between our early accent and the beat it
+        # anticipated must not fire that same beat a second time down here.
+        if hit and (now - self._acc_sched_t) < 0.5 * beat_s:
+            return False
+        return hit
 
     # ── The lit-motion governor ───────────────────────────────────────
     def _aim(self, ctx, h, pan: float, tilt: float,

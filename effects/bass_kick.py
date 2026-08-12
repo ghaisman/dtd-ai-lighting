@@ -36,10 +36,12 @@ class BassKick(Effect):
     def update(self, state: AudioState) -> None:
         now = time.perf_counter()
 
-        # Kick-only trigger: keeps this effect locked to the bass channel
-        # so hats/snares don't reassign the active strip. Manual taps also
-        # count — they're the user driving the show directly.
-        triggered = state.is_kick or state.is_tap_beat
+        # Beat trigger: keeps this effect locked to the groove so hats/snares
+        # don't reassign the active strip. Manual taps also count — they're the
+        # user driving the show directly. The scheduled grid beat (or the pulse
+        # latch when the grid is untrusted) replaces state.is_kick, a one-frame
+        # flag this effect's poll rate missed 43-48% of the time (R1).
+        triggered = self.accent_due(now, state=state)
         if triggered:
             self._kick_strip = (self._kick_strip + 1) % self.num_strips
             hue = self.freq_to_hue(state.fft_major_peak)

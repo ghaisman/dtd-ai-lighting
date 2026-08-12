@@ -79,6 +79,11 @@ def parse_args() -> argparse.Namespace:
                         "have noisy timing; teacher labels are stem-accurate.")
     p.add_argument("--no-drop-head", action="store_true",
                    help="disable the drop head even if drop labels exist")
+    p.add_argument("--force-drop-head", action="store_true",
+                   help="train the drop head even below "
+                        "cfg.DROP_HEAD_MIN_LABELS labels (default: refuse). "
+                        "The resulting head is a probe, never a trigger — "
+                        "keep NN_DROP_THRESHOLD = None")
     p.add_argument("--seed", type=int, default=0)
     return p.parse_args()
 
@@ -101,11 +106,23 @@ def pos_weights(seqs, device):
     """
     BCE positive weights = neg/pos per class — onsets are rare, so up-weight.
     Only sessions where the class is actually labeled (mask=1) count.
+
+    A frame is POSITIVE if the teacher put an onset there at all, i.e. its
+    target reaches the salience floor — NOT `> 0.5`. The old `> 0.5` test
+    counted only the top ~23% of kick labels as positive while the BCE target
+    contained all of them, so the imbalance ratio was overstated ~4x: the
+    Jun-12 run trained at pos_weight [29.5 22.5 16.1] against the sane
+    [4.5 3.3 19.9] of the run before it, and could only be rescued by
+    calibrating every threshold to 0.9 — a fragile operating point (R5).
+    The salience VALUE stays the BCE target amplitude; it is a weight, not a
+    gate. cfg.SALIENCE_TRUTH_MIN separately decides what gets SCORED
+    (beatnet/dataset.py, TRAINING.md "Salience semantics").
     """
+    floor = float(getattr(cfg, "SALIENCE_FLOOR", 0.05)) - 1e-6
     pos = np.zeros(len(CLASSES), dtype=np.float64)
     total = np.zeros(len(CLASSES), dtype=np.float64)
     for s in seqs:
-        pos += (s.target > 0.5).sum(axis=1) * s.mask
+        pos += (s.target >= floor).sum(axis=1) * s.mask
         total += s.target.shape[1] * s.mask
     neg = np.maximum(total - pos, 1.0)
     w = np.clip(neg / np.maximum(pos, 1.0), 1.0, 100.0)
@@ -140,7 +157,8 @@ def evaluate(model, seqs, mean, std, device, tol, refractory,
                 row[c] = None
                 continue
             pred = peak_pick(prob[ci], thresholds[c], refractory[ci])
-            m = f_measure(pred, s.truth.get(ci, []), tol[ci])
+            m = f_measure(pred, s.truth.get(ci, []), tol[ci],
+                          s.ignore.get(ci))
             for k in ("tp", "fp", "fn"):
                 agg[c][k] += m[k]
             row[c] = m["f1"]
@@ -172,7 +190,8 @@ def calibrate_thresholds(model, seqs, mean, std, device, tol,
                 if s.mask[ci] < 0.5:
                     continue
                 pred = peak_pick(prob[ci], float(thr), refractory[ci])
-                m = f_measure(pred, s.truth.get(ci, []), tol[ci])
+                m = f_measure(pred, s.truth.get(ci, []), tol[ci],
+                              s.ignore.get(ci))
                 tp += m["tp"]; fp += m["fp"]; fn += m["fn"]
             prec = tp / (tp + fp) if (tp + fp) else 0.0
             rec = tp / (tp + fn) if (tp + fn) else 0.0
@@ -194,18 +213,57 @@ def main() -> int:
     extractor = MelExtractor.from_config()
     library = Library(args.data_dir)
 
-    # ── Drop head: auto-enabled when the library has drop labels ─────
-    n_drop_labels = sum(len((library.load_meta(s.id) or {})
-                            .get("labels", {}).get("drop", []))
-                        for s in library.list_sessions())
+    # ── Drop head: enabled only once the library has enough drop labels ──
+    # Training reads meta['labels']['drop'] and nothing else. SongBrain's
+    # slam-anchored auto labels land exactly there (which flips the session's
+    # per-class mask on by itself — R3 verified the whole flow end to end with
+    # zero code changes in library.py / dataset.py). The hand taps live under
+    # a SEPARATE 'hand_drop' key and are therefore invisible to the trainer by
+    # construction: they are an eval-only sanity set (measured slam-offset sd
+    # 3.83 s, three taps collapsing onto one slam, one negative offset).
+    n_drop_labels = 0
+    n_hand_drop = 0
+    drop_sessions = 0
+    drop_provenance: dict[str, int] = {}
+    for s in library.list_sessions():
+        meta = library.load_meta(s.id) or {}
+        n = len(meta.get("labels", {}).get("drop", []))
+        n_hand_drop += len(meta.get("hand_drop", []))
+        if not n:
+            continue
+        n_drop_labels += n
+        drop_sessions += 1
+        prov = str(meta.get("teacher", {}).get("drops")
+                   or ("hand-tap" if meta.get("source") != "auto" else
+                       "unknown"))
+        drop_provenance[prov] = drop_provenance.get(prov, 0) + n
+
+    min_labels = int(getattr(cfg, "DROP_HEAD_MIN_LABELS", 100))
     drop_head = n_drop_labels > 0 and not args.no_drop_head
+    if drop_head and n_drop_labels < min_labels and not args.force_drop_head:
+        # REFUSE, don't just warn. The shipped checkpoint's drop F1 of 0.56 was
+        # scored IN-SAMPLE over 15 labels (the trainer logged that warning
+        # itself and it was shipped anyway). Kick/hat training continues.
+        print(f"Drop head REFUSED: only {n_drop_labels} drop label(s), need "
+              f"{min_labels} (cfg.DROP_HEAD_MIN_LABELS).")
+        print(f"  Run the SongBrain drop-label job (auto/bass-slam-v1, ~570 "
+              f"expected) or pass --force-drop-head to train it anyway.")
+        print(f"  Training kick/hat only; the checkpoint will carry no drop "
+              f"head.")
+        drop_head = False
     if drop_head:
         CLASSES = ("kick", "hat", "drop")
-        print(f"Drop head ENABLED ({n_drop_labels} drop labels in library)")
-        if n_drop_labels < 100:
-            print(f"  WARNING: only {n_drop_labels} drop labels — the head "
-                  f"will train but won't be trustworthy until ~100+. Keep "
-                  f"NN_DROP_THRESHOLD = None (probe only) until it earns it.")
+        prov = ", ".join(f"{k}={v}" for k, v in sorted(drop_provenance.items()))
+        print(f"Drop head ENABLED ({n_drop_labels} drop labels across "
+              f"{drop_sessions} session(s))")
+        print(f"  drop-label provenance: {prov or 'none'}")
+        print(f"  hand_drop taps held out of training (eval-only): "
+              f"{n_hand_drop}")
+        if n_drop_labels < min_labels:
+            print(f"  WARNING: --force-drop-head with only {n_drop_labels} "
+                  f"labels (< {min_labels}) — the head will train but is NOT "
+                  f"trustworthy. Keep NN_DROP_THRESHOLD = None (probe only) "
+                  f"until eval_drops beats the heuristic on held-out songs.")
 
     print(f"Loading library from {args.data_dir} ...")
     seqs = build_sequences(library, extractor, classes=CLASSES, smear=args.smear)
@@ -218,9 +276,11 @@ def main() -> int:
     if sources != "all":
         kept = [s for s in seqs if s.source == sources]
         if drop_head and sources == "auto":
-            # Hand sessions are the ONLY source of drop labels. Keep them in
-            # the train set for the drop class alone: their noisy tapped
-            # kick/hat labels stay masked out of the loss.
+            # Legacy path from when hand taps were the ONLY source of drop
+            # labels: a hand session that still carries labels['drop'] joins
+            # the train set for the drop class alone, its noisy tapped kick/hat
+            # masked out of the loss. Once SongBrain has moved the taps to
+            # 'hand_drop' (eval-only) this selects nothing, by construction.
             di = CLASSES.index("drop")
             for s in seqs:
                 if s.source == "hand" and s.mask[di] > 0.5:
@@ -235,11 +295,16 @@ def main() -> int:
         return 1
 
     total_frames = sum(s.mel.shape[1] for s in seqs)
-    total_kick = sum(int((s.target[0] >= 0.999).sum()) for s in seqs)
-    total_hat = sum(int((s.target[1] >= 0.999).sum()) for s in seqs)
+    # Scoreable = the salient onsets the F1 truth set is built from; the
+    # remainder are the don't-care band (still trained, at their salience).
+    total_kick = sum(len(s.truth.get(0, [])) for s in seqs)
+    total_hat = sum(len(s.truth.get(1, [])) for s in seqs)
+    total_ign = sum(len(s.ignore.get(0, [])) + len(s.ignore.get(1, []))
+                    for s in seqs)
     print(f"  {len(seqs)} sessions | {total_frames} frames "
           f"(~{total_frames * cfg.HOP_SIZE / cfg.SAMPLE_RATE / 60:.1f} min) | "
-          f"{total_kick} kicks | {total_hat} hats")
+          f"{total_kick} salient kicks | {total_hat} salient hats | "
+          f"{total_ign} sub-salient (trained, not scored)")
 
     masked_out = sum(1 for s in seqs for ci in range(len(CLASSES))
                      if s.mask[ci] < 0.5)
@@ -270,7 +335,10 @@ def main() -> int:
     frame_rate = cfg.SAMPLE_RATE / cfg.HOP_SIZE
     tol_frames = max(1, int(round(args.tol_ms / 1000.0 * frame_rate)))
     # Per-class matching tolerance + peak-pick refractory. Drops are slow
-    # events with crest-tap label semantics → ±4 s tolerance, 6 s refractory.
+    # events → ±4 s tolerance, 6 s refractory. These stay valid unchanged
+    # under the v3 slam-anchored anticipatory target window (R3): the window
+    # spans slam−4 s .. slam+4 s, so a peak anywhere inside it still matches
+    # the slam label, and 6 s still separates consecutive drops.
     tol = [tol_frames, tol_frames, int(4.0 * frame_rate)][:len(CLASSES)]
     refractory = [
         max(1, int(round(cfg.NN_KICK_REFRACTORY_S * frame_rate))),
@@ -392,6 +460,17 @@ def main() -> int:
         # so the flux-vs-NN comparison is never on training data.
         "val_sessions": [s.sid for s in val],
         "train_sources": sources,
+        # The label semantics this checkpoint was trained and scored under, so
+        # any eval harness can assert it is comparing like with like (the
+        # pre-v3 numbers were measured against a different truth set).
+        "label_semantics": {
+            "salience_floor": float(getattr(cfg, "SALIENCE_FLOOR", 0.05)),
+            "salience_truth_min": float(getattr(cfg, "SALIENCE_TRUTH_MIN",
+                                                0.5)),
+            "drop_target": "anticipatory/slam-anchored-v3",
+            "n_drop_labels": n_drop_labels,
+            "drop_provenance": drop_provenance,
+        },
     }
     torch.save(ckpt, out_path)
     print(f"Saved checkpoint -> {out_path}")

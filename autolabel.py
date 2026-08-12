@@ -21,6 +21,9 @@ Usage:
                                                         #   already-recorded
                                                         #   collector sessions
     python autolabel.py --no-beats <...>                # skip beat_this
+    python autolabel.py --resalience                    # re-clip salience from
+                                                        #   the cached stem flux
+                                                        #   (no demucs, seconds)
 
 CPU-only is fine: htdemucs runs ~1-3 min per song; it's a batch job, not live.
 First run downloads model weights (~80 MB demucs, ~80 MB beat_this).
@@ -94,18 +97,26 @@ def offline_peaks(flux: np.ndarray, frame_rate: float,
 
 def salience(flux: np.ndarray, peaks: list[int]) -> list[float]:
     """
-    Per-onset salience in [0.25, 1.0]: peak flux relative to the song's P95
-    peak flux. Strong hits (the ones lights should commit to) get ~1.0; ghost
-    notes and feathered jazz kicks get fractional weight. There is no clean
-    noise floor in the flux continuum (measured), so instead of *dropping*
-    weak onsets we *weight* them — the student learns a salience-shaped
-    probability and the runtime threshold picks the operating point.
+    Per-onset salience in [SALIENCE_FLOOR, 1.0]: peak flux relative to the
+    song's P95 peak flux. Strong hits (the ones lights should commit to) get
+    ~1.0; ghost notes and feathered jazz kicks get fractional weight. There is
+    no clean noise floor in the flux continuum (measured), so instead of
+    *dropping* weak onsets we *weight* them — the student learns a
+    salience-shaped probability and the runtime threshold picks the operating
+    point.
+
+    The floor was 0.25 until v3. R5 measured that it pinned 65.5% of kick and
+    56.4% of hat labels EXACTLY at 0.25 — two thirds of the library's labels
+    had their gradation destroyed, and the flat plateau then collided with the
+    trainer's `> 0.5` positive test (see cfg.SALIENCE_TRUTH_MIN and TRAINING.md
+    "Salience semantics"). 0.05 restores the continuum; nothing is dropped.
     """
     if not peaks:
         return []
+    floor = float(getattr(cfg, "SALIENCE_FLOOR", 0.05))
     vals = flux[np.asarray(peaks)]
     ref = float(np.percentile(vals, 95)) + 1e-9
-    return [float(np.clip(v / ref, 0.25, 1.0)) for v in vals]
+    return [float(np.clip(v / ref, floor, 1.0)) for v in vals]
 
 
 def teacher_labels(drums_mono: np.ndarray, extractor: MelExtractor
@@ -223,7 +234,11 @@ def process_file(path: Path, teachers: Teachers, library: Library,
     extras = {
         "source": "auto",
         "source_file": str(path),
+        # salience_floor is provenance: --resalience uses it to tell which
+        # sessions still carry the old 0.25 clip (absent = pre-v3 = 0.25).
         "teacher": {"stems": "htdemucs", "salience": True,
+                    "salience_floor": float(getattr(cfg, "SALIENCE_FLOOR",
+                                                    0.05)),
                     "beats": "beat_this/final0" if beat_times else None},
         "label_strengths": strengths,
         "beats": [to_frame(t) for t in beat_times],
@@ -313,6 +328,72 @@ def rescore_sessions(library: Library, extractor: MelExtractor) -> int:
     return done
 
 
+def resalience_sessions(library: Library, limit: int = 0,
+                        force: bool = False) -> tuple[int, int]:
+    """
+    Recompute ONLY label_strengths from the cached teacher_flux.npz — no
+    demucs, no beat_this, no audio decode. Seconds for the whole library
+    instead of ~3.2 min/song (R5: a full --relabel re-pass is ~15 h).
+
+    VERIFIED SUFFICIENT: teacher_flux.npz stores the full-length float16 kick
+    and hat stem-flux curves (one value per melgram frame, same frame grid as
+    session.json's label frames), which is precisely and only what salience()
+    consumes — it indexes the curve at the label frames and normalizes by the
+    P95 of those samples. Recomputing from the cache therefore reproduces the
+    original call exactly, up to float16 quantization of the curve (~1e-3
+    relative), so a floor change is a pure re-clip of the same ratios.
+
+    FALLBACK when the cache is absent (16 of 294 sessions — the hand-recorded
+    ones, which never ran the stem teacher): the session is skipped and
+    reported. Its labels carry no trustworthy stem salience for the trainer to
+    read anyway (dataset.py gates on teacher.salience is True), so the only
+    way to give one real salience is a full `--relabel` pass on that session.
+    """
+    done = skipped = missing = 0
+    for s in library.list_sessions():
+        if limit and done >= limit:
+            break
+        meta = library.load_meta(s.id) or {}
+        teacher = meta.get("teacher", {})
+        # Only stem-derived salience is trusted by the trainer; mix-proxy and
+        # hand sessions are left exactly as they are.
+        if meta.get("source") != "auto" or teacher.get("salience") is not True:
+            continue
+        floor = float(getattr(cfg, "SALIENCE_FLOOR", 0.05))
+        if not force and float(teacher.get("salience_floor", 0.25)) == floor:
+            skipped += 1
+            continue
+        cache = library.root / s.id / "teacher_flux.npz"
+        if not cache.exists():
+            print(f"  no teacher_flux.npz for {s.id} — needs --relabel")
+            missing += 1
+            continue
+        try:
+            with np.load(cache) as z:
+                flux = {c: z[c].astype(np.float32) for c in ("kick", "hat")}
+        except (OSError, ValueError, KeyError) as e:  # noqa: BLE001
+            print(f"  unreadable flux cache for {s.id} ({e}) — needs --relabel")
+            missing += 1
+            continue
+        labels = meta.get("labels", {})
+        strengths = {}
+        for cls in ("kick", "hat"):
+            n = flux[cls].shape[0]
+            frames = [f for f in labels.get(cls, []) if 0 <= f < n]
+            strengths[cls] = salience(flux[cls], frames)
+        library.update_labels(
+            s.id, labels, meta.get("raw_events", []),
+            extras={"label_strengths": strengths,
+                    "teacher": {**teacher, "salience_floor": floor}})
+        done += 1
+        if done % 25 == 0:
+            print(f"  resalienced {done} sessions...")
+    if skipped:
+        print(f"  {skipped} session(s) already at floor "
+              f"{getattr(cfg, 'SALIENCE_FLOOR', 0.05)} (use --force to redo)")
+    return done, missing
+
+
 def collect_targets(args, library: Library) -> list[tuple[Path, str | None]]:
     """Resolve work items as (path, relabel_session_id_or_None)."""
     auto_by_src: dict[str, str] = {}
@@ -387,9 +468,16 @@ def main() -> int:
                          "using mix-proxy flux (no demucs, ~3 s/song). NOTE: "
                          "proxy salience is ignored by the trainer (measured "
                          "too noisy); use --relabel for trusted stem salience")
+    ap.add_argument("--resalience", action="store_true",
+                    help="recompute ONLY label_strengths from the cached "
+                         "teacher_flux.npz (no demucs, no audio decode) after "
+                         "a SALIENCE_FLOOR change. Seconds per session; the "
+                         "v3 way to re-floor the whole library")
     ap.add_argument("--force", action="store_true",
                     help="with --relabel: redo sessions even if they already "
-                         "have stem salience (default skips them = resumable)")
+                         "have stem salience (default skips them = resumable). "
+                         "With --resalience: redo sessions already at the "
+                         "current floor")
     ap.add_argument("--limit", type=int, default=0,
                     help="process at most N files this run (0 = all). Lets an "
                          "overnight chain budget its hours; combined with the "
@@ -398,11 +486,27 @@ def main() -> int:
                     help="skip beat_this (drum-stem labels only)")
     ap.add_argument("--data-dir", default=cfg.TRAINING_DATA_DIR)
     args = ap.parse_args()
-    if not (args.paths or args.sessions or args.relabel or args.rescore):
-        ap.error("give audio paths, --sessions, --relabel, or --rescore")
+    if not (args.paths or args.sessions or args.relabel or args.rescore
+            or args.resalience):
+        ap.error("give audio paths, --sessions, --relabel, --rescore, "
+                 "or --resalience")
 
     library = Library(args.data_dir)
     extractor = MelExtractor.from_config()
+
+    if args.resalience:
+        floor = getattr(cfg, "SALIENCE_FLOOR", 0.05)
+        print(f"Resalience pass (floor {floor}) from cached teacher flux — "
+              f"no demucs.")
+        n, missing = resalience_sessions(library, limit=args.limit,
+                                         force=args.force)
+        print(f"Resalienced {n} session(s) at floor {floor}"
+              + (f"; {missing} without a usable flux cache (need --relabel)"
+                 if missing else "."))
+        if not (args.paths or args.sessions or args.relabel or args.rescore):
+            print("Next: python train_model.py   (positives now = every "
+                  "teacher onset; see TRAINING.md)")
+            return 0
 
     if args.rescore:
         n = rescore_sessions(library, extractor)

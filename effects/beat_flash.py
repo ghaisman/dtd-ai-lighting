@@ -33,9 +33,12 @@ class BeatFlash(Effect):
 
     def update(self, state: AudioState) -> None:
         now = time.perf_counter()
-        # Kick-driven (plus manual taps). Ignoring hats keeps the colour
-        # stable instead of flickering on every snare/hi-hat hit.
-        if state.is_kick or state.is_tap_beat:
+        # Beat-driven (plus manual taps). Ignoring hats keeps the colour
+        # stable instead of flickering on every snare/hi-hat hit. The trigger
+        # is the scheduled grid beat / pulse latch, NOT state.is_kick: that
+        # flag lives for one 11.6 ms analyzer frame, so polling it at this
+        # effect's frame rate dropped 43-48% of the beats outright (R1).
+        if self.accent_due(now, state=state):
             self._last_beat_t = now
             hue = self.freq_to_hue(state.fft_major_peak)
             self._beat_color = self.hsv_to_rgb(hue, 0.85, 1.0)

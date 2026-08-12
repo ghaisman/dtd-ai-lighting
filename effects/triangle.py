@@ -59,6 +59,10 @@ class TriangleRenderer(Effect):
         # dict compare instead of an import + colour conversion.
         self._pal_name: str | None = None
         self._pal_hue: float | None = None
+        # The triangle's own send-ahead: ceiling transport plus the 30.4 ms
+        # WS2812 shift time of 1014 pixels on one data line, plus the send
+        # skew against the ceiling (R1). Config knob, bench-calibrated.
+        self._beat_lead_s = float(getattr(cfg, "TRIANGLE_BEAT_LEAD_S", 0.040))
 
     # ── Palette anchor hue (the room's colour agreement) ─────────────────
     def _palette_hue(self, frame) -> float | None:
@@ -112,7 +116,12 @@ class TriangleRenderer(Effect):
                      + self.HUE_EASE * (((target_hue - self._hue + 0.5) % 1.0) - 0.5)) % 1.0
 
         # ── Beat flash: latch color + reset the perimeter pulse ──────────
-        if state.is_kick or state.is_tap_beat or state.is_beat_scheduled:
+        # SCHEDULED BEAT ONLY (SONGBRAIN 1.5). The old gate also took
+        # state.is_kick, which lands ~19 ms AFTER the grid line while the
+        # scheduled beat fires ~14 ms before it: both inside PULSE_TRAVEL_S, so
+        # the perimeter pulse restarted 18% into its lap on every single beat
+        # and the lap never completed (R1). One authority, one lap.
+        if self.accent_due(now, frame, self._beat_lead_s, state):
             self._last_beat_t = now
             # Desaturate a touch as a build peaks so the flash reads brighter.
             sat = 0.9 - 0.35 * float(np.clip(state.build_intensity, 0.0, 1.0))

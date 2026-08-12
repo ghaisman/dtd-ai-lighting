@@ -102,7 +102,10 @@ class NoteFall(Effect):
                               * blob[:, None] * 255.0 / max(r + g + b, 1) * 1.6)
 
         # ── Drums on the "now" row ─────────────────────────────────────
-        if state.is_kick or state.is_tap_beat:
+        # Scheduled grid beat (pulse latch when the grid is untrusted, taps
+        # always) instead of the one-frame state.is_kick — R1 measured this
+        # poll dropping 43-48% of the beats at 50 fps.
+        if self.accent_due(now, state=state):
             self._kick_t = now
         kick_glow = float(np.exp(-(now - self._kick_t) / 0.12))
         if state.is_hat:

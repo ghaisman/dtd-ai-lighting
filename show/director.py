@@ -64,6 +64,14 @@ QUANTIZE_STALE_S = 2.0
 ENERGY_EMA_S = 0.25
 ENERGY_PEAK_DECAY_PER_S = 0.9512
 ENERGY_PEAK_FLOOR = 1e-3
+# `loud` is the same machinery with the peak following the RAW magnitude
+# instead of its own smoothed copy (SONGBRAIN 1.6): energy's peak tracks the
+# EMA, so a transient can never push the normalizer and the macro reads as a
+# slow arc — right for "how big is this section", wrong for "how loud is the
+# room RIGHT NOW". Post-AGC energy_mid / sample_smth cannot answer either: R1
+# measured them ANTI-correlated with real loudness (-0.42 / -0.36), i.e. every
+# dimmer driven by them dips on the drop. LOUD_EMA_S is the contract's ~250 ms.
+LOUD_EMA_S = 0.25
 # Structural looks (entered because the SONG is doing something) may be LEFT as
 # soon as that thing stops, instead of serving out LOOK_MIN_S — otherwise the
 # room sits in breakdown_drift over a full-energy section. This short dwell is
@@ -140,7 +148,14 @@ class ShowFrame:
     t: float = 0.0              # perf_counter when computed
     # ── beat authority (grid-confidence >= 0.4, else pulse fallback) ──
     beat_count: int = 0         # ++ on each trusted grid-beat phase wrap
-    last_beat_t: float = 0.0
+    last_beat_t: float = 0.0    # the GRID instant of that beat, NOT the poll
+                                #   time that noticed it (SONGBRAIN 1.1)
+    next_beat_t: float = 0.0    # absolute perf_counter of the NEXT grid beat
+                                #   (0 = unknown). Consumers fire an accent at
+                                #   next_beat_t - their own transport lead.
+    beat_lead_ok: bool = False  # next_beat_t is trustworthy: grid trusted AND
+                                #   the BeatClock published a valid eta. False
+                                #   means "fall back to v2 reactive edges".
     beat_phase: float = 0.0     # pass-through
     bpm: float = 0.0
     beat_reliable: bool = False  # grid_confidence >= 0.4 and bpm > 0
@@ -155,6 +170,9 @@ class ShowFrame:
     section: str = "steady"     # pass-through
     build_intensity: float = 0.0  # pass-through
     energy: float = 0.0         # 0..1 macro from RAW magnitude (not post-AGC)
+    loud: float = 0.0           # 0..1 raw dynamics: fft_magnitude against a
+                                #   rolling peak of the RAW signal, 250 ms EMA.
+                                #   The intensity authority for dimmers.
     silent: bool = False        # sample_smth < 3.0 for > AUTOPILOT_SILENCE_S
     # ── unified drop envelope (single authority for the whole room) ──
     drop_count: int = 0
@@ -260,6 +278,8 @@ class Director(threading.Thread):
         self._seen_drop_t = 0.0
         self._beat_count = 0
         self._last_beat_t = 0.0
+        self._next_beat_t = 0.0
+        self._beat_lead_ok = False
         self._beat_reliable = False
         self._pulse_count = 0
         self._drop_count = 0
@@ -272,6 +292,10 @@ class Director(threading.Thread):
         self._energy_ema = 0.0
         self._energy_peak = ENERGY_PEAK_FLOOR
         self._energy_primed = False
+        self._loud = 0.0
+        self._loud_ema = 0.0
+        self._loud_peak = ENERGY_PEAK_FLOOR
+        self._loud_primed = False
         self._quiet_since = 0.0
         self._silent = False
         self._heard_music = False  # False until real audio arrives even once
@@ -503,11 +527,47 @@ class Director(threading.Thread):
         else:
             self._prev_phase = state.beat_phase
 
+        # ── Publish the GRID, not the poll (SONGBRAIN 1.1) ────────────
+        # BeatClock already knows where the next grid line is; next_beat_eta_s
+        # is that knowledge in relative form and, until now, nothing but the
+        # EffectRunner ever read it. Turn it into an ABSOLUTE instant so every
+        # surface can subtract its own transport lead from it.
+        period = 60.0 / state.bpm if state.bpm > 0.0 else 0.0
+        eta = float(state.next_beat_eta_s)
+        if eta >= 0.0 and period > 0.0:
+            cand = now + eta
+            # eta is measured on the ANALYZER's clock and read on ours, so it
+            # is always STALE — never early — by the age of the frame we are
+            # looking at (0..~11.6 ms of hop, plus our own poll offset). Adding
+            # it to the poll time therefore places the grid line slightly LATE,
+            # and does so afresh every tick. Since the error only ever has one
+            # sign, the EARLIEST estimate seen for a given beat is the best
+            # one: keep the minimum while the candidate still refers to the
+            # same grid line, and resync whenever it moves by half a period or
+            # more (the beat passed, or the clock re-anchored).
+            if (self._next_beat_t <= 0.0
+                    or abs(cand - self._next_beat_t) >= 0.5 * period):
+                self._next_beat_t = cand
+            else:
+                self._next_beat_t = min(self._next_beat_t, cand)
+        else:
+            self._next_beat_t = 0.0
+        # Trusted only where the show layer trusts the grid at all, so a lead
+        # can never fire ahead of a beat the Director itself does not believe.
+        self._beat_lead_ok = (self._beat_reliable and eta >= 0.0
+                              and self._next_beat_t > 0.0)
+
         self._beat_edge = beat
         phrase_edge = False
         if beat:
             self._beat_count += 1
-            self._last_beat_t = now
+            # last_beat_t is the GRID instant, not this poll: the wrap is only
+            # NOTICED here (analyzer hop quantization + our poll = mean +10.8,
+            # max +21.6 ms after the fact — R1). beat_phase measures how far
+            # past the line we already are, so back it out. Any consumer that
+            # asks "how long since the beat" now gets the honest answer.
+            self._last_beat_t = (now - _clip01(state.beat_phase) * period
+                                 if period > 0.0 else now)
             # Bar position advances mod 4 and snaps whenever the analyzer says
             # this beat is a downbeat, so a mis-count self-heals within a bar.
             if state.beat_in_bar == 0:
@@ -569,6 +629,33 @@ class Director(threading.Thread):
             self._energy_peak = self._energy_ema     # attack: jump to new peaks
         self._energy = _clip01(self._energy_ema / self._energy_peak)
         return self._energy
+
+    def _update_loud(self, state, dt: float) -> float:
+        """Raw dynamics, 0..1 — the intensity authority (SONGBRAIN 1.6).
+
+        Same rolling-peak shape as _update_energy with ONE difference: the peak
+        follows the UN-SMOOTHED magnitude, so it is a true recent maximum of
+        what the room actually did rather than of a 250 ms average of it. That
+        makes `loud` sit lower and move harder than `energy`, which is what a
+        dimmer wants: energy answers "how big is this section", loud answers
+        "how loud is it right now". Everything post-AGC (energy_mid,
+        sample_smth) answers neither — R1 measured them anti-correlated with
+        real loudness, so dimmers riding them dip exactly when the drop lands.
+        """
+        raw = max(0.0, float(state.fft_magnitude))
+        decay = ENERGY_PEAK_DECAY_PER_S ** max(0.0, dt)
+        self._loud_peak = max(self._loud_peak * decay, ENERGY_PEAK_FLOOR)
+        if raw > self._loud_peak:
+            self._loud_peak = raw          # attack: jump to new peaks
+        inst = _clip01(raw / self._loud_peak)
+        if not self._loud_primed:
+            self._loud_ema = inst
+            self._loud_primed = True
+        else:
+            alpha = 1.0 - math.exp(-dt / LOUD_EMA_S)
+            self._loud_ema += alpha * (inst - self._loud_ema)
+        self._loud = _clip01(self._loud_ema)
+        return self._loud
 
     def _update_silence(self, state, now: float) -> bool:
         quiet = state.sample_smth < SILENCE_LEVEL
@@ -719,14 +806,16 @@ class Director(threading.Thread):
         self._palette_phrase_mark = self._phrase_count
         log.info("Palette -> %s", self._palette)
 
-    def _publish(self, state, now: float, energy: float, silent: bool,
-                 drop_phase: str, drop_env: float) -> None:
+    def _publish(self, state, now: float, energy: float, loud: float,
+                 silent: bool, drop_phase: str, drop_env: float) -> None:
         spec = LOOKS[self._look]
         with self._lock:
             self._frame = ShowFrame(
                 t=now,
                 beat_count=self._beat_count,
                 last_beat_t=self._last_beat_t,
+                next_beat_t=self._next_beat_t,
+                beat_lead_ok=self._beat_lead_ok,
                 beat_phase=float(state.beat_phase),
                 bpm=float(state.bpm),
                 beat_reliable=self._beat_reliable,
@@ -738,6 +827,7 @@ class Director(threading.Thread):
                 section=str(state.section),
                 build_intensity=float(state.build_intensity),
                 energy=energy,
+                loud=loud,
                 silent=silent,
                 drop_count=self._drop_count,
                 last_drop_t=self._last_drop_t,
@@ -759,12 +849,13 @@ class Director(threading.Thread):
     def _tick(self, state, now: float, dt: float) -> None:
         phrase_edge = self._update_triggers(state, now)
         energy = self._update_energy(state, dt)
+        loud = self._update_loud(state, dt)
         silent = self._update_silence(state, now)
         drop_phase, drop_env = self._drop_envelope(now)
         want = self._desired_look(state, silent, drop_phase, energy)
         self._update_look(want, phrase_edge, now)
         self._update_palette()
-        self._publish(state, now, energy, silent, drop_phase, drop_env)
+        self._publish(state, now, energy, loud, silent, drop_phase, drop_env)
 
     def _log_tick_error(self, e: Exception) -> None:
         """Rate-limited tick-failure logging. A fault that reproduces every

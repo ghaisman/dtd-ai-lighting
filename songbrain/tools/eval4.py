@@ -8,7 +8,8 @@ the grid step for either design.
 """
 import os, sys, time
 import numpy as np, soxr
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_HERE, os.path.dirname(_HERE)]   # tools/, then songbrain/
 import fp, match, degrade, eval3 as E
 
 db = E.db

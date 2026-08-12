@@ -6,8 +6,11 @@ Feeds on the same mono audio the analyzer already has. Emits, every tick:
 from __future__ import annotations
 import os, sys, time
 import numpy as np, soxr
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fp, match
+if __package__ in (None, ''):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fp, match
+else:
+    from . import fp, match
 
 SR = fp.SR
 FR = fp.SR / fp.HOP                 # 62.5 fingerprint frames / s

@@ -1,7 +1,8 @@
 """Compare dt-quantisation configs: specificity vs scale tolerance."""
 import os, sys, time
 import numpy as np, soxr
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_HERE, os.path.dirname(_HERE)]   # tools/, then songbrain/
 import fp, match, degrade
 
 MUSIC = 'C:/Users/gmhai/Downloads/files/music'

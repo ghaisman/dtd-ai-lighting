@@ -454,6 +454,16 @@ def _beat_s(ctx) -> float:
     return 0.5
 
 
+# Send-ahead for this surface: the lasers ride the SAME Art-Net/DMX512 frame
+# as the movers, so they inherit the same ~52 ms of transport (R1 put the laser
+# path at +72..78 ms end to end). The consumer's own frame quantization is NOT
+# in here — accent_due adds half of its own measured poll period.
+LASER_BEAT_LEAD_S = float(getattr(cfg, "LASER_BEAT_LEAD_S", 0.052))
+# Longest call gap still treated as "our cadence" when accent_due measures its
+# own poll period: 0.25 s = 4 fps, slower than any surface the show runs.
+_ACCENT_GAP_MAX_S = 0.25
+
+
 def _bar_index(ctx) -> int:
     """Which bar we are in: every 4th trusted beat, every 4th pulse when the
     grid isn't trusted — the same counter authority as LaserCue._steps."""
@@ -470,6 +480,13 @@ class LaserCue:
     _seen_beat = -1               # -1 = not yet synced to the counters
     _seen_pulse = -1
     _seen_phrase = -1
+    # Accent-gate state (see accent_due).
+    _acc_call_t = -1.0
+    _acc_period = 0.0
+    _acc_target = -1.0
+    _acc_sched_t = -1e9
+    _acc_seen_beat = -1
+    _acc_seen_pulse = -1
 
     def enter(self, ctx) -> None:
         """Called once when the cue becomes active."""
@@ -483,6 +500,70 @@ class LaserCue:
         self._seen_beat = int(_frame(ctx, "beat_count", 0))
         self._seen_pulse = int(_frame(ctx, "pulse_count", 0))
         self._seen_phrase = int(_frame(ctx, "phrase_count", 0))
+        self._acc_call_t = -1.0
+        self._acc_period = 0.0
+        self._acc_target = -1.0
+        self._acc_sched_t = -1e9
+        self._acc_seen_beat = -1
+        self._acc_seen_pulse = -1
+
+    # ── Scheduled beat accents (SONGBRAIN 1.2) ────────────────────────
+    def accent_due(self, now: float, frame, lead_s: float = 0.0) -> bool:
+        """True on the ONE call that should carry this grid beat's accent.
+
+        SCHEDULED path — a ShowFrame with `beat_lead_ok`: the accent is issued
+        on the poll NEAREST `next_beat_t - lead_s`, latched per grid beat so
+        one beat fires exactly once however fast we are called. "Nearest", not
+        "the first poll at or after": a consumer running at F Hz can only land
+        within 1/(2F) of any instant, so firing on the first poll PAST the
+        target is systematically half a frame late. The half-frame term comes
+        from this helper's OWN observed call interval, so one config lead per
+        surface stays correct at 20, 40, 50 and 72 fps alike.
+
+        FALLBACK — no grid trust, no eta, no Director: exactly the v2 counter
+        edge `_steps` implements, so every anticipatory behaviour degrades to
+        reactive behaviour instead of forking. beat_count keeps every phase and
+        pattern job it already had (bar index, phrase steps) — only the ACCENT
+        moved onto the schedule.
+        """
+        prev = self._acc_call_t
+        self._acc_call_t = now
+        if prev > 0.0:
+            gap = now - prev
+            if 0.0 < gap <= _ACCENT_GAP_MAX_S:
+                self._acc_period = (gap if self._acc_period <= 0.0 else
+                                    self._acc_period + 0.25 * (gap - self._acc_period))
+
+        bpm = float(getattr(frame, "bpm", 0.0) or 0.0) if frame is not None else 0.0
+        beat_s = 60.0 / bpm if bpm > 0.0 else 0.5
+        nbt = float(getattr(frame, "next_beat_t", 0.0) or 0.0) if frame is not None else 0.0
+        if frame is not None and bool(getattr(frame, "beat_lead_ok", False)) and nbt > 0.0:
+            # One latch per grid beat: the Director republishes next_beat_t
+            # every tick and it wobbles by milliseconds, while a genuinely new
+            # beat (or a re-anchored clock) moves it by half a period or more.
+            if abs(nbt - self._acc_target) < 0.5 * beat_s:
+                return False
+            if now + lead_s + 0.5 * self._acc_period < nbt:
+                return False              # armed, but the beat is still ahead
+            self._acc_target = nbt
+            self._acc_sched_t = now
+            return True
+
+        beat = int(getattr(frame, "beat_count", 0) or 0) if frame is not None else 0
+        pulse = int(getattr(frame, "pulse_count", 0) or 0) if frame is not None else 0
+        if self._acc_seen_beat < 0:          # adopt: entering never fakes one
+            self._acc_seen_beat, self._acc_seen_pulse = beat, pulse
+            return False
+        if frame is not None and bool(getattr(frame, "beat_reliable", False)):
+            hit = beat != self._acc_seen_beat
+        else:
+            hit = pulse != self._acc_seen_pulse
+        self._acc_seen_beat, self._acc_seen_pulse = beat, pulse
+        # A grid that loses trust between our early accent and the beat it
+        # anticipated must not fire that same beat a second time down here.
+        if hit and (now - self._acc_sched_t) < 0.5 * beat_s:
+            return False
+        return hit
 
     def _phrase_edge(self, ctx) -> bool:
         """True exactly once per phrase_count advance — the anchor for every
@@ -631,7 +712,12 @@ class BeatStep(LaserCue):
         if bar != self._seen_bar:               # once per BAR, never per beat
             self._i = (self._i + 1) % self.STEPS
             self._seen_bar = bar
-        if self._steps(ctx):                    # each beat: the +12 % size pop
+        # Each beat: the +12 % size pop. SCHEDULED (SONGBRAIN 1.2) — the pop is
+        # an ACCENT, so it is issued LASER_BEAT_LEAD_S ahead of the grid line
+        # and lands with the beat instead of a DMX frame behind it. `_steps`
+        # (the v2 counter delta) is what this degrades to when the grid is not
+        # trusted, and still owns the per-bar pose stepping above.
+        if self.accent_due(now, getattr(ctx, "show", None), LASER_BEAT_LEAD_S):
             self._pop_t = now
         pop = _clip01(1.0 - (now - self._pop_t) / 0.30)
         energy = _clip01(_frame(ctx, "energy", 0.4))

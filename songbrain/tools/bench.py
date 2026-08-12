@@ -1,7 +1,8 @@
 """CPU cost of the live query paths, on this machine."""
 import os, sys, time
 import numpy as np, soxr
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_HERE, os.path.dirname(_HERE)]   # tools/, then songbrain/
 import fp, match
 fp.set_dt(63, 1)
 db = match.DB('db.npz')

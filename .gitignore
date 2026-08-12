@@ -7,3 +7,26 @@ training_data/
 logs/
 *.log
 songs.txt
+
+# ── SongBrain (team S2) ───────────────────────────────────────────────
+# Derived artifacts: every one of these is rebuildable from music/ + the
+# training_data sessions by `python -m songbrain.ingest`, and they are big.
+# training_data/ (which holds songbrain.json, songbrain_curves.npz and
+# showplan.json beside each session) is already ignored above.
+#
+# NOTE: '#' only starts a comment at the START of a line here — a trailing
+# comment becomes part of the pattern and silently ignores nothing.
+#
+# fingerprint index (~35 MB at 281 songs) and the eval harnesses' A/B variants
+songbrain/db.npz
+songbrain/db*.npz
+# refit by `python -m songbrain.vibe fit`
+songbrain/vibe_centroids.json
+# float16 curve sidecars, wherever they land
+**/songbrain_curves.npz
+# the madmom sidecar venv — rebuild with scripts/setup_madmom_sidecar.py
+.venv-mm/
+
+# vibe_overrides.json is a HAND-MAINTAINED ruling file, not a derived
+# artifact — it is deliberately NOT ignored.
+!songbrain/vibe_overrides.json

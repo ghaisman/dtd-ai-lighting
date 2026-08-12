@@ -142,16 +142,44 @@ class AudioState:
         )
 
 
+# Grid-confidence floor below which no lead is trusted and every accent falls
+# back to the v2 reactive path. Same number as show.director.GRID_TRUST and
+# dmx.mover_programs' fallback — duplicated rather than imported because the
+# LED layer must keep importing cleanly with no show/ or dmx/ package present.
+_GRID_TRUST = 0.4
+# Longest call gap still treated as "our cadence" when accent_due measures its
+# own poll period: 0.25 s = 4 fps, slower than any surface the show runs, so a
+# stall or a re-entry cannot inflate the centring term below.
+_ACCENT_GAP_MAX_S = 0.25
+
+
 class Effect:
     """Subclass and implement update(). Effects are constructed once and reused."""
 
     name: str = "base"
+
+    # Accent-gate state (see accent_due). Class-level defaults so a subclass
+    # that forgets super().__init__() degrades instead of raising.
+    _acc_call_t = -1.0
+    _acc_period = 0.0
+    _acc_target = -1.0
+    _acc_sched_t = -1e9
+    _acc_seen_beat = -1
+    _acc_seen_pulse = -1
+    _acc_seen_pulse_t = -1.0
 
     def __init__(self, wled, cfg):
         self.wled = wled
         self.cfg = cfg
         self.num_strips: int = cfg.NUM_STRIPS
         self.leds_per_strip: int = cfg.LEDS_PER_STRIP
+        self._acc_call_t = -1.0
+        self._acc_period = 0.0
+        self._acc_target = -1.0
+        self._acc_sched_t = -1e9
+        self._acc_seen_beat = -1
+        self._acc_seen_pulse = -1
+        self._acc_seen_pulse_t = -1.0
 
     # Lifecycle hooks ─────────────────────────────────────────────────
     def on_enter(self) -> None:
@@ -172,6 +200,93 @@ class Effect:
         propagation direction). Returns the new variant's name for feedback,
         or None if the effect has no toggleable modes. Triggered by the V key."""
         return None
+
+    # Scheduled beat accents (SONGBRAIN 1.2/1.3) ──────────────────────
+    def accent_due(self, now: float, frame=None, lead_s: float = 0.0,
+                   state: "AudioState | None" = None) -> bool:
+        """True on the ONE call that should carry this grid beat's accent.
+
+        SCHEDULED path — a Director ShowFrame with `beat_lead_ok`: the accent
+        is issued on the poll NEAREST `next_beat_t - lead_s`, latched per grid
+        beat so one beat fires exactly once however fast we are called.
+        "Nearest", not "the first poll at or after": a consumer running at F Hz
+        can only land within 1/(2F) of any instant, so firing on the first poll
+        PAST the target is systematically half a frame late — which is most of
+        what R1 measured as poll lag (+12.1 ms at 40 fps, +5.0 at 100 Hz). The
+        half-frame term is taken from this helper's OWN observed call interval,
+        so one config lead per surface stays correct at 20, 40, 50 and 72 fps.
+
+        FALLBACK — no frame, no grid trust, no eta: exactly the v2 edge this
+        replaces, so every anticipatory behaviour degrades to reactive
+        behaviour instead of forking. With a frame that is beat_count while the
+        grid is trusted and pulse_count otherwise; with only an AudioState (the
+        ceiling effects, which never see a ShowFrame) it is the EffectRunner's
+        scheduled beat while the grid is trusted and the last_pulse_t latch
+        otherwise. Never `state.is_kick`: that flag lives for one 11.6 ms
+        analyzer frame and a 50 fps consumer sees 52-57% of them.
+        """
+        # Our own cadence — half of it is the centring term.
+        prev = self._acc_call_t
+        self._acc_call_t = now
+        if prev > 0.0:
+            gap = now - prev
+            if 0.0 < gap <= _ACCENT_GAP_MAX_S:
+                self._acc_period = (gap if self._acc_period <= 0.0 else
+                                    self._acc_period + 0.25 * (gap - self._acc_period))
+
+        bpm = float(getattr(frame, "bpm", 0.0) or 0.0) if frame is not None \
+            else float(getattr(state, "bpm", 0.0) or 0.0)
+        beat_s = 60.0 / bpm if bpm > 0.0 else 0.5
+
+        nbt = float(getattr(frame, "next_beat_t", 0.0) or 0.0) if frame is not None else 0.0
+        if frame is not None and bool(getattr(frame, "beat_lead_ok", False)) and nbt > 0.0:
+            # One latch per grid beat: the Director republishes next_beat_t
+            # every tick and it wobbles by milliseconds, while a genuinely new
+            # beat (or a re-anchored clock) moves it by half a period or more.
+            if abs(nbt - self._acc_target) < 0.5 * beat_s:
+                return False
+            if now + lead_s + 0.5 * self._acc_period < nbt:
+                return False              # armed, but the beat is still ahead
+            self._acc_target = nbt
+            self._acc_sched_t = now
+            return True
+
+        if frame is not None:
+            beat = int(getattr(frame, "beat_count", 0) or 0)
+            pulse = int(getattr(frame, "pulse_count", 0) or 0)
+            if self._acc_seen_beat < 0:      # adopt: entering never fakes one
+                self._acc_seen_beat, self._acc_seen_pulse = beat, pulse
+                return False
+            hit = (beat != self._acc_seen_beat
+                   if bool(getattr(frame, "beat_reliable", False))
+                   else pulse != self._acc_seen_pulse)
+            self._acc_seen_beat, self._acc_seen_pulse = beat, pulse
+        elif state is not None:
+            hit = self._audio_edge(state, now)
+        else:
+            return False
+        # A grid that loses trust between our early accent and the beat it
+        # anticipated must not fire that same beat a second time down here.
+        if hit and (now - self._acc_sched_t) < 0.5 * beat_s:
+            return False
+        return hit
+
+    def _audio_edge(self, state: "AudioState", now: float) -> bool:
+        """The AudioState half of accent_due, for the ceiling effects: the
+        EffectRunner's scheduled beat while the grid is trusted (it is computed
+        fresh every render frame, so no fps drops it), the pulse-follower
+        timestamp otherwise. `is_tap_beat` rides along — it is the operator's
+        own key, and it also reaches the BeatClock and the pulse follower."""
+        lpt = float(getattr(state, "last_pulse_t", 0.0) or 0.0)
+        seen = self._acc_seen_pulse_t
+        self._acc_seen_pulse_t = lpt          # kept in step on BOTH branches
+        if bool(getattr(state, "is_tap_beat", False)):
+            return True
+        trusted = (float(getattr(state, "grid_confidence", 0.0) or 0.0) >= _GRID_TRUST
+                   and float(getattr(state, "bpm", 0.0) or 0.0) > 0.0)
+        if trusted:
+            return bool(getattr(state, "is_beat_scheduled", False))
+        return seen >= 0.0 and lpt > seen
 
     # Shared helpers ──────────────────────────────────────────────────
     @staticmethod

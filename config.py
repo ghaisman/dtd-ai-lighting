@@ -519,3 +519,153 @@ LASER_XFLIP_MIN = 0       # CH11 allowed band (0 = flat)
 LASER_XFLIP_MAX = 0
 LASER_MAX_SPEED_VAL = 220 # scanner-protection cap on all speed-range writes
 LASER_STROBE_MAX_HZ = 8.0 # CH1 gate-strobe cap (< 10 Hz house rule)
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM S6 — TRAINING / LABEL SEMANTICS (SONGBRAIN.md section 6)
+# ══════════════════════════════════════════════════════════════════════
+# Read via getattr(cfg, "...", default) everywhere so an older config still
+# loads. These four constants are the ONE definition of "what is a positive"
+# shared by autolabel.py, beatnet/dataset.py and train_model.py — R5 measured
+# that the three used to disagree on 77% of kick labels.
+
+# ── Salience (autolabel.py) ──
+# Per-onset salience = clip(peak_flux / P95_flux, SALIENCE_FLOOR, 1.0).
+# Was 0.25, which pinned 65% of kick / 56% of hat labels AT the floor and
+# destroyed the gradation the student is supposed to learn (R5). 0.05 keeps
+# ghost notes as genuine low-weight positives instead of a flat plateau.
+SALIENCE_FLOOR = 0.05
+
+# ── The positive/scoreable split (dataset.py + train_model.py) ──
+# POSITIVE (trains, counts in pos_weight): every teacher onset, i.e. any label
+#   with strength >= SALIENCE_FLOOR. Strength is the BCE target amplitude.
+# SCOREABLE (counts in F1 truth): only onsets the show must commit light to,
+#   strength >= SALIENCE_TRUTH_MIN.
+# BETWEEN the two lies a DON'T-CARE band: a prediction landing on a real but
+# sub-salient teacher onset is neither TP nor FP — the teacher confirms a hit
+# is there, the model is simply below the show's commit level. See TRAINING.md.
+SALIENCE_TRUTH_MIN = 0.5
+
+# ── Anticipatory drop target (beatnet/dataset.py make_drop_target) ──
+# Drop labels are SLAM-anchored (auto/bass-slam-v1), not riser-crest taps, so
+# the positive zone must sit BEFORE the slam or the head learns to fire late —
+# exactly the "reactions late" complaint (R3). Ramp 0->1 over
+# [slam-RAMP_S, slam-PLATEAU_PRE_S], plateau to slam+PLATEAU_POST_S, decay to
+# 0 by slam+PLATEAU_POST_S+FALL_S.
+DROP_TARGET_RAMP_S = 4.0
+DROP_TARGET_PLATEAU_PRE_S = 1.0
+DROP_TARGET_PLATEAU_POST_S = 2.0
+DROP_TARGET_FALL_S = 2.0
+
+# ── Drop head gate (train_model.py) ──
+# The shipped 0.56 drop F1 was measured IN-SAMPLE over 15 labels (the trainer
+# logged the warning itself). Below this count the head is refused, not merely
+# warned about; --force-drop-head overrides for deliberate experiments.
+DROP_HEAD_MIN_LABELS = 100
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM S1 — SYNC block (SONGBRAIN.md section 1; evidence: docs/research/
+# R1-sync.md). Every key here is read through getattr with the same default,
+# so removing this block degrades the show to v2 reactive behaviour instead
+# of breaking it.
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Per-surface beat leads ────────────────────────────────────────────
+# How far AHEAD of the grid instant each surface must be commanded so the
+# light lands ON the beat. Each is the measured transport of that path only;
+# the consumer's own frame quantization is compensated separately (the accent
+# helper adds half of its OWN measured poll period, so one lead is correct at
+# 20, 40, 50 or 72 fps). R1 budgets: movers +55..92 ms end to end, of which
+# ~52 ms is Art-Net/DMX512 slot time plus fixture response; lasers share that
+# path; the ceiling is 20.4-30.4 ms of DDP + ESP32 + WS2812; the booth
+# triangle adds its 30.4 ms strip-shift and send skew on top of the ceiling's.
+# BENCH THESE (R1 rank 11): every number below is a measured-plus-estimated
+# budget, not a room calibration. Film the rig against a click track before
+# trusting them to the millisecond.
+MOVER_BEAT_LEAD_S = 0.052    # Art-Net -> DMX slot -> mover dimmer response
+LASER_BEAT_LEAD_S = 0.052    # same DMX frame as the movers (R1: +72..78 ms)
+LED_BEAT_LEAD_S = TRANSPORT_LATENCY_S   # ceiling: DDP -> ESP32 -> WS2812
+TRIANGLE_BEAT_LEAD_S = 0.040  # ceiling transport + 30.4 ms strip shift skew
+
+# ── DDP packet pacing ─────────────────────────────────────────────────
+# REALTIME_PACKET_GAP_S exists to stop DNRGB partial-frame tearing, which
+# DDP's PUSH flag already fixes on its own. R1 measured the gap costing
+# 9.44 ms (ceiling) + 6.51 ms (triangle) of time.sleep INSIDE the render
+# thread every frame — 78% of a 20 ms budget. The DDP path now paces at this
+# key instead, default 0. If tail-strip loss ever reappears under DDP, raise
+# it — but it is HARD-CAPPED at 0.5 ms in WLEDController, because anything
+# larger belongs in a sender thread, not in the renderer.
+DDP_PACKET_GAP_S = 0.0
+
+# ══════════════════════════════════════════════════════════════════════
+# SongBrain offline (team S2) — see SONGBRAIN.md section 2, docs/research/
+# R2-fingerprint.md and R3-analysis.md
+# ══════════════════════════════════════════════════════════════════════
+# The offline study of the library: beat-grid truth, per-song structure/drops/
+# vibe, show plans, drop labels and the fingerprint index. Every key here is
+# read through getattr with the default shown, so songbrain runs unchanged on a
+# config.py that predates this block.
+#
+# The fingerprint parameters themselves are deliberately NOT config: they are
+# R2's measurement (100% ID at >=4 s, 0/124 false locks), they must match
+# between index and query or matching silently fails, and they are baked into
+# db.npz and asserted on load. They live in songbrain/fp.py.
+
+# ── Paths ──
+SONGBRAIN_DIR = "songbrain"                  # artifacts live beside the code
+SONGBRAIN_FP_DB = "songbrain/db.npz"         # constellation index
+SONGBRAIN_VIBE_CENTROIDS = "songbrain/vibe_centroids.json"
+SONGBRAIN_VIBE_OVERRIDES = "songbrain/vibe_overrides.json"   # hand rulings
+SONGBRAIN_MADMOM_VENV = ".venv-mm"           # sidecar (numpy<2, madmom master)
+SONGBRAIN_LOG_DIR = "logs"
+
+# ── Worker counts (15.4 GiB box, other jobs run alongside) ──
+SONGBRAIN_WORKERS = 6            # analyze (librosa) processes
+SONGBRAIN_FP_WORKERS = 6         # build_db processes (R2 measured 66.5 s/281)
+SONGBRAIN_MADMOM_WORKERS = 3     # madmom is ~0.5 GB and 3.9x realtime/process
+SONGBRAIN_DEMUCS_WORKERS = 2     # HARD CAP 4 in ingest.py: demucs is ~2-3 GB
+                                 # per process and already saturates 8 threads,
+                                 # so more processes cost RAM and buy little.
+
+# ── Beat-grid confidence (songbrain/grids.py) ──
+# Three INDEPENDENT ways a grid can be wrong, so three terms. Collapsing them
+# would hide the worst case: Womp Portal's half-time grid has a fault rate of
+# 0.061 — a perfectly regular grid at exactly the wrong tempo.
+SONGBRAIN_GRID_FAULT_TOL = 0.25    # |IBI/local_median - 1| above this = a fault
+SONGBRAIN_GRID_FAULT_SCALE = 0.10  # fault rate that drives confidence to 0
+SONGBRAIN_GRID_GAP_SCALE = 0.25    # rate of MISSING beats that drives it to 0
+SONGBRAIN_BEAT_MATCH_S = 0.07      # two trackers "agree" within this
+# Octave reconciliation. The prior is what actually breaks a 2x tie; the cached
+# drum-stem kick comb is supporting evidence, never the decider.
+SONGBRAIN_BPM_PRIOR_CENTER = 132.0
+SONGBRAIN_BPM_PRIOR_SIGMA_OCT = 0.32   # sigma in octaves
+SONGBRAIN_BPM_WINDOW_LO = 88.0
+SONGBRAIN_BPM_WINDOW_HI = 190.0
+SONGBRAIN_OCTAVE_TOL = 0.03        # ratio within this of 1.0/2.0/0.5 = octave
+
+# ── Analysis (songbrain/analyze.py) ──
+SONGBRAIN_ANALYSIS_SR = 22050
+SONGBRAIN_ANALYSIS_HOP = 512       # -> 43.07 Hz curve rate
+SONGBRAIN_SEG_SECONDS = 20.0       # target seconds per structure segment
+SONGBRAIN_SEG_MAX = 18             # cap (R3: the old 12 mis-segmented long tracks)
+
+# ── Drop detector (songbrain/analyze.py), R3-calibrated ──
+# The drop is the BASS SLAM, measured in dB with a floor at P95 x 1e-4. Raw
+# ratios were the v1 bug: a silent intro produced riser=5.7e14 and a false drop
+# at 5.57 s. Tier rule: high = slam >= 8 dB AND build evidence — build evidence
+# is what separates an arranged drop from any loud entry (a jazz control track
+# scores on slam alone with riser -0.1 dB and is correctly demoted).
+SONGBRAIN_DROP_MIN_SLAM_DB = 4.0
+SONGBRAIN_DROP_MIN_SCORE = 0.60
+SONGBRAIN_DROP_MIN_GAP_S = 16.0    # two slams closer than this are one drop
+SONGBRAIN_DROP_HIGH_SLAM_DB = 8.0
+SONGBRAIN_DROP_MED_SLAM_DB = 12.0
+SONGBRAIN_DROP_RISER_DB = 1.5      # high-band swell into the slam
+SONGBRAIN_DROP_STARVE_DB = 4.0     # lows pulled out before the slam
+
+# ── Vibe clustering (songbrain/vibe.py) ──
+SONGBRAIN_VIBE_K = 6               # one cluster per named profile
+SONGBRAIN_VIBE_REJECT_MULT = 1.5   # reject radius = 1.5 x the clusters own p90
+SONGBRAIN_VIBE_BPM_WEIGHT = 2.5    # tempo is the strongest genre signal
+
+# ── Show plans (songbrain/plan.py) ──
+SONGBRAIN_MOMENT_MIN_BEATS = 32    # minimum spacing between one-shot moments

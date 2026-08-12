@@ -1161,6 +1161,15 @@ class WLEDController:
         self._ddp_target = (self._ip, getattr(cfg, "DDP_PORT", 4048))
         self._ddp_seq = 0
         self._pkt_gap = max(0.0, float(getattr(cfg, "REALTIME_PACKET_GAP_S", 0.0)))
+        # DDP paces separately, and by default not at all. REALTIME_PACKET_GAP_S
+        # was added to stop DNRGB partial-frame tearing; DDP's PUSH flag already
+        # gives frame atomicity, so under DDP the gap bought nothing and cost
+        # 9.44 ms (ceiling) + 6.51 ms (triangle) of time.sleep INSIDE the render
+        # thread on every frame — 78% of a 20 ms budget (R1). Hard-capped at
+        # 0.5 ms: if tail-strip loss ever reappears, that is the whole allowance,
+        # because anything larger belongs in a sender thread.
+        self._ddp_gap = max(0.0, min(0.0005,
+                                     float(getattr(cfg, "DDP_PACKET_GAP_S", 0.0))))
         # Show-wide output gain, refreshed each frame by the EffectRunner from
         # the Director's ShowFrame. It is applied HERE, not inside the effects,
         # because every effect calls set_pixels itself — this is the single
@@ -1169,8 +1178,9 @@ class WLEDController:
         # be bypassed by an effect that forgot about them.
         self._master = 1.0
         self._blackout = False
-        log.info("WLED[%s] %s realtime pixel transport: %s (packet gap %.1f ms)",
-                 self._label, self._ip, self._protocol.upper(), self._pkt_gap * 1000)
+        log.info("WLED[%s] %s realtime pixel transport: %s (packet gap %.2f ms)",
+                 self._label, self._ip, self._protocol.upper(),
+                 (self._ddp_gap if self._protocol == "ddp" else self._pkt_gap) * 1000)
         # Reachability is updated by the worker (on POST success/fail) and by
         # a small background probe thread; the public reachable() is non-blocking.
         self._reachable = False
@@ -1277,8 +1287,11 @@ class WLEDController:
                 header = struct.pack(">BBBBIH", flags, self._ddp_seq, 0x01, 1,
                                      offset, end - offset)
                 self._rt_sock.sendto(header + data[offset:end], self._ddp_target)
-                if self._pkt_gap and i < len(offsets) - 1:
-                    time.sleep(self._pkt_gap)
+                # Back-to-back by default: PUSH-on-last already makes the frame
+                # atomic at the ESP32, so pacing here only delays it. See
+                # _ddp_gap in __init__ (DDP_PACKET_GAP_S, capped at 0.5 ms).
+                if self._ddp_gap and i < len(offsets) - 1:
+                    time.sleep(self._ddp_gap)
         except OSError as e:
             log.debug("DDP send failed: %s", e)
             self._reachable = False
@@ -1477,6 +1490,47 @@ class EffectRunner(threading.Thread):
                 log.debug("toggle_mode failed: %s", e)
                 return None
 
+    # ── Predictive beat scheduling (SONGBRAIN 1.1/1.2) ───────────────────
+    def _schedule_beat(self, state, frame, t0: float, period: float) -> bool:
+        """Flag `state.is_beat_scheduled` on the frame whose PIXELS should land
+        on the next grid beat, and return whether we did.
+
+        Two authorities, in order of trust:
+
+        * the Director's absolute `next_beat_t` whenever `beat_lead_ok` — the
+          grid instant itself, published once per tick from the earliest (i.e.
+          least stale) estimate the BeatClock gave for that beat;
+        * otherwise `state.next_beat_eta_s`, which is the same knowledge in
+          relative form but measured on the ANALYZER's clock and therefore
+          stale here by the age of the frame (0..11.6 ms). Exactly the v2 path.
+
+        The window is `LED_BEAT_LEAD_S + half a frame`, not `+ a whole frame`:
+        we can only render on frame boundaries, so the honest goal is the
+        boundary NEAREST (beat - lead). Firing at the first boundary inside a
+        full frame of it is systematically half a frame early instead.
+        """
+        lead = float(getattr(cfg, "LED_BEAT_LEAD_S", cfg.TRANSPORT_LATENCY_S))
+        target = -1.0
+        if frame is not None and bool(getattr(frame, "beat_lead_ok", False)):
+            nbt = float(getattr(frame, "next_beat_t", 0.0) or 0.0)
+            if nbt > t0 - period:
+                target = nbt
+        if target < 0.0:
+            eta = float(state.next_beat_eta_s)
+            if eta < 0.0:
+                return False
+            target = t0 + eta
+        if t0 + lead + 0.5 * period < target:
+            return False
+        # One grid beat is scheduled exactly once even across several frames.
+        # Safe for quarter notes down to 300 BPM; a tap-tempo force_tempo above
+        # that would silently drop every other scheduled beat (R1).
+        if abs(target - self._last_sched_target) <= 0.2:
+            return False
+        self._last_sched_target = target
+        state.is_beat_scheduled = True
+        return True
+
     def run(self) -> None:
         log.info("EffectRunner thread started.")
         while not self._stop.is_set():
@@ -1522,15 +1576,23 @@ class EffectRunner(threading.Thread):
                 except AttributeError:
                     pass
             # ── Predictive beat scheduling ───────────────────────────────
-            # If the next grid beat lands before our next frame (plus the
-            # send/render latency), flag it NOW — the packet arrives at the
-            # ESP32 right as the beat hits, instead of one frame after it.
-            eta = state.next_beat_eta_s
-            if 0.0 <= eta <= period + cfg.TRANSPORT_LATENCY_S:
-                target = t0 + eta
-                if abs(target - self._last_sched_target) > 0.2:
-                    state.is_beat_scheduled = True
-                    self._last_sched_target = target
+            # If the next grid beat lands within a lead of our render, flag it
+            # NOW — the packet arrives at the ESP32 right as the beat hits,
+            # instead of one frame after it.
+            self._schedule_beat(state, frame, t0, period)
+            # ── Booth triangle (second WLED): same state, every frame ────
+            # SENT FIRST, before the ceiling (SONGBRAIN 1.4). 1014 WS2812 on
+            # one data line is 30.4 ms of shift time against the ceiling's
+            # 6.0 ms, so the triangle is the slow surface; queueing it BEHIND
+            # the ceiling's packets added the ceiling's send time on top of
+            # that and put two surfaces meant to hit together a third of a
+            # beat apart (R1). Same frame, same AudioState — only the order
+            # on the wire changed.
+            if self._triangle is not None and self._triangle_enabled:
+                try:
+                    self._triangle.update(state, frame)
+                except Exception as e:
+                    log.exception("Triangle update error: %s", e)
             if effect is not None:
                 if name == "auto_pilot":
                     # auto_pilot is the only LED effect that CONDUCTS, so it is
@@ -1559,12 +1621,6 @@ class EffectRunner(threading.Thread):
                     self.wled.set_pixels(self._black_frame)
                 except Exception as e:
                     log.exception("Blackout frame send error: %s", e)
-            # ── Booth triangle (second WLED): same state, every frame ────
-            if self._triangle is not None and self._triangle_enabled:
-                try:
-                    self._triangle.update(state, frame)
-                except Exception as e:
-                    log.exception("Triangle update error: %s", e)
             elapsed = time.perf_counter() - t0
             time.sleep(max(0.0, period - elapsed))
         log.info("EffectRunner thread exiting.")

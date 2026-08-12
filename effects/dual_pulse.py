@@ -47,8 +47,11 @@ class DualPulse(Effect):
     def update(self, state: AudioState) -> None:
         now = time.perf_counter()
 
-        # Treat manual taps as kicks (the user's primary "beat").
-        if state.is_kick or state.is_tap_beat:
+        # Kick channel fires on the scheduled grid beat (pulse latch when the
+        # grid is untrusted, manual taps always) instead of state.is_kick — the
+        # one-frame flag this effect missed 43-48% of the time (R1). The hat
+        # channel keeps its own flag: hats have no grid to schedule against.
+        if self.accent_due(now, state=state):
             self._last_kick_t = now
         if state.is_hat:
             self._last_hat_t = now

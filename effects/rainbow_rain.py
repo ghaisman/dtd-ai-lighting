@@ -60,7 +60,11 @@ class RainbowRain(Effect):
         # Kick → heavy, slow warm drop. Hat → fast bright cool drop.
         # Different speed/colour profiles per percussion type so the two
         # channels are visually distinguishable on the same strips.
-        if state.is_kick or state.is_tap_beat:
+        # The warm drop spawns on the scheduled grid beat (pulse latch when the
+        # grid is untrusted) rather than on state.is_kick, whose one-frame life
+        # cost this effect 43-48% of its beats at 50 fps (R1). Hats keep their
+        # own flag — there is no grid to schedule a hi-hat against.
+        if self.accent_due(now, state=state):
             kick_color = np.array((255, 120, 60), dtype=np.float32)
             self._spawn(now, kick_color, speed_px_s * 0.7)
         if state.is_hat:
