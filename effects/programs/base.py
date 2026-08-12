@@ -329,6 +329,8 @@ class _Frame:
     profile: str = "default"       # SongBrain vibe family (S3 publishes)
     bars_to_drop: float = -1.0     # ceremony countdown (-1 = no known drop)
     drop_ceremony: int = 0         # 0..3 ceremony level from the show plan
+    strobe_left: float = -1.0      # Director-published strobe seconds left
+                                   #   (-1 = unmetered; <= 0 = soft stop)
 
 
 def _beat_s(f: _Frame) -> float:
@@ -384,6 +386,11 @@ class LedProgram:
         self._accent_i = 0             # monotonic: survives missed frames
         self._accent_scheduled = False  # the accent above rode the schedule
         self._last_accent_t = -1e9
+        # Director-published strobe budget (frame.strobe_budget_left): _gate
+        # soft-stops when it is spent — finish the bar, start nothing new.
+        self._sb_spent = False
+        self._sb_bar = 0
+        self._sb_gate_bar = -10
         # Fallback clocks, used only when no ShowFrame is attached.
         self._fb_pulse_t = 0.0
         self._fb_pulse_n = 0
@@ -427,6 +434,9 @@ class LedProgram:
             profile=str(g(show, "profile", "default") or "default"),
             bars_to_drop=float(g(show, "bars_to_drop", -1.0)),
             drop_ceremony=int(g(show, "drop_ceremony", 0) or 0),
+            strobe_left=float(g(show, "strobe_budget_left", -1.0)
+                              if g(show, "strobe_budget_left", None) is not None
+                              else -1.0),
         )
 
     def _fallback(self, ctx) -> _Frame:
@@ -509,6 +519,8 @@ class LedProgram:
         render() starts with this."""
         f = self._read_show(ctx)
         now = _now(ctx)
+        self._sb_bar = int(f.bar_count)
+        self._sb_spent = 0.0 <= f.strobe_left < 1e-3
         hit = self.accent_due(now, f, LED_BEAT_LEAD_S)
         self._accent = hit
         if hit:
@@ -583,7 +595,16 @@ class LedProgram:
         hz = max(0.0, min(ceil, float(hz)))
         if hz <= 0.0 or age_s < 0.0:
             return False
-        return (age_s * hz) % 1.0 < 0.5
+        # Director-published room budget (frame.strobe_budget_left) — SOFT
+        # stop when spent: a gate already chopping this bar finishes its bar,
+        # nothing new starts. Unmetered frames (-1, every pre-v3 path) never
+        # reach this branch.
+        if self._sb_spent and self._sb_gate_bar != self._sb_bar:
+            return False
+        lit = (age_s * hz) % 1.0 < 0.5
+        if lit:
+            self._sb_gate_bar = self._sb_bar
+        return lit
 
     # ── Profile + tempo helpers ───────────────────────────────────────
     def _prof(self, f: _Frame) -> dict:

@@ -23,6 +23,14 @@ V_MIN_SEARCH = 30       # votes needed to consider a hypothesis at all
 V_RATIO = 4.0           # winner must beat runner-up song by this factor
 V_MIN_TRACK = 20
 N_CONFIRM = 2           # consecutive consistent hits required to LOCK
+# Continuity guard (SONGBRAIN §3): a DISCONTINUOUS position jump inside the
+# locked song — a self-similar repeat (copy-paste second chorus) matching the
+# wrong occurrence — is adopted only on overwhelming evidence: 2.5x the vote
+# floor AND 3 consecutive confirms, vs the ordinary 2. Vote strength is the
+# only usable escalation axis here: lookup2 keeps one offset bin per song, so
+# the runner-up OFFSET within the same song never appears in the ratio test.
+JUMP_V_MULT = 2.5
+N_CONFIRM_JUMP = 3
 DRIFT_S = 4.0           # no confirming match for this long -> DRIFTING
 LOST_S = 12.0           # ... this long -> LOST
 
@@ -128,6 +136,7 @@ class SongLock:
         if not good:
             self._decay(now); return self.report()
 
+        jump = False
         if self.state in ('LOCKED', 'DRIFTING') and sid == self.sid:
             pred = self.position(t_start)
             if abs(pred - pos_start) < 0.75:          # consistent -> refine
@@ -137,8 +146,21 @@ class SongLock:
                 self.scale = (1 - 0.2) * self.scale + 0.2 * sc
                 self.state = 'LOCKED'; self.last_good = now
                 self.conf = min(1.0, v1 / 120.0)
+                # A confirmed continuous timeline clears any SAME-SONG jump
+                # hypothesis: the 3 confirms must be consecutive, not merely
+                # paired across an arbitrary span. A different-song rival
+                # (the incoming track in a blend) keeps its pending count.
+                if self._pending and self._pending[0] == sid:
+                    self._pending = None; self._pending_n = 0
                 return self.report()
-            # same song, inconsistent position -> treat as new hypothesis
+            # same song, inconsistent position -> a DISCONTINUOUS JUMP
+            # hypothesis (continuity guard): reject outright unless the
+            # evidence is overwhelming — the same-song wrong-repeat has no
+            # runner-up-offset ratio to fail, so ordinary-strength hits on a
+            # copy-paste chorus must not restart the timeline 60 s away.
+            jump = True
+            if v1 < JUMP_V_MULT * vmin:
+                return self.report()
         if self._pending and self._pending[0] == sid:
             pred = self._pending[1] + self._pending[3] * (t_start - self._pending[2])
             if abs(pred - pos_start) < 0.75:
@@ -148,7 +170,7 @@ class SongLock:
         else:
             self._pending_n = 1
         self._pending = (sid, pos_start, t_start, sc)
-        if self._pending_n >= N_CONFIRM:
+        if self._pending_n >= (N_CONFIRM_JUMP if jump else N_CONFIRM):
             self.sid, self.pos0, self.t0, self.scale = sid, pos_start, t_start, sc
             self.state = 'LOCKED'; self.last_good = now
             self.conf = min(1.0, v1 / 120.0)

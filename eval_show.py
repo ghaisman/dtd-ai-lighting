@@ -127,7 +127,13 @@ OUT_JSON = os.path.join("logs", "eval_show.json")
 DROP_TARGET_MS = 30.0          # SONGBRAIN 8, locked
 DROP_MATCH_S = 12.0            # a fire this far from a slam is still "that drop"
 BOUNDARY_BARS = 1.0            # look-change tolerance
-LASER_CHOP_MIN_HZ = 3          # CH1 gate edges/s that count as a strobe
+LASER_CHOP_MIN_HZ = 5          # CH1 gate edges/s that count as a strobe.
+#                                5, per the detector's own rule below ("one
+#                                on/off is a cue starting, five in a second is
+#                                a strobe"): the real gate strobes run 8 Hz =
+#                                8 rises/s, while beat_step's per-beat accents
+#                                peak at ~3/s on a fast grid — beat-rate cue
+#                                language must not bill the strobe budget.
 LOOK_SOFT_PCT = 60.0
 PAL_SOFT_PCT = 90.0
 ENTROPY_SOFT = 0.45
@@ -840,17 +846,15 @@ def gates(rows: list, *, strict: bool) -> list:
                                               % (s[:20], g, b)
                                               for s, g, b in bad) or "none")))
 
-    # Strobe budget is a SCARCITY budget, not the safety cap. The house 10 Hz
-    # rule is structural in the fixtures and gated hard by the sim (group 11 /
-    # test_led_programs group 6); this is R4's "price the rare gestures" number,
-    # and SONGBRAIN 8 lists it under "score", not under "target". It is also
-    # currently un-shareable: the Director never publishes strobe_budget_left
-    # (SHOW_ARCHITECTURE 11.1 deviation 28), so each surface meters itself and
-    # the ROOM total is exactly what nobody was counting. Reported loudly,
-    # gated only under --strict.
+    # Strobe budget is a SCARCITY budget, not the safety cap (the house 10 Hz
+    # rule stays structural in the fixtures, gated hard by the sim). The
+    # Director now publishes the shared room budget as strobe_budget_left
+    # (deviation 28 closed — SHOW_ARCHITECTURE 11.1 #32) and every surface
+    # soft-stops on it, so the ROOM total is enforceable — and enforced: a
+    # locked song over its plan budget is a hard failure again.
     bad = [(r["session"], r["strobe_s"], r["strobe_budget_s"]) for r in locked
            if r["strobe_s"] > r["strobe_budget_s"] + 1e-6]
-    out.append(("strobe inside budget", not bad, strict,
+    out.append(("strobe inside budget", not bad, True,
                 "over on %d/%d song(s)%s" % (
                     len(bad), len(locked),
                     (": " + ", ".join("%s %.1f/%.0f s" % (s[:20], g, b)

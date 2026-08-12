@@ -2415,10 +2415,20 @@
     beatRelDot.classList.toggle("ok", !!s.beat_reliable);
     paintMode(s.mode || "auto");
 
-    if (typeof s.grand_master === "number" && performance.now() > masterHoldUntil) {
-      const pct = Math.round(clamp01(s.grand_master) * 100);
+    // The fader reads AND writes the OPERATOR master — one unit both ways.
+    // Echoing the EFFECTIVE master (operator × room_dim) into a control that
+    // writes the operator master folded every ceremony dim into the
+    // operator's level on the next touch: drag to 60% during a trench and
+    // the room came back at 60% for the rest of the night. The ceremony's
+    // dim is shown on the CEREMONY badge (paintRoomDim), not on the fader.
+    // Pre-v3 servers ship only grand_master; outside a ceremony the two are
+    // equal, so the fallback stays correct whenever writing is safe.
+    const opMaster = (typeof s.operator_master === "number")
+      ? s.operator_master : s.grand_master;
+    if (typeof opMaster === "number" && performance.now() > masterHoldUntil) {
+      const pct = Math.round(clamp01(opMaster) * 100);
       if (Number(masterSlider.value) !== pct) masterSlider.value = pct;
-      paintMaster(clamp01(s.grand_master));
+      paintMaster(clamp01(opMaster));
     }
 
     if (s.laser_armed) armConfirmUntil = 0;   // armed by anyone ⇒ confirm is moot
@@ -2619,11 +2629,12 @@
     npArcVal.textContent = Math.round(a * 100) + "%";
   }
 
-  // The master fader shows grand_master = operator master × room_dim, so a
-  // trench drags it down with nobody touching it. Badge the ceremony rather
-  // than let the operator read it as a fault. Lives here because room_dim is
-  // a v3 field, but it guards on its own presence — the SHOW strip predates
-  // it and must keep working without it.
+  // The master fader shows the OPERATOR master (applyShow), so a trench no
+  // longer drags the knob itself — the ceremony's dim is THIS badge, with
+  // the effective percentage on it, rather than a fader move the operator
+  // never made. Lives here because room_dim is a v3 field, but it guards on
+  // its own presence — the SHOW strip predates it and must keep working
+  // without it.
   function paintRoomDim(s) {
     const has = s && typeof s.room_dim === "number";
     const dim = has ? clamp01(s.room_dim) : 1;

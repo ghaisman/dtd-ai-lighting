@@ -37,7 +37,7 @@ import logging
 import math
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import config as cfg
 
@@ -135,11 +135,15 @@ class _SongModel:
                  "_at", "_ab")
 
     def __init__(self, song_id: str, songbrain: dict | None,
-                 showplan: dict | None) -> None:
+                 showplan: dict | None, title: str = "") -> None:
         sb = songbrain if isinstance(songbrain, dict) else {}
         sp = showplan if isinstance(showplan, dict) else {}
         self.song_id = song_id
-        self.title = str(sb.get("name") or sp.get("name") or song_id)
+        # `title` is SongLockView.title — the WAV stem the fingerprint index
+        # already resolved. Without it an artifact-less lock fell through to
+        # the 16-hex content key, and NOW PLAYING scrolled a hash where the
+        # song name belongs.
+        self.title = str(sb.get("name") or sp.get("name") or title or song_id)
         self.bpm = float((sb.get("bpm") or {}).get("global")
                          or sp.get("bpm_hint") or 0.0)
         self.profile = str(sp.get("profile")
@@ -198,6 +202,7 @@ class _SongModel:
                     "section": str(s.get("section", "steady")),
                     "label": str(s.get("label", "")),
                     "palette": str(s.get("palette", "")),
+                    "look": str(s.get("look", "")),
                 })
         if not sections:
             for s in (sb.get("segments") or []):
@@ -207,6 +212,7 @@ class _SongModel:
                         "section": str(s.get("section", "steady")),
                         "label": str(s.get("label", "")),
                         "palette": str(s.get("palette", "")),
+                        "look": str(s.get("look", "")),
                     })
         self.sections = sorted(sections, key=lambda s: s["beat"])
 
@@ -406,6 +412,13 @@ class ShowFrame:
     profile: str = "default"    # show.profiles key (locked vibe, else guess)
     night_arc: float = 0.5      # slow warm-up/peak/wind-down meta scalar
     wub: float = 0.0            # 40-120 Hz envelope follower (analyzer)
+    strobe_budget_left: float = -1.0  # spendable strobe seconds left in the
+                                #   LOCKED song's room budget (deviation 28,
+                                #   closed: see SHOW_ARCHITECTURE 11.1 #32).
+                                #   -1 = unmetered (no song identity): the
+                                #   surfaces' local per-song meters apply, v2
+                                #   exactly. Surfaces soft-stop at <= 0 —
+                                #   finish the current bar, start nothing new.
     room_dim: float = 1.0       # the Director's ceremony dim scalar. THE
                                 #   trench/gasp mechanism: it is folded into
                                 #   the published grand_master below, so every
@@ -428,6 +441,12 @@ class ShowFrame:
                                 #   master x room_dim. With no ceremony
                                 #   room_dim is 1.0 and this is exactly the
                                 #   operator value, as it always was.
+    operator_master: float = 1.0  # the OPERATOR's own master, before room_dim.
+                                #   The dashboard fader reads AND writes this
+                                #   one unit — echoing the effective master
+                                #   into a control that writes the operator
+                                #   master ratcheted the room down every time
+                                #   the fader was touched mid-ceremony.
     blackout: bool = False      # panic latch
 
 
@@ -578,6 +597,9 @@ class Director(threading.Thread):
         self._tl_next_event = ""
         self._tl_next_event_beats = -1.0
         self._tl_level = 0
+        self._tl_section = ""          # plan section at pos (locked, conf>=0.7)
+        self._tl_look = ""             # plan section's declared steady look
+        self._tl_period = 0.5          # last library-octave beat period (s)
 
         # profile (locked vibe, else the crude live guess with a dwell)
         self._profile = profiles.get(profiles.DEFAULT_PROFILE)
@@ -597,6 +619,10 @@ class Director(threading.Thread):
         self._consumed_drops: set = set()
         self._drop_suppress_t0 = 0.0   # analyzer-drop suppression window
         self._drop_suppress_t1 = 0.0   #   around a scheduled slam
+        self._slam_fired_t = 0.0       # last SCHEDULED slam that actually
+        #                                fired: its whole envelope owns the
+        #                                drop, so late reactive echoes are
+        #                                suppressed past the fixed window too
         self._room_dim = 1.0
         self._abort_from = 1.0
         self._abort_t0 = 0.0
@@ -607,6 +633,8 @@ class Director(threading.Thread):
         self._gasp_song_id = ""
         self._gasp_song_spent = 0
         self._palette_ring: list = []  # last 3 palette names (no repeats)
+        self._palette_pool: tuple = () # LOCKED: the plan's palette family —
+        #                                rotation picks inside it (punch B)
         self._reveal_ring: list = []   # cycle all 4 reveals before repeating
         self._seen_section_idx = -2    # -2 = unprimed (adopt, don't fire)
         self._moments_done: set = set()
@@ -615,6 +643,13 @@ class Director(threading.Thread):
         self._moment = ""
         self._moment_t0 = 0.0
         self._moment_until = 0.0
+
+        # room-level strobe budget (SONGBRAIN 5; deviation 28 closed): billed
+        # against the LOCKED song's plan/profile budget, published as
+        # frame.strobe_budget_left. -1 when no song identity exists.
+        self._strobe_used = 0.0
+        self._strobe_song = ""
+        self._strobe_left = -1.0
 
         # drop envelope, latched at each drop so a profile change mid-tail
         # cannot reshape an envelope already in flight
@@ -655,6 +690,43 @@ class Director(threading.Thread):
         """
         with self._lock:
             return self._frame
+
+    def snapshot_live(self) -> ShowFrame:
+        """The last published frame with the OPERATOR-owned fields read live.
+
+        snapshot() is up to one tick (1/fps) stale by design; that is fine
+        for renderers but not for the /show/* HTTP replies, which are built
+        in the same call stack as the setter they acknowledge. A pre-command
+        echo there makes the WS-down dashboard report every successful
+        command as REJECTED — and a fresh PANIC as UNCONFIRMED over a rig
+        that is already dark. Only the operator-owned fields are overlaid;
+        the musical fields keep the published frame's self-consistency."""
+        with self._lock:
+            f = self._frame
+            forced_look = self._forced_look
+            forced_pal = self._forced_palette
+            arc = self._night_arc_override
+            return replace(
+                f,
+                mode=self._mode,
+                mover_override=self._mover_override,
+                laser_override=self._laser_override,
+                laser_armed=self._laser_armed,
+                operator_master=self._grand_master,
+                grand_master=_clip01(self._grand_master * f.room_dim),
+                blackout=self._blackout,
+                look=forced_look if forced_look is not None else f.look,
+                palette=forced_pal if forced_pal is not None else f.palette,
+                night_arc=arc if arc is not None else f.night_arc,
+            )
+
+    def has_songlock(self) -> bool:
+        """True when a SongLock provider is attached. Published to the
+        dashboard as `songlock` so a server with the layer off (the
+        SONGLOCK_ENABLED big red switch) takes the NOW PLAYING strip with it
+        instead of rendering a permanently-LOST readout (SHOW.md §5.2: 'no
+        strip means no song brain')."""
+        return self._songlock is not None
 
     def stop(self) -> None:
         self._stopping.set()
@@ -870,12 +942,25 @@ class Director(threading.Thread):
         drop_t = max(float(state.last_drop_t), manual_t)
         if drop_t > self._seen_drop_t:
             self._seen_drop_t = drop_t
-            suppressed = (drop_t != manual_t
-                          and self._drop_suppress_t0 < drop_t < self._drop_suppress_t1)
+            in_window = (self._drop_suppress_t0 < drop_t
+                         < self._drop_suppress_t1)
+            # A slam the timeline already fired owns its WHOLE envelope, not
+            # just a fixed 8 s: R5's own numbers put the reactive detector
+            # 3-10 s late, and the eval measured extras re-latching the room
+            # 30+ s into a sustain plateau. So the suppression stays live
+            # until the envelope the scheduled slam started returns to
+            # "none" — the second half of the fixed window's job.
+            echo = (self._slam_fired_t > 0.0
+                    and self._last_drop_t == self._slam_fired_t
+                    and drop_t > self._slam_fired_t
+                    and self._drop_envelope(now)[0] != "none")
+            suppressed = drop_t != manual_t and (in_window or echo)
             if not suppressed:
                 self._last_drop_t = drop_t
                 self._drop_count += 1
                 self._latch_envelope()
+                if drop_t == manual_t:
+                    self._absorb_manual_drop(now)
 
         # Grid beat edge, trusted only when the clock is locked — identical to
         # DMXShow._update_triggers so both layers call the same frames beats.
@@ -1134,12 +1219,22 @@ class Director(threading.Thread):
             # drop_slam's language — frozen poses + strobe chase — and holding
             # it for 16-32 bars would read as the rig hanging.
             return "peak"
-        if state.section == "build":
+        # LOCKED at conf >= 0.7: the PLAN's section map is the structural
+        # authority (punch A — "the timeline drives the show"). The analyzer's
+        # reactive detector lags real boundaries by seconds and flaps
+        # mid-section; the artifact knows where the song actually turns, so
+        # the structural looks (and the steady groove/peak choice, which the
+        # plan states per section) land ON the boundaries. Unlocked, both
+        # fields are "" and this is byte-for-byte the v2 reactive path.
+        section = self._tl_section or state.section
+        if section == "build":
             return "lift"
-        if state.section == "breakdown":
+        if section == "breakdown":
             return "deep"
         if drop_phase == "tail":
             return "afterglow"
+        if self._tl_look in ("groove", "peak"):
+            return self._tl_look
         return "peak" if energy >= self._peak_energy else "groove"
 
     def _update_look(self, want: str, phrase_edge: bool, now: float) -> None:
@@ -1171,9 +1266,8 @@ class Director(threading.Thread):
         # the steady family (groove <-> peak), which is where it earns its
         # keep. STRUCT_EXIT_MIN_S is all that remains, to keep a flapping
         # section detector from ping-ponging the room.
-        if (self._look in STRUCTURAL_LOOKS
-                and (now - self._look_since) >= STRUCT_EXIT_MIN_S):
-            immediate = True
+        struct_exit = (self._look in STRUCTURAL_LOOKS
+                       and (now - self._look_since) >= STRUCT_EXIT_MIN_S)
         # The drop envelope owns the timing of its own aftermath: impact ends
         # when the burst ends, not LOOK_MIN_S later (which would make afterglow
         # unreachable, since the tail is over by then). But the burst boundary
@@ -1184,12 +1278,33 @@ class Director(threading.Thread):
         # rendering their own drop_env-driven `tail` branch until it lands.
         if self._look == "impact" and want == "afterglow":
             immediate = self._beat_edge or not self._beat_reliable
+            struct_exit = False          # the envelope owns this seam (dev 16)
         if immediate:
             self._enter_look(want, now)
             return
 
+        # Punch A: while LOCKED with a section map, non-immediate look changes
+        # land within +-1 bar of a plan section boundary instead of on the
+        # phrase clock — "the looks change where the music changes" as a
+        # number, not a hope. `sect` is None whenever the timeline has no say
+        # (unlocked, no sections, sparse map), and every unlocked path below
+        # is byte-for-byte the v2 behaviour. Parking the room (want == idle)
+        # is about silence, not structure — never held for a boundary.
+        sect = None if want == "idle" else self._section_gate()
+        if struct_exit:
+            # v2 (deviation 15): leave as soon as the claim expires. LOCKED:
+            # the structural wants come from the plan's own sections, so the
+            # claim expires AT a boundary and the gate costs at most the
+            # map's +-1 bar tolerance.
+            if sect is None or sect:
+                self._enter_look(want, now)
+            return
         if (now - self._look_since) < self._look_min_s:
             return                       # hysteresis: the current look holds
+        if sect is not None:
+            if sect:
+                self._enter_look(want, now)
+            return                       # hold for the boundary window
         if self._quantizing(now) and not phrase_edge:
             return                       # wait for the phrase to wrap
         self._enter_look(want, now)
@@ -1198,6 +1313,35 @@ class Director(threading.Thread):
         """True while the phrase clock is live enough to schedule against."""
         return (self._beat_reliable and self._last_beat_t > 0.0
                 and (now - self._last_beat_t) < QUANTIZE_STALE_S)
+
+    def _section_gate(self):
+        """Punch A's boundary window. None = the timeline has no say (no
+        lock, no sections, no position, or a map too sparse to wait on) —
+        the caller falls back to phrase quantization, i.e. exact v2. Else
+        True/False = the position is inside/outside +-1 bar of a plan
+        section boundary."""
+        model = self._model
+        pos = self._tl_pos_beats
+        if (model is None or self._tl_conf <= 0.0 or not model.sections
+                or pos < 0.0):
+            return None
+        tol = 4.0                       # +-1 bar in beats (the plans are 4/4)
+        prev_d, next_d = 1e9, 1e9
+        for s in model.sections:        # sorted by beat
+            d = s["beat"] - pos
+            if d <= 0.0:
+                prev_d = -d
+            else:
+                next_d = d
+                break
+        if min(prev_d, next_d) <= tol:
+            return True
+        # A sparse map must not freeze the room: with the next boundary more
+        # than two phrases out, hand back to the phrase clock rather than
+        # hold a stale look for half a song.
+        if next_d > 2.0 * 4.0 * self._phrase_bars:
+            return None
+        return False
 
     def _enter_look(self, name: str, now: float) -> None:
         if name == self._look:
@@ -1230,11 +1374,40 @@ class Director(threading.Thread):
             forced = self._forced_palette
         if forced is not None:
             return
-        self._palette = palettes.next_palette(self._palette)
+        # Punch B: while LOCKED, rotation stays inside the plan's palette
+        # family (primary/secondary/family + the section palettes — built at
+        # lock time). The variety ring still prevents repeats; when the
+        # family is smaller than the ring the oldest colour cycles back in
+        # rather than rotation dying (never the CURRENT colour twice).
+        pool = (self._palette_pool
+                if (self._model is not None and self._tl_conf > 0.0) else ())
+        if pool:
+            try:
+                start = pool.index(self._palette) + 1
+            except ValueError:
+                start = 0
+            pick = fallback = None
+            for i in range(len(pool)):
+                cand = pool[(start + i) % len(pool)]
+                if cand == self._palette:
+                    continue
+                if fallback is None:
+                    fallback = cand
+                if cand not in self._palette_ring:
+                    pick = cand
+                    break
+            pick = pick or fallback
+            if pick is None:
+                # a one-colour family: hold it, and stop retrying this window
+                self._palette_phrase_mark = self._phrase_count
+                return
+            self._palette = pick
+        else:
+            self._palette = palettes.next_palette(self._palette)
         self._palette_phrase_mark = self._phrase_count
         self._palette_ring.append(self._palette)   # the variety ring sees
         del self._palette_ring[:-3]                #   every palette change
-        log.info("Palette -> %s", self._palette)
+        log.info("Palette -> %s%s", self._palette, " (family)" if pool else "")
 
     # ══════════════════════════════════════════════════════════════════
     # SONGBRAIN timeline (SONGBRAIN.md section 3). Runs every tick; with no
@@ -1347,27 +1520,66 @@ class Director(threading.Thread):
     def _on_song_lock(self, sid: str, view, now: float) -> None:
         """A NEW song locked: compile its artifacts and reset per-song state."""
         try:
-            model = _SongModel(sid, view.songbrain, view.showplan)
+            model = _SongModel(sid, view.songbrain, view.showplan,
+                               title=str(getattr(view, "title", "") or ""))
         except Exception as e:  # noqa: BLE001 - a bad artifact = v2, not down
             if sid != self._model_err_id:
                 self._model_err_id = sid
                 log.error("Song artifacts unusable for %s: %s", sid, e)
             self._model = None
             return
+        if not model.drops and not model.sections and model.bpm <= 0.0:
+            # An indexed song with no session artifacts (the fingerprint db
+            # covers every wav; sessions only exist where autolabel ran).
+            # Publishing full timeline_conf over an empty model told the
+            # operator the anticipation layer was driving the room when no
+            # ceremony could ever arm — treat it exactly like a bad artifact:
+            # the layer stays inert (v2), honestly.
+            if sid != self._model_err_id:
+                self._model_err_id = sid
+                log.warning("Song %s locked with no usable artifacts — "
+                            "timeline layer stays inert (v2)", sid)
+            self._model = None
+            return
         if self._cer_stage not in ("", "abort"):
             self._abort_ceremony(now, "song changed")
+        # A sustain plateau latched for the PREVIOUS song's section end must
+        # not run on under the new one: end it now (the tail starts here).
+        if self._env_sustain_end_age is not None and self._last_drop_t > 0.0:
+            age = now - self._last_drop_t
+            if age < self._env_sustain_end_age:
+                self._env_sustain_end_age = max(self._env_burst, age)
         self._model = model
         self._consumed_drops = set()
         self._moments_done = set()
         self._outro_rotated = set()
         self._seen_section_idx = -2
+        # Moment spacing lives in the LOCKED song's own beat indices; carrying
+        # the previous song's mark forward ratcheted `_last_moment_beat` up
+        # monotonically all night and silently suppressed the whole moment
+        # vocabulary from the second song on. A moment still running expires
+        # with the song that scheduled it, too.
+        self._last_moment_beat = -1e9
+        self._moment = ""
+        self._moment_t0 = 0.0
+        self._moment_until = 0.0
         if sid != self._gasp_song_id:
             self._gasp_song_id = sid
             self._gasp_song_spent = 0
         # The plan's palette, through the no-repeat ring. Adjacent-song
         # divergence falls out of the ring: the previous song's colours are
         # still in it, so a colliding plan lands on its secondary/family.
+        # The same names become the LOCKED rotation pool (punch B): while
+        # this song plays, every rotation picks inside its family.
         fam = model.palette.get("family") or self._profile.palette_family
+        pool: list = []
+        for cand in (model.palette.get("primary"),
+                     model.palette.get("secondary"), *fam,
+                     *(s["palette"] for s in model.sections if s["palette"])):
+            cand = str(cand or "")
+            if cand and cand in palettes.PALETTES and cand not in pool:
+                pool.append(cand)
+        self._palette_pool = tuple(pool)
         self._apply_palette(model.palette.get("primary"),
                             alternates=(model.palette.get("secondary"), *fam))
         self._prev_song_id = sid
@@ -1381,6 +1593,15 @@ class Director(threading.Thread):
         if self._cer_drop_beat is None and self._cer_stage in ("", "abort"):
             return
         log.info("Ceremony ABORT (%s) at room_dim %.2f", why, self._room_dim)
+        if self._cer_slam_t > 0.0 and self._drop_suppress_t1 > now:
+            # A SCHEDULED slam is being preempted: release the analyzer-drop
+            # suppression window it armed, or the aborted ceremony swallows
+            # the real drop for the next ~8 s — no slam ever fires AND the
+            # analyzer's late reactive drop is discarded, so the room's one
+            # drop authority goes silent across the loudest moment of the
+            # song. Clamp to `now` rather than zero both ends: echoes of a
+            # slam that DID fire (cer_slam_t already 0) keep their window.
+            self._drop_suppress_t1 = now
         self._abort_from = self._room_dim
         self._abort_t0 = now
         self._cer_drop_beat = None
@@ -1390,6 +1611,33 @@ class Director(threading.Thread):
         self._cer_slam_t = 0.0
         self._cer_rearm_block_t = now + 8.0
 
+    def _absorb_manual_drop(self, now: float) -> None:
+        """The operator hit D: their drop ABSORBS any armed ceremony instead
+        of fighting it. Without this the trench kept dimming the berserk the
+        operator just asked for, the gasp could black the room out in the
+        middle of it, and the scheduled slam re-triggered the envelope they
+        already had. The hit is FULL — snap bright, mirroring _fire_slam;
+        the abort ease is for ceremonies ending WITHOUT a drop."""
+        if self._cer_drop_beat is not None:
+            if self._cer_slam_t > 0.0:
+                # The slam was already scheduled (~1 beat out): the operator
+                # simply beat it to the punch — this IS that drop. Consume it
+                # so the schedule cannot fire it a second time.
+                self._consumed_drops.add(self._cer_drop_beat)
+            log.info("Ceremony absorbed by a manual drop (beat %s)",
+                     self._cer_drop_beat)
+            self._cer_drop_beat = None
+            self._cer_level = 0
+            self._cer_stage = ""
+            self._cer_gasp_on = False
+            self._cer_slam_t = 0.0
+            self._cer_rearm_block_t = now + 8.0
+        # The operator owns the drop timeline now: any pending suppression
+        # window belonged to a slam that no longer speaks for the room.
+        self._drop_suppress_t0 = 0.0
+        self._drop_suppress_t1 = 0.0
+        self._room_dim = 1.0            # the hit is FULL — snap bright
+
     def _fire_slam(self, now: float, model, drop, period: float) -> None:
         """The scheduled slam instant arrived: t=0 of the room's one drop
         envelope is set AT that instant (SONGBRAIN 1.7/3), making the hit
@@ -1398,6 +1646,9 @@ class Director(threading.Thread):
         t0 = self._cer_slam_t if self._cer_slam_t > 0.0 else now
         gasped = self._cer_gasp_on          # captured before the reset below
         self._last_drop_t = t0
+        self._slam_fired_t = t0             # this envelope owns the drop:
+        #                                     late reactive echoes stay
+        #                                     suppressed until it ends
         self._drop_count += 1
         sustain_end_age = None
         if model is not None and period > 0.0:
@@ -1446,6 +1697,19 @@ class Director(threading.Thread):
                 if d["beat"] >= pos_beats - 0.5:
                     drop = d
                     break
+            if (self._cer_slam_t > 0.0 and self._cer_drop_beat is not None
+                    and (drop is None
+                         or drop["beat"] != self._cer_drop_beat)):
+                # A frozen slam is about to fire (<= ~1.25 beats away): the
+                # ARMED drop stays the candidate even as pos_beats slides
+                # past beat + 0.5. A live grid a shade slow schedules the
+                # slam a hair late, and letting the candidate age out first
+                # aborted the ceremony ON the drop — the room's one slam
+                # swallowed by its own bookkeeping.
+                for d in model.drops:
+                    if d["beat"] == self._cer_drop_beat:
+                        drop = d
+                        break
         bars = (drop["beat"] - pos_beats) / 4.0 if drop is not None else -1.0
 
         armed = self._cer_drop_beat is not None
@@ -1535,6 +1799,12 @@ class Director(threading.Thread):
         gasp_budget = int(self._budget_gasp_max())
         if (not self._cer_gasp_on and self._cer_slam_t > 0.0
                 and now >= self._cer_slam_t - period
+                # A gasp needs most of its beat left to read as a GESTURE: a
+                # gate (beat_lead_ok, the re-confirm) turning true only tens
+                # of ms before the slam yields a 70 ms flicker, which is a
+                # WRONG gesture, not a late one. Below 60% of a beat, skip
+                # it — blinks carry straight into the slam, as designed.
+                and now <= self._cer_slam_t - 0.6 * period
                 and lvl >= 2
                 and conf >= self._gasp_min_conf
                 and self._cer_confirmed
@@ -1681,6 +1951,14 @@ class Director(threading.Thread):
                 self._on_song_lock(sid, view, now)    # not 100x a second
             if self._model is not None and self._model.song_id == sid:
                 model = self._model
+        elif (self._env_sustain_end_age is not None
+              and self._drop_envelope(now)[0] == "sustain"):
+            # The lock that computed this plateau's end is gone. Hand the
+            # plateau to the unknown-song machinery (energy-collapse guard +
+            # SUSTAIN_MAX_S) instead of holding a boundary that belonged to a
+            # timeline nobody is tracking any more — a DJ pulling the track
+            # out now ends it within ~a second, as _update_sustain promises.
+            self._env_sustain_end_age = None
 
         self._update_profile(state, now, model)
 
@@ -1692,11 +1970,49 @@ class Director(threading.Thread):
         # the artifact's BPM x the fingerprint scale as the fallback.
         if self._beat_reliable and state.bpm > 0.0:
             period = 60.0 / float(state.bpm)
+            if model is not None and model.bpm > 0.0:
+                # OCTAVE RECONCILIATION: every quantity this period multiplies
+                # (beats_to, sustain lengths, the gasp's one beat, bar_s) is
+                # measured in LIBRARY beats, so the period must be seconds-
+                # per-LIBRARY-beat. The live clock's confidence asserts grid
+                # REGULARITY, not the octave (songbrain/grids.py: "a perfectly
+                # regular grid at exactly the wrong tempo"). Three cases:
+                #   ~1x   the DJ-warp band — the live grid IS the warped
+                #         library beat: trust it raw (tightest estimate).
+                #   ~2x / ~0.5x   a half/double-time live lock: FOLD it onto
+                #         the artifact's octave (same pulse, wrong unit).
+                #   anything else (a 3:2 lock, a mid-blend grid) is measuring
+                #         some OTHER pulse: multiplying library beats by it is
+                #         wrong in every direction, so the artifact's own
+                #         period (warped by the fingerprint scale) wins.
+                scale = float(view.scale) if view is not None else 1.0
+                lib_period = 60.0 / (model.bpm * min(2.0, max(0.5, scale)))
+                ratio = period / max(1e-6, lib_period)
+                if 0.88 <= ratio <= 1.14:
+                    pass                          # DJ-warp band: live wins
+                elif 1.76 <= ratio <= 2.28:
+                    period *= 0.5                 # half-time live lock
+                elif 0.44 <= ratio <= 0.57:
+                    period *= 2.0                 # double-time live lock
+                else:
+                    period = lib_period           # non-octave disagreement
         elif model is not None and model.bpm > 0.0:
             scale = float(view.scale) if view is not None else 1.0
             period = 60.0 / (model.bpm * min(2.0, max(0.5, scale)))
         else:
             period = 0.5
+        self._tl_period = period
+
+        # The plan's section at the current position — the structural look
+        # authority while locked (punch A; same 0.7 gate as the moments).
+        self._tl_section = ""
+        self._tl_look = ""
+        if model is not None and pos_beats >= 0.0 and conf >= 0.7:
+            idx = model.section_index_at(pos_beats)
+            if 0 <= idx < len(model.sections):
+                s = model.sections[idx]
+                self._tl_section = str(s.get("section") or "")
+                self._tl_look = str(s.get("look") or "")
 
         bars, level, cer_dim = self._update_ceremony(
             state, now, model, view, conf, pos_beats, period)
@@ -1741,13 +2057,67 @@ class Director(threading.Thread):
                 delta = -step
             self._room_dim = _clip01(self._room_dim + delta)
 
-        # published fields
-        self._tl_conf = conf
+        # published fields. timeline_conf is gated on the MODEL, not the raw
+        # match: a lock whose artifacts were unusable renders v2, and the
+        # frame must say so ("0 = the whole layer is inert") instead of
+        # showing LOCKED/0.95 over a timeline that cannot arm anything.
+        self._tl_conf = conf if model is not None else 0.0
         self._tl_pos_beats = pos_beats if model is not None else -1.0
         self._tl_bars_to_drop = bars if model is not None else -1.0
         self._tl_next_event = nev
         self._tl_next_event_beats = nev_beats
         self._tl_level = level
+
+    def _update_strobe_budget(self, state, now: float, dt: float,
+                              drop_phase: str) -> None:
+        """Room-level strobe metering (SONGBRAIN §5; closes deviation 28 —
+        design recorded as SHOW_ARCHITECTURE 11.1 #32).
+
+        The Director cannot see fixture bytes, so it bills wall seconds over
+        the UNION of the windows in which the frames it publishes LICENSE a
+        strobe: the drop envelope's hit+burst (drop_slam's chase, drop_burst's
+        first-bar gate strobe, shockwave's gate, the berserk overlay — all
+        live there), the halftime sustain plateau (drop_slam's alternating
+        strobe runs the whole plateau on dnb/dubstep), the committed final
+        bar of a build (build_rise/charge pre-hit strobes) and the ceremony's
+        last half bar. Concurrent surfaces bill ONCE — the budget is the
+        ROOM's scarcity number, the same union eval_show measures.
+
+        Published as `strobe_budget_left` with ONE BAR held in reserve: the
+        surfaces' soft stop finishes the bar the budget dies in, so the
+        reserve is what keeps the measured total inside the budget. Metered
+        only while a song is LOCKED (a per-song budget needs a song
+        identity); unlocked publishes -1 and the surfaces' local per-song
+        meters remain the cap, exactly v2."""
+        model = self._model if self._tl_conf > 0.0 else None
+        if model is None:
+            self._strobe_left = -1.0
+            self._strobe_song = ""
+            return
+        if model.song_id != self._strobe_song:
+            self._strobe_song = model.song_id
+            self._strobe_used = 0.0
+        try:
+            budget = float(model.budgets.get("strobe_budget_s",
+                                             self._profile.strobe_budget_s))
+        except (TypeError, ValueError):
+            budget = float(self._profile.strobe_budget_s)
+        if budget < 0.0:
+            self._strobe_left = -1.0
+            return
+        licensed = (
+            drop_phase in ("hit", "burst")
+            or (drop_phase == "sustain" and bool(self._profile.halftime))
+            or (self._look == "lift" and self._beat_reliable
+                and float(state.build_intensity) > 0.6
+                and 0 <= self._bar_in_phrase
+                and self._bar_in_phrase + 1 >= self._phrase_bars)
+            or (self._tl_level >= 1
+                and 0.0 <= self._tl_bars_to_drop <= 0.5))
+        if licensed:
+            self._strobe_used += dt
+        reserve = 4.0 * max(0.1, min(1.0, self._tl_period))   # one bar
+        self._strobe_left = max(0.0, budget - self._strobe_used - reserve)
 
     def _publish(self, state, now: float, energy: float, loud: float,
                  silent: bool, drop_phase: str, drop_env: float) -> None:
@@ -1793,6 +2163,7 @@ class Director(threading.Thread):
                 profile=self._profile.name,
                 night_arc=self._night_arc,
                 wub=float(getattr(state, "wub", 0.0) or 0.0),
+                strobe_budget_left=self._strobe_left,
                 room_dim=self._room_dim,
                 led_program=_ring(getattr(spec, "leds", ()) or (),
                                   int(getattr(spec, "led_phrases", 0) or 0),
@@ -1811,6 +2182,7 @@ class Director(threading.Thread):
                 # 1.0 outside ceremonies, so this is the plain operator value
                 # whenever the timeline layer is inert (v2 identity).
                 grand_master=_clip01(self._grand_master * self._room_dim),
+                operator_master=self._grand_master,
                 blackout=self._blackout,
             )
 
@@ -1824,6 +2196,7 @@ class Director(threading.Thread):
         self._update_timeline(state, now, dt)
         self._update_sustain(now)
         drop_phase, drop_env = self._drop_envelope(now)
+        self._update_strobe_budget(state, now, dt, drop_phase)
         want = self._desired_look(state, silent, drop_phase, energy)
         self._update_look(want, phrase_edge, now)
         self._update_palette()

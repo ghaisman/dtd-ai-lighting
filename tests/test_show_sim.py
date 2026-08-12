@@ -1882,6 +1882,9 @@ def group_10_timeline(g: Group) -> None:
       4  v2 identity: timeline_conf 0 is field-for-field the no-provider show
       5  novelty budgets: ceremony-3 4/h, gasp 1/song
       6  wled_builtin refuses ceremonies outright
+      7  operator drop absorbs the ceremony; suppression-window lifecycle
+      8  per-song resets: moments, sustain plateau, artifact-less locks
+      9  octave reconciliation (half-time live grid vs library beats)
     """
     class Adapter:
         """test_timeline.Group's surface (it only ever calls .check)."""
@@ -1913,7 +1916,10 @@ def group_10_timeline(g: Group) -> None:
               (3, tt.group_3, "abort easing"),
               (4, tt.group_4, "v2 identity"),
               (5, tt.group_5, "novelty budgets"),
-              (6, tt.group_6, "wled_builtin")]
+              (6, tt.group_6, "wled_builtin"),
+              (7, tt.group_7, "manual drop + suppression"),
+              (8, tt.group_8, "per-song resets"),
+              (9, tt.group_9, "octave reconciliation")]
     for num, body, title in bodies:
         try:
             body(Adapter(g, "t%d %s" % (num, title)))

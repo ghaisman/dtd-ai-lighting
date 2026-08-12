@@ -1920,13 +1920,22 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         except Exception as e:
             log.error("Show registries unavailable for /status: %s", e)
 
-    def show_state() -> Optional[dict]:
+    def show_state(live: bool = False) -> Optional[dict]:
         """Live show scalars — cheap enough for the 30 Hz WS loop (no numpy,
         no lists). None when no Director is running, which is how the
-        dashboard knows to hide the SHOW strip entirely."""
+        dashboard knows to hide the SHOW strip entirely.
+
+        `live=True` (the /show/* replies) overlays the operator-owned fields
+        read at call time: snapshot() is the LAST PUBLISHED frame, up to one
+        tick stale, and a reply built in the same call stack as the setter
+        it acknowledges must reflect the command — the WS-down dashboard
+        reconciles against that reply, and a pre-command echo read as
+        REJECTED (and a fresh PANIC as UNCONFIRMED over a dark rig)."""
         if director is None:
             return None
-        f = director.snapshot()
+        f = (director.snapshot_live()
+             if live and hasattr(director, "snapshot_live")
+             else director.snapshot())
         return {
             "look": f.look,
             "palette": f.palette,
@@ -1944,6 +1953,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "laser_active": dmx_show.current_cue() if dmx_show else None,
             "laser_armed": bool(f.laser_armed),
             "grand_master": round(float(f.grand_master), 4),
+            # The operator's own master, before the ceremony's room_dim: the
+            # dashboard fader reads AND writes this one unit (echoing the
+            # effective master into a control that writes the operator master
+            # ratcheted the room down on every mid-ceremony touch).
+            "operator_master": round(float(getattr(f, "operator_master",
+                                                   f.grand_master)), 4),
             "blackout": bool(f.blackout),
             "phrase_count": int(f.phrase_count),
             "bar_count": int(f.bar_count),
@@ -1961,6 +1976,13 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "profile": str(getattr(f, "profile", "default")),
             "night_arc": round(float(getattr(f, "night_arc", 0.5)), 3),
             "room_dim": round(float(getattr(f, "room_dim", 1.0)), 3),
+            # False = the song-ID thread was never wired (SONGLOCK_ENABLED
+            # off, or wiring failed). The dashboard's hasSongFields honours
+            # it, so pulling the big red switch takes the NOW PLAYING strip
+            # down instead of leaving a permanently-LOST readout (SHOW.md
+            # §5.2: "no strip means no song brain").
+            "songlock": (bool(director.has_songlock())
+                         if hasattr(director, "has_songlock") else True),
         }
 
     def show_full() -> Optional[dict]:
@@ -1972,10 +1994,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
 
     def show_reply(ok: bool, error: str = "") -> dict:
         """Every /show/* answer carries the resulting state, so a dashboard
-        never has to guess whether its click landed. A rejected name (the
+        never has to guess whether its click landed. Built LIVE (see
+        show_state) — the published frame lags the setter by up to one tick,
+        and this reply is the setter's acknowledgement. A rejected name (the
         Director's setters return False on unknown ones) is an explicit error
         rather than a silent no-op."""
-        r: dict = {"ok": bool(ok), "show": show_state()}
+        r: dict = {"ok": bool(ok), "show": show_state(live=True)}
         if not ok and error:
             r["error"] = error
         return r

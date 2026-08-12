@@ -495,6 +495,7 @@ class _MoverProgram(Scene):
         self._snap_i = 0               # dark snaps seen (colour cadence)
         self._strobe_used = 0.0        # local per-song strobe metering (s)
         self._strobe_song = ""
+        self._strobe_grant_bar = -10   # soft stop: bar of the last grant
         self._gasp = False             # the Director's all-dark beat
         self._converge = 0.0           # 0..1 ceremony glide toward FOCUS
         self._trench_floor = 1.0       # floor-line strip multiplier
@@ -703,7 +704,11 @@ class _MoverProgram(Scene):
                 hz_cap = 10.0
             rate = min(rate, hz_cap / per)
         if 0.0 <= f.strobe_left < 1e-3:
-            return 0.0                    # Director says the song is spent
+            # Director says the song's budget is spent. SOFT stop: a strobe
+            # already granted this bar finishes its bar (a hard mid-gesture
+            # cut reads as a fault); nothing new starts.
+            if self._strobe_grant_bar != int(f.bar_count):
+                return 0.0
         try:
             budget = float(self._knobs.get("strobe_budget_s", -1.0))
         except (TypeError, ValueError):
@@ -714,6 +719,7 @@ class _MoverProgram(Scene):
             if self._strobe_used >= budget:
                 return 0.0
             self._strobe_used += _dt(ctx)
+        self._strobe_grant_bar = int(f.bar_count)
         return rate
 
     # ── v3 ceremony (SONGBRAIN 3 timeline, R4 rank 1) ─────────────────

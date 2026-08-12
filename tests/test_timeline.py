@@ -24,6 +24,16 @@ the published ShowFrames are audited:
            2, and the gasp (1/song) fires exactly once.
   group 6  wled_builtin gate: no ceremony of any kind (and no scheduled
            slam) while the ceiling runs WLED's own effects.
+  group 7  operator drop vs ceremony: a manual drop ABSORBS an armed
+           ceremony (full-bright hit, no re-fired slam); an abort between
+           slam scheduling and firing RELEASES the analyzer-drop
+           suppression window; a fired slam suppresses late reactive
+           echoes for its whole envelope, and no longer.
+  group 8  per-song state: the moment spacing mark, a latched sustain
+           plateau, artifact-less locks (inert, conf 0) and the title
+           fallback all reset/behave per song.
+  group 9  octave reconciliation: a half-time live grid is folded onto the
+           artifact's octave before it schedules slams or sizes the gasp.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_timeline.py
 """
@@ -107,7 +117,7 @@ def audio(now: float, t0: float, *, bpm: float = BPM, level: float = 120.0,
 # ── Fake artifacts ─────────────────────────────────────────────────────
 def fake_artifacts(drop_beats, *, profile: str = "dubstep_bass",
                    section_after: int = 64, n_beats: int = 1400,
-                   ceremony: int = 3):
+                   ceremony: int = 3, moments=()):
     """songbrain.json + showplan.json shaped like the real ones (see
     training_data/*/): a linear 120 BPM grid (beat = 2*t), one drop section
     boundary `section_after` beats after each slam (the sustain's known end),
@@ -142,7 +152,8 @@ def fake_artifacts(drop_beats, *, profile: str = "dubstep_bass",
         "sections": sections,
         "drops": [{"beat": b, "ceremony": ceremony, "reveal": "unison_pop",
                    "gasp_planned": ceremony >= 3} for b in drop_beats],
-        "moments": [],
+        "moments": [{"name": n, "beat": b, "bars": bars}
+                    for n, b, bars in moments],
         "budgets": {"strobe_budget_s": 10.0, "gasp_max_per_song": 1,
                     "moment_min_beats": 32},
     }
@@ -153,9 +164,11 @@ class FakeLock:
     """The Director-facing SongLock protocol: view(now) -> SongLockView.
     Position advances linearly with the injected clock (scale 1.0)."""
 
-    def __init__(self, songbrain, showplan, t0_wall: float, pos0_s: float):
+    def __init__(self, songbrain, showplan, t0_wall: float, pos0_s: float,
+                 song: str = SONG, title: str = TITLE):
         self.sb, self.sp = songbrain, showplan
         self.t0, self.pos0 = t0_wall, pos0_s
+        self.song, self.title = song, title
         self.state = "LOCKED"
         self.conf = 0.95
         self.confirm_age = 0.5
@@ -164,7 +177,8 @@ class FakeLock:
         if self.state in ("SEARCHING", "LOST"):
             return SongLockView(state=self.state)
         return SongLockView(
-            state=self.state, song_id=SONG, title=TITLE, conf=self.conf,
+            state=self.state, song_id=self.song, title=self.title,
+            conf=self.conf,
             pos_s=self.pos0 + (now - self.t0), scale=1.0,
             confirm_age_s=self.confirm_age,
             songbrain=self.sb, showplan=self.sp)
@@ -474,19 +488,229 @@ def group_6(g: Group) -> None:
             "no scheduled slam either — the drop stays v2-reactive")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 7 — operator drop vs ceremony; suppression-window lifecycle
+# ══════════════════════════════════════════════════════════════════════
+def group_7(g: Group) -> None:
+    # 7a: the manual drop ABSORBS an armed ceremony — the gasp/trench must
+    # not dim or black out the drop the operator just fired, and the
+    # scheduled slam must not re-trigger the envelope afterwards.
+    t0 = time.perf_counter()
+    drop_beat = 256
+    sb, sp = fake_artifacts([drop_beat])
+    lock = FakeLock(sb, sp, t0, pos0_s=88.0)
+    d = make_director(lock)
+    slam_wall = t0 + (drop_beat / 2.0 - 88.0)
+
+    fired = [0.0]
+
+    def punch(now, row):
+        _, f, stage = row
+        if fired[0] == 0.0 and stage == "gasp":
+            with d._lock:
+                d._manual_drop_t = now     # the operator hits D mid-gasp
+            fired[0] = now
+
+    rows = run(d, t0, 55.0, on_tick=punch)
+    if g.check(fired[0] > 0.0, "the gasp never happened (harness broken)"):
+        after = [(now, f, s) for now, f, s in rows if now > fired[0]]
+        f1 = after[0][1]
+        g.check(f1.drop_count == 1 and f1.drop_phase == "hit",
+                "manual drop fired the envelope (count %d, phase %r)"
+                % (f1.drop_count, f1.drop_phase))
+        g.check(f1.room_dim == 1.0 and f1.grand_master == 1.0,
+                "manual hit is FULL, not gasped (dim %.2f, master %.2f)"
+                % (f1.room_dim, f1.grand_master))
+        g.check(f1.drop_ceremony == 0 and after[0][2] == "",
+                "ceremony absorbed (level %d, stage %r)"
+                % (f1.drop_ceremony, after[0][2]))
+        g.check(all(f.drop_count == 1 for _, f, _ in after),
+                "the scheduled slam never re-fires the absorbed drop "
+                "(final count %d)" % after[-1][1].drop_count)
+
+    # 7b: an abort BETWEEN slam scheduling and firing releases the analyzer-
+    # drop suppression window — the real drop's late reactive echo must
+    # still drive the room instead of being swallowed for 8 s.
+    t0 = time.perf_counter() + 1000.0
+    sb, sp = fake_artifacts([drop_beat])
+    lock = FakeLock(sb, sp, t0, pos0_s=88.0)
+    d = make_director(lock)
+    slam_wall = t0 + (drop_beat / 2.0 - 88.0)
+    aborted = [0.0]
+    echo_at = slam_wall + 4.0            # inside R5's 3-10 s late-fire range
+
+    def kill_late(now):
+        if aborted[0] == 0.0 and d._cer_slam_t > 0.0:
+            lock.conf = 0.4              # DJ blend sags under ABORT_CONF
+            aborted[0] = now
+        return audio(now, t0,
+                     drop_t=(echo_at if now >= echo_at else 0.0))
+
+    rows = run(d, t0, 60.0, state_fn=kill_late)
+    if g.check(0.0 < aborted[0] < slam_wall,
+               "abort landed before the slam (harness)"):
+        g.check(rows[-1][1].drop_count == 1,
+                "aborted ceremony releases the suppression window: the "
+                "analyzer echo still fires the drop (count %d)"
+                % rows[-1][1].drop_count)
+        g.check(max(f.drop_env for _, f, _ in rows) > 0.9,
+                "the echoed drop drives a full envelope")
+
+    # 7c: a slam that DID fire owns its whole envelope — a late reactive
+    # echo mid-sustain must not re-latch it, but one after the envelope ends
+    # is a new drop again.
+    t0 = time.perf_counter() + 2000.0
+    sb, sp = fake_artifacts([drop_beat])          # sustain ends slam + 32 s
+    lock = FakeLock(sb, sp, t0, pos0_s=88.0)
+    d = make_director(lock)
+    slam_wall = t0 + (drop_beat / 2.0 - 88.0)
+    echo1, echo2 = slam_wall + 12.0, slam_wall + 46.0
+
+    def echoes(now):
+        drop_t = 0.0
+        if now >= echo2:
+            drop_t = echo2
+        elif now >= echo1:
+            drop_t = echo1
+        return audio(now, t0, drop_t=drop_t)
+
+    rows = run(d, t0, 90.0, state_fn=echoes)
+    at_echo1 = min(rows, key=lambda r: abs(r[0] - (echo1 + 0.1)))[1]
+    g.check(at_echo1.drop_count == 1 and at_echo1.drop_phase == "sustain",
+            "mid-sustain echo suppressed past the fixed 8 s window "
+            "(count %d, phase %r)"
+            % (at_echo1.drop_count, at_echo1.drop_phase))
+    g.check(rows[-1][1].drop_count == 2,
+            "an echo after the envelope ended is a new drop (count %d)"
+            % rows[-1][1].drop_count)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 8 — per-song state: moments, sustain, artifact-less locks, titles
+# ══════════════════════════════════════════════════════════════════════
+def group_8(g: Group) -> None:
+    # 8a: the moment spacing mark resets on a song change — song B's early
+    # moment must fire even though song A's fired at a higher beat index.
+    t0 = time.perf_counter()
+    sbA, spA = fake_artifacts([1200], moments=[("heartbeat", 306, 2)])
+    lock = FakeLock(sbA, spA, t0, pos0_s=145.0)   # beat 290, mark at 306
+    d = make_director(lock)
+    rows = run(d, t0, 15.0)
+    g.check(any(f.moment == "heartbeat" for _, f, _ in rows),
+            "song A's moment fired (harness)")
+
+    sbB, spB = fake_artifacts([1200], moments=[("room_wave", 41, 2)])
+    sbB["song_key"] = "fakesong02"
+    now = rows[-1][0] + DT
+    lock.sb, lock.sp = sbB, spB
+    lock.song = "fakesong02"
+    lock.t0, lock.pos0 = now, 12.0                # beat 24, mark at 41
+    rows = run(d, now, 15.0)
+    g.check(any(f.moment == "room_wave" for _, f, _ in rows),
+            "song B's early moment fires — the spacing mark reset with the "
+            "song instead of ratcheting across the set")
+    g.check(rows[0][1].moment == "",
+            "song A's running moment does not bleed into song B")
+
+    # 8b: a sustain plateau latched for song A's section end ENDS when song
+    # B locks — the plateau must not run on under the next track.
+    t0 = time.perf_counter() + 1000.0
+    sbA, spA = fake_artifacts([256])              # sustain ends slam + 32 s
+    lock = FakeLock(sbA, spA, t0, pos0_s=88.0)
+    d = make_director(lock)
+    slam_wall = t0 + (256 / 2.0 - 88.0)
+    rows = run(d, t0, 50.0)                       # slam + 10 s, mid-plateau
+    g.check(rows[-1][1].drop_phase == "sustain",
+            "mid-plateau at slam+10 s (harness; phase %r)"
+            % rows[-1][1].drop_phase)
+    now = rows[-1][0] + DT
+    sbB, spB = fake_artifacts([1200])
+    sbB["song_key"] = "fakesong02"
+    lock.sb, lock.sp, lock.song = sbB, spB, "fakesong02"
+    lock.t0, lock.pos0 = now, 5.0
+    rows = run(d, now, 2.0)
+    g.check(all(f.drop_phase != "sustain" for _, f, _ in rows[5:]),
+            "song A's plateau ends when song B locks (still %r at +%.1f s)"
+            % (rows[-1][1].drop_phase, rows[-1][0] - slam_wall))
+
+    # 8c: a lock with NO artifacts publishes an inert timeline (conf 0), not
+    # LOCKED/0.95 over a layer that can never arm anything.
+    t0 = time.perf_counter() + 2000.0
+    lock = FakeLock(None, None, t0, pos0_s=10.0)
+    d = make_director(lock)
+    rows = run(d, t0, 5.0)
+    f = rows[-1][1]
+    g.check(all(r[1].timeline_conf == 0.0 for r in rows),
+            "artifact-less lock keeps timeline_conf at 0 (got %.2f)"
+            % f.timeline_conf)
+    g.check(f.song_id is None and f.song_title == ""
+            and f.drop_ceremony == 0 and f.bars_to_drop == -1.0,
+            "artifact-less lock renders the inert v2 defaults")
+
+    # 8d: with artifacts that carry no name, the frame's title falls back to
+    # the SongLockView title (the WAV stem), never the 16-hex content key.
+    t0 = time.perf_counter() + 3000.0
+    sb, sp = fake_artifacts([256])
+    sb.pop("name", None)
+    sp.pop("name", None)
+    lock = FakeLock(sb, sp, t0, pos0_s=88.0)
+    d = make_director(lock)
+    rows = run(d, t0, 2.0)
+    g.check(rows[-1][1].song_title == TITLE,
+            "song_title falls back to the lock's resolved title (got %r)"
+            % rows[-1][1].song_title)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 9 — octave reconciliation: half-time live grid, library-beat slam
+# ══════════════════════════════════════════════════════════════════════
+def group_9(g: Group) -> None:
+    """The live BeatClock locks the HALF-TIME pulse (60 BPM against the
+    artifact's 120): slam scheduling multiplies LIBRARY beats by the beat
+    period, so the period must be folded onto the artifact's octave or the
+    slam lands ~half a live beat late and the gasp runs two real beats."""
+    t0 = time.perf_counter()
+    drop_beat = 256
+    sb, sp = fake_artifacts([drop_beat])
+    lock = FakeLock(sb, sp, t0, pos0_s=88.0)
+    d = make_director(lock)
+    slam_wall = t0 + (drop_beat / 2.0 - 88.0)
+
+    rows = run(d, t0, 50.0, state_fn=lambda now: audio(now, t0, bpm=60.0))
+
+    slams = [r for a, r in zip(rows, rows[1:])
+             if r[1].drop_count != a[1].drop_count]
+    if g.check(len(slams) == 1, "expected exactly 1 slam, saw %d" % len(slams)):
+        err_ms = (slams[0][1].last_drop_t - slam_wall) * 1e3
+        g.check(abs(err_ms) <= 2 * DT * 1e3 + 1.0,
+                "slam on the LIBRARY grid despite the half-time live lock "
+                "(err %.0f ms; unreconciled would be ~+625 ms)" % err_ms)
+    gnow, gf = first_with_stage(rows, "gasp")
+    if g.check(gf is not None, "THE GASP never happened"):
+        g.check(0.0 <= slam_wall - gnow <= BEAT_S + 2 * DT,
+                "gasp lasts one LIBRARY beat, not two live-lock beats "
+                "(%.0f ms early)" % ((slam_wall - gnow) * 1000.0))
+
+
 def main() -> int:
     groups = [Group(1, "full ceremony: trench -> gasp -> slam -> sustain"),
               Group(2, "gasp gate: conf 0.8 = level 2, no gasp"),
               Group(3, "abort: 1-bar ease back to cruise"),
               Group(4, "v2 identity at timeline_conf 0"),
               Group(5, "novelty budgets degrade ceremony"),
-              Group(6, "wled_builtin refuses ceremonies")]
+              Group(6, "wled_builtin refuses ceremonies"),
+              Group(7, "operator drop absorbs ceremony; suppression window"),
+              Group(8, "per-song resets: moments, sustain, artifacts, title"),
+              Group(9, "octave reconciliation (half-time live grid)")]
     group_1(groups[0])
     group_2(groups[1])
     group_3(groups[2])
     group_4(groups[3])
     group_5(groups[4])
     group_6(groups[5])
+    group_7(groups[6])
+    group_8(groups[7])
+    group_9(groups[8])
     ok = True
     for grp in groups:
         ok = grp.report() and ok

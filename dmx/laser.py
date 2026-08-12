@@ -227,11 +227,21 @@ class ZQ03251Laser:
         """CH1 = ON_VALUE iff the cue asked AND this fixture is cleared to emit."""
         self.ch[self.SWITCH] = self.ON_VALUE if (emitting and self.emit_ok) else 0
 
+    # Integrated gate phase (see strobe): survives rate changes smoothly.
+    _sphase = 0.0
+    _stime = -1.0
+
     def strobe(self, hz: float, now: float) -> bool:
         """Gate-strobe CH1 at `hz` (capped at LASER_STROBE_MAX_HZ). Phase is
-        derived from the timestamp rather than a frame counter, so this is
-        immune to jitter and to frames the consumer never sees. Returns whether
-        this frame is an ON frame."""
+        INTEGRATED from the timestamps rather than read as (now * hz) % 1:
+        with an absolute-phase gate, any rate change (a BPM wobble reaching a
+        beat-derived gate rate) teleports the phase by now·Δhz — at a wall
+        clock hundreds of kiloseconds in, that is a coin flip per frame, and
+        a flapping grid made CH1 chatter at 10+ edges/s. Integration bends
+        the gate instead. A gap of more than a second re-anchors ON (a fresh
+        gate starts with light — it is an arrival). Still immune to jitter
+        and to frames the consumer never sees. Returns whether this frame is
+        an ON frame."""
         try:
             rate = float(hz)
         except (TypeError, ValueError):
@@ -250,7 +260,12 @@ class ZQ03251Laser:
             t = float(now)
         except (TypeError, ValueError):
             t = 0.0
-        emit = ((t * rate) % 1.0) < 0.5
+        if self._stime < 0.0 or t < self._stime or t - self._stime > 1.0:
+            self._sphase = 0.0
+        else:
+            self._sphase = (self._sphase + (t - self._stime) * rate) % 1.0
+        self._stime = t
+        emit = self._sphase < 0.5
         self.on(emit)
         return emit
 
@@ -520,10 +535,21 @@ class LaserCue:
     _ov_size = 1.0                # size pop (room_wave / unison_hit answer)
     _sb_used = 0.0                # local per-song strobe metering (seconds)
     _sb_song = ""
+    _sb_grant_bar = -10           # soft stop: the bar the last grant landed in
 
     def enter(self, ctx) -> None:
         """Called once when the cue becomes active."""
         self._sync(ctx)
+        # Local strobe meter: the belt under the Director's published
+        # per-song budget (frame.strobe_budget_left, the room authority).
+        # Reset on activation, mirroring the movers' _init_state: keyed on
+        # song_id alone it never reset while UNLOCKED (song_id None reads
+        # back as "", identical to the class default), so a handful of
+        # unlocked drops exhausted it permanently and drop_burst rendered a
+        # steady beam instead of the gate strobe for the rest of the night.
+        self._sb_used = 0.0
+        self._sb_song = str(_frame(ctx, "song_id", "") or "")
+        self._sb_grant_bar = -10
 
     # ── v3 overlays (SONGBRAIN 5.5) — call once at the top of render() ──
     def _overlay(self, ctx) -> None:
@@ -582,7 +608,11 @@ class LaserCue:
         except (TypeError, ValueError):
             left = -1.0
         if 0.0 <= left < 1e-3:
-            return 0.0                    # Director says the song is spent
+            # Director says the song's budget is spent. SOFT stop: a strobe
+            # already granted this bar finishes its bar (a hard mid-gesture
+            # cut reads as a fault); nothing new starts.
+            if self._sb_grant_bar != _bar_index(ctx):
+                return 0.0
         try:
             budget = float(k.get("strobe_budget_s", -1.0))
         except (TypeError, ValueError):
@@ -594,6 +624,7 @@ class LaserCue:
             if self._sb_used >= budget:
                 return 0.0
             self._sb_used += _dt(ctx)
+        self._sb_grant_bar = _bar_index(ctx)
         return hz
 
     def render(self, ctx) -> None:
