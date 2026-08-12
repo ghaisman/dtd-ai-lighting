@@ -4,25 +4,36 @@ dmx.mover_programs — what the line of heads does while the Director conducts.
 scenes.py is a cue list: buttons an operator presses. These are the automatic
 looks the show director selects from musical structure, so they read
 `ctx.show` (the Director's ShowFrame) instead of poking at raw audio — that is
-the whole point of the Director: LEDs, movers and lasers agree on ONE beat, one
-phrase clock and one drop envelope, and the room hits together.
+the whole point of the Director: LEDs, movers and lasers agree on ONE beat,
+one phrase clock and one drop envelope, and the room hits together.
 
-Design language, because the rig is a LINE of 8 beams over the booth
-(index 0 = leftmost; the centre of the room falls between heads 3 and 4):
+This is the v2 motion language (CHOREOGRAPHY.md). v1 moved the heads fast and
+small — beat-rate wiggle the slew limiter clipped into a buzz around the pose.
+v2 is the inverse, the professional grammar:
 
-  * symmetry first — heads mirror around the centre pair, so a fan opens like
-    a fan instead of drifting off to one side of the room.
-  * waves travel ALONG the line (a phase offset per head). It is the only
-    thing that makes eight identical beams read as one instrument.
-  * formations change on PHRASES, accents land on BEATS. A fan opens across
-    exactly one phrase (via phrase_pos) so the move resolves where the music
-    does; LFO rates are one cycle per N bars locked to bpm, and are integrated
-    as phase rather than computed from now*hz, so a wobbling tempo estimate
-    slides the motion instead of teleporting the beams.
-  * tilt stays in the mid arc: over the crowd, not in their eyes, not lost in
-    the ceiling.
-  * strobe is rationed — the drop burst and the last bar of a build, nothing
-    else — and rates are capped well under the 10 Hz house rule.
+    Position moves slow and big, or it moves dark. Intensity, colour and
+    strobe do the fast dancing. Stillness is a look, not a failure.
+
+How that is built here:
+
+  * a POSE VOCABULARY — WALL / FAN / FAN_TIGHT / CROSS / CROWN / FOCUS / SKY —
+    each a function of (i, n) sized by _spread, mirror-symmetric around the
+    line's centre, so the formations mean the same thing on 8 heads or on 12
+    the day the middle four arrive;
+  * every lit position command goes through _aim(), which limits it to
+    LIT_RATE_PER_S (0.5 arc/s — a third of the slew budget) using ctx.dt, so
+    authored motion renders exactly as authored, never clipped, at any fps;
+  * anything faster moves DARK: _DarkSnap is the dark-move rule as machinery —
+    dimmer 0 for 0.35–0.5 s, ONE snap=True jump frame, then a reveal (unison
+    pop, L→R ripple, centre-out bloom, odd/even) staggered in seconds, never
+    frames;
+  * formation changes land on phrase (groove) or bar (peak/impact) boundaries;
+    with no trusted grid they fall back to the 2 s timer the doc prescribes;
+  * the musicality lives in INTENSITY: a travelling dimmer wave, per-beat
+    odd/even melts, centre-out blooms, white runner blips. Colour changes only
+    inside dark frames or on phrase downbeats; palette is the base, "white" is
+    the accent; strobe exists in the build's final half-bar and the drop burst
+    ONLY, capped under the house rate.
 
 Signal discipline (same rule as scenes.py, applied harder): never one-frame
 booleans. Beat accents come from `beat_count` changing, with `pulse_count` as
@@ -50,7 +61,13 @@ log = logging.getLogger("moverprog")
 TILT_FLOOR = 0.30          # below this the beams hit the booth / faces
 TILT_CEIL = 0.88           # above this they are just painting the ceiling
 STROBE_MAX = 0.5           # conservative: ~<10 Hz on these fixture curves
-BLOOM_RIPPLE_S = 0.09      # centre pair → outermost head impulse delay
+LIT_RATE_PER_S = 0.5       # arc/s ceiling for continuously-lit position moves
+                           # (~1/3 of MH_MAX_SLEW_PER_S, so authored motion is
+                           # never the thing the slew clamp has to rescue)
+DARK_MOVE_S = 0.40         # darkness before a snap (doc band: 0.35–0.5 s)
+POSE_TIMER_S = 2.0         # pose-change fallback cadence, untrusted grid
+BLOOM_STEP_S = 0.045       # centre → out stagger per head PAIR (seconds)
+REVEAL_RAMP_S = 0.08       # a reveal is a pop, not a fade
 
 
 def _clip01(v: float) -> float:
@@ -90,6 +107,12 @@ def _dist(i: int, n: int) -> float:
     return abs(_spread(i, n)) * 2.0
 
 
+def _pair(i: int, n: int) -> int:
+    """Pair index counted OUT from the centre: the middle pair is 0, the
+    outermost pair is n//2 - 1. Blooms and runners walk this."""
+    return int(abs(i - (n - 1) / 2.0))
+
+
 def _tilt(v: float) -> float:
     """Clamp into the arc that actually lands on the crowd."""
     return TILT_FLOOR if v < TILT_FLOOR else TILT_CEIL if v > TILT_CEIL else v
@@ -127,6 +150,98 @@ def _level(ctx) -> float:
 
 def _peak_energy() -> float:
     return float(getattr(cfg, "ENERGY_PEAK_THRESHOLD", 0.65))
+
+
+# ── Pose vocabulary (CHOREOGRAPHY.md section 2) ───────────────────────
+# Each pose is (i, n) -> (pan, tilt), mirror-symmetric around the centre via
+# the signed _spread, so the same table drives any head count. Coefficients
+# keep the widest look INSIDE the calibrated arc (outer head at 0.5 ± 0.425):
+# ask for more and set_pan clips heads onto the mechanical stops together.
+
+def _wall(i: int, n: int) -> tuple:
+    return 0.5 + _spread(i, n) * 0.15, 0.62
+
+
+def _fan(i: int, n: int) -> tuple:
+    return 0.5 + _spread(i, n) * 0.85, 0.58
+
+
+def _fan_tight(i: int, n: int) -> tuple:
+    return 0.5 + _spread(i, n) * 0.55, 0.58
+
+
+def _cross(i: int, n: int, sign: float = 1.0) -> tuple:
+    """Odd heads aim one way, even the other — beams cross over the floor.
+    `sign` flips the direction (crossover snaps it every 4 bars)."""
+    return 0.5 + sign * (0.35 if i % 2 else -0.35), 0.55
+
+
+def _crown(i: int, n: int, invert: bool = False) -> tuple:
+    hi = (i % 2 == 1) != bool(invert)
+    return 0.5 + _spread(i, n) * 0.50, 0.78 if hi else 0.44
+
+
+def _focus(i: int, n: int) -> tuple:
+    return 0.5 - _spread(i, n) * 0.12, 0.66     # converged, just past centre
+
+
+def _sky(i: int, n: int) -> tuple:
+    return 0.5 + _spread(i, n) * 0.40, 0.84
+
+
+# ── Dark-move machinery ───────────────────────────────────────────────
+def _reveal_delay(style: str, i: int, n: int, step_s: float) -> float:
+    """Per-head delay after the jump — the four reveals from the doc."""
+    if style == "lr":
+        return i * step_s                       # L → R ripple
+    if style == "center":
+        return _pair(i, n) * step_s             # centre-out bloom
+    if style == "oddeven":
+        return 0.0 if i % 2 == 0 else 4.0 * step_s
+    return 0.0                                  # unison pop
+
+
+class _DarkSnap:
+    """The dark-move rule as a tiny state machine, one per program instance.
+
+    start() begins the darkness; update() returns True exactly ONCE — the jump
+    frame, where the program swaps its pose and passes snap=True to _aim();
+    gate() is the per-head dimmer multiplier: 0.0 while dark, the reveal's
+    staggered pop afterwards, 1.0 in steady state. Colour steps belong on the
+    jump frame too — the wheel turns while nobody can see it."""
+
+    def __init__(self) -> None:
+        self._t0 = -1e9
+        self._jump_t = -1e9
+        self._dark_s = DARK_MOVE_S
+        self._jumped = True
+        self.reveal = "unison"
+        self.step_s = 0.04
+
+    def start(self, now: float, reveal: str = "unison",
+              dark_s: float = DARK_MOVE_S, step_s: float = 0.04) -> None:
+        self._t0 = now
+        self._dark_s = max(0.35, min(0.5, float(dark_s)))
+        self._jumped = False
+        self.reveal, self.step_s = reveal, step_s
+
+    def update(self, now: float) -> bool:
+        """Advance; True on the single frame the position may jump."""
+        if self._jumped:
+            return False
+        if now - self._t0 >= self._dark_s:
+            self._jumped = True
+            self._jump_t = now
+            return True
+        return False
+
+    def gate(self, i: int, n: int, now: float) -> float:
+        if not self._jumped:
+            return 0.0                          # the dark window
+        age = now - self._jump_t - _reveal_delay(self.reveal, i, n, self.step_s)
+        if age <= 0.0:
+            return 0.0
+        return min(1.0, age / REVEAL_RAMP_S)
 
 
 # ── Palette bridge ────────────────────────────────────────────────────
@@ -194,8 +309,10 @@ def _bars_hz(f: _Frame, bars: float) -> float:
 # ──────────────────────────────────────────────────────────────────────
 class _MoverProgram(Scene):
     """Shared machinery: bpm-locked phase integrators, beat/pulse edge
-    tracking (with the pulse fallback), per-head envelopes sized to whatever
-    is patched, and the ShowFrame fallback. Subclasses write render() only.
+    tracking (with the pulse fallback), the lit-motion governor (_aim), the
+    dark-snap state machine, boundary-quantized pose timing, per-head
+    envelopes sized to whatever is patched, and the ShowFrame fallback.
+    Subclasses write render() (and extend _init_state for their own knobs).
 
     Zone-agnostic on purpose: everything walks ctx.heads in patch order, so if
     the middle 4 are ever enabled the waves simply get longer.
@@ -209,15 +326,17 @@ class _MoverProgram(Scene):
     def _init_state(self) -> None:
         self._ph: dict = {}            # integrated phases, keyed by role
         self._env: list = []           # per-head envelopes (sized lazily)
+        self._cmd: list = []           # per-head last COMMANDED (pan, tilt)
+        self._snap_fx = _DarkSnap()    # the dark-move machinery
+        self._pose_mark = None         # (phrase, bar, t) of the last pose move
         self._beat_seen = None         # adopted on the first rendered frame,
         self._pulse_seen = None        #   so entering never fakes an accent
-        self._phrase_seen = None
         self._accent = False           # this frame only — never read elsewhere
         self._accent_i = 0             # monotonic: survives missed frames
         self._last_accent_t = -1e9
         self._ripple_t = -1e9
         self._ripple_v = 0.0
-        self._opening = True
+        self._pulse_env = 0.0          # scalar unison pulse (drop tail)
         # Fallback clocks, used only when no ShowFrame is attached.
         self._fb_pulse_t = 0.0
         self._fb_pulse_n = 0
@@ -341,6 +460,62 @@ class _MoverProgram(Scene):
             self._last_accent_t = _now(ctx)
         return f
 
+    # ── The lit-motion governor ───────────────────────────────────────
+    def _aim(self, ctx, h, i: int, n: int, pan: float, tilt: float,
+             snap: bool = False) -> None:
+        """The ONE door every position command walks through.
+
+        Lit motion is limited to LIT_RATE_PER_S against what THIS program last
+        commanded, derived from ctx.dt — so authored motion always fits inside
+        the fixture's slew budget and renders exactly as written, at 40 fps or
+        any other. snap=True (a dark-move jump, a drop hit) bypasses the
+        governor AND marks the head's snap flag so finalize() lets it through.
+        Tilt is clamped to the crowd-safe band before anything else."""
+        pan, tilt = _clip01(pan), _tilt(tilt)
+        if len(self._cmd) != n:
+            self._cmd = [None] * n
+        prev = self._cmd[i]
+        if snap:
+            h.snap = True
+        elif prev is not None:
+            lim = LIT_RATE_PER_S * _dt(ctx)
+            dp, dtl = pan - prev[0], tilt - prev[1]
+            if dp > lim:
+                pan = prev[0] + lim
+            elif dp < -lim:
+                pan = prev[0] - lim
+            if dtl > lim:
+                tilt = prev[1] + lim
+            elif dtl < -lim:
+                tilt = prev[1] - lim
+        self._cmd[i] = (pan, tilt)
+        h.set_pan(pan)
+        h.set_tilt(tilt)
+
+    # ── Pose timing ───────────────────────────────────────────────────
+    def _pose_due(self, ctx, f: _Frame, *, bar_every=None,
+                  timer_s: float = POSE_TIMER_S) -> bool:
+        """True when a formation change should LAND: on the phrase boundary
+        (groove) or every `bar_every` bars (peak/impact) while the grid is
+        trusted; on the doc's 2 s timer when it is not. The first call only
+        adopts the clocks — entering a program never snaps it."""
+        now = _now(ctx)
+        if self._pose_mark is None:
+            self._pose_mark = (f.phrase_count, f.bar_count, now)
+            return False
+        p0, b0, t0 = self._pose_mark
+        if f.phrase_count < p0 or f.bar_count < b0:   # Director restarted
+            self._pose_mark = (f.phrase_count, f.bar_count, now)
+            return False
+        if f.beat_reliable:
+            due = (f.bar_count - b0 >= int(bar_every) if bar_every is not None
+                   else f.phrase_count != p0)
+        else:
+            due = now - t0 >= timer_s
+        if due:
+            self._pose_mark = (f.phrase_count, f.bar_count, now)
+        return due
+
     # ── Motion + envelope helpers ─────────────────────────────────────
     def _phase(self, ctx, f: _Frame, key: str, bars: float) -> float:
         """Integrated 0..1 phase for one cycle per `bars` bars. Integrating
@@ -350,25 +525,24 @@ class _MoverProgram(Scene):
         self._ph[key] = p
         return p
 
+    def _phase_s(self, ctx, key: str, period_s: float) -> float:
+        """Integrated 0..1 phase with a WALL-CLOCK period, for the layers the
+        doc sizes in seconds (a 60 s idle sway, a 30 s breakdown glide)."""
+        p = (self._ph.get(key, 0.0) + _dt(ctx) / max(1e-3, period_s)) % 1.0
+        self._ph[key] = p
+        return p
+
     def _envs(self, n: int) -> list:
         if len(self._env) != n:
             self._env = [0.0] * n
         return self._env
 
-    def _decay_env(self, ctx, n: int, tau: float) -> list:
-        """Per-head envelopes decayed for this frame; callers poke 1.0 into the
-        heads an accent should light."""
-        env = self._envs(n)
-        k = math.exp(-_dt(ctx) / max(1e-3, tau))
-        for i in range(n):
-            env[i] *= k
-        return env
-
     def _ripple(self, ctx, n: int, tau: float, trigger: bool,
-                strength: float = 1.0, spread_s: float = BLOOM_RIPPLE_S) -> list:
-        """Impulse that starts at the centre pair and walks out to the ends.
-        Analytic (age-based) rather than per-frame stepping, so it is identical
-        at 40 Hz and 200 Hz and survives overlapping accents."""
+                strength: float = 1.0, step_s: float = BLOOM_STEP_S) -> list:
+        """Impulse that starts at the centre pair and walks out one PAIR every
+        step_s seconds. Analytic (age-based) rather than per-frame stepping,
+        so it is identical at 40 Hz and 200 Hz and survives overlapping
+        accents."""
         env = self._envs(n)
         now, dt = _now(ctx), _dt(ctx)
         if trigger:
@@ -376,7 +550,7 @@ class _MoverProgram(Scene):
             self._ripple_v = _clip01(strength)
         k = math.exp(-dt / max(1e-3, tau))
         for i in range(n):
-            age = now - self._ripple_t - _dist(i, n) * spread_s
+            age = now - self._ripple_t - _pair(i, n) * step_s
             target = (self._ripple_v * math.exp(-age / max(1e-3, tau))
                       if age >= 0.0 else 0.0)
             env[i] = max(env[i] * k, min(1.0, target))
@@ -388,10 +562,17 @@ class _MoverProgram(Scene):
 
 # ──────────────────────────────────────────────────────────────────────
 class Drift(_MoverProgram):
-    """Idle and silence. Almost nothing happens, slowly: a 16-bar breath opens
-    and closes the line, a lazy tilt wave rolls across it, dimmers barely
-    alive. This is the look between songs — it must never take attention."""
+    """Idle and silence — WALL, nearly still by design. The whole line sways
+    ±0.06 on a 60 s period, the dimmer breathes 0.05–0.12, and every ~2 min
+    the wall re-strikes itself through a dark snap onto a slightly different
+    centre, so an hour of idle never fossilises. This is the look between
+    songs: it must never take attention."""
     name, label = "drift", "Drift"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._repose_t = None          # adopted on the first rendered frame
+        self._bias = 0.04              # which side of centre the wall leans
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -399,15 +580,24 @@ class Drift(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        breath = _wave(self._phase(ctx, f, "breath", 16.0))
-        roll = self._phase(ctx, f, "roll", 24.0)
-        vol = _level(ctx)
+
+        if self._repose_t is None:
+            self._repose_t = now
+        if now - self._repose_t >= 120.0:        # the ~2 min dark re-pose
+            self._repose_t = now
+            self._snap_fx.start(now, reveal="unison")
+        jump = self._snap_fx.update(now)
+        if jump:
+            self._bias = -self._bias             # the re-pose, inside the dark
+
+        sway = 0.06 * _swing(self._phase_s(ctx, "sway", 60.0))
+        breath = _wave(self._phase_s(ctx, "breath", 9.0))
         for i, h in enumerate(heads):
-            h.set_pan(0.5 + _spread(i, n) * (0.30 + 0.30 * breath))
-            h.set_tilt(_tilt(0.62 + 0.10 * _swing(roll + _pos(i, n) * 0.5)))
-            chase = _wave(roll * 2.0 - _pos(i, n))
-            h.set_dimmer(0.07 + 0.10 * chase + 0.12 * vol)
+            pan, tilt = _wall(i, n)
+            self._aim(ctx, h, i, n, pan + sway + self._bias, tilt, snap=jump)
+            h.set_dimmer((0.05 + 0.07 * breath) * self._snap_fx.gate(i, n, now))
             h.set_color(color)
             h.set_gobo("open")
             h.set_strobe(0.0)
@@ -415,13 +605,21 @@ class Drift(_MoverProgram):
 
 
 class LineWave(_MoverProgram):
-    """The groove signature: a tilt wave travels along the line while the whole
-    line sways in pan. The wave crosses the rig in 2 bars normally and 1 bar
-    once `energy` is past the peak threshold — the director asks for the same
-    program and the music decides whether it is the fast one. Accents light
-    symmetric PAIRS, walking centre→edges, so the beat reads as a chase across
-    the booth rather than a flat flash."""
+    """The groove signature. FAN held while a DIMMER wave travels the line
+    left→right once per bar (crest 1.0, trough 0.25, ~2.5 heads wide — twice
+    per bar past the peak-energy threshold, because intensity is what is
+    allowed to dance fast). Under it, two slow agreements: a tilt seesaw
+    ±0.14 across 8 bars and a whole-line pan sway ±0.10 across 4 bars — the
+    formation leans together, which reads huge because every beam agrees.
+    Phrase turnaround: dark snap between FAN and FAN_TIGHT with the colour
+    step inside the darkness (alternate phrases run the two-tone split:
+    odd heads palette, even heads white at low dim)."""
     name, label = "line_wave", "Line Wave"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._tight = False
+        self._two = False
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -429,39 +627,53 @@ class LineWave(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        low, _mid, _high = _bands(ctx)
-        fast = f.energy >= _peak_energy()
 
-        wave = self._phase(ctx, f, "wave", 1.0 if fast else 2.0)
-        sway = self._phase(ctx, f, "sway", 8.0)
-        env = self._decay_env(ctx, n, 0.45 * _beat_s(f))
-        if self._accent:
-            pairs = max(1, (n + 1) // 2)
-            k = pairs - 1 - (self._accent_i % pairs)   # centre pair first
-            for j in (k, n - 1 - k):
-                if 0 <= j < n:
-                    env[j] = 1.0
+        if self._pose_due(ctx, f):                       # phrase turnaround
+            self._snap_fx.start(now, reveal="lr", step_s=0.04)
+        jump = self._snap_fx.update(now)
+        if jump:
+            self._tight = not self._tight
+            self._two = not self._two            # colour step, inside the dark
+
+        pose = _fan_tight if self._tight else _fan
+        fast = f.energy >= _peak_energy()
+        crest_p = self._phase(ctx, f, "crest", 0.5 if fast else 1.0)
+        seesaw = _swing(self._phase(ctx, f, "seesaw", 8.0))
+        sway = 0.10 * _swing(self._phase(ctx, f, "sway", 4.0))
+        hw = 1.25 / max(1, n - 1)                # half-width: ~2.5 heads total
+        crest = crest_p * (1.0 + 2.0 * hw) - hw  # enters off-left, exits off-right
 
         for i, h in enumerate(heads):
-            ph = wave - _pos(i, n)                    # crest travels left → right
-            h.set_pan(0.5 + _spread(i, n) * 0.55 + 0.12 * _swing(sway))
-            h.set_tilt(_tilt(0.56 + 0.16 * _swing(ph)))
-            h.set_dimmer(0.22 + 0.28 * _wave(ph) + 0.18 * low + 0.42 * env[i])
-            h.set_color(color)
+            pan, tilt = pose(i, n)
+            self._aim(ctx, h, i, n, pan + sway,
+                      tilt + 0.14 * (2.0 * _spread(i, n)) * seesaw, snap=jump)
+            dx = abs(_pos(i, n) - crest)
+            wave = 0.5 + 0.5 * math.cos(math.pi * min(1.0, dx / hw))
+            dim = 0.25 + 0.75 * wave             # trough 0.25, crest 1.0
+            white = self._two and i % 2 == 0
+            if white:
+                dim *= 0.35                      # two-tone: even = white, low
+            h.set_dimmer(dim * self._snap_fx.gate(i, n, now))
+            h.set_color("white" if white else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
 
 
 class Crossover(_MoverProgram):
-    """Beams trade sides: the left half sweeps right, the right half sweeps
-    left, one full exchange every 4 bars (2 at peak energy). The interesting
-    moment is the collapse — halfway through the cycle every head points at
-    the same spot and the line reads as a single column — so the dimmer dips
-    into it and swells back out. Odd/even heads carry opposite tilt offsets so
-    the crossing separates in height instead of smearing into one line."""
+    """CROSS held: odd heads aim one way, even heads the other, the beams
+    trading sides over the floor. The fast dancing is the per-beat odd/even
+    dimmer flip (0.9 / 0.35) EASED over ~80 ms — a melt, not a cut. The only
+    lit motion is a unison tilt drift ±0.08 across 8 bars; every 4 bars the
+    cross direction flips through a dark snap with an L→R ripple reveal."""
     name, label = "crossover", "Crossover"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._dir = 1.0
+        self._mix = 0.5                # eased odd/even flip state, 0..1
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -469,27 +681,25 @@ class Crossover(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        low, _mid, high = _bands(ctx)
 
-        bars = 2.0 if f.energy >= _peak_energy() else 4.0
-        p = self._phase(ctx, f, "cross", bars)
-        swing = math.cos(2.0 * math.pi * p)           # +1 fanned, -1 mirrored
-        open_amt = abs(swing)                         # 0 at the collapse
+        if self._pose_due(ctx, f, bar_every=4):
+            self._snap_fx.start(now, reveal="lr", step_s=0.04)
+        jump = self._snap_fx.update(now)
+        if jump:
+            self._dir = -self._dir
 
-        env = self._decay_env(ctx, n, 0.4 * _beat_s(f))
-        if self._accent:
-            group = self._accent_i % 2                # odd/even call+response
-            for j in range(n):
-                if j % 2 == group:
-                    env[j] = 1.0
+        drift = 0.08 * _swing(self._phase(ctx, f, "drift", 8.0))
+        target = 1.0 if self._accent_i % 2 == 0 else 0.0
+        k = 1.0 - math.exp(-_dt(ctx) / 0.08)     # the ~80 ms melt
+        self._mix += (target - self._mix) * k
 
         for i, h in enumerate(heads):
-            side = 1.0 if (i % 2) else -1.0
-            h.set_pan(0.5 + _spread(i, n) * 0.9 * swing)
-            h.set_tilt(_tilt(0.56 + 0.10 * side * _swing(p)))
-            h.set_dimmer(0.20 + 0.30 * open_amt + 0.15 * low
-                         + 0.10 * high + 0.35 * env[i])
+            pan, tilt = _cross(i, n, self._dir)
+            self._aim(ctx, h, i, n, pan, tilt + drift, snap=jump)
+            m = self._mix if i % 2 == 0 else 1.0 - self._mix
+            h.set_dimmer((0.35 + 0.55 * m) * self._snap_fx.gate(i, n, now))
             h.set_color(color)
             h.set_gobo("open")
             h.set_strobe(0.0)
@@ -497,13 +707,22 @@ class Crossover(_MoverProgram):
 
 
 class PhraseFan(_MoverProgram):
-    """The formation change you can hear coming. The fan opens across exactly
-    ONE phrase and closes across the next, eased so it lands on the phrase
-    boundary and not a beat before. Heads join the move in order of distance
-    from the centre — the middle pair leads, the ends arrive last — and the
-    dimmer follows them out, so the shape itself is the effect. Nothing else
-    moves much; the phrase IS the move."""
+    """The flower. FOCUS opens to FAN across exactly ONE phrase, eased via
+    phrase_pos so the shape resolves where the music does; the dimmer rides
+    energy 0.3–0.9; once per bar a white runner blip walks outward pair by
+    pair; and the phrase wrap is a 0.4 s dark reset back to the closed flower
+    (the room's palette rotates on the same phrase cadence, so the new colour
+    lands inside this darkness when both align). A gentle whole-line sway
+    keeps the flower alive between openings — and keeps the outer heads
+    travelling, which is what makes the opening read as motion and not as a
+    slideshow of two poses."""
     name, label = "phrase_fan", "Phrase Fan"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._runner_t = -1e9
+        self._bar_seen = None
+        self._w = 0.0                  # last commanded opening, for the reset
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -511,43 +730,62 @@ class PhraseFan(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        low, mid, _high = _bands(ctx)
 
-        if self._phrase_seen is None:
-            self._phrase_seen = f.phrase_count
-        elif f.phrase_count != self._phrase_seen:
-            self._phrase_seen = f.phrase_count
-            self._opening = not self._opening         # alternate open / close
+        # The dark reset only fires when there is an open fan to reset — a
+        # parked flower (grid gone, phrase_pos faded to 0) stays still instead
+        # of blinking at nothing every 2 s.
+        if self._pose_due(ctx, f) and self._w > 0.15:
+            self._snap_fx.start(now, reveal="center", step_s=BLOOM_STEP_S,
+                                dark_s=0.4)
+        jump = self._snap_fx.update(now)
 
-        pos = _ease(f.phrase_pos)
-        w = pos if self._opening else 1.0 - pos       # 0 = column, 1 = full fan
-        shimmer = self._phase(ctx, f, "shimmer", 8.0)
-        env = self._decay_env(ctx, n, 0.35 * _beat_s(f))
-        if self._accent:
-            env[self._accent_i % n] = 1.0             # a single travelling spark
+        # The runner: once per bar, walking outward pair by pair.
+        if self._bar_seen is None:
+            self._bar_seen = f.bar_count
+        if f.beat_reliable:
+            run = f.bar_count != self._bar_seen
+        else:
+            run = self._accent and self._accent_i % 4 == 0
+        self._bar_seen = f.bar_count
+        if run:
+            self._runner_t = now
+
+        w = _ease(f.phrase_pos)
+        self._w = w
+        sway = 0.09 * _swing(self._phase(ctx, f, "sway", 4.0))
 
         for i, h in enumerate(heads):
-            d = _dist(i, n)
-            reach = _clip01((w - d * 0.35) / 0.65)    # centre leads, ends follow
-            h.set_pan(0.5 + _spread(i, n) * (0.12 + 0.85 * reach))
-            h.set_tilt(_tilt(0.60 - 0.08 * d * reach
-                             + 0.05 * _swing(shimmer + d * 0.5)))
-            h.set_dimmer(0.16 + 0.34 * reach + 0.20 * mid + 0.12 * low
-                         + 0.25 * env[i])
-            h.set_color(color)
+            fp, ft = _focus(i, n)
+            ap, at = _fan(i, n)
+            self._aim(ctx, h, i, n, fp + (ap - fp) * w + sway,
+                      ft + (at - ft) * w, snap=jump)
+            dim = 0.30 + 0.60 * f.energy
+            age = now - (self._runner_t + _pair(i, n) * 0.07)
+            blip = 0.0 <= age < 0.09
+            if blip:
+                dim = max(dim, 0.95)
+            h.set_dimmer(dim * self._snap_fx.gate(i, n, now))
+            h.set_color("white" if blip else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
 
 
 class CenterBloom(_MoverProgram):
-    """Peak and afterglow. Every accent blooms out of the centre pair: the two
-    middle heads punch first, the impulse walks to the ends a few tens of
-    milliseconds later, then decays. Position blooms with it — the fan opens
-    on the hit and relaxes between hits — so the whole line breathes with the
-    kick instead of only flashing."""
+    """Peak and afterglow. CROWN held — pan static, tilts alternating low and
+    high — and every beat an INTENSITY bloom walks centre→out at 45 ms per
+    pair, dying inside 0.8 of a beat. The position is still; the bloom is the
+    dance. Every 4 bars the crown inverts (low↔high swap, a big tilt jump)
+    through a dark snap with a centre-out reveal. In a drop tail the whole
+    look floors on drop_env, so the hand-over from drop_slam decays instead
+    of cutting."""
     name, label = "center_bloom", "Center Bloom"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._invert = False
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -555,27 +793,26 @@ class CenterBloom(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        low, _mid, _high = _bands(ctx)
 
-        drift = self._phase(ctx, f, "drift", 8.0)
-        strength = _clip01(0.55 + 0.45 * max(low, f.energy))
-        env = self._ripple(ctx, n, 0.38 * _beat_s(f), self._accent, strength)
-        # A drop tail still belongs to the drop. This program IS the
-        # `afterglow` look, so it takes over from drop_slam mid-decay; without
-        # a floor on the room's envelope the whole line cut from the burst
-        # (full / strobing) to the ambient level in one 25 ms frame. Floor the
-        # bloom on drop_env and the come-down decays instead of dropping.
+        if self._pose_due(ctx, f, bar_every=4):
+            self._snap_fx.start(now, reveal="center", step_s=BLOOM_STEP_S)
+        jump = self._snap_fx.update(now)
+        if jump:
+            self._invert = not self._invert
+
+        # tau such that the bloom has ~died by 0.8 beats (e^-3).
+        env = self._ripple(ctx, n, 0.27 * _beat_s(f), self._accent,
+                           strength=_clip01(0.7 + 0.3 * f.energy))
         tail = f.drop_env if f.drop_phase == "tail" else 0.0
 
         for i, h in enumerate(heads):
+            pan, tilt = _crown(i, n, self._invert)
+            self._aim(ctx, h, i, n, pan, tilt, snap=jump)
             e = max(env[i], tail)
-            # Kept inside what a 120 W head can physically track in one beat —
-            # a bigger swing would just sit against the slew clamp and mush.
-            h.set_pan(0.5 + _spread(i, n) * (0.28 + 0.42 * e)
-                      + 0.08 * _swing(drift))
-            h.set_tilt(_tilt(0.60 - 0.14 * e))         # punches up on the hit
-            h.set_dimmer(0.14 + 0.12 * f.energy + 0.74 * e)
+            h.set_dimmer((0.12 + 0.10 * f.energy + 0.78 * e)
+                         * self._snap_fx.gate(i, n, now))
             h.set_color(color)
             h.set_gobo("open")
             h.set_strobe(0.0)
@@ -583,11 +820,15 @@ class CenterBloom(_MoverProgram):
 
 
 class BuildRise(_MoverProgram):
-    """The climb. Tilt lifts from the mid arc toward the high one, the fan
-    narrows toward the centre, the dimmer swells and the shimmer speeds up —
-    everything converging on one point ahead of the drop. In the final bar of a
-    phrase, once the build is genuinely committed (>0.6), each accent adds a
-    short white pre-hit strobe: the last four flashes before the room opens."""
+    """The climb — and NO fast pan anywhere, because the rise IS the effect.
+    Across build_intensity 0→0.5 the FAN glides shut into FOCUS (eased on the
+    build itself; the governor keeps a jumpy estimate lit-legal); across
+    0.5→1.0 the converged column rises in unison, tilt 0.55→0.85 with the
+    swell. In the final bar of the phrase — only with a trusted grid, because
+    "one bar out" is a claim the phrase clock has to be able to make — four
+    clean unison blinks land on the beats, and the final HALF-bar is the one
+    place outside a drop this module is allowed to strobe. White is the
+    accent; the base stays on palette."""
     name, label = "build_rise", "Build Rise"
 
     def render(self, ctx) -> None:
@@ -596,54 +837,64 @@ class BuildRise(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        _low, mid, high = _bands(ctx)
+        _low, mid, _high = _bands(ctx)
 
-        lift = _ease(f.build_intensity)
-        p = self._phase(ctx, f, "rise", 4.0 - 3.0 * lift)   # tightens as it climbs
-        # Pre-hits are timestamp-gated, so a missed frame costs brightness, not
-        # the flash: on for 100 ms after each accent, final bar only.
-        # `beat_reliable` is part of the gate: "one bar out" is a claim about
-        # the phrase clock, and an untrusted grid has no phrase clock to make
-        # it with. Without this the strobe fired on every pulse of an entire
-        # filtered riser — the exact material where the grid drops out.
-        final_bar = (f.beat_reliable and f.phrase_pos > 0.875
-                     and f.build_intensity > 0.6)
-        age = _now(ctx) - self._last_accent_t
-        flash = final_bar and 0.0 <= age < 0.10
+        w = _ease(_clip01(f.build_intensity / 0.5))          # FAN → FOCUS
+        rise = _ease(_clip01((f.build_intensity - 0.5) / 0.5))
+        committed = f.beat_reliable and f.build_intensity > 0.6
+        final_bar = committed and f.phrase_pos > 0.875
+        half_bar = committed and f.phrase_pos > 0.9375
+        # Blinks are timestamp-gated, so a missed frame costs brightness, not
+        # the flash: 120 ms of white after each accent, final bar only.
+        blink = final_bar and (now - self._last_accent_t) < 0.12
 
         for i, h in enumerate(heads):
-            d = _dist(i, n)
-            h.set_pan(0.5 + _spread(i, n) * (0.60 - 0.48 * lift))
-            h.set_tilt(_tilt(0.50 + 0.30 * lift
-                             + 0.06 * (1.0 - lift) * _swing(p + d * 0.5)))
-            h.set_dimmer(_clip01(0.20 + 0.65 * lift + 0.15 * mid + 0.10 * high))
-            h.set_color("white" if flash else color)
+            fp, _ft = _fan(i, n)
+            cp, _ct = _focus(i, n)
+            self._aim(ctx, h, i, n, fp + (cp - fp) * w, 0.55 + 0.30 * rise)
+            dim = _clip01(0.25 + 0.55 * _ease(f.build_intensity) + 0.15 * mid)
+            if final_bar:
+                # Clean blinks need contrast: the base drops away so the four
+                # hits read as four hits, not a shimmer on a wash.
+                dim = 1.0 if (blink or half_bar) else 0.35
+            h.set_dimmer(dim)
+            h.set_color("white" if (blink or half_bar) else color)
             h.set_gobo("open")
-            _strobe(h, (0.35 + 0.15 * lift) if flash else 0.0)
+            _strobe(h, 0.45 if half_bar else 0.0)
             h.set_prism(False)
 
 
 class DropSlam(_MoverProgram):
-    """The drop, driven off ShowFrame.drop_phase so movers, LEDs and lasers ride
-    one envelope:
+    """The drop, on the room's ONE envelope (ShowFrame.drop_phase):
 
-      hit    snap (slew bypassed — the slam IS the cue) to the widest symmetric
-             fan, dimmer full, prism spinning, wheel open/white.
-      burst  odd/even strobe chase: the two interleaved halves trade the flash
-             on every accent while the fan keeps sweeping, capped at the house
-             strobe limit.
-      tail   per-beat tilt bounces rippling out from the centre and decaying
-             with drop_env, prism off, fan easing back in — the come-down, not
-             a second drop.
+      hit    ONE snap frame to the widest FAN — white, dimmer full, prism —
+             then perfectly still for the whole hit. Stillness sells it: v1
+             pumped the fan width at beat rate and the slew clamp turned that
+             into mush.
+      burst  position stays FROZEN while an odd/even strobe chase carries all
+             the speed; exactly one dark snap to CROSS at the bar turn, the
+             only move the burst is allowed.
+      tail   unison per-beat pulses decaying with drop_env while the tilt
+             melts 0.52→0.62; prism off; palette colour back. The come-down,
+             not a second drop.
+      none   still selected after the envelope (a pinned override): a calm
+             FAN_TIGHT with a slow sway rather than freezing on a burst frame.
 
-    In AUTO the look hands over to `afterglow` (center_bloom) on the first
-    trusted beat after the burst, so the `tail` branch renders the part-beat in
-    between; pinned as an override it owns the whole tail, which is what it was
-    written for. center_bloom floors its bloom on drop_env, so the two agree
-    across the seam instead of cutting.
-    """
+    In AUTO the look hands over to afterglow (center_bloom) on the first
+    trusted beat of the tail, so this tail branch renders the part-beat in
+    between; center_bloom floors on drop_env, so the seam decays instead of
+    cutting."""
     name, label = "drop_slam", "Drop Slam"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._seen_phase = None
+        self._crossed = False
+        self._burst_t = None
+        self._burst_bar = None
+        self._pose_now = "fan"
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -651,59 +902,73 @@ class DropSlam(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
         phase = f.drop_phase
+        entered = phase != self._seen_phase
+        self._seen_phase = phase
 
         if phase == "hit":
-            env = self._envs(n)
+            if entered:
+                self._crossed = False
+                self._burst_t = None
+                self._burst_bar = None
+                self._pose_now = "fan"
+                self._pulse_env = 1.0            # primes the tail pulses
             for i, h in enumerate(heads):
-                h.snap = True                      # bypass the slew clamp
-                # Widest fan the CALIBRATED ARC holds. _spread is +/-0.5, so
-                # the factor is the full-width span in scene space: 1.8 asked
-                # for -0.40..1.40 and set_pan clipped it, collapsing heads 0+1
-                # and 6+7 onto identical raw values at the mechanical stops —
-                # and `snap` had just removed the slew clamp that would
-                # otherwise have softened the slam into them.
-                h.set_pan(0.5 + _spread(i, n) * 0.96)
-                h.set_tilt(_tilt(0.52))
+                # Widest fan the CALIBRATED ARC holds: _spread is ±0.5, so the
+                # FAN pose's 0.85 asks for 0.075..0.925 — wider would clip the
+                # outer heads onto the mechanical stops together, with `snap`
+                # having just removed the clamp that would soften the slam.
+                pan, _t = _fan(i, n)
+                self._aim(ctx, h, i, n, pan, 0.52, snap=entered)
                 h.set_dimmer(1.0)
                 h.set_strobe(0.0)
-                h.set_prism(True, rotate=0.65)
+                h.set_prism(True, rotate=0.6)
                 h.set_color("white")
                 h.set_gobo("open")
-                env[i] = 1.0                       # primes the tail bounces
-            self._ripple_t, self._ripple_v = _now(ctx), 1.0
             return
 
         if phase == "burst":
-            p = self._phase(ctx, f, "burst", 1.0)
+            if self._burst_t is None:
+                self._burst_t = now
+                self._burst_bar = f.bar_count
+            # ONE dark snap to CROSS at the bar turn (2 s timer, untrusted).
+            if not self._crossed:
+                turn = (f.bar_count != self._burst_bar if f.beat_reliable
+                        else now - self._burst_t >= POSE_TIMER_S)
+                if turn:
+                    self._crossed = True
+                    self._snap_fx.start(now, reveal="unison", dark_s=0.35)
+            jump = self._snap_fx.update(now)
+            if jump:
+                self._pose_now = "cross"
             group = self._accent_i % 2
-            env = self._envs(n)
             for i, h in enumerate(heads):
+                pan, _t = (_cross(i, n) if self._pose_now == "cross"
+                           else _fan(i, n))
+                self._aim(ctx, h, i, n, pan, 0.52, snap=jump)
+                gate = self._snap_fx.gate(i, n, now)
                 lit = (i % 2) == group
-                # Same reason as the hit: 1.2..1.8 was always wider than the
-                # arc, so the outer heads sat on the stops for the whole burst
-                # and the sweep only moved the inner ones.
-                h.set_pan(0.5 + _spread(i, n) * (0.66 + 0.30 * _wave(p)))
-                h.set_tilt(_tilt(0.50 + 0.14 * _swing(p * 2.0 + _pos(i, n))))
-                h.set_dimmer(1.0 if lit else 0.30)
-                _strobe(h, STROBE_MAX if lit else 0.0)
-                h.set_prism(True, rotate=0.9)
+                h.set_dimmer((1.0 if lit else 0.30) * gate)
+                _strobe(h, STROBE_MAX if (lit and gate >= 1.0) else 0.0)
+                h.set_prism(True, rotate=0.6)
                 h.set_color("white")
                 h.set_gobo("open")
-                env[i] = 1.0
-            self._ripple_t, self._ripple_v = _now(ctx), 1.0
             return
 
         if phase == "tail":
-            env = self._ripple(ctx, n, 0.40 * _beat_s(f), self._accent,
-                               strength=_clip01(0.4 + 0.6 * f.drop_env))
-            width = 0.45 + 0.70 * f.drop_env
+            tau = 0.30 * _beat_s(f)
+            self._pulse_env *= math.exp(-_dt(ctx) / max(1e-3, tau))
+            if self._accent:
+                self._pulse_env = 1.0
+            melt = _clip01(1.0 - f.drop_env / 0.65)          # 0 → 1 over the tail
             for i, h in enumerate(heads):
-                bounce = env[i] * f.drop_env
-                h.set_pan(0.5 + _spread(i, n) * width)
-                h.set_tilt(_tilt(0.62 - 0.22 * bounce))
-                h.set_dimmer(_clip01(0.20 + 0.45 * f.drop_env + 0.45 * bounce))
+                pan, _t = (_cross(i, n) if self._pose_now == "cross"
+                           else _fan(i, n))
+                self._aim(ctx, h, i, n, pan, 0.52 + 0.10 * melt)
+                h.set_dimmer(_clip01(0.20 + 0.50 * f.drop_env
+                                     + 0.30 * self._pulse_env * f.drop_env))
                 h.set_strobe(0.0)
                 h.set_prism(False)
                 h.set_color(color)
@@ -711,12 +976,12 @@ class DropSlam(_MoverProgram):
             return
 
         # "none" — the drop is over but we are still selected: hold a calm,
-        # wide fan rather than freezing on the last burst frame.
-        sway = self._phase(ctx, f, "idle", 8.0)
+        # narrow fan rather than freezing on the last burst frame.
+        sway = 0.05 * _swing(self._phase(ctx, f, "idle", 8.0))
         for i, h in enumerate(heads):
-            h.set_pan(0.5 + _spread(i, n) * 0.65 + 0.06 * _swing(sway))
-            h.set_tilt(_tilt(0.62))
-            h.set_dimmer(0.18 + 0.35 * f.energy)
+            pan, tilt = _fan_tight(i, n)
+            self._aim(ctx, h, i, n, pan + sway, 0.60)
+            h.set_dimmer(0.15 + 0.35 * f.energy)
             h.set_strobe(0.0)
             h.set_prism(False)
             h.set_color(color)
@@ -724,12 +989,19 @@ class DropSlam(_MoverProgram):
 
 
 class BreakdownDrift(_MoverProgram):
-    """The breakdown — the room exhales. Tilt lifts high and stays there, the
-    two halves counter-rotate around a narrow centre, and the dimmer breathes
-    with the mid/high bands instead of the kick, because in a breakdown there
-    usually isn't one. Deliberately the slowest thing in the show: whatever
+    """The breakdown — emptiness is the tension. Only the centre pair is lit
+    (0.3, breathing), crossfading to the outer pair every 8 bars over a slow
+    4 s; every other head is DARK. The line holds SKY — tilted up into the
+    haze, out of everyone's eyes — and the whole formation glides ±0.05 on a
+    30 s period. Deliberately the sparsest thing in the show: whatever
     follows it should feel like an event."""
     name, label = "breakdown_drift", "Breakdown Drift"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._outer = False            # which pair carries the light
+        self._xf = 0.0                 # 0 = centre pair, 1 = outer pair
+        self._fade_mark = None         # (bar_count, t) of the last hand-over
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -737,18 +1009,44 @@ class BreakdownDrift(_MoverProgram):
         n = len(heads)
         if n == 0:                      # nothing patched — nothing to conduct
             return
+        now = _now(ctx)
         color = _mover_color(f)
-        _low, mid, high = _bands(ctx)
 
-        turn = self._phase(ctx, f, "turn", 12.0)
-        roll = self._phase(ctx, f, "roll", 16.0)
-        breath = _wave(self._phase(ctx, f, "breath", 8.0))
+        # Every 8 bars the light changes hands. The intensity crossfade is not
+        # a pose change, so the untrusted-grid fallback is musical time (8
+        # bars at the bpm stand-in), not the 2 s pose timer — a breakdown with
+        # no kick to trust must not churn every 2 s.
+        if self._fade_mark is None:
+            self._fade_mark = (f.bar_count, now)
+        b0, t0 = self._fade_mark
+        if f.bar_count < b0:                     # Director restarted
+            self._fade_mark = (f.bar_count, now)
+        elif (f.bar_count - b0 >= 8 if f.beat_reliable
+              else now - t0 >= 32.0 * _beat_s(f)):
+            self._fade_mark = (f.bar_count, now)
+            self._outer = not self._outer
+
+        step = _dt(ctx) / 4.0                    # the 4 s crossfade
+        if self._outer:
+            self._xf = min(1.0, self._xf + step)
+        else:
+            self._xf = max(0.0, self._xf - step)
+
+        sway = 0.05 * _swing(self._phase_s(ctx, "glide", 30.0))
+        breath = _wave(self._phase_s(ctx, "breath", 7.0))
+        lvl = 0.30 * (0.72 + 0.28 * breath)      # breathing under 0.3
+        xf = _ease(self._xf)
 
         for i, h in enumerate(heads):
-            side = -1.0 if _spread(i, n) < 0.0 else 1.0     # halves counter-turn
-            h.set_pan(0.5 + _spread(i, n) * 0.34 + side * 0.12 * _swing(turn))
-            h.set_tilt(_tilt(0.74 + 0.06 * _swing(roll + _pos(i, n) * 0.5)))
-            h.set_dimmer(0.08 + 0.10 * breath + 0.28 * mid + 0.12 * high)
+            pan, tilt = _sky(i, n)
+            self._aim(ctx, h, i, n, pan + sway, tilt)
+            if _pair(i, n) == 0:                 # the centre pair
+                w = 1.0 - xf
+            elif i == 0 or i == n - 1:           # the outer pair
+                w = xf
+            else:
+                w = 0.0                          # everyone else: dark
+            h.set_dimmer(lvl * w)
             h.set_color(color)
             h.set_gobo("open")
             h.set_strobe(0.0)

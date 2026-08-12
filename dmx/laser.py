@@ -28,8 +28,16 @@ The invariants (SHOW_ARCHITECTURE section 0.1), enforced here and not in cues:
 
 Cues mirror the mover Scene interface (enter/render) but read ctx.show — the
 Director's immutable ShowFrame — and detect events from its monotonic counters
-(beat_count / pulse_count) via last-seen deltas. Never one-frame booleans: any
-consumer slower than the 86 Hz analyzer will miss them.
+(beat_count / pulse_count / phrase_count) via last-seen deltas. Never one-frame
+booleans: any consumer slower than the 86 Hz analyzer will miss them.
+
+The cue internals implement CHOREOGRAPHY.md section 4 (v2): one clean
+statement, held; a single palette colour (the CH2 segment bands only where the
+doc names them); graphics groups geo / edge / dots ONLY — the anim clipart
+groups and the CH6 built-in dynamics are banned from cues; continuous rotation
+<= 0.30 everywhere except drop_burst's burst phase (<= 0.6); statement changes
+land on phrase boundaries behind a 1-beat dark gap, so the new look reads as an
+arrival instead of a flicker. Darkness is punctuation, not failure.
 
 The right-hand unit is patched mirror=True: X position and rotation direction
 invert inside the fixture, so a cue writes ONE set of values and the room reads
@@ -41,6 +49,7 @@ module imports cleanly before that block exists.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 
 import config as cfg
@@ -67,6 +76,13 @@ GROUP_BANDS = {
     "anim1": (192, 249),   # group 4 — animation
     "anim2": (250, 255),   # group 5 — animation
 }
+
+# CH2 segment-band values (SHOW_ARCHITECTURE 0.1 personality table), written
+# at band CENTRES for the same clone-boundary reason as GROUP_BANDS:
+#   2-segment = 95-109  -> 102 : beat_step's statement colour;
+#   8-segment = 146-161 -> 153 : drop_burst's burst colour.
+SEG2_COLOR = 102
+SEG8_COLOR = 153
 
 _FALLBACK_COLOR = FIXED_COLORS["white"]
 _FALLBACK_FLOW = 0
@@ -424,6 +440,28 @@ def palette_laser(ctx) -> tuple[int, int]:
         return _FALLBACK_COLOR, _FALLBACK_FLOW
 
 
+def _beat_s(ctx) -> float:
+    """One musical beat, in seconds: 60/bpm when the grid is trusted, else the
+    0.5 s house guess (~120 BPM). This is the length of the dark gap that makes
+    a phrase-boundary statement change read as an ARRIVAL (CHOREOGRAPHY 4)."""
+    if bool(_frame(ctx, "beat_reliable", False)):
+        try:
+            bpm = float(_frame(ctx, "bpm", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            bpm = 0.0
+        if bpm > 0.0:
+            return 60.0 / bpm
+    return 0.5
+
+
+def _bar_index(ctx) -> int:
+    """Which bar we are in: every 4th trusted beat, every 4th pulse when the
+    grid isn't trusted — the same counter authority as LaserCue._steps."""
+    if bool(_frame(ctx, "beat_reliable", False)):
+        return int(_frame(ctx, "beat_count", 0)) // 4
+    return int(_frame(ctx, "pulse_count", 0)) // 4
+
+
 class LaserCue:
     """Mirrors the mover Scene interface. ctx.lasers is the fixture list,
     ctx.show is the Director's ShowFrame."""
@@ -431,6 +469,7 @@ class LaserCue:
     label = "Base"
     _seen_beat = -1               # -1 = not yet synced to the counters
     _seen_pulse = -1
+    _seen_phrase = -1
 
     def enter(self, ctx) -> None:
         """Called once when the cue becomes active."""
@@ -443,6 +482,19 @@ class LaserCue:
     def _sync(self, ctx) -> None:
         self._seen_beat = int(_frame(ctx, "beat_count", 0))
         self._seen_pulse = int(_frame(ctx, "pulse_count", 0))
+        self._seen_phrase = int(_frame(ctx, "phrase_count", 0))
+
+    def _phrase_edge(self, ctx) -> bool:
+        """True exactly once per phrase_count advance — the anchor for every
+        v2 statement change. The Director holds the phrase clock while the
+        grid is untrusted, so an outage simply HOLDS the current statement
+        (stillness is a look, not a failure)."""
+        ph = int(_frame(ctx, "phrase_count", 0))
+        if self._seen_phrase < 0 or ph == self._seen_phrase:
+            self._seen_phrase = ph
+            return False
+        self._seen_phrase = ph
+        return True
 
     def _steps(self, ctx) -> int:
         """Beat events since our last frame — pulse events instead when the grid
@@ -473,56 +525,99 @@ class Off(LaserCue):
 
 
 class AmbientLines(LaserCue):
-    """The "liquid sky" idle: one geometric line per unit in the palette colour,
-    a slow colour flow, a gentle X wave and a rotation drift slow enough that
-    the room reads it as breathing rather than movement."""
+    """v2 "liquid sky" (deep/idle): ONE horizontal geo line per unit in the
+    palette colour, flow static or barely crawling, a shallow X wave, held at
+    y ~ 0.6. The rotation angle is FIXED horizontal — no drift; stillness IS
+    the statement. Every 2 phrases the line goes dark for one beat and
+    re-lights at a slightly different size, so the room notices it is alive
+    without ever catching it moving."""
     name, label = "ambient_lines", "Ambient Lines"
+    SIZES = (0.42, 0.50, 0.36)    # the re-light sizes, cycled per statement
+    _stmt = 0
+    _dark_until = -1.0
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._stmt = 0
+        self._dark_until = -1.0
 
     def render(self, ctx):
         now = _now(ctx)
+        if self._phrase_edge(ctx) and self._seen_phrase % 2 == 0:
+            # Every 2 phrases: one beat of darkness, then a new size. The gap
+            # is what turns the re-light into an arrival (CHOREOGRAPHY 4).
+            self._stmt = (self._stmt + 1) % len(self.SIZES)
+            self._dark_until = now + _beat_s(ctx)
         energy = _clip01(_frame(ctx, "energy", 0.35))
         color, flow = palette_laser(ctx)
         for las in _lasers(ctx):
-            las.color(color, flow if flow else 18)
-            las.pattern("geo", 0.03)
-            las.size(0.40 + 0.20 * energy)
-            las.rotate_angle((now * 0.010) % 1.0)   # ~100 s per turn
-            las.pos(0.35, 0.62)                     # mirrored -> opens outward
-            las.wave(0.10 + 0.10 * energy)
-            las.on(True)
+            las.color(color, min(flow, 12))     # flow <= 12 or static — liquid
+            las.pattern("geo", 0.03)            # the line pattern
+            las.size(self.SIZES[self._stmt])
+            # FIXED horizontal: 0 on the left; the mirror writes 127, which is
+            # the same line rotated a half-turn — still horizontal.
+            las.rotate_angle(0.0)
+            las.pos(0.35, 0.60)                 # mirrored -> one line each side
+            las.wave(0.08 + 0.07 * energy)      # 0.08-0.15: liquid sky
+            las.on(now >= self._dark_until)
 
 
 class SkyFan(LaserCue):
-    """Beam-group fan held at the top of the safe band, L and R rotating in
-    opposition — the mirrored unit inverts the direction for free."""
+    """v2 groove: an edge-group fan held high and PARKED — no continuous spin.
+    The small fixed angle (0.06; the mirror writes its negative, so L/R oppose
+    for free) is the whole gesture. Size breathes +-8 % with energy over a
+    two-bar period, y drifts 0.55 -> 0.68 across the 8-bar phrase. Each phrase
+    turnaround: one beat dark, then the alternate narrow <-> wide preset."""
     name, label = "sky_fan", "Sky Fan"
+    NARROW, WIDE = 0.52, 0.80     # the two presets, alternated per phrase
+    _wide = False
+    _dark_until = -1.0
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._wide = False
+        self._dark_until = -1.0
 
     def render(self, ctx):
+        now = _now(ctx)
+        if self._phrase_edge(ctx):
+            # Phrase turnaround: 1-beat dark gap, re-light on the other preset.
+            self._wide = not self._wide
+            self._dark_until = now + _beat_s(ctx)
         energy = _clip01(_frame(ctx, "energy", 0.4))
+        pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         color, flow = palette_laser(ctx)
+        base = self.WIDE if self._wide else self.NARROW
+        # +-8 % breathe over two bars (8 beats), scaled by the energy macro —
+        # slow enough to read as breathing, never as beat-rate pumping.
+        breathe = 1.0 + 0.08 * energy * math.sin(now * math.pi / (4.0 * _beat_s(ctx)))
         for las in _lasers(ctx):
             las.color(color, flow)
             las.pattern("edge", 0.20)
-            las.size(0.55 + 0.35 * energy)
-            las.rotate_speed(0.10 + 0.25 * energy)
-            las.pos(0.5, 1.0)                       # top of the safe band
+            las.size(_clip01(base * breathe))
+            las.rotate_angle(0.06)              # PARKED; mirror -> L/R oppose
+            las.pos(0.5, 0.55 + 0.13 * pp)      # 0.55 -> 0.68 across 8 bars
             las.wave(0.0)
-            las.on(True)
+            las.on(now >= self._dark_until)
 
 
 class BeatStep(LaserCue):
-    """Angle steps through 8 quantised positions on every beat (on pulses when
-    the grid isn't trusted); size breathes with the energy macro and swells for
-    a moment after each step so the step reads as a hit, not a jump."""
+    """v2 peak: a geo pattern whose rotation angle steps once per BAR through
+    8 poses — one full cycle per phrase; size pops +12 % on each beat and
+    decays; colour is the 2-segment band on a slow forward flow. Steady-on,
+    except the LAST bar of each phrase, where CH1 gates on the quarter notes:
+    4 clean hits announcing the turnaround."""
     name, label = "beat_step", "Beat Step"
-    STEPS = 8
+    STEPS = 8                     # 8 poses per phrase = one step per bar
     _i = 0
-    _step_t = 0.0
+    _pop_t = -1e9
+    _seen_bar = None
 
     def enter(self, ctx):
         super().enter(ctx)
         self._i = 0
-        self._step_t = _now(ctx)
+        self._pop_t = -1e9
+        self._seen_bar = _bar_index(ctx)
 
     def render(self, ctx):
         self._render(ctx, 1.0)
@@ -530,13 +625,17 @@ class BeatStep(LaserCue):
     def _render(self, ctx, gain: float) -> None:
         """gain lets drop_burst reuse this look while it decays with drop_env."""
         now = _now(ctx)
-        n = self._steps(ctx)
-        if n:
-            self._i = (self._i + n) % self.STEPS
-            self._step_t = now
-        env = _clip01(1.0 - (now - self._step_t) / 0.28)
+        bar = _bar_index(ctx)
+        if self._seen_bar is None:
+            self._seen_bar = bar
+        if bar != self._seen_bar:               # once per BAR, never per beat
+            self._i = (self._i + 1) % self.STEPS
+            self._seen_bar = bar
+        if self._steps(ctx):                    # each beat: the +12 % size pop
+            self._pop_t = now
+        pop = _clip01(1.0 - (now - self._pop_t) / 0.30)
         energy = _clip01(_frame(ctx, "energy", 0.4))
-        color, flow = palette_laser(ctx)
+        pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         g = _clip01(gain)
         # A drop tail still belongs to the drop. This cue IS the `afterglow`
         # look, so it takes over from drop_burst mid-decay; without a floor on
@@ -545,59 +644,93 @@ class BeatStep(LaserCue):
         # decays out of the burst the way every other surface does.
         tail = (_clip01(_frame(ctx, "drop_env", 0.0))
                 if str(_frame(ctx, "drop_phase", "none")) == "tail" else 0.0)
+        size = max((0.42 + 0.22 * energy) * (1.0 + 0.12 * pop),
+                   0.45 + 0.55 * tail) * g
         for las in _lasers(ctx):
-            las.color(color, flow)
+            # SEG2_COLOR = 102: CH2 2-segment band centre (95-109), on a slow
+            # FORWARD flow — the statement colour the doc names for this cue.
+            las.color(SEG2_COLOR, _flow_forward(0.06))
             las.pattern("geo", 0.50)
-            las.size(_clip01(max(0.30 + 0.35 * energy + 0.20 * env,
-                                 0.45 + 0.55 * tail) * g))
+            las.size(_clip01(size))
             las.rotate_angle(self._i / self.STEPS)
-            las.pos(0.5, 0.55 + 0.35 * energy)
+            las.pos(0.5, 0.55 + 0.25 * energy)
             las.wave(0.0)
-            las.on(g > 0.05)
+            if g <= 0.05:
+                las.on(False)
+            elif pp > 0.875:
+                # Last bar of the phrase: gate CH1 on the quarter notes. One
+                # gate cycle per beat (~2.1 Hz at 124 BPM) — far under the
+                # strobe cap; phase off the wall clock per las.strobe().
+                las.strobe(1.0 / _beat_s(ctx), now)
+            else:
+                las.on(True)
 
 
 class BuildSpin(LaserCue):
-    """The riser: spin rate, size and colour-flow all ramp with build_intensity,
-    and the last bar of the phrase (phrase_pos > 0.875) adds the X wave so the
-    room can feel the drop is one bar out."""
+    """v2 riser: opens exactly as sky_fan's parked look, then rotation speed
+    ramps 0 -> 0.30 and size 0.3 -> 0.9 with build_intensity; the X wave joins
+    in the final quarter; the colour flow accelerates through CH3's FORWARD
+    band only. At the very top the room takes one breath — the gasp — and
+    goes dark for the beat before the slam."""
     name, label = "build_spin", "Build Spin"
 
     def render(self, ctx):
         b = _clip01(_frame(ctx, "build_intensity", 0.0))
         pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         color, _flow = palette_laser(ctx)
+        # The gasp: "dark on the FINAL beat before the drop" is not knowable —
+        # the drop has not happened yet — so the proxy is: the build is
+        # effectively topped out (>= 0.97) AND the phrase turnaround is within
+        # one beat (1/32 of an 8-bar phrase). phrase_pos fades to 0 on a stale
+        # grid (SHOW_ARCHITECTURE 11.17), so the gasp cannot latch dark
+        # through a beat-tracker outage.
+        gasp = b >= 0.97 and pp >= 1.0 - 1.0 / 32.0
         for las in _lasers(ctx):
             # Flow accelerates with the build — and stays in CH3's FORWARD
             # band. The old `20 + 190*b` crossed 128 at b=0.57, so the second
             # half of every riser stalled and ran backwards.
             las.color(color, _flow_forward(0.10 + 0.90 * b))
-            las.pattern("geo", 0.35)
+            las.pattern("edge", 0.20)           # sky_fan's fan, inherited
             las.size(0.30 + 0.60 * b)
-            las.rotate_speed(0.12 + 0.80 * b)
-            las.pos(0.5, 0.55 + 0.45 * b)           # climbs inside the safe band
-            las.wave((0.35 + 0.55 * b) if pp > 0.875 else 0.0)
-            las.on(True)
+            if b < 0.02:
+                las.rotate_angle(0.06)          # parked, exactly like sky_fan
+            else:
+                las.rotate_speed(0.30 * b)      # ramps to the 0.30 ceiling
+            las.pos(0.5, 0.58 + 0.22 * b)       # climbs inside the safe band
+            # The wave joins in the final quarter of the build, growing from
+            # nothing so its onset is felt rather than switched.
+            las.wave(0.40 * (b - 0.75) / 0.25 if b > 0.75 else 0.0)
+            las.on(not gasp)
 
 
 class DropBurst(LaserCue):
-    """The big moment, driven entirely by the Director's one drop envelope:
+    """v2 impact, driven entirely by the Director's one drop envelope:
 
-        hit    rainbow-7, widest fan, steady on;
-        burst  8-segment colour on a fast flow + a CH1 gate-strobe (the only
-               strobe these units have) at the capped rate;
-        tail   settles into the beat_step look, decaying with drop_env;
+        hit    0.5 s: WHITE wide geo fan, size 1.0, max safe wave, steady on
+               — the slam is a wall of light, not a pattern (rainbow-7 is
+               PERMITTED here and nowhere else, but v2 chooses white);
+        burst  8-segment colour on a fast FORWARD flow, the same geo fan
+               (never the anim groups), opposing rotation up to 0.6 — the one
+               place above 0.30 — and the CH1 gate-strobe for the FIRST BAR
+               after the hit only, then steady;
+        tail   settles into the beat_step look, size floored on drop_env;
         none   dark — the cue is harmless if it is left selected.
     """
     name, label = "drop_burst", "Drop Burst"
-    RAINBOW7 = 90                 # CH2 rainbow-7 band
-    SEG8 = 153                    # CH2 8-segment band centre
-    SEG8_FLOW = 210               # fast, still under the speed cap
+    WHITE = FIXED_COLORS["white"]  # the hit is an accent, not a colour
     STROBE_HZ = 8.0               # capped again by LASER_STROBE_MAX_HZ
+    BAR_FALLBACK_S = 1.94         # one bar at ~124 BPM, for an untrusted grid
+    _hit_beat = 0
+    _hit_t = -1e9
+    _last_phase = "none"
 
     def enter(self, ctx):
         super().enter(ctx)
         self._step = BeatStep()
         self._step.enter(ctx)
+        self._hit_beat = int(_frame(ctx, "beat_count", 0))
+        self._hit_t = -1e9
+        self._last_phase = "none"
 
     def render(self, ctx):
         if getattr(self, "_step", None) is None:     # never entered — be safe
@@ -606,24 +739,44 @@ class DropBurst(LaserCue):
         phase = str(_frame(ctx, "drop_phase", "none"))
         env = _clip01(_frame(ctx, "drop_env", 0.0))
         now = _now(ctx)
+        if phase in ("hit", "burst") and self._last_phase not in ("hit", "burst"):
+            # The hit lands: remember WHEN in both authorities, so "the first
+            # bar" survives a grid that stops being trusted mid-drop.
+            self._hit_beat = int(_frame(ctx, "beat_count", 0))
+            self._hit_t = now
+        self._last_phase = phase
         if phase == "hit":
             for las in _lasers(ctx):
-                las.color(self.RAINBOW7, 0)
-                las.pattern("geo", 0.62)
+                las.color(self.WHITE, 0)
+                las.pattern("geo", 0.62)        # the wide fan
                 las.size(1.0)
                 las.rotate_angle(0.5)
                 las.pos(0.5, 0.85)
-                las.wave(0.0)
-                las.on(True)
+                las.wave(1.0)                   # max SAFE wave — speed-capped
+                las.on(True)                    # steady: the wall, not a flicker
         elif phase == "burst":
+            # Strobe for the first bar after the hit only: 4 trusted beats, or
+            # 1.94 s of wall clock when the grid is not trusted.
+            if bool(_frame(ctx, "beat_reliable", False)):
+                first_bar = (int(_frame(ctx, "beat_count", 0))
+                             - self._hit_beat) < 4
+            else:
+                first_bar = (now - self._hit_t) < self.BAR_FALLBACK_S
             for las in _lasers(ctx):
-                las.color(self.SEG8, self.SEG8_FLOW)
-                las.pattern("anim1", 0.40)
+                # SEG8_COLOR = 153: CH2 8-segment band centre (146-161), on a
+                # fast flow held inside CH3's FORWARD band.
+                las.color(SEG8_COLOR, _flow_forward(0.90))
+                las.pattern("geo", 0.62)        # same fan — GEO, never anim
                 las.size(0.80 + 0.20 * env)
-                las.rotate_speed(0.55 + 0.45 * env)
+                # Opposing rotation (mirror flips direction): <= 0.6, the only
+                # place the 0.30 continuous-rotation ceiling is lifted.
+                las.rotate_speed(min(0.60, 0.40 + 0.20 * env))
                 las.pos(0.5, 0.80)
-                las.wave(0.25)
-                las.strobe(self.STROBE_HZ, now)
+                las.wave(0.0)
+                if first_bar:
+                    las.strobe(self.STROBE_HZ, now)
+                else:
+                    las.on(True)
         else:
             # tail (and the quiet frames either side): keep the beat alive,
             # shrinking with the envelope. env 0.0 renders dark.
@@ -637,22 +790,52 @@ class DropBurst(LaserCue):
 
 
 class BreakdownDots(LaserCue):
-    """Breakdown: the dot group, small and near-static with a slow colour crawl.
-    Keeps the room alive without competing with the movers' drift."""
+    """v2 breakdown: distant stars. The dot group, tiny (0.15-0.25), palette
+    colour on a barely-moving flow, a STATIC angle, y parked at 0.5. Every 4
+    bars the field takes a 2 s glide to a new mirrored x offset — the only
+    motion there is, and slow enough to be felt rather than seen. Emptiness
+    is the tension; these must never compete with it."""
     name, label = "breakdown_dots", "Breakdown Dots"
+    X_OFFSETS = (0.35, 0.58, 0.44, 0.65)   # mirrored by pos(), so L/R agree
+    GLIDE_S = 2.0
+    _xi = 0
+    _x_from = 0.35
+    _glide_t0 = -1e9
+    _seen_grp = None
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._xi = 0
+        self._x_from = self.X_OFFSETS[0]
+        self._glide_t0 = -1e9
+        self._seen_grp = _bar_index(ctx) // 4
 
     def render(self, ctx):
         now = _now(ctx)
+        grp = _bar_index(ctx) // 4              # every 4 bars: a new offset
+        if self._seen_grp is None:
+            self._seen_grp = grp
+        if grp != self._seen_grp:
+            self._seen_grp = grp
+            self._x_from = self._x_at(now)      # glide FROM wherever we are
+            self._xi = (self._xi + 1) % len(self.X_OFFSETS)
+            self._glide_t0 = now
         energy = _clip01(_frame(ctx, "energy", 0.2))
         color, flow = palette_laser(ctx)
         for las in _lasers(ctx):
-            las.color(color, min(flow, 24) if flow else 14)
+            las.color(color, min(flow, 16))     # barely-moving crawl at most
             las.pattern("dots", 0.20)
-            las.size(0.18 + 0.12 * energy)
-            las.rotate_angle((now * 0.006) % 1.0)
-            las.pos(0.5, 0.50)
+            las.size(0.15 + 0.10 * energy)      # 0.15-0.25: tiny
+            las.rotate_angle(0.0)               # static angle — no drift
+            las.pos(self._x_at(now), 0.50)
             las.wave(0.0)
             las.on(True)
+
+    def _x_at(self, now: float) -> float:
+        """Current x: smoothstepped over the 2 s glide, then held."""
+        t = _clip01((now - self._glide_t0) / self.GLIDE_S)
+        t = t * t * (3.0 - 2.0 * t)             # eased — felt, not seen
+        return self._x_from + (self.X_OFFSETS[self._xi] - self._x_from) * t
 
 
 def render_cue(cue, ctx) -> bool:

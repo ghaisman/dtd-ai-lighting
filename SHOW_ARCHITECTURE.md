@@ -55,6 +55,27 @@ Both units must be set on their panel to `CHND = CH 16`; addresses: `laser_l ADD
 Manufacturer warning: do not drive scan-speed fields at max (scanner damage). Cap all
 speed-range writes at 220.
 
+## 0.2 Middle moving heads (4×, 11-ch mode) — AUTHORITATIVE, from manufacturer manual
+
+White-source beam, pan 540° / tilt 180°, panel menu `CHnd = 11CH`, `Addr` d400/d411/
+d422/d433 (universe 0, reserved block 400–443). Received 2026-08-11.
+
+| CH | Function | Value map |
+|---|---|---|
+| 1 | Pan (8-bit) | 0–255 |
+| 2 | Tilt (8-bit) | 0–255 |
+| 3 | Pan/tilt speed | 0–255 (0 = fastest, convention; software owns smoothing) |
+| 4 | Dimmer | 0–255 |
+| 5 | Strobe | 0–255 (no bands documented; treat 0 = open, calibrate onset) |
+| 6 | Color | 0–139 slot selection; **140–255 = fixture's auto color-cycle — FORBIDDEN, clamp ≤ 139** (slot values uncalibrated; `MID_COLORS` starts as guesses) |
+| 7 | Gobo | 0–128 fixed; **129–255 auto pattern-cycle — FORBIDDEN, clamp ≤ 127** |
+| 8 | Prism | 0–99 off; 100–127 static on; 128–255 rotation **fast→slow (INVERTED vs booth heads — API must flip so 0..1 stays slow→fast)** |
+| 9 | Focus | 0–255 (no booth-head equivalent; `MID_FOCUS_DEFAULT`, calibrate) |
+| 10 | Auto mode | **0–59 = normal DMX ("other channel effects"); ≥ 60 = internal auto/sound shows — blit-time structural pin ≤ 59 (write 0)** |
+| 11 | Reset | **250–255 held 5 s = fixture reset — blit-time structural pin to 0** (bench tool may expose an explicit reset command) |
+
+13CH mode exists (adds pan/tilt fine) but the units are set to 11CH per the user.
+
 ### Laser SAFETY INVARIANTS (enforced in the fixture class, not in cues)
 
 User policy: **no audience scanning — all output stays above the crowd.**
@@ -460,3 +481,4 @@ is a TODO.
 | 18 | §2.1 look table: `peak` palette behaviour = "hold"; rotation window restarts per look | **`peak` rotates on the same 4-phrase cadence as `groove`, and the rotation mark survives look changes** | Re-marking on every look change meant rotation needed 4 *consecutive* phrases (~62 s) inside `groove` with no drop, build or breakdown crossing it — verified: a 30 s run reached phrase 10 still on the opening palette, and a continuous set never changed colour at all. The mark now belongs to the palette (only `_rotate_palette` moves it) and `peak` rotates too, so a set that keeps crossing the energy threshold is not a set that never changes colour. `force_palette` still pins. |
 | 19 | §6: the `/status` `show` object | **Adds `mover_active` and `laser_active`** | `mover_program` / `laser_cue` are what the Director *asked* for. What is on the wire is what DMXShow *resolved* — an override, manual mode, the Blackout scene or the manual-drop overlay all land somewhere else — and the dashboard has to be able to show the difference. `null` when there is no DMX layer to ask. |
 | 20 | §5: the exit path writes an all-zero universe | **It writes it 3× at ~25 ms, inside a `try/finally`** | Art-Net is unacknowledged UDP to a Wi-Fi adapter that holds the last frame it received. Every other frame in this system survives loss by being re-sent 40×/s; the one frame that cannot afford to be dropped was the one frame sent once — and `ArtNetLink.send` swallows `OSError` silently, so its loss is invisible. `laser_test.finish()` has always repeated it on the identical fixtures. The `try/finally` is so an exception escaping the frame loop cannot skip blanking entirely. |
+| 21 | §3 mover design language and §4 laser cue design (v1: beat-rate wiggle, rainbow-7 drop hit, continuous sky_fan spin, angle drift) | **Motion language v2 supersedes v1 — see [CHOREOGRAPHY.md](CHOREOGRAPHY.md)** | Same registry names, internals rewritten to the designer's v2 grammar: poses + dark-move discipline + ≤ 0.5 arc/s lit motion for the movers, one-statement/darkness-as-punctuation grammar for the lasers, regression-gated by test group 8. Fine-grained deviations from CHOREOGRAPHY.md are recorded in the program/cue docstrings. |

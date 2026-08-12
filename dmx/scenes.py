@@ -93,19 +93,21 @@ class BeamFan(Scene):
 
 
 class Sweep(Scene):
-    """Searchlight LFO sweep; speed + width scale with build_intensity + energy.
-    BeatClock-aware: when confident, nudges the sweep to lock to the pulse."""
+    """Searchlight Lissajous — slow and BIG (the v2 motion language: position
+    moves slow and big; intensity does the fast dancing). Pan and tilt run at
+    different fixed periods, both >= 8 s, so each beam traces a wide figure
+    that never quite repeats and every commanded frame renders as authored.
+    v1 scaled the RATE with build/energy, which just pinned the heads against
+    the slew clamp; now the energy lives in the dimmer."""
     name, label = "sweep", "Sweep"
 
     def render(self, ctx):
-        drive = 0.3 + ctx.state.build_intensity + ctx.state.energy_high / 255.0
-        speed = 0.15 + 0.5 * drive
         for i, h in enumerate(ctx.heads):
             ph = i / max(1, len(ctx.heads))
-            # Pan and tilt at DIFFERENT rates → each beam traces a loop/figure-8
-            # (a Lissajous path) instead of sweeping flat side to side.
-            h.set_pan(0.5 + 0.45 * math.sin(2 * math.pi * (ctx.now * speed + ph)))
-            h.set_tilt(0.5 + 0.4 * math.sin(2 * math.pi * (ctx.now * speed * 1.6 + ph) + 0.6))
+            # Periods 13 s / 8.3 s; swings 0.84 / 0.62 of the arc — peak
+            # commanded rate ~0.24 arc/s, a sixth of the slew budget.
+            h.set_pan(0.5 + 0.42 * math.sin(2 * math.pi * (ctx.now / 13.0 + ph)))
+            h.set_tilt(0.55 + 0.31 * math.sin(2 * math.pi * (ctx.now / 8.3 + ph) + 0.6))
             h.set_dimmer(0.5 + 0.5 * (ctx.state.energy_mid / 255.0))
             h.set_color("white" if ctx.state.section == "drop" else "cyan")
 
@@ -168,19 +170,25 @@ class BuildRiser(Scene):
 
 
 class DropStrobe(Scene):
-    """The big moment — full strobe, fast wide movement, prism spin, rapid colour.
-    Trigger manually at a drop (or the D button drives the show's drop overlay)."""
+    """The big moment — ONE FROZEN WALL OF LIGHT. A wide symmetric fan held
+    perfectly still at full dimmer, with the strobe and the prism carrying all
+    the speed, in white. v1 swept pan at 6 Hz and tilt at 4 Hz — physically
+    impossible under the slew limit, so the overlay read as a buzz instead of
+    a wall (CHOREOGRAPHY.md section 3, legacy pass). Strobe rate sits at the
+    house cap. Trigger manually at a drop (or the D button drives the show's
+    drop overlay)."""
     name, label = "drop_strobe", "Drop Strobe"
 
     def render(self, ctx):
+        n = len(ctx.heads)
         for i, h in enumerate(ctx.heads):
+            spread = (i / (n - 1) - 0.5) if n > 1 else 0.0   # -0.5..0.5
+            h.set_pan(0.5 + spread * 0.85)     # widest fan INSIDE the arc
+            h.set_tilt(0.58)
             h.set_dimmer(1.0)
-            h.set_strobe(1.0)
-            h.set_pan(0.5 + 0.4 * math.sin(ctx.now * 6.0 + i * 0.7))
-            h.set_tilt(0.4 + 0.3 * math.sin(ctx.now * 4.0 + i))
+            h.set_strobe(0.5)                  # house cap: <=0.5 (~<10 Hz)
             h.set_prism(True, rotate=0.8)
-            h.set_color(list_get(("white", "red", "blue", "green"),
-                                 int(ctx.now * 12) + i))
+            h.set_color("white")
 
 
 class ColorCycle(Scene):

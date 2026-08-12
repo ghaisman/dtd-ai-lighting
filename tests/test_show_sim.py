@@ -25,7 +25,11 @@ therefore the shipped one being audited, not a copy of it that could drift.
 One short bounded run of the real DMXShow.run() loop is included as well, so
 the pacing/shutdown wiring is covered too.
 
-Six assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
+Eight assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
+Group 8 is CHOREOGRAPHY.md section 5 verbatim: the v2 motion language's own
+regression — lit motion is never clipped, fast moves are dark or snapping,
+the travelling looks actually travel, and no laser cue can reach the anim
+groups or the built-in dynamics in any drop phase.
 """
 from __future__ import annotations
 
@@ -1270,6 +1274,199 @@ def group_7_regressions(g: Group) -> None:
             "frames (a solid wash, not a strobe)" % (on_frames, off_frames))
 
 
+def group_8_motion(g: Group) -> None:
+    """CHOREOGRAPHY.md section 5 — "motion realism". For each groove-family
+    program over 35 s of steady state at 124 BPM:
+
+      1. >= 98 % of LIT frames (dimmer > 0.05, no snap) command per-frame
+         pan/tilt deltas inside the slew budget — authored motion is never
+         the thing the finalize() clamp has to rescue;
+      2. every over-budget commanded frame is dark or snapping (the
+         dark-move rule);
+      3. cumulative commanded |dpan| on the OUTER heads meets the travel
+         floor (line_wave / phrase_fan >= 1.2 arc per 30 s; drift and
+         breakdown_drift are exempt — near-stillness is their design).
+
+    The deltas are measured on the COMMANDED position (the channel bytes the
+    program wrote, read before finalize()), because finalize() clamps the
+    wire values into budget by force — measuring after it would prove only
+    that the clamp exists, not that the choreography respects it.
+
+    Then, for every laser cue in every drop phase: CH4 stays < 192 (the anim
+    clipart groups are banned from cues) and CH6 stays <= 1 (never the
+    built-in dynamics)."""
+    heads = load_moving_heads()
+    zones = zones_of(heads)
+    n = len(heads)
+    dt = 0.025
+    frames = 1400                                    # 35 s of steady state
+    budget_pan = slew_budget(dt, cfg.MH_PAN_MIN, cfg.MH_PAN_MAX) + 1.0
+    budget_tilt = slew_budget(dt, cfg.MH_TILT_MIN, cfg.MH_TILT_MAX) + 1.0
+    span = abs(float(cfg.MH_PAN_MAX) - float(cfg.MH_PAN_MIN))
+    arc_pan = (span if span > 1e-6 else 1.0) * 65535.0
+    phrase_beats = 4 * int(getattr(cfg, "PHRASE_BARS", 8))
+    phrase_s = phrase_beats * BEAT_S
+    dim_dark = int(0.05 * 255)                       # dimmer <= 0.05 = "dark"
+
+    def steady_frame(t: float) -> ShowFrame:
+        beats = int(t / BEAT_S)
+        return ShowFrame(
+            t=t, beat_count=beats, pulse_count=beats,
+            beat_phase=(t / BEAT_S) % 1.0, bpm=BPM, beat_reliable=True,
+            bar_count=beats // 4, beat_in_bar=beats % 4,
+            phrase_count=beats // phrase_beats,
+            phrase_pos=(t % phrase_s) / phrase_s,
+            section="steady", build_intensity=0.0, energy=0.5,
+            drop_phase="none", drop_env=0.0, look="groove",
+            palette=palettes.DEFAULT_PALETTE,
+            laser_armed=False, grand_master=1.0)
+
+    groove_family = ("drift", "line_wave", "crossover", "phrase_fan",
+                     "center_bloom", "breakdown_drift")
+    floors = {"line_wave": 1.2, "phrase_fan": 1.2}   # arc per 30 s, outer heads
+    buffers = {h.universe: bytearray(512) for h in heads}
+    base = 20000.0
+
+    for pname in groove_family:
+        prog = MOVER_PROGRAMS[pname]()
+        ctx = ShowContext(heads, zones, [])
+        for h in heads:                              # fresh fixture state per run
+            h._last_pan = h._last_tilt = None
+            h.snap = False
+        ctx.state = audio(base)
+        ctx.now, ctx.dt = base, dt
+        try:
+            prog.enter(ctx)
+        except Exception as e:                       # noqa: BLE001
+            g.check(False, "program %s enter raised: %r" % (pname, e))
+            continue
+
+        prev: list = [None] * n
+        lit_total = lit_ok = over_lit = 0
+        first_over = ""
+        outer = {0, n - 1} if n > 1 else {0}
+        travel = {i: 0.0 for i in outer}
+        completed = True
+
+        for i in range(frames):
+            t = i * dt
+            now = base + t
+            fr = steady_frame(t)
+            ctx.state = audio(now, phase=fr.beat_phase,
+                              beat_in_bar=fr.beat_in_bar)
+            ctx.now, ctx.dt, ctx.show = now, dt, fr
+            ctx.beat, ctx.pulse, ctx.drop_age = False, False, 1e9
+            for h in heads:
+                h.reset_defaults()
+            try:
+                prog.render(ctx)
+            except Exception as e:                   # noqa: BLE001
+                g.check(False, "program %s frame %d raised: %r" % (pname, i, e))
+                completed = False
+                break
+            for hi, h in enumerate(heads):
+                pan = h._read16(h._pan_ch())         # COMMANDED, pre-finalize
+                tilt = h._read16(h._tilt_ch())
+                dim, snap = h.ch[h.DIMMER], h.snap
+                p = prev[hi]
+                if p is not None:
+                    dp, dtl = abs(pan - p[0]), abs(tilt - p[1])
+                    lit = dim > dim_dark and not snap
+                    over = dp > budget_pan or dtl > budget_tilt
+                    if lit:
+                        lit_total += 1
+                        if not over:
+                            lit_ok += 1
+                    if over and lit:
+                        over_lit += 1
+                        if not first_over:
+                            first_over = ("head %d frame %d dpan=%d dtilt=%d "
+                                          "dim=%d" % (hi, i, dp, dtl, dim))
+                    if hi in travel:
+                        travel[hi] += dp / arc_pan
+                prev[hi] = (pan, tilt)
+                h.finalize(dt, master=1.0, blackout=False)
+                h.blit(buffers)
+        if not completed:
+            continue
+
+        dur = (frames - 1) * dt
+        g.check(lit_total > 200,
+                "%s: only %d lit frames in %.0f s - the audit saw nothing"
+                % (pname, lit_total, dur))
+        ratio = lit_ok / max(1, lit_total)
+        g.check(ratio >= 0.98,
+                "%s: only %.2f%% of %d lit frames commanded inside the slew "
+                "budget (need >= 98%%) - lit motion is being clipped"
+                % (pname, 100.0 * ratio, lit_total))
+        g.check(over_lit == 0,
+                "%s: %d over-budget frame(s) were neither dark nor snapping "
+                "(first: %s) - the dark-move rule is broken"
+                % (pname, over_lit, first_over))
+        floor = floors.get(pname)
+        if floor is not None:
+            for hi, tr in sorted(travel.items()):
+                scaled = tr * 30.0 / dur
+                g.check(scaled >= floor,
+                        "%s: outer head %d travelled %.2f arc per 30 s "
+                        "(floor %.1f) - the look reads as a slideshow"
+                        % (pname, hi, scaled, floor))
+
+    # ── Lasers: no anim groups, no built-in dynamics — any cue, any phase ──
+    lasers = load_lasers()
+    lbuf = {las.universe: bytearray(512) for las in lasers}
+    lctx = ShowContext([], {}, lasers)
+    drop_cycle = (("none", 0.0), ("hit", 1.0), ("burst", 0.8), ("tail", 0.3))
+    lnow = 30000.0
+    GROUP_CH, DYN_CH = 3, 5                          # CH4 / CH6, 0-based
+    for cname in CUE_ORDER:
+        for phase, env in drop_cycle:
+            cue = LASER_CUES[cname]()
+            lctx.state = audio(lnow)
+            lctx.now, lctx.dt = lnow, dt
+            lctx.show = ShowFrame(drop_phase=phase, drop_env=env, bpm=BPM,
+                                  laser_armed=True, grand_master=1.0,
+                                  palette=palettes.DEFAULT_PALETTE)
+            try:
+                cue.enter(lctx)
+            except Exception as e:                   # noqa: BLE001
+                g.check(False, "cue %s enter raised: %r" % (cname, e))
+                continue
+            for i in range(48):
+                lnow += dt
+                fr = ShowFrame(
+                    t=lnow, beat_count=i // 8, pulse_count=i // 5,
+                    beat_phase=(i % 8) / 8.0, bpm=BPM,
+                    beat_reliable=(i % 2 == 0),
+                    bar_count=i // 32, beat_in_bar=(i // 8) % 4,
+                    phrase_count=i // 64, phrase_pos=(i % 48) / 48.0,
+                    section="steady", build_intensity=i / 47.0, energy=0.6,
+                    drop_count=1, last_drop_t=lnow - 0.2,
+                    drop_phase=phase, drop_env=env, look="impact",
+                    palette=palettes.DEFAULT_PALETTE,
+                    laser_armed=True, grand_master=1.0)
+                lctx.state = audio(lnow)
+                lctx.now, lctx.dt, lctx.show = lnow, dt, fr
+                for las in lasers:
+                    las.reset_defaults()
+                    las.set_gate(True, False, 1.0)
+                try:
+                    cue.render(lctx)
+                except Exception as e:               # noqa: BLE001
+                    g.check(False, "cue %s phase %s frame %d raised: %r"
+                            % (cname, phase, i, e))
+                    break
+                for las in lasers:
+                    las.blit(lbuf)
+                    raw = las_bytes(lbuf, las)
+                    g.check(raw[GROUP_CH] < 192,
+                            "cue %s phase %s: %s CH4=%d - an anim clipart "
+                            "group" % (cname, phase, las.name, raw[GROUP_CH]))
+                    g.check(raw[DYN_CH] <= 1,
+                            "cue %s phase %s: %s CH6=%d - built-in dynamics"
+                            % (cname, phase, las.name, raw[DYN_CH]))
+
+
 def group_2b_real_loop(g: Group) -> None:
     """One short, bounded run of the REAL DMXShow.run() loop: proves the shipped
     frame order works end to end, not just the pieces this script calls."""
@@ -1316,6 +1513,7 @@ def main() -> int:
     g5 = Group(5, "coverage: every look x program x cue")
     g6 = Group(6, "phrase clock")
     g7 = Group(7, "wave-3 review regressions")
+    g8 = Group(8, "motion realism (CHOREOGRAPHY 5)")
 
     sim = run_timeline(g1, g3, g4)
     show, director, shared = sim["show"], sim["director"], sim["shared"]
@@ -1329,6 +1527,7 @@ def main() -> int:
                                     frames_per_combo)
     group_6_phrase(g6)
     group_7_regressions(g7)
+    group_8_motion(g8)
 
     errors = SINK.drain()
     g5.check(not errors, "production code logged %d error(s); first: %s"
@@ -1336,7 +1535,7 @@ def main() -> int:
 
     print("")
     ok = True
-    for g in (g1, g2, g3, g4, g5, g6, g7):
+    for g in (g1, g2, g3, g4, g5, g6, g7, g8):
         ok = g.report() and ok
     print("")
     print("timeline frames: %d, sweep frames: %d (%d per combination), wall %.2f s"

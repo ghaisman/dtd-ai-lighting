@@ -172,15 +172,24 @@ The palette rotation counter runs on the phrase clock and is NOT reset by a
 look change — a drop or a breakdown in the middle of a track no longer restarts
 the 4-phrase window, which is what used to leave a whole set on one palette.
 
+**How the programs and cues actually move** is the v2 motion language in
+[CHOREOGRAPHY.md](CHOREOGRAPHY.md): position moves slow and big (≤ 0.5 arc/s
+lit) or it moves dark (a 0.35–0.5 s dark snap, then a reveal); intensity,
+colour and strobe do the fast dancing. The lasers hold one clean statement per
+phrase, geometry only, with a 1-beat dark gap at every statement change. If a
+mover looks "still", that is the design, not a fault — v1's beat-rate wiggle
+is gone.
+
 ### The drop envelope
 
 One envelope for the whole room, from `DROP_HIT_S` / `DROP_BURST_S` /
 `DROP_TAIL_S`:
 
 ```
-hit    0.00 - 0.50 s   env 1.00          slam, snap moves, full dimmer
-burst  0.50 - 2.60 s   env 1.00 -> 0.65  strobe chase + laser gate strobe
-tail   2.60 - 8.00 s   env 0.65 -> 0.00  per-beat bounces decaying out
+hit    0.00 - 0.50 s   env 1.00          snap to a frozen white fan, full dimmer
+burst  0.50 - 2.60 s   env 1.00 -> 0.65  strobe chase (position frozen) +
+                                         laser 8 Hz gate for the first bar
+tail   2.60 - 8.00 s   env 0.65 -> 0.00  unison per-beat pulses decaying out
 ```
 
 `DROP_BURST_S` **must** stay equal to `BERSERK_DROP_S` (both 2.6) or the LED
@@ -350,7 +359,9 @@ silence), drives the Director and the full DMXShow render path with a fake
 Art-Net link, and audits the bytes that would have gone on the wire: every
 laser band and speed ceiling, the emission gate under every cue and every gate
 condition, mover byte range / slew / blackout / panic, the drop envelope, all
-56 look x program and 49 look x cue combinations, and the phrase clock. Six
+56 look x program and 49 look x cue combinations, the phrase clock, and the
+CHOREOGRAPHY.md motion-realism gate (lit motion never clipped, fast moves dark
+or snapping, travel floors, no laser anim groups or built-in dynamics). Eight
 PASS lines and exit 0, or it tells you which invariant broke. Run it after
 touching anything in `show/`, `dmx/` or the config block — it takes ~3 seconds
 and no hardware.
