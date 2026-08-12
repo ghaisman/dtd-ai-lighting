@@ -85,6 +85,14 @@ def _clip01(v: float) -> float:
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else v
 
 
+def _f(v, default: float = 0.0) -> float:
+    """float(v) or `default` — artifacts are third-party JSON."""
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
 # ══════════════════════════════════════════════════════════════════════
 # SONGBRAIN live (SONGBRAIN.md section 3): the timeline layer.
 #
@@ -132,6 +140,8 @@ class _SongModel:
 
     __slots__ = ("song_id", "title", "bpm", "profile", "palette",
                  "drops", "sections", "moments", "budgets",
+                 "grid_conf", "octave_conf", "grid_disputed",
+                 "beats_per_bar", "bar0_beat",
                  "_at", "_ab")
 
     def __init__(self, song_id: str, songbrain: dict | None,
@@ -150,6 +160,22 @@ class _SongModel:
                            or (sb.get("vibe") or {}).get("profile")
                            or profiles.DEFAULT_PROFILE)
         self.palette = dict(sp.get("palette") or sb.get("palette") or {})
+
+        # ── how much the OFFLINE grid vouches for itself ───────────────
+        # The Director hands the beat to this artifact only if its own
+        # analysis stands behind it (config TIMELINE_BEAT_MIN_*). An artifact
+        # with no grid block at all cannot vouch for anything, so it reads as
+        # zero — the live BeatClock keeps the beat, which is the v3.0 show.
+        g = sb.get("grid") if isinstance(sb.get("grid"), dict) else {}
+        gates = sp.get("timeline_gates") if isinstance(
+            sp.get("timeline_gates"), dict) else {}
+        self.grid_conf = _f(g.get("grid_confidence",
+                                  gates.get("grid_confidence")))
+        self.octave_conf = _f(g.get("bpm_octave_confidence",
+                                    gates.get("bpm_octave_confidence")))
+        self.grid_disputed = bool(g.get("disputed", False))
+        self.beats_per_bar = max(1, int(g.get("beats_per_bar")
+                                        or sp.get("beats_per_bar") or 4))
 
         # seconds -> beats anchors
         pairs: dict = {}
@@ -173,6 +199,18 @@ class _SongModel:
                 keep_t.append(t)
                 keep_b.append(b)
         self._at, self._ab = keep_t, keep_b
+
+        # Which beat index is a DOWNBEAT. The analyzer snaps every segment
+        # boundary to a downbeat and records both indices, so one (start_beat,
+        # start_bar) pair fixes the bar phase of the whole grid. Without one
+        # (a plan-only artifact) beat 0 is assumed to be a downbeat — the same
+        # assumption the beat index itself already encodes.
+        self.bar0_beat = 0
+        for s in (sb.get("segments") or []):
+            if (isinstance(s, dict) and isinstance(s.get("start_beat"), int)
+                    and isinstance(s.get("start_bar"), int)):
+                self.bar0_beat = int(s["start_beat"]) % self.beats_per_bar
+                break
 
         # drops: the show plan is the authority; a songbrain-only artifact
         # still yields ceremony levels from its confidence tiers (no plan =
@@ -241,6 +279,28 @@ class _SongModel:
             return ab[-1] + (t - at[-1]) * (ab[-1] - ab[-2]) / max(1e-6, at[-1] - at[-2])
         f = (t - at[i - 1]) / max(1e-6, at[i] - at[i - 1])
         return ab[i - 1] + f * (ab[i] - ab[i - 1])
+
+    def seconds_at(self, beat: float) -> float:
+        """Beat index -> library seconds: the exact inverse of beats_at over
+        the same anchors (both axes are strictly increasing by construction),
+        with the global BPM as the extrapolation slope. This is the artifact's
+        BEAT GRID — every integer beat has a library instant."""
+        at, ab = self._at, self._ab
+        n = len(at)
+        slope = 60.0 / self.bpm if self.bpm > 0 else 0.5   # seconds per beat
+        if n == 0:
+            return beat * slope
+        if n == 1:
+            return at[0] + (beat - ab[0]) * slope
+        i = bisect.bisect_right(ab, beat)
+        if i <= 0:
+            return at[0] + (beat - ab[0]) * (at[1] - at[0]) / max(1e-6,
+                                                                  ab[1] - ab[0])
+        if i >= n:
+            return at[-1] + (beat - ab[-1]) * (at[-1] - at[-2]) / max(
+                1e-6, ab[-1] - ab[-2])
+        f = (beat - ab[i - 1]) / max(1e-6, ab[i] - ab[i - 1])
+        return at[i - 1] + f * (at[i] - at[i - 1])
 
     def section_index_at(self, beat: float) -> int:
         """Index into self.sections of the section containing `beat` (-1 =
@@ -535,8 +595,32 @@ class Director(threading.Thread):
         self._beat_count = 0
         self._last_beat_t = 0.0
         self._next_beat_t = 0.0
+        self._live_next_t = 0.0    # the live BeatClock's own next-beat estimate,
+        #                            maintained every tick whoever owns the beat
         self._beat_lead_ok = False
         self._beat_reliable = False
+        self._beat_phase = 0.0     # published phase (authority-aware)
+        self._beat_bpm = 0.0       # published bpm   (authority-aware)
+        self._beat_in_bar = 0      # published bar position (authority-aware)
+        # ── timeline beat authority (T2) ──────────────────────────────
+        self._view = None          # this tick's SongLockView (polled ONCE)
+        self._auth_on = False      # the artifact grid owns the beat right now
+        self._auth_song = ""       # song the anchor below belongs to
+        self._auth_t0 = 0.0        # wall anchor (re-based every tick)
+        self._auth_lib0 = 0.0      # library seconds at _auth_t0
+        self._auth_scale = 1.0     # live/library tempo ratio, smoothed
+        self._auth_phase = 0.0     # wall-seconds nudge applied to the grid
+        self._auth_beat_i = -1     # last integer grid beat crossed
+        self._auth_edge = False
+        self._auth_next_t = 0.0
+        self._auth_last_t = 0.0
+        self._auth_phase01 = 0.0
+        self._auth_period = 0.0
+        self._auth_beat_in_bar = 0
+        self._auth_run = 0         # consecutive beats disagreeing with live
+        self._auth_run_sign = 0
+        self._auth_bad_t0 = 0.0    # start of a non-octave live disagreement
+        self._auth_bad_song = ""   # song already reported as disagreeing
         self._pulse_count = 0
         self._drop_count = 0
         self._last_drop_t = 0.0
@@ -578,6 +662,31 @@ class Director(threading.Thread):
         self._sustain_collapse = float(getattr(cfg, "SUSTAIN_COLLAPSE_LOUD", 0.30))
         self._sustain_collapse_s = float(getattr(cfg, "SUSTAIN_COLLAPSE_S", 1.0))
         self._sustain_max_s = float(getattr(cfg, "SUSTAIN_MAX_S", 60.0))
+
+        # ── Timeline beat authority (config block above; see
+        # _update_beat_authority for the whole argument).
+        self._auth_enabled = bool(getattr(cfg, "TIMELINE_BEAT_AUTHORITY", True))
+        self._auth_min_conf = float(getattr(cfg, "TIMELINE_BEAT_MIN_CONF", 0.7))
+        # Hysteresis: TAKE the beat at min_conf, KEEP it down to keep_conf.
+        # MEASURED (livefix gate, famine replay): a filter sweep's LAST confirm
+        # before the coast is itself weak — real trace: conf 0.65 at the final
+        # match, so the sticky hold coasts at 0.63-0.65, under min_conf 0.7 —
+        # and without hysteresis the authority collapsed mid-famine, handing
+        # the beat to a live clock flapping between 0 and 172 BPM: exactly the
+        # spotty behaviour this authority exists to remove. While the tracker
+        # still owns the SAME song at ceremony-grade confidence, the grid
+        # keeps the beat; keep_conf is clamped to never exceed min_conf.
+        self._auth_keep_conf = min(self._auth_min_conf, float(
+            getattr(cfg, "TIMELINE_BEAT_KEEP_CONF", 0.6)))
+        self._auth_min_gconf = float(getattr(cfg, "TIMELINE_BEAT_MIN_GCONF", 0.4))
+        self._auth_min_oconf = float(getattr(cfg, "TIMELINE_BEAT_MIN_OCONF", 0.6))
+        self._auth_slew = float(getattr(cfg, "TIMELINE_BEAT_SLEW_S_PER_S", 0.008))
+        self._auth_resync_s = float(getattr(cfg, "TIMELINE_BEAT_RESYNC_S", 0.35))
+        self._auth_scale_tau = float(getattr(cfg, "TIMELINE_BEAT_SCALE_TAU_S", 2.0))
+        self._auth_nudge_s = float(getattr(cfg, "TIMELINE_BEAT_NUDGE_S", 0.080))
+        self._auth_nudge_beats = int(getattr(cfg, "TIMELINE_BEAT_NUDGE_BEATS", 4))
+        self._auth_nudge_rate = float(getattr(cfg, "TIMELINE_BEAT_NUDGE_RATE", 0.010))
+        self._auth_disagree_s = float(getattr(cfg, "TIMELINE_BEAT_DISAGREE_S", 8.0))
 
         self._songlock = None          # provider with .view(now) (see
         #                                SongLockView); attach_songlock() sets it
@@ -913,6 +1022,204 @@ class Director(threading.Thread):
         return True
 
     # ── Frame loop ────────────────────────────────────────────────────
+    def _grid_vouches(self, model) -> bool:
+        """Does the ARTIFACT stand behind its own beat grid? The live clock's
+        confidence asserts grid REGULARITY, never the octave, and the offline
+        analysis is the only thing that ever measured the octave at all
+        (songbrain/grids.py reconcile_octave). A grid the analysis flagged as
+        disputed or octave-suspect — or one that carries no grid block to be
+        judged by — never becomes the room's beat."""
+        return (model is not None and model.bpm > 0.0
+                and not model.grid_disputed
+                and model.grid_conf >= self._auth_min_gconf
+                and model.octave_conf >= self._auth_min_oconf)
+
+    def _auth_wall(self, model, beat: float) -> float:
+        """Wall-clock instant of a LIBRARY beat index, through the live
+        (offset, scale) anchor plus the phase nudge. _auth_t0 is re-based to
+        `now` every tick, so this stays numerically boring all night."""
+        return (self._auth_t0
+                + (model.seconds_at(beat) - self._auth_lib0) / self._auth_scale
+                + self._auth_phase)
+
+    def _drop_authority(self, why: str) -> None:
+        if self._auth_on:
+            log.info("Beat authority -> live BeatClock (%s)", why)
+        self._auth_on = False
+        self._auth_edge = False
+        self._auth_beat_i = -1
+        self._auth_run = 0
+        self._auth_run_sign = 0
+        self._auth_bad_t0 = 0.0
+
+    def _anchor_authority(self, model, view, now: float, scale: float) -> None:
+        """(Re-)seat the grid on the fingerprint's position. Called on the
+        first tick of a lock and whenever the timeline itself moved (a DJ
+        needle-drop, a re-lock, SongLock adopting a new occurrence)."""
+        self._auth_song = model.song_id
+        self._auth_t0 = now
+        self._auth_lib0 = float(view.pos_s)
+        self._auth_scale = scale
+        self._auth_phase = 0.0
+        self._auth_beat_i = -1
+        self._auth_run = 0
+        self._auth_run_sign = 0
+        self._auth_bad_t0 = 0.0
+
+    def _update_beat_authority(self, state, now: float, dt: float) -> None:
+        """Decide who owns the beat this tick, and — when it is the locked
+        song's own grid — map that grid into wall time.
+
+        WHY THIS EXISTS (the user's "spotty BPM/beat lock"): the live
+        BeatClock is an envelope tracker. Over the ten cached eval traces it
+        holds grid_confidence >= GRID_TRUST for a median 83.5% of a track
+        (worst 38.3%, one 29.5 s continuous outage) and, while trusted,
+        publishes a wrong tempo octave for up to 22% of frames. Every outage
+        freezes the phrase clock, blanks next_beat_t and drops beat_reliable,
+        so accents stop and looks stop landing on the music. None of that is a
+        bug in the tracker: a filtered breakdown genuinely carries no tempo
+        evidence. But when the fingerprint says WHICH song this is and WHERE
+        we are in it, the grid is already KNOWN — it was measured offline by
+        madmom/beat_this and reconciled for octave. SONGBRAIN's spirit is that
+        the locked song knows its own grid, so while the lock is confident the
+        artifact's beats ARE the beats and the BeatClock demotes to a phase
+        referee. Unlocked, it is the sole authority, exactly as before.
+
+        The mapping is deliberately NOT a per-tick read of view.pos_s: SongLock
+        re-solves position about once a second and EMAs it, so the raw position
+        steps by tens of ms and would jitter every beat instant derived from
+        it. Instead we hold our own (offset, scale) anchor, free-run it on the
+        wall clock, and slew it toward the fingerprint at a bounded rate — a
+        position error big enough to be a real timeline move (a needle-drop)
+        re-anchors instead."""
+        view = self._poll_view(now)
+        self._view = view                       # _update_timeline reuses it
+        model = self._model
+        locked = (view is not None
+                  and view.state in ("LOCKED", "DRIFTING", "HOLDING")
+                  and bool(view.song_id) and float(view.pos_s) >= 0.0)
+        # TAKE the beat at min_conf; KEEP it down to keep_conf while it is
+        # still the SAME song (hysteresis — see __init__ for the measured
+        # famine collapse this prevents). A NEW song must clear the full bar.
+        holding_same = (self._auth_on and model is not None
+                        and self._auth_song == model.song_id)
+        need_conf = self._auth_keep_conf if holding_same else self._auth_min_conf
+        if not (self._auth_enabled and locked and model is not None
+                and model.song_id == str(view.song_id)
+                and _clip01(float(view.conf)) >= need_conf
+                and self._grid_vouches(model)):
+            self._drop_authority("unlocked" if not locked else "grid not trusted")
+            return
+
+        scale = min(2.0, max(0.5, float(view.scale) or 1.0))
+        if not self._auth_on or self._auth_song != model.song_id:
+            self._anchor_authority(model, view, now, scale)
+            self._auth_on = True
+            log.info("Beat authority -> timeline grid (%s, %.2f BPM x %.3f)",
+                     model.title, model.bpm, scale)
+        else:
+            # follow the pitch fader slowly, then correct residual position
+            a = 1.0 if self._auth_scale_tau <= 0.0 else min(
+                1.0, dt / self._auth_scale_tau)
+            self._auth_scale += a * (scale - self._auth_scale)
+            pred = self._auth_lib0 + self._auth_scale * (now - self._auth_t0)
+            err = float(view.pos_s) - pred
+            if abs(err) > self._auth_resync_s:
+                self._anchor_authority(model, view, now, scale)
+                log.info("Beat authority re-anchored (%.2f s timeline jump)", err)
+            else:
+                step = self._auth_slew * max(0.0, dt)
+                self._auth_t0 = now
+                self._auth_lib0 = pred + max(-step, min(step, err))
+
+        # ── the grid, in wall time ────────────────────────────────────
+        # _auth_t0 == now here, so lib(now - phase) = lib0 - scale*phase.
+        lib_now = self._auth_lib0 - self._auth_scale * self._auth_phase
+        bf = model.beats_at(lib_now)
+        i = math.floor(bf)
+        t_prev = self._auth_wall(model, i)
+        t_next = self._auth_wall(model, i + 1)
+        period = max(1e-3, t_next - t_prev)
+        self._auth_period = period
+        self._auth_last_t = t_prev
+        self._auth_next_t = t_next
+        self._auth_phase01 = _clip01((now - t_prev) / period)
+        self._auth_beat_in_bar = int((i - model.bar0_beat)
+                                     % model.beats_per_bar)
+        if self._auth_beat_i < 0 or i < self._auth_beat_i:
+            self._auth_edge = False             # prime / re-anchor: no phantom
+        else:
+            self._auth_edge = i > self._auth_beat_i
+        self._auth_beat_i = i
+        self._cross_check_live(state, now, dt, period)
+
+    def _cross_check_live(self, state, now: float, dt: float,
+                          period: float) -> None:
+        """The live clock's remaining job while the timeline owns the beat:
+        phase referee. A DJ riding the pitch fader moves the room's beats
+        before SongLock's scale catches up, and a systematic fingerprint
+        offset shifts the whole grid — both show up as the SAME persistent
+        disagreement with a CONFIDENT live clock at the SAME octave (a
+        half/double-time live lock is measuring another pulse and gets no
+        vote). Persistent means >_auth_nudge_beats beats on the same side;
+        the correction is then pulled in at _auth_nudge_rate, never snapped —
+        a snap is exactly the flap this whole change exists to remove.
+
+        A confident live tempo that is NEITHER the artifact's nor an octave of
+        it is REPORTED and otherwise ignored, and that is a measured decision,
+        not laziness. It reads like the signal you would want to hand the beat
+        back on — a wrong-repeat lock, or an artifact whose offline grid is
+        simply wrong. It is not: across the ten cached eval traces the longest
+        continuous non-octave disagreement on songs whose grid is RIGHT runs
+        up to 59 s (ben-böhmer, artifact 126 vs a live clock sitting on 150+),
+        which is longer than the run on the one song eval_show flags as
+        mismatched (14 s). Worse, on that flagged song the kick onsets land on
+        the ARTIFACT's grid, not the live clock's (70% inside 60 ms) — the
+        live estimator was the wrong one there too. There is no threshold on
+        this signal that removes a bad grid without also removing good ones,
+        so the artifact's own offline self-assessment (_grid_vouches) stays
+        the only thing that can refuse the grid. A live veto needs better
+        evidence than the tracker we are replacing — onset alignment against
+        the grid, measured over more than ten songs."""
+        confident = (state.grid_confidence >= GRID_TRUST and state.bpm > 0.0
+                     and float(state.next_beat_eta_s) >= 0.0
+                     and self._live_next_t > 0.0)
+        ratio = (60.0 / float(state.bpm)) / period if confident else 1.0
+        octave = (0.88 <= ratio <= 1.14 or 1.76 <= ratio <= 2.28
+                  or 0.44 <= ratio <= 0.57)
+        if confident and not octave:
+            if self._auth_bad_t0 <= 0.0:
+                self._auth_bad_t0 = now
+            elif (now - self._auth_bad_t0 >= self._auth_disagree_s
+                  and self._auth_bad_song != self._auth_song):
+                self._auth_bad_song = self._auth_song      # once per song
+                log.info("Live clock disagrees with the artifact grid for "
+                         "%.0f s (%.1f vs %.1f BPM) — keeping the grid",
+                         now - self._auth_bad_t0, 60.0 / period,
+                         float(state.bpm))
+        else:
+            self._auth_bad_t0 = 0.0
+        live_ok = confident and 0.88 <= ratio <= 1.14
+        if not live_ok:
+            self._auth_run = 0
+            self._auth_run_sign = 0
+            return
+        d = (self._live_next_t - self._auth_next_t + 0.5 * period) % period \
+            - 0.5 * period
+        sign = 1 if d > 0.0 else -1
+        if abs(d) <= self._auth_nudge_s or sign != self._auth_run_sign:
+            self._auth_run = 1 if abs(d) > self._auth_nudge_s else 0
+            self._auth_run_sign = sign if self._auth_run else 0
+            return
+        if self._auth_edge:
+            self._auth_run += 1
+        if self._auth_run > self._auth_nudge_beats:
+            step = self._auth_nudge_rate * max(0.0, dt)
+            self._auth_phase += max(-step, min(step, d))
+            # never let the nudge walk the grid onto a neighbouring beat
+            lim = 0.5 * period
+            self._auth_phase = max(-lim, min(lim, self._auth_phase))
+
     def _update_triggers(self, state, now: float) -> bool:
         """Advance the beat / bar / phrase / pulse / drop counters.
         Returns True when this tick crossed a phrase boundary."""
@@ -964,16 +1271,22 @@ class Director(threading.Thread):
 
         # Grid beat edge, trusted only when the clock is locked — identical to
         # DMXShow._update_triggers so both layers call the same frames beats.
-        self._beat_reliable = (state.grid_confidence >= GRID_TRUST
-                               and state.bpm > 0)
+        live_reliable = (state.grid_confidence >= GRID_TRUST
+                         and state.bpm > 0)
         beat = False
-        if self._beat_reliable:
+        if live_reliable:
             ph = state.beat_phase
             if ph + 1e-6 < self._prev_phase:      # phase wrapped -> new beat
                 beat = True
             self._prev_phase = ph
         else:
             self._prev_phase = state.beat_phase
+        # The locked song's own grid outranks the live clock (see
+        # _update_beat_authority): it is KNOWN, so it stays reliable through
+        # exactly the passages where the envelope tracker gives up. The live
+        # branch above still runs every tick — it is the phase referee, and it
+        # must be warm the instant the lock goes away.
+        self._beat_reliable = self._auth_on or live_reliable
 
         # ── Publish the GRID, not the poll (SONGBRAIN 1.1) ────────────
         # BeatClock already knows where the next grid line is; next_beat_eta_s
@@ -993,17 +1306,33 @@ class Director(threading.Thread):
             # one: keep the minimum while the candidate still refers to the
             # same grid line, and resync whenever it moves by half a period or
             # more (the beat passed, or the clock re-anchored).
-            if (self._next_beat_t <= 0.0
-                    or abs(cand - self._next_beat_t) >= 0.5 * period):
-                self._next_beat_t = cand
+            if (self._live_next_t <= 0.0
+                    or abs(cand - self._live_next_t) >= 0.5 * period):
+                self._live_next_t = cand
             else:
-                self._next_beat_t = min(self._next_beat_t, cand)
+                self._live_next_t = min(self._live_next_t, cand)
         else:
-            self._next_beat_t = 0.0
-        # Trusted only where the show layer trusts the grid at all, so a lead
-        # can never fire ahead of a beat the Director itself does not believe.
-        self._beat_lead_ok = (self._beat_reliable and eta >= 0.0
-                              and self._next_beat_t > 0.0)
+            self._live_next_t = 0.0
+
+        if self._auth_on:
+            # The grid instant is COMPUTED, not sampled: no hop quantization,
+            # no poll offset, nothing to take a minimum over.
+            beat = self._auth_edge
+            self._next_beat_t = self._auth_next_t
+            self._beat_lead_ok = self._auth_next_t > 0.0
+            self._beat_phase = self._auth_phase01
+            self._beat_bpm = 60.0 / self._auth_period
+            self._beat_in_bar = self._auth_beat_in_bar
+        else:
+            self._next_beat_t = self._live_next_t
+            # Trusted only where the show layer trusts the grid at all, so a
+            # lead can never fire ahead of a beat the Director itself does not
+            # believe.
+            self._beat_lead_ok = (self._beat_reliable and eta >= 0.0
+                                  and self._next_beat_t > 0.0)
+            self._beat_phase = float(state.beat_phase)
+            self._beat_bpm = float(state.bpm)
+            self._beat_in_bar = int(state.beat_in_bar)
 
         self._beat_edge = beat
         phrase_edge = False
@@ -1014,14 +1343,23 @@ class Director(threading.Thread):
             # max +21.6 ms after the fact — R1). beat_phase measures how far
             # past the line we already are, so back it out. Any consumer that
             # asks "how long since the beat" now gets the honest answer.
-            self._last_beat_t = (now - _clip01(state.beat_phase) * period
-                                 if period > 0.0 else now)
-            # Bar position advances mod 4 and snaps whenever the analyzer says
-            # this beat is a downbeat, so a mis-count self-heals within a bar.
-            if state.beat_in_bar == 0:
-                self._bar_beat = 0
+            if self._auth_on:
+                self._last_beat_t = self._auth_last_t
+                # ONE authority for the bar too: the phrase clock, the
+                # ceremony's bars_to_drop and every phrase-quantized look
+                # must be counting the same bars, so the grid's own bar
+                # position wins outright rather than being re-derived here.
+                self._bar_beat = self._auth_beat_in_bar
             else:
-                self._bar_beat = (self._bar_beat + 1) % 4
+                self._last_beat_t = (now - _clip01(state.beat_phase) * period
+                                     if period > 0.0 else now)
+                # Bar position advances mod 4 and snaps whenever the analyzer
+                # says this beat is a downbeat, so a mis-count self-heals
+                # within a bar.
+                if state.beat_in_bar == 0:
+                    self._bar_beat = 0
+                else:
+                    self._bar_beat = (self._bar_beat + 1) % 4
             if self._bar_beat == 0:
                 self._bar_count += 1
                 if (self._bar_in_phrase < 0
@@ -1050,7 +1388,7 @@ class Director(threading.Thread):
         answer, and every phrase gate relaxes instead of latching."""
         if self._bar_in_phrase < 0:
             return 0.0
-        bar_prog = (self._bar_beat + _clip01(state.beat_phase)) / 4.0
+        bar_prog = (self._bar_beat + _clip01(self._beat_phase)) / 4.0
         pos = _clip01((self._bar_in_phrase + bar_prog) / self._phrase_bars)
         if self._quantizing(now):
             return pos                       # clock is live: as measured
@@ -1938,8 +2276,20 @@ class Director(threading.Thread):
         run ceremony + moments, and settle room_dim. Everything published
         from here defaults to 'inert' the moment confidence goes away."""
         self._update_night_arc(now)
-        view = self._poll_view(now)
-        locked = (view is not None and view.state in ("LOCKED", "DRIFTING")
+        # Polled ONCE per tick, by _update_beat_authority, which runs first
+        # because the beat it decides is what this whole layer schedules
+        # against. Two view() calls a tick could disagree with each other.
+        view = self._view
+        # HOLDING is a sticky coast (config.LOCK_MODE): the tracker still owns
+        # a song and a position, it simply has not had a confirming match for
+        # a while — the same standing as DRIFTING, consumed the same way.
+        # Everything that must tell a coast from a fresh match already reads
+        # `conf` (floored at LOCK_HOLD_CONF_FLOOR while holding, below
+        # GASP_MIN_CONF by construction) or `confirm_age_s`, which keeps
+        # growing right through the coast so the gasp's -4-bar re-confirmation
+        # still demands a real match.
+        locked = (view is not None
+                  and view.state in ("LOCKED", "DRIFTING", "HOLDING")
                   and bool(view.song_id))
         conf = _clip01(float(view.conf)) if locked else 0.0
 
@@ -1968,7 +2318,14 @@ class Director(threading.Thread):
 
         # live beat period: the trusted grid first (it IS the warped tempo),
         # the artifact's BPM x the fingerprint scale as the fallback.
-        if self._beat_reliable and state.bpm > 0.0:
+        if self._auth_on:
+            # NO double-clocking: while the timeline owns the beat, the
+            # ceremony measures its bars with the very same grid the slam will
+            # be scheduled on. (The reconciliation below is what the artifact
+            # would have needed from a live clock — the grid is already in the
+            # library octave by construction.)
+            period = self._auth_period
+        elif self._beat_reliable and state.bpm > 0.0:
             period = 60.0 / float(state.bpm)
             if model is not None and model.bpm > 0.0:
                 # OCTAVE RECONCILIATION: every quantity this period multiplies
@@ -2129,12 +2486,12 @@ class Director(threading.Thread):
                 last_beat_t=self._last_beat_t,
                 next_beat_t=self._next_beat_t,
                 beat_lead_ok=self._beat_lead_ok,
-                beat_phase=float(state.beat_phase),
-                bpm=float(state.bpm),
+                beat_phase=self._beat_phase,
+                bpm=self._beat_bpm,
                 beat_reliable=self._beat_reliable,
                 pulse_count=self._pulse_count,
                 bar_count=self._bar_count,
-                beat_in_bar=int(state.beat_in_bar),
+                beat_in_bar=self._beat_in_bar,
                 phrase_count=self._phrase_count,
                 phrase_pos=self._phrase_pos(state, now),
                 section=str(state.section),
@@ -2187,6 +2544,10 @@ class Director(threading.Thread):
             )
 
     def _tick(self, state, now: float, dt: float) -> None:
+        # Who owns the beat is decided BEFORE the counters advance on it: the
+        # phrase clock, the ceremony and every accent consumer must all be
+        # counting the same beats within a tick.
+        self._update_beat_authority(state, now, dt)
         phrase_edge = self._update_triggers(state, now)
         energy = self._update_energy(state, dt)
         loud = self._update_loud(state, dt)

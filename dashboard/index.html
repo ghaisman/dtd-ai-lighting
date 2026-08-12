@@ -884,7 +884,39 @@
   .np-id.locked.full .np-led {
     background: var(--phosphor-bright); box-shadow: 0 0 15px var(--phosphor-bright);
   }
+  /* HOLD — a sticky coast (LOCK_MODE="sticky"). Deliberately NOT the solid
+     amber of COAST and NOT the solid green of LOCKED: the song identity is as
+     good as a LOCKED one (green core), but the evidence behind it is stale
+     (amber RING). One glance separates "the timeline is being confirmed" from
+     "the timeline is being extrapolated". */
+  .np-id.hold .np-led {
+    background: var(--phosphor);
+    border-color: var(--amber);
+    box-shadow: 0 0 0 2px rgba(255,184,77,0.55), 0 0 10px rgba(255,184,77,0.7);
+    animation: npHold 2.2s ease-in-out infinite;
+  }
+  .np-id.hold .np-lock { color: var(--amber); }
   @keyframes npSeek { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+  @keyframes npHold { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+  /* RE-SEARCH — the manual override beside the confidence bar. */
+  .np-research {
+    flex: 0 0 auto;
+    font-family: inherit; font-size: 8px; letter-spacing: 0.16em;
+    padding: 4px 9px; cursor: pointer;
+    color: var(--phosphor-dim); background: transparent;
+    border: 1px solid var(--phosphor-dim); border-radius: 2px;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  .np-research:hover {
+    color: var(--phosphor-bright); border-color: var(--phosphor);
+    background: rgba(120,255,180,0.08);
+  }
+  .np-research:active { background: rgba(120,255,180,0.18); }
+  /* While HOLDing, the button is the suggested next action — say so. */
+  .np-id.hold .np-research {
+    color: var(--amber); border-color: rgba(255,184,77,0.75);
+  }
 
   .np-title {
     flex: 1 1 auto; min-width: 0; max-width: 380px;
@@ -1180,16 +1212,24 @@
 
       <div class="np-row">
         <div class="np-id" id="npId"
-             title="fingerprint lock — LOCKED (conf ≥ 0.60, the timeline drives the show) · COAST (≥ 0.50, a running ceremony survives but no new one arms) · SEARCHING (a weak match, layer inert) · LOST (no lock: the show is exactly v2 reactive)">
+             title="fingerprint lock — LOCKED (green: a FRESH fingerprint match, the timeline drives the show) · HOLD (amber ring: LOCK_MODE=sticky is coasting the last good position through a filter sweep, a breakdown or a blend; the song is still right, the evidence is just missing) · COAST (a running ceremony survives but no new one arms) · SEARCHING (a weak match, layer inert) · LOST (no lock: the show is exactly v2 reactive)">
           <span class="np-led" id="npLed"></span>
           <span class="np-lock" id="npLockTxt">LOST</span>
           <span class="np-title none" id="npTitleWrap">
             <span class="np-title-in" id="npTitleIn"><span id="npTitleA">NO LOCK</span><span id="npTitleB" style="display:none"></span></span>
           </span>
-          <div class="np-conf" title="timeline confidence (ShowFrame.timeline_conf) — 0.60 arms ceremonies, 0.90 licenses level 3 and the gasp">
+          <div class="np-conf" title="timeline confidence (ShowFrame.timeline_conf) — 0.60 arms ceremonies, 0.90 licenses level 3 and the gasp. While HOLDing this is the coasting confidence: it decays toward the 0.60 floor and never below, so the small ceremonies keep working while the gasp (0.90 AND a fresh re-confirm) correctly cannot fire on an extrapolation.">
             <div class="bar"><i id="npConfBar"></i></div>
             <span class="cval" id="npConfVal">0.00</span>
           </div>
+          <!-- The operator's override. Sticky mode will not give a lock up on
+               its own until the song ends, so this is the one control that
+               says "you are wrong, look again". Shown only when there is a
+               lock to re-search. -->
+          <button class="np-research" id="npResearch" style="display:none"
+                  title="RE-SEARCH — drop the current lock (including a sticky HOLD) and identify the music from scratch. Use it when the strip names the wrong song, or when the position is audibly off.">
+            RE-SEARCH
+          </button>
         </div>
 
         <div class="np-count" id="npCount"
@@ -2499,7 +2539,7 @@
   const BEATS_PER_BAR = 4;             // next_event_beats is in BEATS
   const ARC_PRESETS = [0.25, 0.5, 0.75, 1.0];
   const NP_ARC_CIRC = 2 * Math.PI * 16;   // r=16 in the 40×40 dial viewBox
-  const LOCK_TEXT = { locked: "LOCKED", coast: "COAST",
+  const LOCK_TEXT = { locked: "LOCKED", hold: "HOLD", coast: "COAST",
                       searching: "SEARCHING", lost: "LOST" };
   // show/profiles.py labels (PROFILES keyed by .name). Unknown names fall
   // through to the raw key rather than being hidden.
@@ -2526,6 +2566,7 @@
   const npCerPips = [...document.querySelectorAll("#npCerPips i")];
   const npCerStage = document.getElementById("npCerStage");
   const npProfileName = document.getElementById("npProfileName");
+  const npResearch = document.getElementById("npResearch");
   const npArc = document.getElementById("npArc");
   const npArcFill = document.getElementById("npArcFill");
   const npArcVal = document.getElementById("npArcVal");
@@ -2555,11 +2596,19 @@
   }
 
   // The Director publishes timeline_conf = 0 whenever SongLock is not in
-  // LOCKED/DRIFTING, so 0 is "the show is exactly v2" — the LED goes dark
-  // rather than inventing a distinction the wire does not carry.
+  // LOCKED/DRIFTING/HOLDING, so 0 is "the show is exactly v2" — the LED goes
+  // dark rather than inventing a distinction the wire does not carry.
+  //
+  // HOLD is the one state confidence alone can NO LONGER express: under
+  // LOCK_MODE="sticky" a coasting lock publishes a confidence floored at
+  // LOCK_HOLD_CONF_FLOOR (= CONF_LOCK), which would read as a healthy LOCKED
+  // forever. So the server sends the tracker's own state word alongside, and
+  // it wins whenever it says HOLDING. A pre-sticky server sends no
+  // `lock_state` at all and every reading below is exactly as it was.
   function lockStateOf(s) {
     const c = Number(s.timeline_conf) || 0;
     if (c <= 0) return "lost";
+    if (String(s.lock_state || "") === "HOLDING") return "hold";
     if (c >= CONF_LOCK) return "locked";
     if (c >= CONF_COAST) return "coast";
     return "searching";
@@ -2662,6 +2711,12 @@
     npConfBar.style.width = Math.round(conf * 100) + "%";
     npConfVal.textContent = conf.toFixed(2);
 
+    // RE-SEARCH is only meaningful when there IS a lock to throw away, and
+    // only offered by a server that carries the endpoint (`lock_state`).
+    const canResearch = typeof s.lock_state === "string" && s.lock_state !== ""
+      && (lock === "locked" || lock === "hold" || lock === "coast");
+    npResearch.style.display = canResearch ? "" : "none";
+
     const title = (s.song_title || "").trim();
     if (title !== npLastTitle) { npLastTitle = title; setNpTitle(title); }
 
@@ -2718,6 +2773,18 @@
                s => Math.abs((Number(s.night_arc) || 0) - next) < 0.02);
     paintArc(next);                       // optimistic; the next frame corrects
   }
+  // RE-SEARCH: forget the current lock and identify from scratch. WS first
+  // like every other show command, REST as the fallback. No expectShow —
+  // the outcome is "SEARCHING for a moment, then whatever is really playing",
+  // which may legitimately be the same song again, so there is no post-state
+  // to assert. The toast is the acknowledgement.
+  function requestRelock() {
+    if (!showAvailable) return;
+    showSend({ type: "relock" }, "/show/relock");
+    showToast("RE-SEARCHING…");
+  }
+  npResearch.addEventListener("click", () => { npResearch.blur(); requestRelock(); });
+
   // blur() for the same reason the master fader does it: a button that keeps
   // focus eats ENTER, and the operator's next keystroke belongs to the show.
   npArc.addEventListener("click", () => { npArc.blur(); cycleArc(); });

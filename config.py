@@ -759,6 +759,116 @@ EFFECT_HTTP_FPS["show"] = 72
 SONGLOCK_ENABLED = True      # False = no song ID thread, show is exactly v2
 SONGLOCK_PUSH_S = 0.25       # audio-push cadence into the tracker (R2 design)
 
+# LOCK_MODE — what happens when the fingerprint evidence goes away.
+#
+#   "sticky" (default)  Once LOCKED, the lock is NEVER given up because
+#       confidence sagged. After LOCK_HOLD_AFTER_S without a confirming match
+#       the tracker enters HOLDING and coasts on the last good
+#       (position, scale) — R2 measured coasting position error at 7-12 ms
+#       over the seconds a filter sweep or a 50/50 crossfade lasts, while a
+#       sustained hard low-pass collapses votes to p10 = 6, i.e. the evidence
+#       disappears long before the SONG does. The rival search keeps running
+#       throughout, so the lock still changes the instant the NEXT TRACK is
+#       genuinely identified; it just never dissolves into nothing.
+#
+#   "auto"  The R2 state machine verbatim: LOCKED -> DRIFTING (4 s) -> LOST
+#       (12 s), position discarded on LOST. Keep for A/B against sticky.
+#
+# NOTE both modes carry this session's measured defect fixes (window-normalised
+# confidence, and the incumbent keeping the TRACK vote floor instead of being
+# re-judged at the SEARCH floor on a shrunken window). LOCK_MODE selects the
+# HOLD POLICY only — it is not a switch back to the bugs.
+LOCK_MODE = "sticky"
+
+# Confidence while a sticky lock is HELD. The floor applies for the WHOLE
+# hold, not only while coasting: it is a statement about the TIMELINE (which a
+# coast keeps to 7-12 ms, R2) rather than about one probe's vote count, so a
+# weak-but-consistent confirm during a filter sweep publishes it too. Once
+# there is no confirming match at all the reading decays from the last good
+# one toward the floor with time constant LOCK_HOLD_CONF_TAU_S — honestly, and
+# never below the floor while the hold stands. Consumers that need to know the
+# match was WEAK or STALE read `confirm_age_s`, which keeps growing.
+#
+# CEREMONY IMPLICATIONS, on purpose: the floor equals CEREMONY_MIN_CONF, so a
+# coasting lock can still arm the small ceremonies (director._conf_cap(0.60)
+# = level 1, blinks) off a timeline whose position is still trustworthy. It
+# sits BELOW GASP_MIN_CONF (0.9), so the gasp cannot fire on a coast — and it
+# is doubly gated, because the -4-bar re-confirmation reads `confirm_age_s`,
+# which keeps growing for exactly as long as the coast lasts. The gasp
+# therefore demands a FRESH match, which is the correct answer: a dark room on
+# an extrapolated guess is the one gesture that must never be wrong.
+LOCK_HOLD_AFTER_S = 4.0      # unconfirmed for this long -> HOLDING (= DRIFT_S)
+LOCK_HOLD_CONF_FLOOR = 0.60  # == CEREMONY_MIN_CONF (see above)
+LOCK_HOLD_CONF_TAU_S = 20.0
+# The track is OVER when the extrapolated position runs past the song's own
+# indexed duration by this much. This is the only automatic way out of a
+# sticky hold that is not a positive identification of something else.
+LOCK_RELEASE_GRACE_S = 10.0
+# Consecutive self-consistent confirms a DIFFERENT song needs to take a sticky
+# hold away (R2's rival rule of 2, plus one). Below this it is a blend
+# artefact, not the next track.
+LOCK_SWITCH_CONFIRMS = 3
+
+# ── Timeline beat authority (SONGBRAIN.md 1.1 + 3) ────────────────────
+# Measured on the ten cached eval traces (logs/eval_cache/*.npz): the live
+# BeatClock holds grid_confidence >= 0.4 for a MEDIAN of only 83.5% of a
+# track (worst 38.3%, median 16 dropouts/track, longest single outage 29.5 s)
+# and, while "trusted", reports a wrong tempo octave for up to 22% of frames.
+# That is the user's "spotty beat lock": an envelope tracker honestly reports
+# low confidence through filtered breakdowns, sidechained pads and vocal
+# passages — but a LOCKED song's grid is already KNOWN offline. While the
+# fingerprint says which song this is and where we are in it, the artifact's
+# beat grid (mapped through SongLock's live offset/scale) IS the beat, and the
+# live clock demotes to a phase referee. Unlocked, the BeatClock is still the
+# sole authority — exactly v2/v3.0.
+TIMELINE_BEAT_AUTHORITY = True   # False = live BeatClock always (v3.0 behaviour)
+TIMELINE_BEAT_MIN_CONF = 0.7     # timeline_conf needed to TAKE the grid over
+TIMELINE_BEAT_KEEP_CONF = 0.6    # ... and to KEEP it, same song (hysteresis).
+#                                  MEASURED (livefix gate, famine replay of a
+#                                  real 20 s EQ famine): the last confirm
+#                                  before a sticky coast is itself weak (0.65
+#                                  on the real trace), so the hold coasts
+#                                  BELOW 0.7 and, without this, the authority
+#                                  handed the beat back to a live clock
+#                                  flapping 0-172 BPM mid-famine — the exact
+#                                  spotty behaviour it exists to remove. Equal
+#                                  to CEREMONY_MIN_CONF/LOCK_HOLD_CONF_FLOOR:
+#                                  while the timeline may still arm ceremonies,
+#                                  its grid keeps the beat. Clamped to
+#                                  TIMELINE_BEAT_MIN_CONF in the Director.
+TIMELINE_BEAT_MIN_GCONF = 0.4    # artifact grid.grid_confidence floor
+TIMELINE_BEAT_MIN_OCONF = 0.6    # artifact grid.bpm_octave_confidence floor:
+#                                  a grid the ANALYSIS flags as octave-suspect
+#                                  never becomes the room's beat (missing grid
+#                                  metadata reads as suspect -> BeatClock).
+TIMELINE_BEAT_SLEW_S_PER_S = 0.008  # max library-position correction per second.
+#                                     SongLock re-solves position ~1/s and EMAs
+#                                     it, so pos_s STEPS; reading it per tick
+#                                     would put that step straight into every
+#                                     beat instant. 8 ms/s bounds the resulting
+#                                     jitter to ~4 ms at 120 BPM and still
+#                                     absorbs a 0.8% residual tempo-ratio error.
+TIMELINE_BEAT_RESYNC_S = 0.35       # position error above this = hard re-anchor
+TIMELINE_BEAT_SCALE_TAU_S = 2.0     # tempo-ratio (pitch fader) follow constant
+# Phase cross-check against a CONFIDENT live clock at the same octave: the DJ
+# rides the pitch fader mid-song and SongLock's scale lags a little, so a
+# persistent disagreement is real evidence — nudged in, never snapped.
+TIMELINE_BEAT_NUDGE_S = 0.080       # disagreement that counts as a disagreement
+TIMELINE_BEAT_NUDGE_BEATS = 4       # consecutive such beats before nudging
+TIMELINE_BEAT_NUDGE_RATE = 0.010    # seconds of phase pulled in per second
+# DIAGNOSTIC ONLY (deliberately not a veto). A confident live clock insisting
+# on a tempo that is neither the artifact's nor an octave of it looks like the
+# signal to hand the beat back on. Measured on logs/eval_cache, it is not: the
+# longest continuous non-octave disagreement on songs whose grid is RIGHT runs
+# to 59 s, vs 14 s on the one song eval_show flags as mismatched — and on that
+# flagged song the kick onsets sit on the ARTIFACT's grid (70% inside 60 ms),
+# so the live estimator was the wrong one there too. Held this long, the
+# disagreement is logged once per song and the grid keeps the beat. Refusing a
+# grid needs better evidence than the tracker being replaced (onset alignment,
+# over more than ten songs) — until then _grid_vouches, the artifact's own
+# offline self-assessment, is the only thing that can decline it.
+TIMELINE_BEAT_DISAGREE_S = 8.0
+
 # ── Ceremony timeline (R4 rank 1, normative) ──────────────────────────
 # Bars before the planned slam at which each stage begins. The stage itself
 # is derived by surfaces from drop_ceremony + bars_to_drop.

@@ -33,7 +33,17 @@ the published ShowFrames are audited:
            plateau, artifact-less locks (inert, conf 0) and the title
            fallback all reset/behave per song.
   group 9  octave reconciliation: a half-time live grid is folded onto the
-           artifact's octave before it schedules slams or sizes the gasp.
+           artifact's octave before it schedules slams or sizes the gasp —
+           on an artifact whose own analysis will not vouch for its octave,
+           so the live clock is still the authority there.
+  group 10 TIMELINE BEAT AUTHORITY: with a locked, self-vouching artifact
+           grid the beat comes from the TIMELINE, so a live BeatClock whose
+           confidence square-waves (the user's "spotty beat lock") costs the
+           room nothing: beat_reliable holds, bpm stays artifact x scale,
+           next_beat_t is a computed grid instead of a sample. Includes the
+           counterfactual (octave-suspect artifact -> the complaint
+           reproduces), the one-tick fallback on unlock, and the live
+           clock's remaining job as phase referee.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_timeline.py
 """
@@ -41,6 +51,7 @@ from __future__ import annotations
 
 import logging
 import os
+import random
 import sys
 import time
 
@@ -117,15 +128,26 @@ def audio(now: float, t0: float, *, bpm: float = BPM, level: float = 120.0,
 # ── Fake artifacts ─────────────────────────────────────────────────────
 def fake_artifacts(drop_beats, *, profile: str = "dubstep_bass",
                    section_after: int = 64, n_beats: int = 1400,
-                   ceremony: int = 3, moments=()):
+                   ceremony: int = 3, moments=(), gconf: float = 1.0,
+                   oconf: float = 0.95, disputed: bool = False):
     """songbrain.json + showplan.json shaped like the real ones (see
     training_data/*/): a linear 120 BPM grid (beat = 2*t), one drop section
     boundary `section_after` beats after each slam (the sustain's known end),
-    and every drop planned at the given ceremony level."""
+    and every drop planned at the given ceremony level.
+
+    The `grid` block carries the same self-assessment every real artifact
+    does; gconf/oconf/disputed are what the Director's beat authority reads
+    (group 9 hands it an octave-suspect grid on purpose)."""
     dur = n_beats / 2.0
     songbrain = {
         "schema_version": 1, "name": TITLE, "song_key": SONG,
         "duration_s": dur,
+        "grid": {"source": "madmom_dbn", "n_beats": n_beats,
+                 "n_downbeats": n_beats // 4, "beats_per_bar": 4,
+                 "fault_rate": 0.0, "gap_rate": 0.0,
+                 "grid_confidence": gconf, "bpm_octave_confidence": oconf,
+                 "octave_ratio": 1.0, "disputed": disputed,
+                 "beat_reliable": gconf >= 0.4},
         "bpm": {"global": BPM, "variable": False},
         "segments": [{"start": 0.0, "end": dur, "start_beat": 0,
                       "end_beat": n_beats, "label": "verse",
@@ -165,13 +187,15 @@ class FakeLock:
     Position advances linearly with the injected clock (scale 1.0)."""
 
     def __init__(self, songbrain, showplan, t0_wall: float, pos0_s: float,
-                 song: str = SONG, title: str = TITLE):
+                 song: str = SONG, title: str = TITLE, scale: float = 1.0):
         self.sb, self.sp = songbrain, showplan
         self.t0, self.pos0 = t0_wall, pos0_s
         self.song, self.title = song, title
         self.state = "LOCKED"
         self.conf = 0.95
         self.confirm_age = 0.5
+        self.scale = scale            # live/library tempo ratio (pitch fader)
+        self.pos_noise = 0.0          # library-second error added to pos_s
 
     def view(self, now: float):
         if self.state in ("SEARCHING", "LOST"):
@@ -179,7 +203,8 @@ class FakeLock:
         return SongLockView(
             state=self.state, song_id=self.song, title=self.title,
             conf=self.conf,
-            pos_s=self.pos0 + (now - self.t0), scale=1.0,
+            pos_s=self.pos0 + self.scale * (now - self.t0) + self.pos_noise,
+            scale=self.scale,
             confirm_age_s=self.confirm_age,
             songbrain=self.sb, showplan=self.sp)
 
@@ -346,6 +371,29 @@ def group_2(g: Group) -> None:
         g.check(abs(slams[0][1].last_drop_t - slam_wall) <= 2 * DT,
                 "slam still lands on schedule (err %.0f ms)"
                 % ((slams[0][1].last_drop_t - slam_wall) * 1e3))
+
+    # A sticky HOLD can coast with conf still ABOVE the 0.9 gasp gate for the
+    # first seconds of a famine (decay is slow) — but its confirm is STALE,
+    # and the -4-bar re-confirmation must veto the gasp on its own. The one
+    # gesture that must never fire on an extrapolated guess (livefix gate,
+    # ceremony-safety cross-check).
+    lock2 = FakeLock(sb, sp, t0, pos0_s=88.0)
+    lock2.state = "HOLDING"
+    lock2.conf = 0.95                    # above GASP_MIN_CONF on purpose
+    lock2.confirm_age = 10.0             # stale: > GASP_CONFIRM_MAX_AGE_S (3)
+    d2 = make_director(lock2)
+    rows2 = run(d2, t0, 50.0)
+    g.check(first_with_stage(rows2, "gasp")[1] is None,
+            "a HOLDING coast with a stale confirm must NOT gasp, however "
+            "high the floored/decaying confidence sits")
+    g.check(min(r[1].room_dim for r in rows2 if r[2] != "trench"
+                and r[1].drop_phase != "hit") > 0.0,
+            "the stale-confirm run never blacks the room out")
+    slams2 = [r for a, r in zip(rows2, rows2[1:])
+              if r[1].drop_count != a[1].drop_count]
+    g.check(len(slams2) == 1,
+            "the slam itself still fires on the coasted timeline (saw %d)"
+            % len(slams2))
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -668,16 +716,23 @@ def group_9(g: Group) -> None:
     """The live BeatClock locks the HALF-TIME pulse (60 BPM against the
     artifact's 120): slam scheduling multiplies LIBRARY beats by the beat
     period, so the period must be folded onto the artifact's octave or the
-    slam lands ~half a live beat late and the gasp runs two real beats."""
+    slam lands ~half a live beat late and the gasp runs two real beats.
+
+    The artifact here is OCTAVE-SUSPECT (bpm_octave_confidence 0.3), so the
+    timeline beat authority declines it and this stays the live-clock path it
+    was written for — the reconciliation still has to work for every artifact
+    whose own analysis will not vouch for its octave."""
     t0 = time.perf_counter()
     drop_beat = 256
-    sb, sp = fake_artifacts([drop_beat])
+    sb, sp = fake_artifacts([drop_beat], oconf=0.3)
     lock = FakeLock(sb, sp, t0, pos0_s=88.0)
     d = make_director(lock)
     slam_wall = t0 + (drop_beat / 2.0 - 88.0)
 
     rows = run(d, t0, 50.0, state_fn=lambda now: audio(now, t0, bpm=60.0))
 
+    g.check(not d._auth_on,
+            "an octave-suspect artifact must not become the beat authority")
     slams = [r for a, r in zip(rows, rows[1:])
              if r[1].drop_count != a[1].drop_count]
     if g.check(len(slams) == 1, "expected exactly 1 slam, saw %d" % len(slams)):
@@ -692,6 +747,252 @@ def group_9(g: Group) -> None:
                 "(%.0f ms early)" % ((slam_wall - gnow) * 1000.0))
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 10 — TIMELINE BEAT AUTHORITY: the locked song knows its own grid
+# ══════════════════════════════════════════════════════════════════════
+def flapping(now: float, t0: float, *, bpm: float, period_s: float = 4.0,
+             duty: float = 0.5, offset_s: float = 0.0, drop_t: float = 0.0):
+    """A live BeatClock that keeps collapsing — the user's report. Inside the
+    trusted half of the square wave it publishes a correct grid; inside the
+    other half grid_confidence sits under GRID_TRUST, next_beat_eta_s goes to
+    -1 (BeatClock.next_beat_eta does exactly that below min_confidence) and
+    the BPM wanders to a wrong octave, which is what the cached eval traces
+    show it doing for 22% of the frames it calls trusted."""
+    t = max(0.0, now - t0)
+    trusted = (t % period_s) < duty * period_s
+    if not trusted:
+        return AudioState(sample_raw=120.0, sample_smth=120.0,
+                          fft_magnitude=400.0, beat_phase=0.0, bpm=0.75 * bpm,
+                          grid_confidence=0.15, next_beat_eta_s=-1.0,
+                          beat_in_bar=0, section="steady", last_drop_t=drop_t,
+                          energy_low=72.0, energy_mid=60.0, energy_high=48.0)
+    beats = (t - offset_s) * bpm / 60.0
+    phase = beats % 1.0
+    return AudioState(
+        sample_raw=120.0, sample_smth=120.0, fft_magnitude=400.0,
+        beat_phase=phase, bpm=bpm, grid_confidence=0.9,
+        next_beat_eta_s=(1.0 - phase) * 60.0 / bpm,
+        beat_in_bar=int(beats) % 4, section="steady", last_drop_t=drop_t,
+        energy_low=72.0, energy_mid=60.0, energy_high=48.0)
+
+
+def beat_lines(rows):
+    """(distinct next_beat_t values in order, max spread WITHIN one beat).
+    A grid that is recomputed from a noisy sample every tick shows up as
+    spread; a grid that is KNOWN publishes one number per beat."""
+    lines, spread, cur = [], 0.0, []
+    for _, f, _ in rows:
+        v = f.next_beat_t
+        if v <= 0.0:
+            continue
+        if cur and abs(v - cur[0]) > 0.2:      # a new beat line
+            lines.append(sum(cur) / len(cur))
+            spread = max(spread, max(cur) - min(cur))
+            cur = []
+        cur.append(v)
+    if cur:
+        lines.append(sum(cur) / len(cur))
+        spread = max(spread, max(cur) - min(cur))
+    return lines, spread
+
+
+def group_10(g: Group) -> None:
+    t0 = time.perf_counter()
+    SCALE = 1.03                          # the DJ is riding +3% on the fader
+    live_bpm = BPM * SCALE                # a live clock that AGREES when awake
+    sb, sp = fake_artifacts([])           # no drops: this group is the clock
+    lock = FakeLock(sb, sp, t0, pos0_s=88.0, scale=SCALE)
+    d = make_director(lock)
+
+    rows = run(d, t0, 40.0,
+               state_fn=lambda now: flapping(now, t0, bpm=live_bpm))
+    body = rows[25:]                      # past the one-tick authority handover
+
+    g.check(d._auth_on, "the locked artifact grid never took beat authority")
+
+    # 1. beat_reliable through the collapses — the whole point
+    unreliable = [now - t0 for now, f, _ in body if not f.beat_reliable]
+    g.check(not unreliable,
+            "beat_reliable dropped %d time(s) (first at t+%.2f s) while the "
+            "song was locked" % (len(unreliable),
+                                 unreliable[0] if unreliable else -1))
+
+    # 2. bpm is the artifact's, warped by the live scale — never the live
+    #    clock's wandering octave
+    bpms = [f.bpm for _, f, _ in body]
+    worst = max(abs(b - live_bpm) / live_bpm for b in bpms)
+    g.check(worst <= 0.005,
+            "published bpm drifted %.2f%% from artifact x scale (%.2f BPM); "
+            "range %.2f..%.2f" % (100 * worst, live_bpm, min(bpms), max(bpms)))
+
+    # 3. next_beat_t is a grid, not a sample: no jitter, exact spacing
+    lines, spread = beat_lines(body)
+    g.check(spread < 0.005,
+            "next_beat_t wandered %.1f ms within a single beat" % (1e3 * spread))
+    period = 60.0 / live_bpm
+    gaps = [b - a for a, b in zip(lines, lines[1:])]
+    if g.check(len(gaps) > 60, "expected a beat line every %.3f s, got %d"
+               % (period, len(gaps))):
+        worst_gap = max(abs(x - period) for x in gaps)
+        g.check(worst_gap < 0.005,
+                "beat spacing wandered %.1f ms (period %.3f s)"
+                % (1e3 * worst_gap, period))
+        g.check(all(f.beat_lead_ok for _, f, _ in body),
+                "beat_lead_ok must hold whenever the grid is known")
+
+    # 4. the phrase clock keeps counting through the collapses (it is the
+    #    same authority — SONGBRAIN's no-double-clocking seam)
+    beats = body[-1][1].beat_count - body[0][1].beat_count
+    want = (body[-1][0] - body[0][0]) / period
+    g.check(abs(beats - want) <= 1,
+            "beat_count advanced %d over a stretch worth %.1f beats"
+            % (beats, want))
+    g.check(body[-1][1].phrase_count >= 2 and any(
+        0.0 < f.phrase_pos < 1.0 for _, f, _ in body[-40:]),
+        "the phrase clock froze (phrase %d)" % body[-1][1].phrase_count)
+
+    # 5. THE COUNTERFACTUAL: the same flapping input, an artifact whose own
+    #    analysis will not vouch for the octave -> BeatClock retained, and the
+    #    user's complaint reproduces exactly.
+    sb2, sp2 = fake_artifacts([], oconf=0.3)
+    d2 = make_director(FakeLock(sb2, sp2, t0, pos0_s=88.0, scale=SCALE))
+    rows2 = run(d2, t0, 40.0,
+                state_fn=lambda now: flapping(now, t0, bpm=live_bpm))[25:]
+    g.check(not d2._auth_on, "octave-suspect artifact must keep the BeatClock")
+    duty = sum(1 for _, f, _ in rows2 if f.beat_reliable) / len(rows2)
+    g.check(duty < 0.6,
+            "the flapping clock was supposed to reproduce the complaint "
+            "(beat_reliable %.0f%% of frames)" % (100 * duty))
+    g.check(any(f.next_beat_t == 0.0 for _, f, _ in rows2),
+            "the live path was supposed to blank next_beat_t in the outages")
+
+    # 5b. the same, with a REALISTIC fingerprint: SongLock re-solves position
+    #     about once a second and EMAs it, so pos_s arrives as steps. Reading
+    #     it per tick would put every step straight into next_beat_t; the
+    #     bounded slew is what keeps the grid a grid.
+    rnd = random.Random(7)
+    lock_n = FakeLock(sb, sp, t0, pos0_s=88.0, scale=SCALE)
+    d_n = make_director(lock_n)
+    step = {"k": -1}
+
+    def stepping(now):
+        k = int(now - t0)
+        if k != step["k"]:                # a fresh fingerprint solution
+            step["k"] = k
+            lock_n.pos_noise = rnd.uniform(-0.04, 0.04)
+        return flapping(now, t0, bpm=live_bpm)
+
+    rows_n = run(d_n, t0, 40.0, state_fn=stepping)[25:]
+    lines_n, spread_n = beat_lines(rows_n)
+    gaps_n = [b - a for a, b in zip(lines_n, lines_n[1:])]
+    g.check(spread_n < 0.005 and max(abs(x - period) for x in gaps_n) < 0.005,
+            "a stepping fingerprint position leaked into the grid "
+            "(spread %.1f ms, worst gap %.1f ms off)"
+            % (1e3 * spread_n, 1e3 * max(abs(x - period) for x in gaps_n)))
+    g.check(all(f.beat_reliable for _, f, _ in rows_n),
+            "position steps must not cost beat_reliable")
+
+    # 6. unlock -> the live clock again, within one tick
+    t_unlock = t0 + 20.0
+
+    def unlocking(now):
+        if now >= t_unlock:
+            lock.state = "LOST"
+        return flapping(now, t0, bpm=live_bpm)
+
+    d3 = make_director(lock)
+    lock.state = "LOCKED"
+    rows3 = run(d3, t0, 25.0, state_fn=unlocking)
+    after = [(now, f) for now, f, _ in rows3 if now >= t_unlock]
+    g.check(not d3._auth_on, "authority survived the unlock")
+    first_now, first_f = after[0]
+    st = flapping(first_now, t0, bpm=live_bpm)
+    g.check(abs(first_f.bpm - st.bpm) < 1e-6
+            and first_f.beat_reliable == (st.grid_confidence >= 0.4),
+            "the first frame after the unlock is not the live clock's "
+            "(bpm %.2f vs %.2f)" % (first_f.bpm, st.bpm))
+
+    # 7. the live clock is still the PHASE REFEREE: a confident live grid that
+    #    sits 120 ms off the artifact's grid pulls it in — slowly, never a snap
+    d4 = make_director(FakeLock(sb, sp, t0, pos0_s=88.0, scale=SCALE))
+    rows4 = run(d4, t0, 30.0,
+                state_fn=lambda now: flapping(now, t0, bpm=live_bpm,
+                                              duty=1.0, offset_s=-0.120))
+    g.check(d4._auth_on, "the referee must not take the grid away")
+    ph = [d4._auth_phase]
+    lines4, _ = beat_lines(rows4[25:])
+    gaps4 = [b - a for a, b in zip(lines4, lines4[1:])]
+    g.check(0.005 <= abs(ph[0]) <= 0.130,
+            "phase nudge %.1f ms: expected a partial pull toward the live "
+            "evidence, not a snap and not nothing" % (1e3 * ph[0]))
+    g.check(max(abs(x - period) for x in gaps4) < 0.02,
+            "the nudge must never step the grid (worst beat gap %.1f ms off)"
+            % (1e3 * max(abs(x - period) for x in gaps4)))
+    g.check(all(f.beat_reliable for _, f, _ in rows4[25:]),
+            "the referee must not cost us beat_reliable")
+
+    # 8. a live clock confidently insisting on a NON-OCTAVE tempo does not get
+    #    the beat back. It reads like the signal to hand it over, and the ten
+    #    cached eval traces say it is not: the longest such run on a song whose
+    #    grid is RIGHT is 59 s (vs 14 s on the one flagged as mismatched), and
+    #    on the flagged song the kicks land on the ARTIFACT's grid anyway.
+    #    Only the artifact's own offline self-assessment may decline the grid.
+    d5 = make_director(FakeLock(sb, sp, t0, pos0_s=88.0))
+    rows5 = run(d5, t0, 30.0,
+                state_fn=lambda now: audio(now, t0, bpm=1.417 * BPM))
+    body5 = rows5[25:]
+    g.check(d5._auth_on, "a non-octave live tempo must not take the grid away")
+    g.check(all(abs(f.bpm - BPM) < 0.01 for _, f, _ in body5),
+            "the published bpm followed the live clock's 170 instead of the "
+            "artifact's 120")
+    lines5, spread5 = beat_lines(body5)
+    g.check(spread5 < 0.005 and all(f.beat_reliable for _, f, _ in body5),
+            "a disagreeing live clock destabilised the grid (%.1f ms spread)"
+            % (1e3 * spread5))
+
+    # 9. hysteresis (livefix gate): TAKE the beat at MIN_CONF (0.7), KEEP it
+    #    down to KEEP_CONF (0.6). Measured on a real 20 s EQ-famine trace: the
+    #    LAST confirm before a sticky coast is itself weak (conf 0.65), so the
+    #    whole hold coasts below 0.7 — without hysteresis the authority handed
+    #    a flapping live clock the beat mid-famine, which is the exact spotty
+    #    behaviour it exists to remove.
+    lock_h = FakeLock(sb, sp, t0, pos0_s=88.0, scale=SCALE)
+    d6 = make_director(lock_h)
+    t_hold = t0 + 10.0
+
+    def famine(now):
+        if now >= t_hold:                 # the coast: weak, stale, still held
+            lock_h.state = "HOLDING"
+            lock_h.conf = 0.63            # under MIN_CONF, over KEEP_CONF
+            lock_h.confirm_age = 0.5 + (now - t_hold)
+        return flapping(now, t0, bpm=live_bpm)
+
+    rows6 = run(d6, t0, 30.0, state_fn=famine)
+    hold = [(now, f) for now, f, _ in rows6 if now >= t_hold + 2 * DT]
+    g.check(d6._auth_on,
+            "authority abandoned a coasting hold at conf 0.63 (hysteresis)")
+    g.check(all(f.beat_reliable for _, f in hold),
+            "beat_reliable dropped during a held coast at conf 0.63")
+    bpm6 = [f.bpm for _, f in hold]
+    worst6 = max(abs(b - live_bpm) / live_bpm for b in bpm6)
+    g.check(worst6 <= 0.005,
+            "published bpm wobbled %.2f%% during the coast (must stay pinned "
+            "to artifact x scale)" % (100 * worst6))
+    # below the KEEP floor the grid lets go...
+    lock_h.conf = 0.55
+    d6._tick(flapping(rows6[-1][0] + DT, t0, bpm=live_bpm), rows6[-1][0] + DT, DT)
+    g.check(not d6._auth_on,
+            "conf under KEEP_CONF must release the beat authority")
+    # ...and a FRESH lock below MIN_CONF never takes it in the first place
+    lock_f = FakeLock(sb, sp, t0, pos0_s=88.0)
+    lock_f.conf = 0.65
+    d7 = make_director(lock_f)
+    rows7 = run(d7, t0, 5.0)
+    g.check(not d7._auth_on,
+            "a fresh lock at conf 0.65 must NOT take beat authority "
+            "(TAKE threshold is 0.7)")
+
+
 def main() -> int:
     groups = [Group(1, "full ceremony: trench -> gasp -> slam -> sustain"),
               Group(2, "gasp gate: conf 0.8 = level 2, no gasp"),
@@ -701,7 +1002,8 @@ def main() -> int:
               Group(6, "wled_builtin refuses ceremonies"),
               Group(7, "operator drop absorbs ceremony; suppression window"),
               Group(8, "per-song resets: moments, sustain, artifacts, title"),
-              Group(9, "octave reconciliation (half-time live grid)")]
+              Group(9, "octave reconciliation (half-time live grid)"),
+              Group(10, "timeline beat authority vs a flapping BeatClock")]
     group_1(groups[0])
     group_2(groups[1])
     group_3(groups[2])
@@ -711,6 +1013,7 @@ def main() -> int:
     group_7(groups[6])
     group_8(groups[7])
     group_9(groups[8])
+    group_10(groups[9])
     ok = True
     for grp in groups:
         ok = grp.report() and ok

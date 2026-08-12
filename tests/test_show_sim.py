@@ -1885,6 +1885,8 @@ def group_10_timeline(g: Group) -> None:
       7  operator drop absorbs the ceremony; suppression-window lifecycle
       8  per-song resets: moments, sustain plateau, artifact-less locks
       9  octave reconciliation (half-time live grid vs library beats)
+     10  timeline beat authority: a locked, self-vouching artifact grid owns
+         the beat, so a flapping live BeatClock costs the room nothing
     """
     class Adapter:
         """test_timeline.Group's surface (it only ever calls .check)."""
@@ -1919,7 +1921,8 @@ def group_10_timeline(g: Group) -> None:
               (6, tt.group_6, "wled_builtin"),
               (7, tt.group_7, "manual drop + suppression"),
               (8, tt.group_8, "per-song resets"),
-              (9, tt.group_9, "octave reconciliation")]
+              (9, tt.group_9, "octave reconciliation"),
+              (10, tt.group_10, "timeline beat authority")]
     for num, body, title in bodies:
         try:
             body(Adapter(g, "t%d %s" % (num, title)))

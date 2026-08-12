@@ -1749,6 +1749,17 @@ class SongLockThread(threading.Thread):
     def stop(self) -> None:
         self._stop.set()
 
+    def relock(self) -> bool:
+        """Operator re-search (POST /show/relock, WS 'relock'): drop any
+        sticky hold and identify from scratch. Called from the HTTP/WS thread,
+        so it only raises a flag the tracker consumes on its own thread."""
+        sl = self._sl
+        if sl is None:
+            return False
+        sl.request_relock()
+        log.info("SongLock: manual RE-SEARCH requested.")
+        return True
+
     # ── Director-facing API (any thread) ──────────────────────────────
     def view(self, now: float):
         """The latest lock state with the position extrapolated to `now` —
@@ -1779,7 +1790,15 @@ class SongLockThread(threading.Thread):
                             "running without song identification.", db_path)
                 return False
             self._db = DB(str(db_path))
-            self._sl = SongLock(self._db)
+            self._sl = SongLock(
+                self._db,
+                mode=str(getattr(cfg, "LOCK_MODE", "sticky")),
+                hold_after_s=float(getattr(cfg, "LOCK_HOLD_AFTER_S", 4.0)),
+                hold_conf_floor=float(getattr(cfg, "LOCK_HOLD_CONF_FLOOR", 0.60)),
+                hold_conf_tau_s=float(getattr(cfg, "LOCK_HOLD_CONF_TAU_S", 20.0)),
+                release_grace_s=float(getattr(cfg, "LOCK_RELEASE_GRACE_S", 10.0)),
+                switch_confirms=int(getattr(cfg, "LOCK_SWITCH_CONFIRMS", 3)),
+            )
             # session index: song_key -> Session (plus source-path fallback).
             # ~300 small JSON reads, once, on this background thread.
             for s in sb_paths.iter_sessions():
@@ -1789,7 +1808,8 @@ class SongLockThread(threading.Thread):
                 if s.source_file:
                     self._sessions_by_path[sb_paths.norm(s.source_file)] = s
             log.info("SongLock up: %d songs indexed, %d sessions with "
-                     "artifacts.", self._db.nsongs, len(self._sessions_by_key))
+                     "artifacts, lock mode %s.", self._db.nsongs,
+                     len(self._sessions_by_key), self._sl.mode)
             return True
         except Exception as e:  # noqa: BLE001 - absence of songbrain = v2
             log.error("SongLock unavailable (%s) — running reactive-only.", e)
@@ -1845,7 +1865,35 @@ class SongLockThread(threading.Thread):
         if not self._setup():
             return
         import soxr
-        log.info("SongLock thread started (%.2f s push cadence).", self._push_s)
+        # ── The decimator MUST be STATEFUL ───────────────────────────────
+        # This loop hands the fingerprinter one 0.25 s block at a time. The
+        # original code called the one-shot soxr.resample() on each block,
+        # which builds a FRESH resampler every time: every block is filtered
+        # against a zero initial state, its fractional output remainder
+        # (11264 in -> 2043.36 out) is discarded, and the polyphase phase
+        # restarts at 0. Four seams per second, each one a small discontinuity
+        # and a sub-sample timing slip, land inside 64 ms analysis frames.
+        #
+        # MEASURED on the real 345-song index, whole-song A/B (offline 8 kHz
+        # vs this loop's audio, identical fingerprint code on both):
+        #   votes median 377 -> 217, p10 295 -> 131  (-46%)
+        # across every song tried. A stateful soxr.ResampleStream reproduces
+        # the offline numbers EXACTLY (377 / 295) — the loss is entirely the
+        # per-block restart, not the decimation. Halving the votes halves the
+        # confidence and halves the margin over V_MIN, which is why a DJ
+        # filter sweep that merely dipped the lock offline walked it all the
+        # way to LOST live. This was invisible to every offline harness
+        # because they all feed 8 kHz audio straight in.
+        rs = None
+        try:
+            rs = soxr.ResampleStream(cfg.SAMPLE_RATE, 8000, 1,
+                                     dtype="float32", quality="HQ")
+        except Exception as e:  # noqa: BLE001 - very old soxr: degrade, warn
+            log.warning("SongLock: no streaming resampler (%s) — falling back "
+                        "to per-block resampling, which costs ~46%% of the "
+                        "fingerprint votes.", e)
+        log.info("SongLock thread started (%.2f s push cadence, %s decimator).",
+                 self._push_s, "streaming" if rs is not None else "per-block")
         buf: list = []
         buffered = 0
         need = int(self._push_s * cfg.SAMPLE_RATE)
@@ -1861,8 +1909,13 @@ class SongLockThread(threading.Thread):
             try:
                 x = np.concatenate(buf)
                 buf, buffered = [], 0
-                x8 = soxr.resample(x, cfg.SAMPLE_RATE, 8000,
-                                   quality="HQ").astype(np.float32)
+                if rs is not None:
+                    x8 = np.asarray(rs.resample_chunk(x), dtype=np.float32)
+                else:
+                    x8 = soxr.resample(x, cfg.SAMPLE_RATE, 8000,
+                                       quality="HQ").astype(np.float32)
+                if x8.size == 0:
+                    continue          # a streaming resampler may prime empty
                 now = time.perf_counter()
                 self._sl.push(x8, now)
                 rep = self._sl.tick()
@@ -1894,7 +1947,7 @@ def _auto_name(v):
 def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
              analyzer: "AudioAnalyzer", capture: "AudioCapture",
              dmx_show=None, triangle_wled: Optional[WLEDController] = None,
-             director=None) -> FastAPI:
+             director=None, songlock: Optional["SongLockThread"] = None) -> FastAPI:
     here = Path(__file__).parent
     dash_dir = here / "dashboard"
 
@@ -1983,7 +2036,24 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             # §5.2: "no strip means no song brain").
             "songlock": (bool(director.has_songlock())
                          if hasattr(director, "has_songlock") else True),
+            # The tracker's OWN state word, not a threshold on timeline_conf.
+            # Under LOCK_MODE="sticky" a coasting lock publishes a confidence
+            # floored at LOCK_HOLD_CONF_FLOOR, so confidence alone can no
+            # longer tell the dashboard whether the last match was FRESH — and
+            # that distinction is the whole point of the HOLD readout. "" when
+            # there is no tracker at all.
+            "lock_state": lock_state(),
         }
+
+    def lock_state() -> str:
+        """SEARCHING | LOCKED | DRIFTING | HOLDING | LOST ('' = no tracker)."""
+        if songlock is None:
+            return ""
+        try:
+            v = songlock.view(time.perf_counter())
+        except Exception:  # noqa: BLE001 - a dead tracker is not a dead page
+            return ""
+        return str(getattr(v, "state", "") or "") if v is not None else "SEARCHING"
 
     def show_full() -> Optional[dict]:
         """Scalars + the static registries (for /status)."""
@@ -2098,6 +2168,19 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             return no_director()
         ok = director.set_night_arc(_auto_name(v))
         return show_reply(ok, f"bad night arc {v!r} (0..1 or 'auto')")
+
+    @app.post("/show/relock")
+    async def show_relock():
+        """Manual RE-SEARCH (SONGBRAIN §3, sticky lock). Always available:
+        under LOCK_MODE="sticky" the tracker will not let a lock go on its
+        own until the song ends, so the operator needs one button that says
+        "you are wrong, look again". Clears any hold and forces a fresh
+        SEARCH on the next tick (~0.25 s)."""
+        if songlock is None:
+            return {"ok": False, "error": "songlock not running",
+                    "show": show_state(live=True)}
+        ok = songlock.relock()
+        return show_reply(ok, "songlock not running")
 
     @app.post("/show/look/{name}")
     async def show_look(name: str):
@@ -2255,6 +2338,8 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                             director.force_look(_auto_name(data.get("look")))
                         elif mtype == "force_palette" and director is not None:
                             director.force_palette(_auto_name(data.get("name")))
+                        elif mtype == "relock" and songlock is not None:
+                            songlock.relock()
                         elif mtype == "toggle_mode":
                             runner.toggle_mode()
                         elif mtype == "dmx_scene" and dmx_show is not None:
@@ -2369,7 +2454,7 @@ def main() -> int:
             dmx_show = None
 
     app = make_app(shared, runner, wled, analyzer, capture, dmx_show,
-                   triangle_wled, director)
+                   triangle_wled, director, songlock)
 
     import uvicorn  # local import so module import is cheap
 
