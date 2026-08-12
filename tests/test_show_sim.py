@@ -1859,6 +1859,200 @@ def group_9_floor(g: Group) -> None:
             "sweep - the answer voice never spoke" % floor_lit)
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 10 — the SongBrain timeline layer (SONGBRAIN 8: sim group "timeline")
+# ══════════════════════════════════════════════════════════════════════
+def group_10_timeline(g: Group) -> None:
+    """The ceremony state machine, folded in from tests/test_timeline.py.
+
+    The sim is THE regression home, so the timeline layer has to be reachable
+    from the one script that runs before every gig. Rather than copy six
+    groups' worth of assertions (and let the copy rot), this RUNS
+    test_timeline's own group bodies against its own fake-lock machinery,
+    with an adapter that forwards every check into this group. Editing
+    test_timeline therefore edits the sim, which is the point — the
+    standalone harness stays a standalone harness.
+
+    What is covered (see test_timeline's docstring for the full statement):
+      1  lock -> trench(-16 bars) -> strip(-8) -> convergence(-4) -> blinks
+         (-1 bar) -> THE GASP(-1 beat) -> slam at the scheduled instant ->
+         sustain plateau -> tail
+      2  gasp gating: conf 0.8 arms level 2 only and never gasps
+      3  abort easing: lock dies mid-trench, room_dim eases back over a bar
+      4  v2 identity: timeline_conf 0 is field-for-field the no-provider show
+      5  novelty budgets: ceremony-3 4/h, gasp 1/song
+      6  wled_builtin refuses ceremonies outright
+    """
+    class Adapter:
+        """test_timeline.Group's surface (it only ever calls .check)."""
+
+        def __init__(self, sink: Group, tag: str) -> None:
+            self.sink, self.tag = sink, tag
+
+        def check(self, cond, msg: str) -> bool:
+            return self.sink.check(cond, "%s: %s" % (self.tag, msg))
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    # test_timeline disables logging wholesale at import (it audits frames, not
+    # logs). This script's ErrorSink IS an assertion, so the disable level is
+    # saved and restored around the import — otherwise every later group's
+    # "production code logged no errors" check would go quietly vacuous.
+    disable_was = logging.root.manager.disable
+    try:
+        import test_timeline as tt
+    except Exception as e:                                    # noqa: BLE001
+        g.check(False, "tests/test_timeline.py did not import: %r" % e)
+        return
+    finally:
+        logging.disable(disable_was)
+
+    bodies = [(1, tt.group_1, "full ceremony"),
+              (2, tt.group_2, "gasp gate"),
+              (3, tt.group_3, "abort easing"),
+              (4, tt.group_4, "v2 identity"),
+              (5, tt.group_5, "novelty budgets"),
+              (6, tt.group_6, "wled_builtin")]
+    for num, body, title in bodies:
+        try:
+            body(Adapter(g, "t%d %s" % (num, title)))
+        except Exception as e:                                # noqa: BLE001
+            g.check(False, "t%d %s raised %r" % (num, title, e))
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 11 — ceiling realism (SONGBRAIN 8 / R6: hull, depth, fps, 10 Hz,
+#            no black while loud)
+# ══════════════════════════════════════════════════════════════════════
+def group_11_ceiling(g: Group) -> None:
+    """R6's five ceiling gates, folded in from tests/test_led_programs.py.
+
+    The full harness sweeps ten programs x eleven palettes x five profiles;
+    that is a 550-run matrix and belongs in the dedicated script. What the
+    pre-gig sim needs is the part that fails VISIBLY in a room: colour that
+    escapes the palette, a depth axis pointing the wrong way, motion that
+    changes with the frame rate, a strobe over the house 10 Hz rule, and a
+    ceiling that goes black while the music is loud. Those five run here,
+    against the real LedShow host, reusing the harness's own helpers so the
+    two scripts cannot disagree about what "crest" or "edge" means.
+    """
+    import numpy as np           # the ceiling is the one numpy surface here
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    try:
+        import test_led_programs as tlp
+    except Exception as e:                                    # noqa: BLE001
+        g.check(False, "tests/test_led_programs.py did not import: %r" % e)
+        return
+
+    from show.palettes import PALETTES, PALETTE_ORDER
+    n_strips = tlp.N_STRIPS
+    ten = list(tlp.TEN)
+
+    # ── 1. palette hull compliance: every pixel inside the convex hull of
+    # {anchors, accent, white, black}. This is the freq_to_hue tripwire —
+    # a program inventing its own colour leaves the hull immediately.
+    for pal in PALETTE_ORDER:
+        p = PALETTES[pal]
+        facets = tlp.hull_facets(list(p.anchors)
+                                 + [p.accent, (255, 255, 255), (0, 0, 0)])
+        if not g.check(len(facets) >= 4,
+                       "palette %s: degenerate colour hull (%d facets)"
+                       % (pal, len(facets))):
+            continue
+        for prog in ten:
+            wled, _h, _ts = tlp.run_show(
+                60, 72, lambda now, _p=prog, _pal=pal: tlp.make_frame(
+                    now, led_program=_p, palette=_pal,
+                    build=min(1.0, (now - tlp.T0) * 72.0 / 40.0),
+                    drop_t=tlp.T0 + 20.0 / 72.0))
+            worst = max(tlp.hull_violation(f, facets)
+                        for f in wled.frames[::12])
+            g.check(worst <= 3.0,
+                    "%s/%s: pixel outside the palette hull by %.1f (8-bit)"
+                    % (prog, pal, worst))
+
+    # ── 2. depth ordering: the booth crest precedes the back wall under
+    # BOTH booth_at_strip0 wirings (the rig's flag is a guess until the
+    # front_back cascade is run on the ceiling itself).
+    saved = dict(cfg.CEILING_DEPTH)
+    try:
+        for booth0 in (True, False):
+            cfg.CEILING_DEPTH["booth_at_strip0"] = booth0
+            booth = 0 if booth0 else n_strips - 1
+            back = n_strips - 1 if booth0 else 0
+            wled, _h, ts = tlp.run_show(
+                int(tlp.BAR_S * 72), 72,
+                lambda now: tlp.make_frame(now, led_program="depth_wave"))
+            tp = tlp.crest_first_peak_times(wled.frames, ts)
+            g.check(tp[booth] < tp[back] - 0.2,
+                    "depth_wave booth_at_strip0=%s: booth crest %.3f is not "
+                    "ahead of back %.3f" % (booth0, tp[booth], tp[back]))
+            wled, _h, ts = tlp.run_show(
+                int(1.9 * 72), 72,
+                lambda now: tlp.make_frame(now, led_program="shockwave",
+                                           drop_t=tlp.T0 - 0.6))
+            tw = tlp.crest_first_peak_times(wled.frames, ts)
+            g.check(tw[booth] < tw[back] - 0.2,
+                    "shockwave booth_at_strip0=%s: front %.3f is not ahead "
+                    "of back %.3f" % (booth0, tw[booth], tw[back]))
+    finally:
+        cfg.CEILING_DEPTH.clear()
+        cfg.CEILING_DEPTH.update(saved)
+
+    # ── 3. fps invariance: the same wave is in the same place at the same
+    # WALL time whether the host ran at 20 or 72 fps (integrated phases, not
+    # per-frame increments).
+    runs = {}
+    for fps in (20, 72):
+        wled, _h, ts = tlp.run_show(
+            int(6.5 * fps), fps,
+            lambda now: tlp.make_frame(now, led_program="depth_wave"))
+        runs[fps] = (wled.frames, ts)
+    for t_rel in (2.0, 3.0, 5.0):
+        rows = {}
+        for fps in (20, 72):
+            frames, ts = runs[fps]
+            i = int(np.argmin(np.abs(ts - (tlp.T0 + t_rel))))
+            rows[fps] = int(np.argmax(frames[i].astype(np.float32)
+                                      .mean(axis=(1, 2))))
+        g.check(abs(rows[20] - rows[72]) <= 1,
+                "depth_wave t=%.1fs: crest on strip %d at 20 fps but %d at "
+                "72 fps" % (t_rel, rows[20], rows[72]))
+
+    # ── 4. the 10 Hz house rule, measured on the wire in any 1 s window.
+    for prog, prof, kw in (("shockwave", "default", dict(drop_t=tlp.T0 + 0.3)),
+                           ("shockwave", "dnb", dict(drop_t=tlp.T0 + 0.3)),
+                           ("strobe_wall", "edm", dict(energy=0.9)),
+                           ("charge", "edm", dict(build=0.9))):
+        n = int((16.0 if prog == "charge" else 3.5) * 72)
+        wled, _h, ts = tlp.run_show(
+            n, 72, lambda now, _p=prog, _f=prof, _k=kw: tlp.make_frame(
+                now, led_program=_p, profile=_f, **_k))
+        e = tlp.max_edges_per_second(wled.frames, ts, 72)
+        g.check(e <= STROBE_CEILING_HZ,
+                "%s/%s: %d rising edges inside a 1 s window (house cap %d)"
+                % (prog, prof, e, int(STROBE_CEILING_HZ)))
+
+    # ── 5. no black while loud — outside THE GASP, which IS black.
+    for prog in ten:
+        wled, _h, _ts = tlp.run_show(
+            200, 72, lambda now, _p=prog: tlp.make_frame(
+                now, led_program=_p, drop_t=tlp.T0 + 60.0 / 72.0))
+        worst = min(int(f.max()) for f in wled.frames)
+        g.check(worst >= 2,
+                "%s: an all-black ceiling frame while loud=0.7 (max %d)"
+                % (prog, worst))
+    wled, _h, _ts = tlp.run_show(
+        40, 72, lambda now: tlp.make_frame(now, led_program="breathe",
+                                           ceremony_dim=0.0))
+    g.check(max(int(f.max()) for f in wled.frames) == 0,
+            "the gasp (published room_dim 0) did not black the ceiling")
+
+
 def group_2b_real_loop(g: Group) -> None:
     """One short, bounded run of the REAL DMXShow.run() loop: proves the shipped
     frame order works end to end, not just the pieces this script calls."""
@@ -1957,6 +2151,19 @@ def main() -> int:
     finally:
         cfg.DMX_MOVING_HEADS = full_patch
 
+    # ── Pass 3: the layers that have no DMX patch at all (SONGBRAIN 8).
+    # The timeline state machine and the LED ceiling are patch-independent,
+    # so they run once — but they run HERE, because this is the script that
+    # runs before every gig and a regression home nobody visits is not one.
+    g10 = Group(10, "timeline: ceremony state machine (SONGBRAIN 3)")
+    group_10_timeline(g10)
+    g11 = Group(11, "ceiling realism (R6: hull, depth, fps, 10 Hz, no black)")
+    group_11_ceiling(g11)
+    errors = SINK.drain()
+    g11.check(not errors, "production code logged %d error(s) during groups "
+                          "10-11; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
+
     print("")
     ok = True
     for g in groups12:
@@ -1964,6 +2171,8 @@ def main() -> int:
     ok = g9.report("12-head patch") and ok
     for g in groups8:
         ok = g.report("8-head patch") and ok
+    ok = g10.report("patch-independent") and ok
+    ok = g11.report("patch-independent") and ok
     print("")
     print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "
           "(%d per combination), wall %.2f s"

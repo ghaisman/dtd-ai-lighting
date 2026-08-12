@@ -216,11 +216,19 @@ DASHBOARD_HOST = "0.0.0.0"
 DASHBOARD_WS_FPS = 30
 
 # ── Default effect on startup ─────────────────────────────────────────
-# "auto_pilot" is the leave-it-running show director: grooves rotate during
-# steady sections, builds/drops/breakdowns hand over to the structure effects.
-# Any single effect name works too (beat_flash, cascade, strobe_drop, ...);
-# "wled_builtin" hands control to WLED's own audio-reactive effects.
-DEFAULT_EFFECT = "auto_pilot"
+# "show" (key S) is the v3 ceiling: the Director casts one of ten palette-native
+# spatial programs per look, crossfading at 72 fps, obeying the room's depth
+# axis and the ceremony. It is the default because the ceiling is a surface of
+# the show now, not a texture running beside it.
+# "auto_pilot" (key A) is the v2 leave-it-running ceiling and is untouched:
+# grooves rotate during steady sections, builds/drops/breakdowns hand over to
+# the structure effects. Any single effect name works too (beat_flash, cascade,
+# strobe_drop, ...); "wled_builtin" hands control to WLED's own audio-reactive
+# effects (and refuses ceremonies — see SHOW.md section 5.4).
+# Flipped by the wave-3 evals gate (SONGBRAIN section 8), with eval_show.py and
+# the full harness suite green on the same machine run; see
+# SHOW_ARCHITECTURE.md section 11.1 deviation 31.
+DEFAULT_EFFECT = "show"
 
 # ── AutoPilot (structure-aware effect director) ──────────────────────
 AUTOPILOT_ROTATE_S = 45.0        # rotate groove effects this often (steady)

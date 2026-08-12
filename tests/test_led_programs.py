@@ -239,8 +239,15 @@ def main() -> int:
     g.check(list(LED_PROGRAM_ORDER) == TEN,
             "LED_PROGRAM_ORDER != R6's ten: %r" % (LED_PROGRAM_ORDER,))
     g.check(set(LED_PROGRAMS) == set(TEN), "LED_PROGRAMS keys mismatch")
-    g.check(cfg.DEFAULT_EFFECT == "auto_pilot",
-            "DEFAULT_EFFECT flipped early (wave-3 gate owns that)")
+    # Flipped by the wave-3 evals gate (SONGBRAIN 8). The assertion stays —
+    # inverted — because the default ceiling is a shipped decision, not a
+    # preference: 'show' is what the room starts on, and auto_pilot must remain
+    # reachable (key A) rather than being removed.
+    g.check(cfg.DEFAULT_EFFECT == "show",
+            "DEFAULT_EFFECT is %r, expected 'show' (wave-3 gate flipped it)"
+            % cfg.DEFAULT_EFFECT)
+    g.check("auto_pilot" in EFFECTS,
+            "auto_pilot was removed - the legacy ceiling stays on key A")
     g.check(set(profiles) == {"default", "edm", "dnb", "house", "pop_hiphop"},
             "LED_PROFILES keys wrong: %r" % profiles)
     src = open(os.path.join(os.path.dirname(os.path.dirname(

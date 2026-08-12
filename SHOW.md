@@ -14,17 +14,20 @@ cue list are in [DMX.md](DMX.md). This file is the one you read before a gig.
 ```
    audio in (WASAPI loopback or mic)
             |
+            ├──────────────────────► SongLock  4 Hz  (songbrain/, section 5)
+            |                        which song, where in it, how sure
       AudioAnalyzer  ~86 Hz  ── beats, bands, sections, drops
-            |
-        SharedState.snapshot()
-            |
-   ┌────────┴────────────────────────────────────────┐
-   │  Director  (show/director.py, 100 Hz)           │
-   │  beat -> bar -> phrase clock                    │
-   │  energy macro | ONE drop envelope               │
-   │  look + palette | mode, overrides, master,      │
-   │  laser arm, panic latch                         │
-   └────────┬────────────────────────────────────────┘
+            |                                          │
+        SharedState.snapshot()                         │ timeline + show plan
+            |                                          │
+   ┌────────┴──────────────────────────────────────────┴─┐
+   │  Director  (show/director.py, 100 Hz)               │
+   │  beat -> bar -> phrase clock                        │
+   │  energy macro | ONE drop envelope                   │
+   │  look + palette | mode, overrides, master,          │
+   │  laser arm, panic latch                             │
+   │  + genre profile | ceremony | night arc  (v3)       │
+   └────────┬────────────────────────────────────────────┘
             │  ShowFrame  (immutable, published every tick)
    ┌────────┼─────────────┬───────────────┬──────────────┐
    │        │             │               │              │
@@ -82,11 +85,17 @@ Preflight, in this order:
 4. The **SHOW** strip appears only when the Director is running. No strip means
    no director — the movers fall back to the old manual cue list and the lasers
    stay dark.
+5. If you added music since the last gig, build the song brain first —
+   `.venv\Scripts\python.exe -m songbrain.ingest`. New tracks that have not
+   been ingested never lock, and play as plain v2 (section 5.8).
+6. The **NOW PLAYING** strip above the conductor is the song brain's own
+   readout. No strip there means no timeline layer, and everything below it
+   still works exactly as it always did (section 5).
 
 Shut down with Ctrl-C. DMXShow writes an all-zero universe on the way out —
 three times, ~25 ms apart, because Art-Net is unacknowledged UDP and a single
 lost datagram would leave the rig holding its last frame — so the fixtures go
-dark rather than freezing. Read the DMX-loss warning in section 7 before
+dark rather than freezing. Read the DMX-loss warning in section 8 before
 trusting that with the lasers armed.
 
 ---
@@ -128,7 +137,14 @@ fire the instant you resumed). Resume first, then arm.
 
 Keys: `ESC ESC` panic, `SHIFT+M` mode, `SHIFT+1..8` manual mover scenes,
 `D` manual drop (fires the LED berserk overlay *and* the Director's drop
-envelope, so movers, lasers and triangle hit with it), `1-9`/`0` LED effects.
+envelope, so movers, lasers and triangle hit with it), `S` the `show` ceiling
+(the default), `A` the legacy `auto_pilot` ceiling, `1-9`/`0` the other LED
+effects.
+
+Above this strip sits **NOW PLAYING**, the song brain's readout — song, lock
+state, confidence, the countdown to the next drop, the ceremony level and the
+genre profile. It is documented in section 5, and it is absent on a server
+without the timeline layer.
 
 ### Same controls over HTTP (for a foot pedal, a StreamDeck, or curl)
 
@@ -164,6 +180,12 @@ Director should own them.
 | `impact` | drop_phase hit / burst | `drop_slam` | `drop_burst` | holds |
 | `afterglow` | drop tail | `center_bloom` | `beat_step` | holds |
 | `deep` | section == breakdown | `breakdown_drift` | `breakdown_dots` | holds |
+
+Each look now also casts the **ceiling** (section 5.7): `idle` → `breathe`,
+`deep` → `embers`, `groove` → `depth_wave` / `row_tide` / `starfield` every 2
+phrases, `peak` → `beat_bloom` / `depth_wave`, `lift` → `charge`, `impact` →
+`shockwave`, `afterglow` → `afterglow_embers`. That ring only drives the `show`
+effect; the numbered effects and `auto_pilot` ignore it.
 
 A look holds for at least `LOOK_MIN_S` (8 s) and changes on a phrase boundary —
 except `lift`, `impact` and `deep`, which are ENTERED immediately, because
@@ -229,9 +251,204 @@ palette name turns the entire room. Defined in `show/palettes.py`.
 
 ---
 
-## 5. One-time panel setup: lasers + middle heads
+## 5. NOW PLAYING — when the room knows the song
 
-### 5.1 Lasers
+Everything above is v2: the room *reacts*. This section is v3, and it is the
+only part of the show that *anticipates*. The rule that makes it safe to run
+is one sentence:
+
+> **Every anticipatory behaviour degrades to exactly-v2 reactive behaviour when
+> the timeline is not trusted.** There is no separate v3 mode to fall out of —
+> v2 is the floor, and the song brain is a layer on top of it.
+
+So if any of this misbehaves mid-set, you do not need to fix it. Turn the
+layer off (`SONGLOCK_ENABLED = False`, or just let the lock go LOST) and you
+are running the show you already know.
+
+### 5.1 What it does
+
+`songbrain/` studies the library offline: a fingerprint index, a beat grid, the
+section list, where the drops are, what genre the song is, and a per-song
+**show plan** written in beat indices. Live, a SongLock thread listens to the
+same audio the analyzer hears, fingerprints it every 0.25 s, and tells the
+Director *which song this is and where we are in it*. The Director then knows a
+drop is coming 16 bars out, and can build to it instead of noticing it late.
+
+### 5.2 The NOW PLAYING strip
+
+A new strip appears above the conductor **only when the server has the timeline
+layer**. No strip means no song brain, and the show below it is unaffected.
+
+| Field | What it tells you |
+|---|---|
+| **title** | the song SongLock thinks is playing |
+| **lock lamp** | `LOCKED` · `COAST` · `SEARCHING` · `LOST` (below) |
+| **conf** | `timeline_conf` 0–1. 0.60 arms ceremonies, 0.90 licenses level 3 and the gasp |
+| **countdown** | bars until the scheduled slam once a ceremony is armed — amber inside 4 bars, red inside 1. With nothing armed it names the next planned event instead |
+| **ceremony** | the published level (0–3) as pips, plus the stage its bar count implies |
+| **profile** | the genre profile driving the room (section 5.5) |
+
+The master fader also grows a **CEREMONY** badge and starts sliding down on its
+own during a trench. Nothing is broken: the fader is showing the *effective*
+master (your level × the ceremony's `room_dim`), and it snaps back at the slam.
+Your own master setting is untouched underneath.
+
+### 5.3 LOCKED / COAST / SEARCHING / LOST
+
+| Lamp | Confidence | What the room does |
+|---|---|---|
+| **LOCKED** | ≥ 0.60 | the timeline drives the show: ceremonies arm, drops are scheduled |
+| **COAST** | ≥ 0.50 | the match sagged (a filter sweep, a long build). A ceremony already running survives; **no new one arms**. Position keeps extrapolating — the room never blanks because the fingerprint got shy |
+| **SEARCHING** | < 0.50 | a weak or absent match; the layer is inert |
+| **LOST** | — | no lock at all. The show is **exactly v2 reactive**, field for field |
+
+A lock that dies mid-ceremony does not snap. The room eases back to cruise over
+about one bar (monotonic, rate-bounded) and no slam fires. That abort is one of
+the flight test's six timeline groups, because a snap back to full brightness
+in the middle of a trench is the most visible failure this layer can have.
+
+### 5.4 Ceremony levels, and how to cap them
+
+A "ceremony" is the run-up to a drop the plan knows about. The level is chosen
+per drop by the plan, then **degraded** — never promoted — by confidence, by the
+genre's cap and by the novelty budget.
+
+| Level | What the room does before the slam |
+|---|---|
+| **0** | nothing. The drop is the plain v2 hit |
+| **1** | room-wide unison blinks through the last bar |
+| **2** | + convergence: from −4 bars all twelve heads glide to a point over the dancefloor, and the ceiling fills booth → back. **THE GASP** is licensed from here up |
+| **3** | + the trench: from −16 bars the room slides down toward the profile's `trench_depth`, and a second layer strips away at −8 |
+
+The stages are `trench` −16 bars · `strip` −8 · `converge` −4 · `blinks` −1 bar ·
+`gasp` −1 beat · slam 0, and the countdown on the strip is showing you exactly
+that clock. The gasp is one beat of total dark on top of whichever level is
+running; it needs level ≥ 2 **and** confidence ≥ 0.90 **and** a fingerprint
+re-confirmed at −4 bars **and** a trusted beat grid **and** budget left. Miss
+any one of those and the blinks simply carry straight into the slam — a missing
+gesture, never a wrong one.
+
+Confidence caps the level on its own, before anything else: ≥ 0.90 licenses 3,
+≥ 0.75 licenses 2, ≥ 0.60 licenses 1, below that nothing arms.
+
+**Capping it.** Six independent brakes, in the order they bite:
+
+1. **`SONGLOCK_ENABLED = False`** — no song ID at all. The show is v2. This is
+   the big red switch.
+2. **The genre cap** — `show/profiles.py::ceremony_cap`. `tech_house` is capped
+   at 1, `party_pop` / `house_melodic` / `default` at 2; only `dnb`,
+   `dubstep_bass` and `big_room` are allowed to wear a level 3. A plan asking
+   for 3 on a house track gets 2.
+3. **Confidence** — `CEREMONY_MIN_CONF` 0.60 (nothing arms below it),
+   `CEREMONY_ABORT_CONF` 0.50 (a running ceremony aborts below it), and the
+   level cap above. The gasp adds `GASP_MIN_CONF` 0.90, a fingerprint
+   re-confirm at −4 bars (`GASP_CONFIRM_MAX_AGE_S` 3 s) and a trusted beat
+   grid. Raise `GASP_MIN_CONF` above 1.0 and the gasp can never fire again.
+   Confidence may only ever *degrade* a ceremony in flight, never promote it.
+4. **Novelty budgets** — `CEREMONY3_PER_HOUR` 4 and `GASP_PER_SONG` 1. A plan
+   may lower these, never raise them. Spent budget degrades a ceremony one
+   level rather than cancelling the drop.
+5. **The night arc** — budgets scale with it, so an early-evening room gets
+   fewer level 3s than the peak window (section 5.6).
+6. **`wled_builtin`** — while WLED renders its own effect the Director refuses
+   to schedule any ceremony *or* a scheduled slam, because it cannot black the
+   ceiling for the gasp (the known gap in section 8) and a gasp with a lit
+   ceiling is just a glitch.
+
+Levels can also be lowered wholesale by dropping `CEREMONY_TRENCH_BARS` and
+friends, but prefer the caps above: the bar numbers are the choreography.
+
+### 5.5 Genre profiles
+
+The locked song's vibe picks a parameter sheet. The point is that the same rig
+plays a melodic-house set and a dubstep set differently *on purpose*.
+
+| Profile | Cruise | Trench | Motion | Strobe budget | Drop envelope | Cap |
+|---|---|---|---|---|---|---|
+| `default` | 0.65 | 0.30 | 1.00 | 8.0 s @ 10 Hz | v2 exactly | 2 |
+| `party_pop` | 0.65 | 0.35 | 1.00 | 3.0 s @ 8 Hz | short, no sustain | 2 |
+| `house_melodic` | 0.50 | 0.30 | 0.50 | 1.0 s @ 8 Hz | **soft drop**: bloom + glide, no white slam, 0.50 sustain | 2 |
+| `dnb` | 0.55 | 0.25 | 0.90 | 6.0 s @ 10 Hz | 0.75 sustain, **halftime** clocks | 3 |
+| `dubstep_bass` | 0.55 | 0.12 | 1.00 | 10.0 s @ 10 Hz | 0.80 sustain, halftime, **wub follower** | 3 |
+| `big_room` | 0.62 | 0.30 | 1.00 | 8.0 s @ 10 Hz | v2 shape | 3 |
+| `tech_house` | 0.55 | 0.45 | 0.70 | **0 s** (no strobe) | short, tight | 1 |
+
+Two of those change the *shape* of a drop and are worth recognising in the room:
+
+* **Sustain.** A dnb or dubstep drop is a 16–32 bar SECTION, not a 3-second
+  event, so the envelope holds a plateau (0.75 / 0.80) from the end of the
+  burst until the known section end instead of decaying. If a drop "stays up"
+  much longer than you expect, that is the profile, not a stuck envelope.
+* **Soft drop** (house). The hit is a one-bar bloom to the palette accent and a
+  canopy glide — deliberately **no white slam and no strobe**. A melodic house
+  drop that strobes is the bug; this is the fix.
+
+An unknown song stays on `default`, which is v2 exactly.
+
+### 5.6 The night arc
+
+One slow scalar, 0–1, that scales cruise brightness, strobe appetite and how
+often rare gestures are allowed. It runs off the wall clock
+(`NIGHT_ARC_SCHEDULE`: 0.35 at doors 21:00 → 0.75 at 23:00 → 1.00 across the
+00:30–02:30 peak → 0.40 at 04:00), and you can take it by hand:
+
+```
+curl -X POST http://localhost:8765/show/arc/0.9      # pin the peak
+curl -X POST http://localhost:8765/show/arc/auto     # back to the clock
+```
+
+Pin it up if the room peaks early, down if you have opened the doors at a
+wedding. It is the one knob that changes the whole night's temperament without
+touching a cue.
+
+### 5.7 The ceiling: the `show` effect
+
+The LED ceiling is no longer a texture loop running beside the show — it is a
+surface the Director casts, like the movers and the lasers. Effect **`show`**
+(key **`s`**, 72 fps, the default) hosts ten programs — `breathe`, `embers`,
+`depth_wave`, `row_tide`, `beat_bloom`, `starfield`, `charge`, `shockwave`,
+`afterglow_embers`, `strobe_wall` — and the Director picks which one per look,
+crossfading over 200 ms (hard-cutting into `shockwave` and `charge`, because a
+drop should not fade in). The ceiling obeys the palette, the room's depth axis
+(waves roll booth → back) and the ceremony.
+
+**The old auto ceiling is still there: `A` runs the legacy `auto_pilot`
+effect**, and every numbered effect (`1`–`9`, `0`) is untouched. Nothing was
+removed — `show` simply became what the room starts on
+(`DEFAULT_EFFECT = "show"`). If the ceiling ever looks wrong, `A` puts you back
+on the v2 ceiling in one keystroke without touching anything else.
+
+`strobe_wall` is deliberately in **no** automatic rotation. Strobe is scarce on
+purpose; it stays a manual choice.
+
+### 5.8 Preflight, for the song brain
+
+Adding music is now a two-step job — copying files in is not enough, because
+the fingerprint index and the plans are built, not discovered:
+
+```
+.venv\Scripts\python.exe -m songbrain.ingest
+```
+
+That is the one command: fetch → autolabel → grid/regrid → analyze → vibe →
+plan → fingerprint index, idempotent and restartable, logging per-file failures
+to `logs/`. Run it after **every** batch of new songs. Until you do, the new
+tracks simply never lock and they play as v2 — which is safe, and silent, which
+is why it is easy to forget.
+
+Check it landed before the gig:
+
+* `songbrain/db.npz` exists (the index). Without it SongLock warns once at
+  startup and the whole layer stays inert.
+* the songs you care about have `songbrain.json` + `showplan.json` beside them
+  in their `training_data/<session>/` folder.
+* `.venv\Scripts\python.exe eval_show.py --list` names them.
+
+---
+
+## 6. One-time panel setup: lasers + middle heads
+
+### 6.1 Lasers
 
 Two WZYBUTA ZQ03251 (UKING OEM) units, left and right of the booth.
 
@@ -249,7 +466,7 @@ They are already in `config.py` as `DMX_LASERS`; the right unit is patched
 `mirror=True`, which inverts X position and rotation direction inside the
 fixture so a cue writes one set of values and the room reads symmetric.
 
-### 5.2 Middle heads (the floor line)
+### 6.2 Middle heads (the floor line)
 
 Four 11-channel heads hung as a second line over the dancefloor, parallel to
 and deeper than the booth line. **On each unit's panel:**
@@ -275,18 +492,18 @@ no cue, scene or raw poke can reach them; the one deliberate exception is
 `dmx_calibrate`'s type-YES `fixreset` bench command.
 
 Physical aim: both units above head height, pointed at a wall or the ceiling,
-nothing reflective downrange. The safe band (section 7) constrains the beam
+nothing reflective downrange. The safe band (section 8) constrains the beam
 *within* however you aimed the unit — it cannot rescue a laser bolted pointing
 at the dance floor.
 
 ---
 
-## 6. Calibration — three bench sessions
+## 7. Calibration — three bench sessions
 
 Both tools stream Art-Net themselves, so **stop `soundserver.py` and close
 QLC+ first**.
 
-### 6.1 Movers — `dmx_calibrate.py`
+### 7.1 Movers — `dmx_calibrate.py`
 
 ```
 .venv\Scripts\python.exe dmx_calibrate.py
@@ -310,7 +527,7 @@ wheel's open slot, confirmed by how the rig has always rendered it.)
 gobos) — leave `MH_COLORS` as it is. If a head sweeps mirror-image, set
 `MH_PAN_INVERT` / `MH_TILT_INVERT` instead of re-patching.
 
-### 6.2 Lasers — `laser_test.py`
+### 7.2 Lasers — `laser_test.py`
 
 ```
 .venv\Scripts\python.exe laser_test.py
@@ -351,9 +568,9 @@ Other useful commands: `sel l|r|both`, `on` / `off`, `color`, `group`, `size`,
 poke (the blit gate still clamps CH1 / CH11 / CH14), `show` to compare set vs
 actually-sent values, `q` to park dark and exit.
 
-### 6.3 Middle heads — `dmx_calibrate.py` again, on the floor line
+### 7.3 Middle heads — `dmx_calibrate.py` again, on the floor line
 
-Same tool as 6.1; select a middle head and it follows that fixture's profile:
+Same tool as 7.1; select a middle head and it follows that fixture's profile:
 
 ```
 f mid1
@@ -390,7 +607,7 @@ selected.
 
 ---
 
-## 7. The safety model
+## 8. The safety model
 
 The rule is simple: **anything that could hurt someone is enforced in the
 fixture class, not in a cue.** A buggy cue may make the show ugly; it must not
@@ -429,7 +646,7 @@ be able to point a laser at a person.
 ### Config (a number you are trusted to set correctly)
 
 `LASER_Y_MIN` / `LASER_Y_MAX` / `LASER_Y_INVERT` (the safe band — bench-measure
-them, section 6.2), `LASER_XFLIP_MIN/MAX`, `LASER_STROBE_MAX_HZ` (may only
+them, section 7.2), `LASER_XFLIP_MIN/MAX`, `LASER_STROBE_MAX_HZ` (may only
 slow the gate down), `MH_MAX_SLEW_PER_S` (one budget for both mover lines),
 `MH_PAN_MIN/MAX`, `MH_TILT_MIN/MAX` and their `MID_*` equivalents for the
 floor line, `GRAND_MASTER_DEFAULT`, `LASER_ARM_ON_START` (leave it `False`).
@@ -463,14 +680,55 @@ the second line's own gate (group 9: CH10/CH11 pins vs hostile pokes, the
 colour/gobo clamps, the inverted prism band, focus, arc mapping and the floor
 line's slew discipline, across every program x drop phase). Groups 1-8 run
 TWICE — once on the live 12-head patch, once on a booth-only 8-head patch, so
-an unpatched floor line is proven to no-op cleanly. Seventeen PASS lines and
-exit 0, or it tells you which invariant broke. Run it after touching anything
-in `show/`, `dmx/` or the config block — it takes ~12 seconds and no
-hardware.
+an unpatched floor line is proven to no-op cleanly.
+
+Two more groups run once, because they have no DMX patch to vary:
+
+* **group 10 — timeline.** The whole ceremony state machine: trench → strip →
+  convergence → blinks → gasp → the scheduled slam → sustain → tail, the gasp's
+  gates, the one-bar abort ease, budget depletion, and the one that matters
+  most — at `timeline_conf` 0 every published frame is **field-for-field**
+  identical to a server with no song brain at all.
+* **group 11 — ceiling realism.** Palette hull compliance (no program may
+  invent a colour outside its palette), the depth axis under both
+  `booth_at_strip0` wirings, frame-rate invariance at 20 vs 72 fps, the 10 Hz
+  strobe rule measured on the wire, and no black frame while the music is loud
+  (the gasp being the one licensed exception).
+
+Nineteen PASS lines and exit 0, or it tells you which invariant broke. Run it
+after touching anything in `show/`, `dmx/`, `effects/` or the config block — it
+takes ~40 seconds and no hardware.
+
+### Does it feel pro? — `eval_show.py`
+
+The flight test proves nothing is broken. It cannot tell you whether the show
+is any *good*, because it runs on a synthetic timeline. `eval_show.py` scores
+the real thing:
+
+```
+.venv\Scripts\python.exe eval_show.py            # 10 songs, timeline on
+.venv\Scripts\python.exe eval_show.py --unknown  # + the same songs with it off
+```
+
+It takes real songs from the library (stratified across genres), streams each
+one's real audio through the real analyzer, hands the Director a *perfect*
+fingerprint lock replaying that song's own artifacts, renders the real movers,
+lasers, ceiling and triangle, and scores: how far the drop hit landed from the
+actual slam (target ≤ 30 ms), whether the gasp happened and lasted a beat, what
+fraction of look changes landed on a section boundary, whether the colour stayed
+inside the plan's family, how much variety the programs had, whether the strobe
+stayed inside its budget, and whether sustain-profile songs sustained. It writes
+`logs/eval_show.json` and exits non-zero if a hard target fails.
+
+`--unknown` re-runs the identical songs with `timeline_conf` forced to 0 — the
+v2 reactive show — and prints the difference. That difference is the entire
+argument for the song brain, as a number rather than a claim. The first sweep
+per song is slow (it runs the real analyzer); the result is cached in
+`logs/eval_cache/`, so every run after that is fast.
 
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 **Movers twitch, jump, or ignore half the commands.**
 Two Art-Net sources are fighting. Only ONE may drive the adapter at

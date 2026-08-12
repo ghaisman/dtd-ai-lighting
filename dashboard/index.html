@@ -816,6 +816,202 @@
     border-color: var(--red); color: var(--red); text-shadow: 0 0 8px rgba(255,51,68,0.6);
   }
 
+  /* room_dim echo on the master fader. The published grand_master is the
+     EFFECTIVE level (operator master x room_dim), so a trench/gasp drags the
+     fader down on its own — the wave-2 gate flagged that as "the operator
+     will think the rig is broken". This badge is the why. */
+  .master .cer-badge {
+    display: none; padding: 2px 7px;
+    border: 1px solid var(--amber); color: var(--amber);
+    background: rgba(255,184,77,0.10);
+    font-size: 8px; letter-spacing: 0.16em; white-space: nowrap;
+    text-shadow: 0 0 6px rgba(255,184,77,0.6);
+  }
+  .master.ceremony .cer-badge { display: inline-block; }
+
+  /* ── NOW PLAYING strip (SONGBRAIN) ──────────────────────────────── */
+  /* Sits directly above the SHOW strip. Rendered ONLY when the show block
+     actually carries the v3 song fields: a pre-v3 server (or one whose
+     SongLock never came up) gets no strip rather than a row of zeros. */
+  .now-strip {
+    grid-column: 1 / 3;
+    grid-row: 3 / 4;
+    overflow: hidden;
+    padding: 11px 16px 12px;   /* one row of content: it does not need the full
+                                  panel padding, and the rows above want the px */
+  }
+  /* Row placement. `has-np` always arrives with `has-show` (the strip is a
+     view of the same show block), but the lone-np rows are defined too so a
+     future server that ships song fields without the conductor still lays
+     out. These come after the has-show rules on purpose — equal-specificity
+     ties go to the later rule, and the 3-class combos outrank both. */
+  main.has-np { grid-template-rows: 1fr 0.5fr auto; }
+  main.has-np .movers { grid-row: 4 / 5; }
+  main.has-np.has-dmx { grid-template-rows: 1fr 0.5fr auto 0.4fr; }
+  main.has-np.has-show { grid-template-rows: 1fr 0.5fr auto auto; }
+  main.has-np.has-show .show-strip { grid-row: 4 / 5; }
+  main.has-np.has-show .movers { grid-row: 5 / 6; }
+  main.has-np.has-show.has-dmx { grid-template-rows: 1fr 0.5fr auto auto 0.4fr; }
+
+  .np-row {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 10px 22px; flex: 1 1 auto; min-height: 0;
+  }
+
+  /* song identity — LED, lock word, title, confidence */
+  .np-id { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 320px; }
+  .np-led {
+    flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%;
+    background: #0a0f0c; border: 1px solid var(--phosphor-dim);
+    transition: background .2s, box-shadow .2s, border-color .2s;
+  }
+  .np-lock {
+    flex: 0 0 auto; min-width: 76px;
+    font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+  }
+  /* LOST is the resting style above: dark LED, dim word, nothing claimed. */
+  .np-id.searching .np-led { animation: npSeek 1.6s ease-in-out infinite; }
+  .np-id.coast .np-led {
+    background: var(--amber); border-color: var(--amber);
+    box-shadow: 0 0 10px rgba(255,184,77,0.75);
+  }
+  .np-id.coast .np-lock { color: var(--amber); }
+  .np-id.locked .np-led {
+    background: var(--phosphor); border-color: var(--phosphor);
+    box-shadow: 0 0 10px var(--phosphor);
+  }
+  .np-id.locked .np-lock { color: var(--phosphor); }
+  .np-id.locked.full .np-led {
+    background: var(--phosphor-bright); box-shadow: 0 0 15px var(--phosphor-bright);
+  }
+  @keyframes npSeek { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+  .np-title {
+    flex: 1 1 auto; min-width: 0; max-width: 380px;
+    overflow: hidden; white-space: nowrap;
+    font-family: var(--crt); font-size: 26px; line-height: 1.15;
+    color: var(--phosphor-bright); text-shadow: var(--glow);
+  }
+  .np-title.none { color: var(--phosphor-dim); text-shadow: none; }
+  .np-title-in { display: inline-block; white-space: nowrap; }
+  /* Marquee only when the title actually overflows (measured, not guessed).
+     The trailing pad exists only in marquee mode so the idle measurement is
+     the true text width, and it makes both copies equal so -50% seams. */
+  .np-title.marq {
+    -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent 100%);
+            mask-image: linear-gradient(90deg, #000 86%, transparent 100%);
+  }
+  .np-title.marq .np-title-in > span { padding-right: 2.5em; }
+  .np-title.marq .np-title-in { animation: npMarq 14s linear infinite; }
+  @keyframes npMarq { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  .np-conf { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+  .np-conf .bar {
+    width: 62px; height: 7px; position: relative;
+    border: 1px solid var(--phosphor-dim); background: #000;
+  }
+  .np-conf .bar > i {
+    position: absolute; top: 0; left: 0; bottom: 0; width: 0%;
+    background: var(--phosphor-dim);
+    transition: width .12s linear, background .2s;
+  }
+  .np-id.coast .np-conf .bar > i {
+    background: linear-gradient(90deg, #4a3410, var(--amber));
+    box-shadow: 0 0 8px rgba(255,184,77,0.5);
+  }
+  .np-id.locked .np-conf .bar > i {
+    background: linear-gradient(90deg, var(--phosphor-dim), var(--phosphor));
+    box-shadow: 0 0 8px rgba(45,255,127,0.5);
+  }
+  .np-conf .cval {
+    font-size: 10px; color: var(--phosphor-dim);
+    font-variant-numeric: tabular-nums; min-width: 26px;
+  }
+
+  /* THE COUNTDOWN — the operator's money display */
+  .np-count {
+    display: flex; align-items: baseline; gap: 10px; flex: 0 0 auto;
+    padding: 5px 14px; border: 1px solid var(--phosphor-dim); background: #050a07;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .np-count .lbl {
+    font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+    text-transform: uppercase; min-width: 74px; text-align: right;
+  }
+  .np-count .val {
+    font-family: var(--crt); line-height: 0.95; font-size: 42px;
+    color: var(--phosphor-bright); text-shadow: var(--glow);
+    font-variant-numeric: tabular-nums; min-width: 86px; text-align: right;
+  }
+  .np-count .unit { font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim); }
+  /* not a drop, or nothing planned: information, not a cue */
+  .np-count.quiet .val, .np-count.idle .val {
+    font-size: 22px; color: var(--phosphor-dim); text-shadow: none;
+  }
+  .np-count.armed { border-color: var(--phosphor); box-shadow: var(--glow); }
+  .np-count.armed .lbl, .np-count.armed .unit { color: var(--phosphor); }
+  .np-count.near {
+    border-color: var(--amber); box-shadow: 0 0 12px rgba(255,184,77,0.45);
+    background: rgba(255,184,77,0.06);
+  }
+  .np-count.near .lbl, .np-count.near .unit { color: var(--amber); }
+  .np-count.near .val { color: var(--amber); text-shadow: 0 0 10px rgba(255,184,77,0.85); }
+  .np-count.imminent {
+    border-color: var(--red); box-shadow: 0 0 18px rgba(255,51,68,0.6);
+    background: rgba(255,51,68,0.10);
+    animation: npPulse 0.5s ease-in-out infinite;
+  }
+  .np-count.imminent .lbl, .np-count.imminent .unit { color: var(--red); }
+  .np-count.imminent .val { color: #fff; text-shadow: 0 0 14px rgba(255,51,68,0.95); }
+  @keyframes npPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.76; } }
+
+  /* ceremony: level pips + the stage the bar count implies */
+  .np-cer { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; }
+  .np-cer .lbl { font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim); }
+  .np-pips { display: flex; gap: 4px; }
+  .np-pips i {
+    width: 8px; height: 14px;
+    border: 1px solid var(--phosphor-dim); background: #050a07;
+  }
+  .np-pips i.on {
+    background: var(--amber); border-color: var(--amber);
+    box-shadow: 0 0 8px rgba(255,184,77,0.6);
+  }
+  .np-stage {
+    min-width: 80px; font-size: 10px; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--amber);
+  }
+  .np-cer.idle .np-stage { color: var(--phosphor-dim); }
+  .np-cer.gasp .np-stage {
+    color: var(--red); text-shadow: 0 0 10px rgba(255,51,68,0.8);
+    animation: hardBlink 0.4s steps(2, end) infinite;
+  }
+
+  /* profile + night-arc dial */
+  .np-meta { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+  .np-arc {
+    display: flex; align-items: center; gap: 8px;
+    background: #050a07; border: 1px solid var(--phosphor-dim); color: var(--phosphor);
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.18em;
+    padding: 3px 12px 3px 9px; cursor: pointer; text-transform: uppercase;
+    transition: background .12s, border-color .12s;
+  }
+  .np-arc:hover { background: rgba(45,255,127,0.08); border-color: var(--phosphor); }
+  .np-arc .lbl { font-size: 9px; letter-spacing: 0.22em; color: var(--phosphor-dim); }
+  .np-arc svg { width: 26px; height: 26px; }
+  .np-arc circle.track { fill: none; stroke: var(--phosphor-dim); stroke-width: 4; }
+  .np-arc circle.fill {
+    fill: none; stroke: var(--phosphor); stroke-width: 4; stroke-linecap: round;
+    transform: rotate(-90deg); transform-origin: center;
+    filter: drop-shadow(0 0 3px var(--phosphor));
+    transition: stroke-dashoffset 0.2s linear;
+  }
+  .np-arc .aval {
+    font-family: var(--crt); font-size: 19px; line-height: 1;
+    color: var(--phosphor); text-shadow: var(--glow);
+    min-width: 40px; text-align: right;
+  }
+
   /* ── Beat flash overlay ─────────────────────────────────────────── */
   .beat-flash {
     position: fixed; inset: 0;
@@ -849,6 +1045,20 @@
     .movers, main.has-show .movers { grid-column: 1; grid-row: 5 / 6; }
     .show-ctl { margin-left: 0; }
     .bpm { font-size: 64px; }
+    /* NOW PLAYING takes the row above the conductor here too. */
+    main.has-np, main.has-np.has-show, main.has-np.has-show.has-dmx {
+      grid-template-rows: 1fr 1fr 0.6fr auto auto auto;
+    }
+    /* A media query adds no specificity, so these have to match the wide
+       layout's three-class selectors or they lose to them and the two strips
+       stack on the same row. */
+    .now-strip { grid-column: 1; grid-row: 4 / 5; }
+    main.has-np .show-strip,
+    main.has-np.has-show .show-strip { grid-column: 1; grid-row: 5 / 6; }
+    main.has-np .movers,
+    main.has-np.has-show .movers { grid-column: 1; grid-row: 6 / 7; }
+    .np-meta { margin-left: 0; }
+    .np-title { max-width: 100%; }
   }
 </style>
 </head>
@@ -961,6 +1171,59 @@
       <div class="effects-grid" id="efxGrid"></div>
     </section>
 
+    <!-- NOW PLAYING — SongBrain's view of the track (SONGBRAIN §3/§9).
+         Hidden entirely unless the show block carries the v3 song fields;
+         a pre-v3 server, or one running reactive-only, gets nothing here. -->
+    <section class="panel now-strip" id="npPanel" style="display:none">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[SONGBRAIN]">NOW PLAYING</div>
+
+      <div class="np-row">
+        <div class="np-id" id="npId"
+             title="fingerprint lock — LOCKED (conf ≥ 0.60, the timeline drives the show) · COAST (≥ 0.50, a running ceremony survives but no new one arms) · SEARCHING (a weak match, layer inert) · LOST (no lock: the show is exactly v2 reactive)">
+          <span class="np-led" id="npLed"></span>
+          <span class="np-lock" id="npLockTxt">LOST</span>
+          <span class="np-title none" id="npTitleWrap">
+            <span class="np-title-in" id="npTitleIn"><span id="npTitleA">NO LOCK</span><span id="npTitleB" style="display:none"></span></span>
+          </span>
+          <div class="np-conf" title="timeline confidence (ShowFrame.timeline_conf) — 0.60 arms ceremonies, 0.90 licenses level 3 and the gasp">
+            <div class="bar"><i id="npConfBar"></i></div>
+            <span class="cval" id="npConfVal">0.00</span>
+          </div>
+        </div>
+
+        <div class="np-count" id="npCount"
+             title="THE COUNTDOWN — bars until the scheduled slam once a ceremony is armed (amber inside 4 bars, red inside 1). With no ceremony armed this quietly names the next planned event instead.">
+          <span class="lbl" id="npCountLbl">NEXT</span>
+          <span class="val" id="npCountVal">—</span>
+          <span class="unit" id="npCountUnit"></span>
+        </div>
+
+        <div class="np-cer" id="npCer"
+             title="ceremony level 0-3 as published, and the stage its bar count implies (trench −16 · strip −8 · converge −4 · blinks −1 bar · gasp −1 beat). The stage is derived here; the gasp itself can still be vetoed server-side by the −4 bar fingerprint re-confirm, the beat grid or the novelty budget.">
+          <span class="lbl">CEREMONY</span>
+          <div class="np-pips" id="npCerPips"><i></i><i></i><i></i></div>
+          <span class="np-stage" id="npCerStage">—</span>
+        </div>
+
+        <div class="np-meta">
+          <span class="show-chip" id="npProfile" title="genre profile driving cruise dim, motion, strobe budget, drop envelope and ceremony cap">
+            <span class="k">PROFILE</span><span id="npProfileName">—</span>
+          </span>
+          <button class="np-arc" id="npArc"
+                  title="night arc — the warm-up/peak/wind-down scalar. Click cycles the 25/50/75/100% presets; right-click hands it back to the wall-clock schedule (AUTO).">
+            <span class="lbl">ARC</span>
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <circle class="track" cx="20" cy="20" r="16"></circle>
+              <circle class="fill"  cx="20" cy="20" r="16" id="npArcFill"
+                      stroke-dasharray="100.53" stroke-dashoffset="100.53"></circle>
+            </svg>
+            <span class="aval" id="npArcVal">—</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- SHOW STRIP — the conductor (hidden until /status reports a director) -->
     <section class="panel show-strip" id="showPanel" style="display:none">
       <div class="corner-bl"></div><div class="corner-br"></div>
@@ -999,6 +1262,8 @@
             <span class="lbl">MASTER</span>
             <input type="range" id="masterSlider" min="0" max="100" step="1" value="100" />
             <span class="val" id="masterVal">100%</span>
+            <span class="cer-badge" id="masterCerBadge"
+                  title="a ceremony is dimming the room (room_dim): the fader reads the EFFECTIVE master, operator level × room_dim. Nothing is broken — it snaps back at the slam.">CEREMONY</span>
           </div>
           <button class="arm-switch" id="armBtn" title="laser arm — click, then click again within 3 s to confirm. Disarm is immediate.">
             <span class="led"></span><span id="armTxt">LASERS DISARMED</span>
@@ -1834,12 +2099,10 @@
     toastTimer = setTimeout(() => toastEl.classList.remove("on"), 2500);
   }
 
-  // WS first (one hop, no round-trip), REST when the socket is down — and REST
-  // is the only path that can report {"ok": false} for an unknown name.
-  function showSend(msg, restPath) {
-    if (ws && ws.readyState === 1) {
-      try { ws.send(JSON.stringify(msg)); return; } catch (_) { /* fall through */ }
-    }
+  // The REST half, on its own so controls with no WS command (the night arc:
+  // the socket reader has no set_night_arc branch and would swallow one
+  // silently) can post directly instead of pretending to have a fast path.
+  function showRest(restPath) {
     fetch(restPath, { method: "POST" })
       .then(r => r.json().catch(() => ({ ok: r.ok })))
       .then(b => {
@@ -1850,6 +2113,15 @@
         if (b.show && showAvailable) applyShow(b.show);
       })
       .catch(() => showToast("SEND FAILED", true));
+  }
+
+  // WS first (one hop, no round-trip), REST when the socket is down — and REST
+  // is the only path that can report {"ok": false} for an unknown name.
+  function showSend(msg, restPath) {
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify(msg)); return; } catch (_) { /* fall through */ }
+    }
+    showRest(restPath);
   }
 
   // Director setters return False on unknown names but say nothing over the
@@ -2165,6 +2437,11 @@
     // is the only grid that can show a pinned SCENE, so it carries the badge.
     if (dmxScenes.length) setActiveScene(moverNow, moverOv);
 
+    // v3 timeline layer: the ceremony's dim echo on the master, then the whole
+    // NOW PLAYING strip (which hides itself on a server that has neither).
+    paintRoomDim(s);
+    applyNowPlaying(s);
+
     reconcileShow(s);
   }
 
@@ -2189,6 +2466,265 @@
     if (s.blackout || !s.laser_armed) return "off";
     return s.laser_override || s.laser_cue || "off";
   }
+
+  // ── NOW PLAYING strip — SongBrain's view (SONGBRAIN §3, team S8) ────
+  // Same doctrine as the SHOW strip: the `show` block is the only source of
+  // truth, at 30 Hz over the WS with /status re-syncing on reconnect (both
+  // land in applyShow, so this needs no socket of its own). Nothing here is
+  // inferred beyond what the published scalars license — when the timeline
+  // layer is inert the strip says so, and when the server does not publish
+  // the song fields at all the strip does not exist.
+
+  // Confidence thresholds, mirrored from config.py (director reads the same):
+  //   CEREMONY_MIN_CONF   0.6  — at/above this a ceremony may arm  -> LOCKED
+  //   CEREMONY_ABORT_CONF 0.5  — below it a running ceremony aborts -> COAST
+  //   GASP_MIN_CONF       0.9  — the gasp's own harder gate (and _conf_cap's
+  //                              level-3 line)
+  const CONF_LOCK = 0.6, CONF_COAST = 0.5, CONF_GASP = 0.9;
+  // Ceremony stage lines in BARS — CEREMONY_{TRENCH,STRIP,CONVERGE,BLINK}_BARS.
+  // Applied as a cascade, exactly like director._update_ceremony().
+  const CER_TRENCH_BARS = 16, CER_STRIP_BARS = 8, CER_CONV_BARS = 4, CER_BLINK_BARS = 1;
+  const CER_GASP_BARS = 0.25;          // the gasp is one beat = a quarter bar
+  const COUNT_AMBER_BARS = 4, COUNT_RED_BARS = 1;
+  const BEATS_PER_BAR = 4;             // next_event_beats is in BEATS
+  const ARC_PRESETS = [0.25, 0.5, 0.75, 1.0];
+  const NP_ARC_CIRC = 2 * Math.PI * 16;   // r=16 in the 40×40 dial viewBox
+  const LOCK_TEXT = { locked: "LOCKED", coast: "COAST",
+                      searching: "SEARCHING", lost: "LOST" };
+  // show/profiles.py labels (PROFILES keyed by .name). Unknown names fall
+  // through to the raw key rather than being hidden.
+  const PROFILE_LABELS = {
+    default: "DEFAULT (V2)", party_pop: "PARTY POP", house_melodic: "MELODIC HOUSE",
+    dnb: "DRUM & BASS", dubstep_bass: "DUBSTEP / BASS", big_room: "BIG ROOM",
+    tech_house: "TECH HOUSE",
+  };
+
+  const npPanel = document.getElementById("npPanel");
+  const npId = document.getElementById("npId");
+  const npLockTxt = document.getElementById("npLockTxt");
+  const npTitleWrap = document.getElementById("npTitleWrap");
+  const npTitleIn = document.getElementById("npTitleIn");
+  const npTitleA = document.getElementById("npTitleA");
+  const npTitleB = document.getElementById("npTitleB");
+  const npConfBar = document.getElementById("npConfBar");
+  const npConfVal = document.getElementById("npConfVal");
+  const npCount = document.getElementById("npCount");
+  const npCountLbl = document.getElementById("npCountLbl");
+  const npCountVal = document.getElementById("npCountVal");
+  const npCountUnit = document.getElementById("npCountUnit");
+  const npCer = document.getElementById("npCer");
+  const npCerPips = [...document.querySelectorAll("#npCerPips i")];
+  const npCerStage = document.getElementById("npCerStage");
+  const npProfileName = document.getElementById("npProfileName");
+  const npArc = document.getElementById("npArc");
+  const npArcFill = document.getElementById("npArcFill");
+  const npArcVal = document.getElementById("npArcVal");
+  const masterCerBadge = document.getElementById("masterCerBadge");
+
+  let npVisible = false;
+  let npLastTitle = null, npLastLock = null, npLastProfile = null;
+  let npLastStage = null, npLastCount = null, npLastCerBadge = null;
+
+  // A pre-v3 server still publishes a full `show` block — it simply has no
+  // song fields in it. Presence, not truthiness, is the test: a locked song
+  // sitting at conf 0.0 with an empty title looks identical to a missing one
+  // if you test values. `songlock === false` is honoured too, so a server
+  // that ever states outright that the thread is down takes the strip with
+  // it instead of showing a permanently LOST readout.
+  function hasSongFields(s) {
+    return !!s
+      && s.songlock !== false
+      && typeof s.song_title === "string"
+      && typeof s.timeline_conf === "number"
+      && typeof s.bars_to_drop === "number"
+      && typeof s.next_event === "string"
+      && typeof s.next_event_beats === "number"
+      && typeof s.drop_ceremony === "number"
+      && typeof s.profile === "string"
+      && typeof s.night_arc === "number";
+  }
+
+  // The Director publishes timeline_conf = 0 whenever SongLock is not in
+  // LOCKED/DRIFTING, so 0 is "the show is exactly v2" — the LED goes dark
+  // rather than inventing a distinction the wire does not carry.
+  function lockStateOf(s) {
+    const c = Number(s.timeline_conf) || 0;
+    if (c <= 0) return "lost";
+    if (c >= CONF_LOCK) return "locked";
+    if (c >= CONF_COAST) return "coast";
+    return "searching";
+  }
+
+  // director._update_ceremony()'s cascade, verbatim: a level-2 ceremony has no
+  // trench, a level-1 one is blinks only. "" = armed but not yet at a stage.
+  function ceremonyStage(level, bars, conf) {
+    if (level < 1 || bars < 0) return "";
+    let stage = "";
+    if (level >= 3 && bars <= CER_TRENCH_BARS) stage = "trench";
+    if (level >= 3 && bars <= CER_STRIP_BARS) stage = "strip";
+    if (level >= 2 && bars <= CER_CONV_BARS) stage = "converge";
+    if (level >= 1 && bars <= CER_BLINK_BARS) stage = "blinks";
+    // The gasp's remaining gates (fingerprint re-confirm at −4 bars, beat
+    // grid trusted, per-song budget) are not published, so this is the gasp
+    // WINDOW, not a promise — the tooltip says as much.
+    if (level >= 2 && conf >= CONF_GASP && bars <= CER_GASP_BARS) stage = "gasp";
+    return stage;
+  }
+
+  function setNpTitle(title) {
+    npTitleA.textContent = title || "NO LOCK";
+    npTitleWrap.classList.toggle("none", !title);
+    // Measure, don't guess. Drop the marquee first so the reading is the
+    // plain text width (the trailing pad only exists in marquee mode).
+    npTitleWrap.classList.remove("marq");
+    npTitleB.style.display = "none";
+    npTitleB.textContent = title || "";
+    if (title && npTitleIn.scrollWidth > npTitleWrap.clientWidth + 2) {
+      npTitleB.style.display = "";        // second copy makes -50% seamless
+      npTitleWrap.classList.add("marq");
+    }
+  }
+
+  function paintCountdown(s, level) {
+    const bars = Number(s.bars_to_drop);
+    const evt = (s.next_event || "").trim();
+    const evtBeats = Number(s.next_event_beats);
+    let cls, lbl, val, unit;
+    if (bars > 0 && level >= 1) {
+      // THE COUNTDOWN: a ceremony is armed and the room is already moving.
+      cls = bars <= COUNT_RED_BARS ? "imminent"
+          : bars <= COUNT_AMBER_BARS ? "near" : "armed";
+      lbl = "DROP IN"; val = bars.toFixed(1); unit = "BARS";
+    } else if (evt && evtBeats >= 0) {
+      // Anything else the plan names next — quietly.
+      cls = "quiet";
+      lbl = evt.replace(/_/g, " ") + " IN";
+      val = (evtBeats / BEATS_PER_BAR).toFixed(1);
+      unit = "BARS";
+    } else {
+      cls = "idle"; lbl = "NEXT"; val = "—"; unit = "";
+    }
+    const sig = cls + "|" + lbl + "|" + val + "|" + unit;
+    if (sig === npLastCount) return;
+    npLastCount = sig;
+    npCount.className = "np-count " + cls;
+    npCountLbl.textContent = lbl;
+    npCountVal.textContent = val;
+    npCountUnit.textContent = unit;
+  }
+
+  function paintArc(v) {
+    const a = clamp01(v);
+    npArcFill.style.strokeDashoffset = (NP_ARC_CIRC * (1 - a)).toFixed(2);
+    npArcVal.textContent = Math.round(a * 100) + "%";
+  }
+
+  // The master fader shows grand_master = operator master × room_dim, so a
+  // trench drags it down with nobody touching it. Badge the ceremony rather
+  // than let the operator read it as a fault. Lives here because room_dim is
+  // a v3 field, but it guards on its own presence — the SHOW strip predates
+  // it and must keep working without it.
+  function paintRoomDim(s) {
+    const has = s && typeof s.room_dim === "number";
+    const dim = has ? clamp01(s.room_dim) : 1;
+    const on = has && dim < 0.995;
+    masterWrap.classList.toggle("ceremony", on);
+    const txt = on ? "CEREMONY " + Math.round(dim * 100) + "%" : "CEREMONY";
+    if (txt !== npLastCerBadge) { npLastCerBadge = txt; masterCerBadge.textContent = txt; }
+  }
+
+  function paintNowPlaying(s) {
+    const lock = lockStateOf(s);
+    const conf = clamp01(Number(s.timeline_conf) || 0);
+    const level = Math.max(0, Math.min(3, Math.round(Number(s.drop_ceremony) || 0)));
+    const bars = Number(s.bars_to_drop);
+
+    if (lock !== npLastLock) {
+      npLastLock = lock;
+      npId.className = "np-id " + lock;   // drops .full; the toggle below re-adds
+      npLockTxt.textContent = LOCK_TEXT[lock];
+    }
+    // conf ≥ 0.9 is the line where level 3 and the gasp become legal — worth
+    // seeing on the LED itself, and it moves independently of the lock word.
+    npId.classList.toggle("full", conf >= CONF_GASP);
+
+    npConfBar.style.width = Math.round(conf * 100) + "%";
+    npConfVal.textContent = conf.toFixed(2);
+
+    const title = (s.song_title || "").trim();
+    if (title !== npLastTitle) { npLastTitle = title; setNpTitle(title); }
+
+    paintCountdown(s, level);
+
+    const stage = ceremonyStage(level, bars, conf);
+    const stageTxt = level >= 1 ? (stage || "ARMED") : "—";
+    const cerCls = "np-cer" + (level >= 1 ? "" : " idle") + (stage === "gasp" ? " gasp" : "");
+    if (stageTxt !== npLastStage) { npLastStage = stageTxt; npCerStage.textContent = stageTxt; }
+    if (npCer.className !== cerCls) npCer.className = cerCls;
+    npCerPips.forEach((p, i) => p.classList.toggle("on", i < level));
+
+    const prof = s.profile || "default";
+    if (prof !== npLastProfile) {
+      npLastProfile = prof;
+      npProfileName.textContent = PROFILE_LABELS[prof] || prof.replace(/_/g, " ").toUpperCase();
+    }
+
+    paintArc(Number(s.night_arc) || 0);
+  }
+
+  function showNowPlaying() {
+    if (npVisible) return;
+    npVisible = true;
+    document.querySelector("main").classList.add("has-np");
+    npPanel.style.display = "";
+    npLastTitle = null;      // re-measure the marquee now that there is layout
+  }
+  function hideNowPlaying() {
+    if (!npVisible && npPanel.style.display === "none") return;
+    npVisible = false;
+    document.querySelector("main").classList.remove("has-np");
+    npPanel.style.display = "none";
+    npLastTitle = null; npLastLock = null; npLastProfile = null;
+    npLastStage = null; npLastCount = null;
+  }
+  function applyNowPlaying(s) {
+    if (!hasSongFields(s)) { hideNowPlaying(); return; }
+    showNowPlaying();
+    paintNowPlaying(s);
+  }
+
+  // Night arc: POST /show/arc/{0..1|auto}. There is no WS command for it, so
+  // this always goes over REST — and the reply carries the resulting show
+  // block, which applyShow() folds straight back in.
+  function cycleArc() {
+    if (!showAvailable) return;
+    const cur = (showState && typeof showState.night_arc === "number")
+      ? clamp01(showState.night_arc) : 0.5;
+    let next = ARC_PRESETS.find(p => p > cur + 0.01);
+    if (next === undefined) next = ARC_PRESETS[0];
+    showRest("/show/arc/" + next.toFixed(2));
+    expectShow("ARC " + Math.round(next * 100) + "%",
+               s => Math.abs((Number(s.night_arc) || 0) - next) < 0.02);
+    paintArc(next);                       // optimistic; the next frame corrects
+  }
+  // blur() for the same reason the master fader does it: a button that keeps
+  // focus eats ENTER, and the operator's next keystroke belongs to the show.
+  npArc.addEventListener("click", () => { npArc.blur(); cycleArc(); });
+  // Right-click returns it to the wall-clock schedule. No expectShow: 'auto'
+  // resolves to whatever the hour says, so there is nothing to match against.
+  npArc.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    if (!showAvailable) return;
+    showRest("/show/arc/auto");
+    showToast("NIGHT ARC → AUTO (WALL CLOCK)");
+  });
+  // The marquee decision depends on the strip's width, so it is re-taken when
+  // the window changes size.
+  window.addEventListener("resize", () => {
+    if (!npVisible || !showState) return;
+    npLastTitle = null;
+    applyNowPlaying(showState);
+  });
 
   function enableShowUI(s) {
     // A director we did not have a moment ago is a fresh one: no latch of ours
@@ -2232,6 +2768,10 @@
     masterHoldUntil = 0;
     paintBlackout(false);           // no latch survives the director that held it
     paintArm(false);                // and nothing is armed on a rig we can't reach
+    // The timeline layer belongs to the director that published it.
+    hideNowPlaying();
+    masterWrap.classList.remove("ceremony");
+    npLastCerBadge = null;
     // Force a full repaint if a director ever comes back on this page.
     lastLook = null; lastPal = null;
     lastPhraseCount = -1; lastBarIdx = -1;
@@ -2339,7 +2879,7 @@
     .then(r => r.json())
     .then(applyStatus)
     .catch(() => {
-      buildEfxGrid(["auto_pilot","beat_flash","freq_bars","cascade","bass_kick","rainbow_rain","dual_pulse","note_fall","build_drop","strobe_drop","drop_wave","build_strobe","jam","stutter_pulse","wled_builtin"]);
+      buildEfxGrid(["show","auto_pilot","beat_flash","freq_bars","cascade","bass_kick","rainbow_rain","dual_pulse","note_fall","build_drop","strobe_drop","drop_wave","build_strobe","jam","stutter_pulse","wled_builtin"]);
     })
     .finally(connect);
 

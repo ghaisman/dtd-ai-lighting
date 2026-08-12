@@ -4,6 +4,11 @@ Authored by the show's lighting designer; the implementation must follow this or
 record a deviation in SHOW_ARCHITECTURE.md §11. This supersedes the v1 motion
 style in `dmx/mover_programs.py` and the v1 laser cues in `dmx/laser.py`.
 
+Sections 1–6 are the reactive language and remain the base. **§7 is the v3
+appendix — the anticipation grammar** the song brain unlocks (R4 rank 1,
+SONGBRAIN.md §3): what the room does with sixteen bars' warning. It is purely
+additive; with no timeline the show renders exactly §1–§6.
+
 **Why v2 exists:** v1 moved the heads *fast and small* — beat-rate sine wiggle
 (±0.06–0.16) on top of static per-head spreads. The slew limiter clips fast
 commands, so the rig read as buzzing near its pose instead of traveling.
@@ -199,3 +204,145 @@ and gobo ≤ 127 always; prism byte in {0, 100–127, 128–255} with rotate(0..
 mapping monotonically fast→slow bytes; slew respected on the floor line; every
 program renders with floor present AND with floor empty (8-head patch still
 green — the entire existing suite must pass both patched and unpatched).
+
+---
+
+## 7. Appendix — the v3 anticipation grammar
+
+Sections 1–6 are the **reactive** language: the room hears a thing and answers
+it well. This appendix is the **anticipatory** one — what the room does when
+SongBrain knows the drop is 16 bars away. Creative authority is R4 rank 1;
+mechanism and gates are SONGBRAIN.md §3; the operator's view is SHOW.md §5.
+
+Everything here is additive. `bars_to_drop < 0` or `drop_ceremony == 0` — which
+is what an unknown song, a lost lock or a disabled SongLock publishes — leaves
+every branch below cold, and sections 1–6 render bit-identical. That is a tested
+claim, not a hope (`tests/test_timeline.py` group 4).
+
+### 7.1 The one idea
+
+> **Perceived light energy goes DOWN while the music goes UP.**
+
+A reactive rig can only get brighter into a build, so the drop has nowhere left
+to go. Foreknowledge buys the opposite move: strip the room back for sixteen
+bars, take the last beat away entirely, and let the slam be the first bright
+thing in half a minute. This inversion is the whole point of the song brain,
+and it is impossible without it.
+
+### 7.2 The timeline, in the rig's own vocabulary
+
+| Mark | Stage | Movers | Lasers | Ceiling | Triangle |
+|---|---|---|---|---|---|
+| −16 bars | `trench` | floor line fades out across −16 → −8 (layer one hands the room back to the front line) | — | wave rate halves | — |
+| −8 bars | `strip` | front line holds; FAN → FAN_TIGHT | **layer two strips**: one parked static statement, no spin ramp, no wave | — | — |
+| −4 bars | `converge` | all twelve glide to FOCUS over the dancefloor (≤ 0.5 arc/s reaches it inside 4 bars — no dark-move needed) | held | booth → back row fill | — |
+| −1 bar | `blinks` | room-wide unison blinks on the beats | held | blinks with the room | blinks with the room |
+| −1 beat | `gasp` | **dark** | **dark** | **dark** | **dark** |
+| 0 | slam | §3's `drop_slam` + crossing canopy, unchanged | `drop_burst`, unchanged | `shockwave` | accent |
+
+Underneath all of it the Director slides `room_dim` from 1.0 toward
+`trench_depth / cruise_dim` and folds it into `grand_master`, so the global dim
+arrives at every surface through the master it already obeys — no new wiring,
+and one number for the whole room. The per-surface rows above are what each
+voice does *on top of* that slide.
+
+**The gasp is delivered by `grand_master == 0`**, not by a message. One beat,
+every surface, byte-verified dark on all four. (The `moment == "gasp"` branches
+in the surfaces are dead code — SHOW_ARCHITECTURE §11.1 deviation 27.)
+
+### 7.3 Ceremony levels
+
+Chosen per drop by the song's plan, then degraded — never promoted — by
+confidence, by the genre's `ceremony_cap` and by the novelty budget.
+
+| Level | Stages it runs |
+|---|---|
+| 0 | none. The drop is §3's reactive hit |
+| 1 | `blinks` |
+| 2 | `converge` + `blinks` — and the gasp is licensed from here up |
+| 3 | + `trench` + `strip` |
+
+Confidence caps it independently: ≥ 0.90 → 3, ≥ 0.75 → 2, ≥ 0.60 → 1, below
+0.60 nothing arms. The gasp needs level ≥ 2 **and** conf ≥ 0.90 **and** the
+fingerprint re-confirmed at −4 bars **and** a trusted beat grid **and** budget.
+
+Repeated drops in one song alternate their **reveal variant** — unison pop,
+L→R ripple, centre-out bloom, front-vs-floor — so the second drop is not a
+replay of the first.
+
+### 7.4 Abort — the failure that must look like nothing
+
+Wrong anticipation is worse than late reaction. A trench for a drop that never
+lands (bad lock, the DJ cut the phrase, a radio edit against an extended mix)
+is the one visible failure this grammar can produce, so the exit is designed
+before the entrance:
+
+* the lock is re-confirmed at −4 bars, before the gasp is committed;
+* any gate failing means the gesture is **skipped**, never guessed — the blinks
+  carry straight into the slam;
+* an abort **eases** `room_dim` back to cruise over one bar, monotonic and
+  rate-bounded. Never a snap. A snap back to full brightness mid-trench is the
+  single most obvious way for this layer to look broken;
+* the slam instant is frozen once, at −1.25 beats, so position jitter cannot
+  smear t = 0.
+
+### 7.5 Genre modulation
+
+The same choreography, played differently on purpose (`show/profiles.py`;
+numbers in SHOW.md §5.5):
+
+* **`motion_scale`** multiplies every glide rate — house runs at 0.5, i.e. all
+  of §1's motion floors halve. The ≤ 0.5 arc/s lit ceiling is unchanged; this
+  moves the *authored* speed, not the safety cap.
+* **`halftime`** (dnb, dubstep) derives every chase and step rate from the half
+  tempo: a 174 BPM groove pulses at 87. Double time returns only in fills and
+  the final bar.
+* **Sustain** — a dnb or dubstep drop is a 16–32 bar SECTION, so the envelope
+  holds a plateau (0.75 / 0.80) from the end of the burst to the known section
+  end instead of decaying. §3's tail behaviours run after the plateau, not
+  instead of it.
+* **Soft drop** (house) — the hit is a one-bar bloom to the palette accent plus
+  a canopy GLIDE. No white slam, no strobe. The loudest possible statement in
+  this genre is restraint.
+* **`wub_follow`** (dubstep) — the 40–120 Hz envelope and its LFO rate drive
+  ceiling brightness, mover dimmer and laser size together during the drop
+  sustain. It is the genre's signature and the only place in the show where a
+  continuous audio follower drives position-adjacent parameters.
+* **`strobe_budget_s`** — per song, per profile, from 10 s (dubstep) to 0 s
+  (tech house). The 10 Hz house cap stays structural underneath regardless.
+
+### 7.6 Moments
+
+One-shots layered OVER the running look, phrase-quantised, self-expiring:
+`room_wave` (2 bars — one wavefront down the depth axis: triangle → ceiling
+rows → front-line crest → floor crest half a bar later → laser pop),
+`unison_hit` (a beat), `spotlight` (2 bars), `call_response` (1 bar — front
+asks, floor answers, ceiling echoes booth→back), `heartbeat` (2 bars, halftime
+dim pulses, pre-breakdown), `laser_statement` (half a bar — every other layer
+holds so the laser's dark-gap arrival reads).
+
+Placed by the song's plan at structurally known points: chorus entries, vocal
+entries where known, breakdown pre-dims one bar early, outro palette
+pre-rotation for the DJ's blend.
+
+### 7.7 Afterglow discipline
+
+During a drop tail: **no new gestures.** No palette rotation, no program
+rotation, no moments. The earliest change is the first phrase boundary after
+the tail ends. A room that keeps talking through its own aftermath sounds
+nervous.
+
+### 7.8 Regression
+
+* `tests/test_timeline.py` — the state machine end to end: stage entry in
+  bars, the gasp in wall milliseconds, the abort's ease, budget depletion,
+  and v2 identity at `timeline_conf` 0.
+* `tests/test_show_sim.py` group 10 — the same six, run from the pre-gig
+  script (it delegates, so the two cannot drift apart).
+* `tests/test_show_sim.py` group 11 + `tests/test_led_programs.py` — the
+  ceiling's own realism gates, including the gasp being the only licensed
+  black frame.
+* `eval_show.py` — the scoreboard on real songs: how far the hit landed from
+  the real slam, whether the gasp happened and lasted a beat, whether look
+  changes land on section boundaries, whether the colour stayed in the plan's
+  family, and whether the strobe stayed inside its budget.
