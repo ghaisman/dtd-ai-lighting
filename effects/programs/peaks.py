@@ -1,0 +1,111 @@
+"""
+effects.programs.peaks — the loud end: the build's hammer-cock (charge) and
+the peak-section wall (strobe_wall). The only two programs licensed to
+strobe, both through the base class's one wall-clock _gate().
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from .base import (LedProgram, _WHITE, _beat_s, _clip01, _dt, _ease, _mix,
+                   _now, _peak_energy)
+
+
+class Charge(LedProgram):
+    """Lift — light drains from the back of the room and PILES AGAINST THE
+    BOOTH EDGE as build_intensity rises: the room cocks the hammer toward
+    the drop's point of origin, the same direction the shockwave will erupt
+    from. With a trusted grid the final bar lands four unison WHITE blinks
+    with the movers (BuildRise's own timestamp gate), and the final HALF-bar
+    is this program's one licensed strobe window."""
+    name, label = "charge", "Charge"
+
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._strobe_t0 = -1.0
+
+    def render(self, ctx) -> np.ndarray:
+        f = self._sync(ctx)
+        prof = self._prof(f)
+        now = _now(ctx)
+        d = np.asarray(ctx.depth, dtype=np.float32)
+        buf = self._zeros(ctx)
+
+        b = _ease(f.build_intensity)
+        # The pile-up: weight collapses toward depth 0 as the build rises.
+        sharp = 1.0 + 6.0 * b
+        w = (1.0 - d) ** sharp
+        peak = float(w.max()) or 1.0
+        gain = (float(prof["base_floor"]) * 2.0
+                + (0.15 + 0.80 * b) * (w / peak))
+
+        rows = self._rows_rgb(ctx, d)
+        rows = _mix(rows, ctx.accent[None, :], (0.40 * b * (1.0 - d))[:, None])
+
+        # Same commitment rule as BuildRise: "one bar out" is a claim only a
+        # trusted phrase clock may make.
+        committed = f.beat_reliable and f.build_intensity > 0.6
+        final_bar = committed and f.phrase_pos > 0.875
+        half_bar = committed and f.phrase_pos > 0.9375
+        blink = final_bar and (now - self._last_accent_t) < 0.12
+
+        if half_bar:
+            if self._strobe_t0 < 0.0:
+                self._strobe_t0 = now
+            lit = self._gate(now - self._strobe_t0, float(prof["strobe_hz"]))
+            if lit or blink:
+                buf[:] = _WHITE
+            else:
+                self._paint(buf, rows, gain * 0.25)
+            return buf
+        self._strobe_t0 = -1.0
+
+        if blink:
+            # Four clean unison hits — contrast over shimmer, all rows.
+            buf[:] = _WHITE
+            return buf
+        if final_bar:
+            gain = gain * 0.35                  # base drops away between hits
+        return self._paint(buf, self._sat(rows, prof), gain)
+
+
+class StrobeWall(LedProgram):
+    """Peak (edm/dnb) — hard beat-locked full-ceiling ACCENT pulses with
+    odd/even row alternation, doubling to eighth-note pulses only above the
+    peak-energy threshold (and only when the doubled rate still clears the
+    10 Hz house rule). Pulses, never continuous strobe: each hit is an
+    analytic decay envelope, so the wall reads identically at any fps."""
+    name, label = "strobe_wall", "Strobe Wall"
+
+    _TAU = 0.10                    # pulse decay (seconds)
+
+    def render(self, ctx) -> np.ndarray:
+        f = self._sync(ctx)
+        prof = self._prof(f)
+        now = _now(ctx)
+        n = int(ctx.n_strips)
+        d = np.asarray(ctx.depth, dtype=np.float32)
+        buf = self._zeros(ctx)
+
+        beat_s = self._step_beat_s(f, prof)
+        double = (f.energy >= _peak_energy()
+                  and (2.0 / max(1e-3, beat_s)) <= 10.0)
+
+        age = now - self._last_accent_t
+        env = float(np.exp(-age / self._TAU)) if age >= 0.0 else 0.0
+        group = self._accent_i % 2
+        if double and age >= 0.5 * beat_s:
+            mid = float(np.exp(-(age - 0.5 * beat_s) / self._TAU))
+            if mid > env:
+                env, group = mid, (self._accent_i + 1) % 2
+        env = _clip01(env)
+
+        # Odd/even ROW alternation walks the DEPTH index, so it reads as the
+        # same pattern whichever wall strip 0 hangs on.
+        depth_idx = np.rint(d * (n - 1)).astype(np.int32)
+        lit = (depth_idx % 2 == group).astype(np.float32)
+
+        rows = self._rows_rgb(ctx, d)
+        gain = float(prof["base_floor"]) * 2.0 + 0.95 * env * lit
+        rows = _mix(rows, ctx.accent[None, :], (0.85 * env * lit)[:, None])
+        return self._paint(buf, self._sat(rows, prof), gain)

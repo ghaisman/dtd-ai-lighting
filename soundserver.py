@@ -20,6 +20,7 @@ import struct
 import sys
 import threading
 import time
+import dataclasses
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -703,6 +704,31 @@ class AudioAnalyzer(threading.Thread):
         # the 20 fps effect loop never sees; latches last_pulse_t + level.
         self._pulse = PulseFollower(frame_rate)
 
+        # ── Wub follower (TEAM S3, SONGBRAIN 3) ──────────────────────────
+        # 40-120 Hz envelope + LFO-rate estimate, computed here because the
+        # spectrum already exists per hop — two slice-sums and an EMA, no new
+        # FFT. `wub` is the envelope against its own rolling peak (instant
+        # attack, slow decay) with ~30 ms smoothing so a 1-4 Hz dubstep wobble
+        # survives; the rate estimate counts mean-crossings over a 2 s ring,
+        # refreshed every 16 hops (~186 ms). Published on AudioState; the
+        # Director passes `wub` through to frame.wub for the surfaces.
+        bin_res = cfg.SAMPLE_RATE / cfg.FFT_CHUNK
+        self._wub_lo = max(1, int(round(
+            float(getattr(cfg, "WUB_FREQ_LO", 40.0)) / bin_res)))
+        self._wub_hi = max(self._wub_lo + 1, int(round(
+            float(getattr(cfg, "WUB_FREQ_HI", 120.0)) / bin_res)) + 1)
+        self._wub_peak = 1e-3
+        self._wub_env = 0.0
+        self._wub_rate = 0.0
+        self._wub_hist: deque = deque(maxlen=max(16, int(2.0 * frame_rate)))
+        self._wub_rate_n = 0
+
+        # ── Audio taps (TEAM S3): lightweight subscribers to the capture ──
+        # Each tap is a bounded queue; the hop path does ONE put_nowait per
+        # tap and drops on overflow — a stalled consumer (SongLock doing a
+        # 42 ms search) can never back-pressure the 86 Hz analyzer.
+        self._audio_taps: list = []
+
         # Manual drop ("D" button): a pending flag folded into is_drop on the
         # next hop so the dashboard + drop-aware effects react coherently.
         self._manual_drop = False
@@ -727,6 +753,13 @@ class AudioAnalyzer(threading.Thread):
             except Exception as e:
                 log.exception("Analyzer error: %s", e)
         log.info("AudioAnalyzer thread exiting.")
+
+    # ── Audio tap API (TEAM S3; called once at wiring time) ──────────────
+    def add_audio_tap(self, q: "queue.Queue") -> None:
+        """Subscribe a bounded queue to the raw capture chunks. The hop path
+        only ever put_nowait()s into it (overflow = drop), so a slow consumer
+        costs audio history, never analyzer latency. SongLock feeds on this."""
+        self._audio_taps.append(q)
 
     # ── Tap-tempo API (thread-safe; called from WS handler) ──────────────
     def register_tap(self) -> None:
@@ -777,6 +810,13 @@ class AudioAnalyzer(threading.Thread):
     def _process(self, chunk: np.ndarray) -> None:
         now = time.perf_counter()
 
+        # ── Audio taps (SongLock et al) — one put_nowait each, never work ──
+        for q in self._audio_taps:
+            try:
+                q.put_nowait(chunk)
+            except queue.Full:
+                pass                      # the consumer's loss, not ours
+
         # ── Manual pads + fast pulse follower (per-hop time resolution) ──
         self._consume_pads(now)
         hop_rms = float(np.sqrt(np.mean(chunk ** 2))) if chunk.size else 0.0
@@ -811,6 +851,27 @@ class AudioAnalyzer(threading.Thread):
         # the next hit. This is the single biggest fix vs. the old
         # post-AGC scheme.
         log_spectrum = np.log1p(spectrum).astype(np.float32)
+
+        # ── Wub follower (TEAM S3): 40-120 Hz envelope + LFO rate ────────
+        raw_wub = float(np.sum(spectrum[self._wub_lo:self._wub_hi]))
+        self._wub_peak = max(self._wub_peak * 0.999, 1e-3)   # ~8 s half-life
+        if raw_wub > self._wub_peak:
+            self._wub_peak = raw_wub                          # instant attack
+        inst = min(1.0, raw_wub / self._wub_peak)
+        self._wub_env += 0.3 * (inst - self._wub_env)         # ~30 ms EMA
+        self._wub_hist.append(self._wub_env)
+        self._wub_rate_n += 1
+        if self._wub_rate_n >= 16:                            # every ~186 ms
+            self._wub_rate_n = 0
+            h = np.asarray(self._wub_hist, dtype=np.float32)
+            if h.size >= 32 and float(np.std(h)) > 0.05:
+                c = h - float(np.mean(h))
+                crossings = int(np.count_nonzero(np.signbit(c[:-1]) != np.signbit(c[1:])))
+                window_s = h.size * cfg.HOP_SIZE / cfg.SAMPLE_RATE
+                self._wub_rate = float(np.clip(crossings / (2.0 * window_s),
+                                               0.0, 8.0))
+            else:
+                self._wub_rate = 0.0
 
         # ── Kick / snare / hat onsets ────────────────────────────────────
         # The flux detectors always run (they feed the BeatClock envelope and
@@ -1047,6 +1108,8 @@ class AudioAnalyzer(threading.Thread):
             last_pulse_t=self._pulse.last_pulse_t,
             pulse_level=self._pulse.last_level,
             pulse_rate=pulse_rate,
+            wub=self._wub_env,
+            wub_rate_hz=self._wub_rate,
             pad_last_t=self._pad_last_t.copy(),
             energy_low=energy_low,
             energy_mid=energy_mid,
@@ -1405,7 +1468,24 @@ class EffectRunner(threading.Thread):
     def stop(self) -> None:
         self._stop.set()
 
+    def _report_effect(self) -> None:
+        """Tell the Director what is on the ceiling. Its one consumer is the
+        ceremony gate: no gasp (a room-wide dark beat) may be scheduled while
+        wled_builtin runs, because panic/grand-master cannot black that mode
+        out (SONGBRAIN 3 / R4 risk)."""
+        if self.director is not None:
+            try:
+                self.director.set_active_effect(self._current_name or "")
+            except AttributeError:
+                pass                      # an older Director: nothing to gate
+
     def set_effect(self, name: str) -> bool:
+        ok = self._set_effect_locked(name)
+        if ok:
+            self._report_effect()
+        return ok
+
+    def _set_effect_locked(self, name: str) -> bool:
         with self._lock:
             if name == "wled_builtin":
                 if self._current is not None:
@@ -1594,14 +1674,14 @@ class EffectRunner(threading.Thread):
                 except Exception as e:
                     log.exception("Triangle update error: %s", e)
             if effect is not None:
-                if name == "auto_pilot":
-                    # auto_pilot is the only LED effect that CONDUCTS, so it is
-                    # the only one that needs the phrase clock and the drop
-                    # envelope; the rest stay pure AudioState renderers.
-                    try:
-                        effect.set_show_frame(frame)
-                    except AttributeError:
-                        pass
+                # Duck-typed conductor hook (SONGBRAIN §4 / R6): ANY effect
+                # that exposes set_show_frame gets the Director's frame —
+                # auto_pilot and the 'show' ceiling conductor today. Effects
+                # without the hook stay pure AudioState renderers for free.
+                try:
+                    effect.set_show_frame(frame)
+                except AttributeError:
+                    pass
                 try:
                     effect.update(state)
                 except Exception as e:
@@ -1624,6 +1704,173 @@ class EffectRunner(threading.Thread):
             elapsed = time.perf_counter() - t0
             time.sleep(max(0.0, period - elapsed))
         log.info("EffectRunner thread exiting.")
+
+
+# ──────────────────────────────────────────────────────────────────────
+# SongLock thread (TEAM S3, SONGBRAIN 3) — "the VJ who knows every song"
+# ──────────────────────────────────────────────────────────────────────
+class SongLockThread(threading.Thread):
+    """Owns songbrain.songlock on its own thread (NEVER in the analyzer hop:
+    the NN already eats 5.74 of the 11.61 ms budget — R5). Feeds on a bounded
+    audio tap off the analyzer, decimates to the fingerprinter's 8 kHz once
+    per 0.25 s push, ticks the SongLock state machine, and publishes a
+    Director-pollable view (show.director.SongLockView) under a lock.
+
+    Time base: SongLock's stream clock is fed perf_counter directly, so its
+    position anchors extrapolate in the Director's own time domain — the
+    0.25 s cadence never shows up as position stair-steps.
+
+    Artifacts: on a new lock the song's songbrain.json + showplan.json are
+    resolved via songbrain.paths (sessions indexed once by song_key, with a
+    source-path fallback) and handed to the Director inside the view; the
+    Director compiles them, so a fake provider in tests exercises the same
+    consumption path. Everything here fails soft: no db.npz, no soxr, a
+    corrupt artifact — each just means "no lock ever", which the Director
+    renders as exactly v2.
+    """
+
+    def __init__(self, analyzer: "AudioAnalyzer") -> None:
+        super().__init__(daemon=True, name="SongLock")
+        self._stop = threading.Event()
+        self._q: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=256)
+        analyzer.add_audio_tap(self._q)
+        self._lock = threading.Lock()
+        self._view = None              # show.director.SongLockView | None
+        self._view_t = 0.0             # perf_counter anchor of that view
+        self._sl = None                # songbrain.songlock.SongLock
+        self._db = None
+        self._resampler = None
+        self._sessions_by_key: dict = {}
+        self._sessions_by_path: dict = {}
+        self._cur_sid = None           # db row of the current lock
+        self._cur_artifacts = (None, None, "")   # (songbrain, showplan, title)
+        self._push_s = float(getattr(cfg, "SONGLOCK_PUSH_S", 0.25))
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    # ── Director-facing API (any thread) ──────────────────────────────
+    def view(self, now: float):
+        """The latest lock state with the position extrapolated to `now` —
+        pos0 + scale·dt, the same coasting rule SongLock itself uses, so the
+        0.25 s publish cadence never reads as position stair-steps (a gasp
+        scheduled off a 250 ms stale position would be half a beat late).
+        None until the machinery is up (same as 'no lock')."""
+        with self._lock:
+            v, t = self._view, self._view_t
+        if v is None:
+            return None
+        dt = max(0.0, now - t)
+        return dataclasses.replace(
+            v,
+            pos_s=(v.pos_s + v.scale * dt if v.pos_s >= 0.0 else -1.0),
+            confirm_age_s=v.confirm_age_s + dt,
+        )
+
+    # ── internals (thread-owned) ──────────────────────────────────────
+    def _setup(self) -> bool:
+        try:
+            from songbrain import paths as sb_paths
+            from songbrain.match import DB
+            from songbrain.songlock import SongLock
+            db_path = sb_paths.FP_DB_PATH
+            if not db_path.exists():
+                log.warning("SongLock: no fingerprint index at %s — "
+                            "running without song identification.", db_path)
+                return False
+            self._db = DB(str(db_path))
+            self._sl = SongLock(self._db)
+            # session index: song_key -> Session (plus source-path fallback).
+            # ~300 small JSON reads, once, on this background thread.
+            for s in sb_paths.iter_sessions():
+                sb = s.songbrain()
+                if sb and sb.get("song_key"):
+                    self._sessions_by_key[str(sb["song_key"])] = s
+                if s.source_file:
+                    self._sessions_by_path[sb_paths.norm(s.source_file)] = s
+            log.info("SongLock up: %d songs indexed, %d sessions with "
+                     "artifacts.", self._db.nsongs, len(self._sessions_by_key))
+            return True
+        except Exception as e:  # noqa: BLE001 - absence of songbrain = v2
+            log.error("SongLock unavailable (%s) — running reactive-only.", e)
+            return False
+
+    def _artifacts_for(self, sid: int) -> tuple:
+        """(songbrain, showplan, title) for a db row; best effort."""
+        from songbrain import paths as sb_paths
+        key = self._db.key_of(sid)
+        wav = self._db.files[sid] if 0 <= sid < len(self._db.files) else ""
+        title = Path(wav).stem if wav else (key or "unknown")
+        sess = self._sessions_by_key.get(key)
+        if sess is None and wav:
+            sess = self._sessions_by_path.get(sb_paths.norm(wav))
+        if sess is None:
+            return None, None, title
+        sb = sess.songbrain()
+        sp = sess.showplan()
+        if sb and sb.get("name"):
+            title = str(sb["name"])
+        return sb, sp, title
+
+    def _publish(self, rep: dict, now: float) -> None:
+        from show.director import SongLockView
+        sl = self._sl
+        sid = rep.get("sid")
+        if sid is not None and sid != self._cur_sid:
+            self._cur_sid = sid
+            try:
+                self._cur_artifacts = self._artifacts_for(int(sid))
+            except Exception as e:  # noqa: BLE001
+                log.error("SongLock artifact resolve failed: %s", e)
+                self._cur_artifacts = (None, None, "")
+        sb, sp, title = self._cur_artifacts if sid is not None else (None, None, "")
+        song_id = self._db.key_of(int(sid)) if sid is not None else ""
+        if sid is not None and not song_id:
+            song_id = f"row{int(sid)}"        # legacy index without keys
+        view = SongLockView(
+            state=str(rep.get("state", "SEARCHING")),
+            song_id=song_id if sid is not None else "",
+            title=title,
+            conf=float(rep.get("conf") or 0.0),
+            pos_s=(float(rep["pos"]) if rep.get("pos") is not None else -1.0),
+            scale=float(rep.get("scale") or 1.0),
+            confirm_age_s=max(0.0, now - float(getattr(sl, "last_good", -1e9))),
+            songbrain=sb, showplan=sp,
+        )
+        with self._lock:
+            self._view = view
+            self._view_t = now
+
+    def run(self) -> None:
+        if not self._setup():
+            return
+        import soxr
+        log.info("SongLock thread started (%.2f s push cadence).", self._push_s)
+        buf: list = []
+        buffered = 0
+        need = int(self._push_s * cfg.SAMPLE_RATE)
+        while not self._stop.is_set():
+            try:
+                chunk = self._q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            buf.append(chunk)
+            buffered += len(chunk)
+            if buffered < need:
+                continue
+            try:
+                x = np.concatenate(buf)
+                buf, buffered = [], 0
+                x8 = soxr.resample(x, cfg.SAMPLE_RATE, 8000,
+                                   quality="HQ").astype(np.float32)
+                now = time.perf_counter()
+                self._sl.push(x8, now)
+                rep = self._sl.tick()
+                self._publish(rep, now)
+            except Exception as e:  # noqa: BLE001 - the show must not stop
+                log.exception("SongLock tick failed: %s", e)
+                buf, buffered = [], 0
+        log.info("SongLock thread exiting.")
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -1701,6 +1948,19 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "phrase_count": int(f.phrase_count),
             "bar_count": int(f.bar_count),
             "beat_reliable": bool(f.beat_reliable),
+            # ── SongBrain timeline (TEAM S3; S8 builds the NOW PLAYING
+            # strip on these — published now so the data is already flowing)
+            "song_title": str(getattr(f, "song_title", "")),
+            "timeline_conf": round(float(getattr(f, "timeline_conf", 0.0)), 3),
+            "next_event": str(getattr(f, "next_event", "")),
+            "next_event_beats": round(float(getattr(f, "next_event_beats",
+                                                     -1.0)), 2),
+            "bars_to_drop": round(float(getattr(f, "bars_to_drop", -1.0)), 2),
+            "drop_ceremony": int(getattr(f, "drop_ceremony", 0)),
+            "moment": str(getattr(f, "moment", "")),
+            "profile": str(getattr(f, "profile", "default")),
+            "night_arc": round(float(getattr(f, "night_arc", 0.5)), 3),
+            "room_dim": round(float(getattr(f, "room_dim", 1.0)), 3),
         }
 
     def show_full() -> Optional[dict]:
@@ -1805,6 +2065,15 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             return show_reply(False, f"bad master value {v!r}")
         director.set_master(level)
         return show_reply(True)
+
+    @app.post("/show/arc/{v}")
+    async def show_arc(v: str):
+        """Night-arc override: a 0..1 float pins it, 'auto' returns it to the
+        wall-clock schedule (TEAM S3, SONGBRAIN 3)."""
+        if director is None:
+            return no_director()
+        ok = director.set_night_arc(_auto_name(v))
+        return show_reply(ok, f"bad night arc {v!r} (0..1 or 'auto')")
 
     @app.post("/show/look/{name}")
     async def show_look(name: str):
@@ -2032,6 +2301,19 @@ def main() -> int:
         log.error("Show director unavailable (%s) — running unconducted.", e)
         director = None
 
+    # ── SongLock (SONGBRAIN 3): streaming song ID + timeline position ────
+    # Its own thread on a decimated tap off the capture — never in the 86 Hz
+    # hop path. The Director polls it every tick; without it (no index, no
+    # soxr, SONGLOCK_ENABLED=False) the show is exactly v2 reactive.
+    songlock = None
+    if director is not None and getattr(cfg, "SONGLOCK_ENABLED", True):
+        try:
+            songlock = SongLockThread(analyzer)
+            director.attach_songlock(songlock)
+        except Exception as e:
+            log.error("SongLock wiring failed (%s) — reactive-only.", e)
+            songlock = None
+
     runner = EffectRunner(shared, wled, triangle=triangle_renderer,
                           director=director)
     sender.runner = runner   # let the V2 sender pause itself during Python effects
@@ -2045,6 +2327,8 @@ def main() -> int:
 
     analyzer.start()
     sender.start()
+    if songlock is not None:
+        songlock.start()
     if director is not None:
         director.start()
     runner.start()
@@ -2081,6 +2365,8 @@ def main() -> int:
     finally:
         runner.stop()
         sender.stop()
+        if songlock is not None:
+            songlock.stop()
         analyzer.stop()
         wled.stop()
         if triangle_wled is not None:

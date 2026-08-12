@@ -58,6 +58,18 @@ layer is a no-op and the front voice renders exactly as v2 did.
 
 Fine-grained deviations from CHOREOGRAPHY.md section 6 are recorded in the
 program docstrings, per SHOW_ARCHITECTURE.md section 11 deviation 21.
+
+v3 — SONGBRAIN section 5. The programs now CONSUME the Director's timeline
+instead of only its counters: genre-profile knobs (motion_scale on glide
+rates, halftime chase/step clocks, per-song strobe budgets, colour cadence),
+the ceremony countdown (trench floor-strip, -4 bar FOCUS convergence, -1 bar
+room-wide blinks, the gasp), a SUSTAIN drop phase (dnb/dubstep plateau with
+the wub follower and halftime spatial chains), the soft-drop variant
+(house_melodic: bloom + canopy glide, no white, no strobe), and the moment
+one-shot vocabulary (room_wave, unison_hit, spotlight, call_response,
+heartbeat, laser_statement) layered over the running look. EVERY one of these
+reads frozen-default ShowFrame fields through getattr and is bit-neutral when
+they are absent — v2 reactive is the fallback layer, extended, never forked.
 """
 from __future__ import annotations
 
@@ -313,6 +325,75 @@ def _mover_color(f: "_Frame") -> str:
     return "white"
 
 
+# ── Genre-profile bridge (SONGBRAIN 5 / R4 rank 2) ────────────────────
+# show/profiles.py (team S3, same wave) is the AUTHORITY for these once it
+# lands; this table is the fallback so the surfaces modulate correctly before
+# it exists. Only the knobs the SURFACES consume live here — cruise levels,
+# ceremony caps and envelopes are the Director's business.
+#
+# "default" is deliberately ALL-NEUTRAL (motion 1.0, no halftime, budget -1 =
+# unmetered): with no profile published every program renders byte-identical
+# v2, which is the fallback doctrine, not an accident. Known genre profiles
+# meter their own strobe budget locally even if the Director never publishes
+# one ("cap locally regardless"); the fixture caps stay structural underneath.
+_PROFILE_FALLBACK = {
+    "default":       dict(motion_scale=1.0, halftime=False, wub_follow=False,
+                          soft_drop=False, strobe_budget_s=-1.0,
+                          strobe_max_hz=10.0, color_cadence=1,
+                          sustain_level=0.0),
+    "party_pop":     dict(motion_scale=1.0, halftime=False, wub_follow=False,
+                          soft_drop=False, strobe_budget_s=3.0,
+                          strobe_max_hz=8.0, color_cadence=1,
+                          sustain_level=0.0),
+    "house_melodic": dict(motion_scale=0.5, halftime=False, wub_follow=False,
+                          soft_drop=True, strobe_budget_s=1.0,
+                          strobe_max_hz=8.0, color_cadence=8,
+                          sustain_level=0.5),
+    "dnb":           dict(motion_scale=1.0, halftime=True, wub_follow=False,
+                          soft_drop=False, strobe_budget_s=6.0,
+                          strobe_max_hz=10.0, color_cadence=2,
+                          sustain_level=0.75),
+    "dubstep_bass":  dict(motion_scale=1.0, halftime=True, wub_follow=True,
+                          soft_drop=False, strobe_budget_s=10.0,
+                          strobe_max_hz=10.0, color_cadence=2,
+                          sustain_level=0.8),
+    "big_room":      dict(motion_scale=1.0, halftime=False, wub_follow=False,
+                          soft_drop=False, strobe_budget_s=8.0,
+                          strobe_max_hz=10.0, color_cadence=1,
+                          sustain_level=0.0),
+    "tech_house":    dict(motion_scale=1.0, halftime=False, wub_follow=False,
+                          soft_drop=False, strobe_budget_s=0.0,
+                          strobe_max_hz=8.0, color_cadence=4,
+                          sustain_level=0.0),
+}
+_PROF_CACHE: dict = {}
+
+
+def _profile_knobs(name: str) -> dict:
+    """The surface knobs for one profile name, preferring show/profiles.py
+    whenever it imports (per-key, so a partial dataclass still fills in)."""
+    name = str(name or "default")
+    hit = _PROF_CACHE.get(name)
+    if hit is not None:
+        return hit
+    knobs = dict(_PROFILE_FALLBACK.get(name, _PROFILE_FALLBACK["default"]))
+    try:
+        from show.profiles import PROFILES          # lazy: S3's module
+        p = PROFILES.get(name)
+        if p is not None:
+            for k in knobs:
+                if hasattr(p, k):
+                    knobs[k] = getattr(p, k)
+            # R4 shapes the plateau as drop_env.sustain_level — accept both.
+            env = getattr(p, "drop_env", None)
+            if env is not None and hasattr(env, "sustain_level"):
+                knobs["sustain_level"] = float(env.sustain_level)
+    except Exception:  # noqa: BLE001 — profiles are modulation, never safety
+        pass
+    _PROF_CACHE[name] = knobs
+    return knobs
+
+
 # ── The one frame of show state every program reads ───────────────────
 @dataclass
 class _Frame:
@@ -333,6 +414,17 @@ class _Frame:
     palette: str = ""
     bpm: float = 0.0
     beat_reliable: bool = False
+    # ── v3 timeline / profile fields (SONGBRAIN 3+5). The frozen defaults
+    # are the v2 fallback: absent Director fields leave all of them here.
+    profile: str = "default"       # genre profile name (show/profiles.py)
+    timeline_conf: float = 0.0     # SongLock confidence (0 = v2 reactive)
+    bars_to_drop: float = -1.0     # countdown to the next planned slam
+    drop_ceremony: int = 0         # 0..3 — how much ceremony this drop earned
+    moment: str = ""               # one-shot overlay name ("" = none)
+    moment_t0: float = 0.0         # the room-shared start instant
+    wub: float = 0.0               # 40-120 Hz envelope follower (0..1)
+    strobe_left: float = -1.0      # Director-published strobe seconds left
+    song_id: str = ""              # per-song identity (budget reset edge)
 
 
 def _beat_s(f: _Frame) -> float:
@@ -398,6 +490,18 @@ class _MoverProgram(Scene):
         self._ripple_t = -1e9
         self._ripple_v = 0.0
         self._pulse_env = 0.0          # scalar unison pulse (drop tail)
+        # ── v3 state (SONGBRAIN 5). All neutral by default = exact v2. ──
+        self._knobs = _PROFILE_FALLBACK["default"]   # active profile knobs
+        self._snap_i = 0               # dark snaps seen (colour cadence)
+        self._strobe_used = 0.0        # local per-song strobe metering (s)
+        self._strobe_song = ""
+        self._gasp = False             # the Director's all-dark beat
+        self._converge = 0.0           # 0..1 ceremony glide toward FOCUS
+        self._trench_floor = 1.0       # floor-line strip multiplier
+        self._cblink = False           # ceremony unison blink window
+        self._m_name = ""              # active moment ("" = none)
+        self._m_age = 0.0
+        self._m_beat = 0.5
         # Fallback clocks, used only when no ShowFrame is attached.
         self._fb_pulse_t = 0.0
         self._fb_pulse_n = 0
@@ -431,6 +535,19 @@ class _MoverProgram(Scene):
             palette=str(g(show, "palette", "")),
             bpm=float(g(show, "bpm", 0.0)),
             beat_reliable=bool(g(show, "beat_reliable", False)),
+            profile=str(g(show, "profile", "default") or "default"),
+            timeline_conf=_clip01(float(g(show, "timeline_conf", 0.0) or 0.0)),
+            bars_to_drop=float(g(show, "bars_to_drop", -1.0)
+                               if g(show, "bars_to_drop", None) is not None
+                               else -1.0),
+            drop_ceremony=int(g(show, "drop_ceremony", 0) or 0),
+            moment=str(g(show, "moment", "") or ""),
+            moment_t0=float(g(show, "moment_t0", 0.0) or 0.0),
+            wub=_clip01(float(g(show, "wub", 0.0) or 0.0)),
+            strobe_left=float(g(show, "strobe_budget_left", -1.0)
+                              if g(show, "strobe_budget_left", None) is not None
+                              else -1.0),
+            song_id=str(g(show, "song_id", "") or ""),
         )
 
     def _fallback(self, ctx) -> _Frame:
@@ -504,14 +621,219 @@ class _MoverProgram(Scene):
 
     def _sync(self, ctx) -> _Frame:
         """Read the show state and advance the accent edge detector. Every
-        render() starts with this."""
+        render() starts with this. v3: also resolves the genre profile and
+        the ceremony / moment overlays for the frame — all neutral when the
+        Director publishes nothing, so v2 renders untouched."""
         f = self._read_show(ctx)
+        self._knobs = _profile_knobs(f.profile)
         hit = self.accent_due(_now(ctx), f, MOVER_BEAT_LEAD_S)
         self._accent = hit
         if hit:
             self._accent_i += 1
             self._last_accent_t = _now(ctx)
+        self._ceremony_sync(ctx, f)
+        self._moment_sync(ctx, f)
         return f
+
+    # ── v3 profile modulation (SONGBRAIN 5.2) ─────────────────────────
+    def _mscale(self) -> float:
+        """motion_scale, clamped so a bad profile can neither freeze nor race
+        the rig. It scales AUTHORED glide rates only — the _aim governor still
+        owns the 0.5 arc/s lit ceiling regardless, so nothing here can push a
+        lit move past it."""
+        try:
+            ms = float(self._knobs.get("motion_scale", 1.0))
+        except (TypeError, ValueError):
+            ms = 1.0
+        return min(1.5, max(0.25, ms))
+
+    def _mbars(self, bars: float) -> float:
+        """Bars-per-cycle for a POSITION layer, stretched by motion_scale
+        (0.5 = glides at half rate: house_melodic's 8-30 s language)."""
+        ms = self._mscale()
+        return bars if ms == 1.0 else bars / ms
+
+    def _msecs(self, s: float) -> float:
+        """Wall-clock period for a POSITION layer, same scaling."""
+        ms = self._mscale()
+        return s if ms == 1.0 else s / ms
+
+    def _halftime(self) -> bool:
+        """Chase/step clocks derive from the HALF tempo (dnb / dubstep_bass:
+        the pulse lives at 85-88 while the grid runs 170-176)."""
+        return bool(self._knobs.get("halftime", False))
+
+    def _step_hit(self) -> bool:
+        """The accent for chase/step layers: every accent, or every other one
+        under halftime. Phase/pattern math keeps the full-rate counters."""
+        return self._accent and (not self._halftime()
+                                 or self._accent_i % 2 == 0)
+
+    def _step_i(self) -> int:
+        """Step index for alternation layers, halved under halftime."""
+        return self._accent_i // 2 if self._halftime() else self._accent_i
+
+    def _color_step_due(self) -> bool:
+        """Whether THIS dark snap carries the colour step. color_cadence 1
+        (default) = every snap, exactly v2; house_melodic holds colour for 8
+        snaps — restraint IS the look."""
+        try:
+            every = max(1, int(self._knobs.get("color_cadence", 1)))
+        except (TypeError, ValueError):
+            every = 1
+        self._snap_i += 1
+        return self._snap_i % every == 0
+
+    def _strobe_grant(self, ctx, f: _Frame, rate: float) -> float:
+        """Every WANTED strobe rate passes through here ONCE per frame (not
+        per head — the budget is metered in wall seconds). Three lowers, in
+        order: the profile's Hz cap, the Director's published remaining
+        budget (frame.strobe_budget_left), and the local per-song meter
+        against the profile's own budget — so an absent Director field cannot
+        un-cap a genre look. The structural fixture caps (STROBE_MAX, the
+        10 Hz house rule) stay underneath and always win. Neutral (default
+        profile, nothing published) returns the rate untouched = v2."""
+        if rate <= 0.0:
+            return 0.0
+        per = float(getattr(cfg, "MOVER_STROBE_HZ_PER_RATE", 20.0))
+        if per > 0.0:
+            try:
+                hz_cap = float(self._knobs.get("strobe_max_hz", 10.0))
+            except (TypeError, ValueError):
+                hz_cap = 10.0
+            rate = min(rate, hz_cap / per)
+        if 0.0 <= f.strobe_left < 1e-3:
+            return 0.0                    # Director says the song is spent
+        try:
+            budget = float(self._knobs.get("strobe_budget_s", -1.0))
+        except (TypeError, ValueError):
+            budget = -1.0
+        if budget >= 0.0:
+            if f.song_id != self._strobe_song:
+                self._strobe_song, self._strobe_used = f.song_id, 0.0
+            if self._strobe_used >= budget:
+                return 0.0
+            self._strobe_used += _dt(ctx)
+        return rate
+
+    # ── v3 ceremony (SONGBRAIN 3 timeline, R4 rank 1) ─────────────────
+    def _ceremony_sync(self, ctx, f: _Frame) -> None:
+        """Trench / convergence / blinks from the Director's countdown.
+        bars_to_drop < 0 (no timeline) leaves everything neutral = v2. The
+        gates (confidence, re-confirmation, abort) are the Director's: it
+        simply stops publishing the countdown and these ease back out."""
+        self._trench_floor = 1.0
+        self._converge = 0.0
+        self._cblink = False
+        btd, lvl = f.bars_to_drop, f.drop_ceremony
+        if btd < 0.0 or lvl <= 0:
+            return
+        trench = float(getattr(cfg, "CEREMONY_TRENCH_BARS", 16.0))
+        strip2 = float(getattr(cfg, "CEREMONY_STRIP2_BARS", 8.0))
+        conv = float(getattr(cfg, "CEREMONY_CONVERGE_BARS", 4.0))
+        blink = float(getattr(cfg, "CEREMONY_BLINK_BARS", 1.0))
+        if lvl >= 3 and btd <= trench:
+            # THE TRENCH strips layers: the floor line hands the room back
+            # to the front, fading across -16 -> -8 bars, gone by strip two.
+            # Perceived light goes DOWN while the music rises: stored tension.
+            self._trench_floor = _clip01((btd - strip2)
+                                         / max(1e-6, trench - strip2))
+        if lvl >= 2 and btd <= conv:
+            # CONVERGENCE: everyone glides toward FOCUS over the dancefloor.
+            # 0.5 arc/s reaches it comfortably inside 4 bars; _aim enforces.
+            self._converge = _ease(_clip01(1.0 - btd / conv))
+        if lvl >= 1 and btd <= blink:
+            # Final bar: room-wide unison blinks on the beats. Timestamp-
+            # gated exactly like build_rise's own — a missed frame costs
+            # brightness, never the blink.
+            self._cblink = (_now(ctx) - self._last_accent_t) < 0.12
+
+    # ── v3 moments (R4 rank 3d) — one-shots layered OVER the look ─────
+    _MOMENT_BARS = {"room_wave": 2.0, "unison_hit": 0.25, "spotlight": 2.0,
+                    "call_response": 1.0, "heartbeat": 2.0,
+                    "laser_statement": 0.5}
+
+    def _moment_sync(self, ctx, f: _Frame) -> None:
+        """Parse frame.moment against the room-shared t0. Every moment self-
+        expires here even if the Director forgets to clear the field."""
+        self._m_name = ""
+        self._gasp = False
+        name = f.moment
+        if not name:
+            return
+        beat = _beat_s(f)
+        age = _now(ctx) - f.moment_t0 if f.moment_t0 > 0.0 else -1.0
+        if name == "gasp":
+            # THE GASP: the Director's all-dark beat before the slam. Honour
+            # its clock — dark from moment_t0 for exactly one beat.
+            self._gasp = 0.0 <= age < beat
+            return
+        dur = 4.0 * beat * self._MOMENT_BARS.get(name, 0.0)
+        if dur <= 0.0 or age < 0.0 or age >= dur:
+            return                        # unknown or expired: neutral
+        self._m_name = name
+        self._m_age = age
+        self._m_beat = beat
+
+    def _fx(self, dim: float, i: int, n: int, zone: str = "front"):
+        """(dimmer, force_white) after the ceremony + moment overlays. The
+        LAST stop before set_dimmer at every site in every program. Neutral
+        frames return the input bit-identical — this is where 'degrades to
+        v2' is enforced, not hoped for."""
+        if self._gasp:
+            return 0.0, False             # darkness wins everything
+        white = False
+        if zone == "floor" and self._trench_floor < 1.0:
+            dim *= self._trench_floor
+        m = self._m_name
+        if m:
+            a, b = self._m_age, self._m_beat
+            bar = 4.0 * b
+            if m == "unison_hit":
+                dim = max(dim, 1.0)       # every surface pops the accent
+            elif m == "room_wave":
+                # One wavefront down the depth axis: triangle and ceiling
+                # lead, the front line crests at ~1 bar, the floor half a
+                # bar later, the laser pop answers (R4 3d).
+                crest = bar * (1.0 if zone == "front" else 1.5)
+                x = abs(a - crest) / (0.25 * bar)
+                if x < 1.0:
+                    dim = max(dim, 0.5 + 0.5 * math.cos(math.pi * x))
+            elif m == "spotlight":
+                # The room dips to 0.2; the centre pairs hold FOCUS white
+                # over the dancefloor (the one non-drop use of white).
+                if _pair(i, n) == 0:
+                    dim, white = 1.0, True
+                else:
+                    dim *= 0.2
+            elif m == "call_response":
+                # The front asks two beats; the floor answers two beats.
+                if zone == "front":
+                    if a < 2.0 * b:
+                        dim = max(dim, 0.9)
+                elif a >= 2.0 * b:
+                    dim = max(dim, 0.9)
+            elif m == "heartbeat":
+                # Halftime dim pulses — a thump every 2 beats, decaying.
+                ph = (a % (2.0 * b)) / (2.0 * b)
+                dim *= 0.35 + 0.65 * math.exp(-4.0 * ph)
+            elif m == "laser_statement":
+                dim *= 0.55               # everyone holds; the laser arrives
+        if self._cblink:
+            return 1.0, True              # the -1 bar unison blink, all heads
+        return _clip01(dim), white
+
+    def _fx_pose(self, i: int, n: int, pan: float, tilt: float):
+        """Ceremony convergence (and spotlight's centre-pair FOCUS) blended
+        over the authored pose, ahead of _aim — the governor keeps the glide
+        lit-legal at any distance. Neutral = untouched."""
+        w = self._converge
+        if self._m_name == "spotlight" and _pair(i, n) == 0:
+            w = 1.0
+        if w <= 0.0:
+            return pan, tilt
+        fp, ft = _focus(i, n)
+        return pan + (fp - pan) * w, tilt + (ft - tilt) * w
 
     # ── Scheduled beat accents (SONGBRAIN 1.2) ────────────────────────
     def accent_due(self, now: float, frame, lead_s: float = 0.0) -> bool:
@@ -724,14 +1046,16 @@ class Drift(_MoverProgram):
         if jump:
             self._bias = -self._bias             # the re-pose, inside the dark
 
-        sway = 0.06 * _swing(self._phase_s(ctx, "sway", 60.0))
+        sway = 0.06 * _swing(self._phase_s(ctx, "sway", self._msecs(60.0)))
         bp = self._phase_s(ctx, "breath", 9.0)
         breath = _wave(bp)
         for i, h in enumerate(front):
-            pan, tilt = _wall(i, nf)
+            pan, tilt = self._fx_pose(i, nf, *_wall(i, nf))
             self._aim(ctx, h, pan + sway + self._bias, tilt, snap=jump)
-            h.set_dimmer((0.05 + 0.07 * breath) * self._snap_fx.gate(i, nf, now))
-            h.set_color(color)
+            dim, fxw = self._fx((0.05 + 0.07 * breath)
+                                * self._snap_fx.gate(i, nf, now), i, nf)
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -745,11 +1069,13 @@ class Drift(_MoverProgram):
         # late, at the row's 0.6 — an answer, not a mirror.
         echo = _wave((bp - 2.0 * _beat_s(f) / 9.0) % 1.0)
         for j, h in enumerate(floor):
-            pan, tilt = _wall(j, nm)
+            pan, tilt = self._fx_pose(j, nm, *_wall(j, nm))
             self._aim(ctx, h, pan + sway + self._floor_bias, tilt, snap=fjump)
-            h.set_dimmer(0.6 * (0.05 + 0.07 * echo)
-                         * self._floor_fx.gate(j, nm, now))
-            h.set_color(color)
+            dim, fxw = self._fx(0.6 * (0.05 + 0.07 * echo)
+                                * self._floor_fx.gate(j, nm, now),
+                                j, nm, zone="floor")
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -798,28 +1124,35 @@ class LineWave(_MoverProgram):
         jump = self._snap_fx.update(now)
         if jump:
             self._tight = not self._tight
-            self._two = not self._two            # colour step, inside the dark
+            if self._color_step_due():           # colour step, inside the dark
+                self._two = not self._two        # (cadence 1 = every snap, v2)
 
         pose = _fan_tight if self._tight else _fan
         fast = f.energy >= _peak_energy()
-        crest_p = self._phase(ctx, f, "crest", 0.5 if fast else 1.0)
-        seesaw = _swing(self._phase(ctx, f, "seesaw", 8.0))
-        sway = 0.10 * _swing(self._phase(ctx, f, "sway", 4.0))
+        # Halftime (dnb/dubstep): the dimmer wave crosses once per TWO bars —
+        # the chase clock derives from the half tempo, per the profile.
+        cb = 2.0 if self._halftime() else 1.0
+        crest_p = self._phase(ctx, f, "crest", (0.5 if fast else 1.0) * cb)
+        seesaw = _swing(self._phase(ctx, f, "seesaw", self._mbars(8.0)))
+        sway = 0.10 * _swing(self._phase(ctx, f, "sway", self._mbars(4.0)))
         hw = 1.25 / max(1, nf - 1)               # half-width: ~2.5 heads total
         crest = crest_p * (1.0 + 2.0 * hw) - hw  # enters off-left, exits off-right
 
         for i, h in enumerate(front):
             pan, tilt = pose(i, nf)
-            self._aim(ctx, h, pan + sway,
-                      tilt + 0.14 * (2.0 * _spread(i, nf)) * seesaw, snap=jump)
+            pan, tilt = self._fx_pose(i, nf, pan + sway,
+                                      tilt + 0.14 * (2.0 * _spread(i, nf))
+                                      * seesaw)
+            self._aim(ctx, h, pan, tilt, snap=jump)
             dx = abs(_pos(i, nf) - crest)
             wave = 0.5 + 0.5 * math.cos(math.pi * min(1.0, dx / hw))
             dim = 0.25 + 0.75 * wave             # trough 0.25, crest 1.0
             white = self._two and i % 2 == 0
             if white:
                 dim *= 0.35                      # two-tone: even = white, low
-            h.set_dimmer(dim * self._snap_fx.gate(i, nf, now))
-            h.set_color("white" if white else color)
+            dim, fxw = self._fx(dim * self._snap_fx.gate(i, nf, now), i, nf)
+            h.set_dimmer(dim)
+            h.set_color("white" if (white or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -833,12 +1166,17 @@ class LineWave(_MoverProgram):
         crest_f = ((crest_p - 0.5) % 1.0) * (1.0 + 2.0 * hwf) - hwf
         for j, h in enumerate(floor):
             pan, tilt = _fan_tight(j, nm)        # the table: floor holds FAN_TIGHT
-            self._aim(ctx, h, pan + sway,
-                      tilt + 0.14 * (2.0 * _spread(j, nm)) * seesaw, snap=fjump)
+            pan, tilt = self._fx_pose(j, nm, pan + sway,
+                                      tilt + 0.14 * (2.0 * _spread(j, nm))
+                                      * seesaw)
+            self._aim(ctx, h, pan, tilt, snap=fjump)
             dx = abs(_pos(j, nm) - crest_f)
             wave = 0.5 + 0.5 * math.cos(math.pi * min(1.0, dx / hwf))
-            h.set_dimmer((0.25 + 0.75 * wave) * self._floor_fx.gate(j, nm, now))
-            h.set_color(color)                   # the answer voice stays on base
+            dim, fxw = self._fx((0.25 + 0.75 * wave)
+                                * self._floor_fx.gate(j, nm, now),
+                                j, nm, zone="floor")
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)  # the answer voice: base
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -879,17 +1217,21 @@ class Crossover(_MoverProgram):
         if jump:
             self._dir = -self._dir
 
-        drift = 0.08 * _swing(self._phase(ctx, f, "drift", 8.0))
-        target = 1.0 if self._accent_i % 2 == 0 else 0.0
+        drift = 0.08 * _swing(self._phase(ctx, f, "drift", self._mbars(8.0)))
+        # The odd/even flip rides the STEP clock: per beat, per 2 beats under
+        # halftime — the melt breathes at the tempo the genre actually moves.
+        target = 1.0 if self._step_i() % 2 == 0 else 0.0
         k = 1.0 - math.exp(-_dt(ctx) / 0.08)     # the ~80 ms melt
         self._mix += (target - self._mix) * k
 
         for i, h in enumerate(front):
-            pan, tilt = _cross(i, nf, self._dir)
+            pan, tilt = self._fx_pose(i, nf, *_cross(i, nf, self._dir))
             self._aim(ctx, h, pan, tilt + drift, snap=jump)
             m = self._mix if i % 2 == 0 else 1.0 - self._mix
-            h.set_dimmer((0.35 + 0.55 * m) * self._snap_fx.gate(i, nf, now))
-            h.set_color(color)
+            dim, fxw = self._fx((0.35 + 0.55 * m)
+                                * self._snap_fx.gate(i, nf, now), i, nf)
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -900,11 +1242,14 @@ class Crossover(_MoverProgram):
         if fjump:
             self._floor_dir = -self._dir         # counter the front's NEW X
         for j, h in enumerate(floor):
-            pan, tilt = _cross(j, nm, self._floor_dir)
+            pan, tilt = self._fx_pose(j, nm, *_cross(j, nm, self._floor_dir))
             self._aim(ctx, h, pan, tilt + drift, snap=fjump)
             m = 1.0 - self._mix if j % 2 == 0 else self._mix   # melt swapped
-            h.set_dimmer((0.35 + 0.55 * m) * self._floor_fx.gate(j, nm, now))
-            h.set_color(color)
+            dim, fxw = self._fx((0.35 + 0.55 * m)
+                                * self._floor_fx.gate(j, nm, now),
+                                j, nm, zone="floor")
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -957,33 +1302,39 @@ class PhraseFan(_MoverProgram):
                 self._floor_hold = self._w       # freeze the counter-pose
         jump = self._snap_fx.update(now)
 
-        # The runner: once per bar, walking outward pair by pair.
+        # The runner: once per bar (every 2nd bar under halftime — the step
+        # clock derives from the half tempo), walking outward pair by pair.
         if self._bar_seen is None:
             self._bar_seen = f.bar_count
         if f.beat_reliable:
             run = f.bar_count != self._bar_seen
+            if run and self._halftime() and f.bar_count % 2 != 0:
+                run = False
         else:
-            run = self._accent and self._accent_i % 4 == 0
+            every = 8 if self._halftime() else 4
+            run = self._accent and self._accent_i % every == 0
         self._bar_seen = f.bar_count
         if run:
             self._runner_t = now
 
         w = _ease(f.phrase_pos)
         self._w = w
-        sway = 0.09 * _swing(self._phase(ctx, f, "sway", 4.0))
+        sway = 0.09 * _swing(self._phase(ctx, f, "sway", self._mbars(4.0)))
 
         for i, h in enumerate(front):
             fp, ft = _focus(i, nf)
             ap, at = _fan(i, nf)
-            self._aim(ctx, h, fp + (ap - fp) * w + sway,
-                      ft + (at - ft) * w, snap=jump)
+            pan, tilt = self._fx_pose(i, nf, fp + (ap - fp) * w + sway,
+                                      ft + (at - ft) * w)
+            self._aim(ctx, h, pan, tilt, snap=jump)
             dim = 0.30 + 0.60 * f.energy
             age = now - (self._runner_t + _pair(i, nf) * 0.07)
             blip = 0.0 <= age < 0.09
             if blip:
                 dim = max(dim, 0.95)
-            h.set_dimmer(dim * self._snap_fx.gate(i, nf, now))
-            h.set_color("white" if blip else color)
+            dim, fxw = self._fx(dim * self._snap_fx.gate(i, nf, now), i, nf)
+            h.set_dimmer(dim)
+            h.set_color("white" if (blip or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -998,16 +1349,19 @@ class PhraseFan(_MoverProgram):
             ap, at = _fan(j, nm)
             fp, ft = _focus(j, nm)
             # Counter-pose: the floor closes as the front opens.
-            self._aim(ctx, h, ap + (fp - ap) * wf + sway,
-                      at + (ft - at) * wf, snap=fjump)
+            pan, tilt = self._fx_pose(j, nm, ap + (fp - ap) * wf + sway,
+                                      at + (ft - at) * wf)
+            self._aim(ctx, h, pan, tilt, snap=fjump)
             dim = FLOOR_ECHO * (0.30 + 0.60 * f.energy)
             agef = now - (self._runner_t + 2.0 * _beat_s(f)
                           + _pair(j, nm) * 0.07)
             blip = 0.0 <= agef < 0.09            # the runner's echo
             if blip:
                 dim = max(dim, FLOOR_ECHO * 0.95)
-            h.set_dimmer(dim * self._floor_fx.gate(j, nm, now))
-            h.set_color("white" if blip else color)
+            dim, fxw = self._fx(dim * self._floor_fx.gate(j, nm, now),
+                                j, nm, zone="floor")
+            h.set_dimmer(dim)
+            h.set_color("white" if (blip or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1054,22 +1408,26 @@ class CenterBloom(_MoverProgram):
         # tau such that the bloom has ~died by 0.8 beats (e^-3). The delay
         # schedule is the geography: centre-out over the front, then off the
         # front's edges onto the floor line ~120 ms later, centre-out again.
+        # Under halftime the bloom fires on every OTHER accent and breathes
+        # over the doubled beat — the pulse the genre actually dances to.
         delays = [_pair(i, nf) * BLOOM_STEP_S for i in range(nf)]
         if floor:
             edge = max(delays) if delays else 0.0
             delays += [edge + FLOOR_LAG_S + _pair(j, nm) * BLOOM_STEP_S
                        for j in range(nm)]
-        env = self._ripple(ctx, delays, 0.27 * _beat_s(f), self._accent,
+        beat_eff = _beat_s(f) * (2.0 if self._halftime() else 1.0)
+        env = self._ripple(ctx, delays, 0.27 * beat_eff, self._step_hit(),
                            strength=_clip01(0.7 + 0.3 * f.energy))
         tail = f.drop_env if f.drop_phase == "tail" else 0.0
 
         for i, h in enumerate(front):
-            pan, tilt = _crown(i, nf, self._invert)
+            pan, tilt = self._fx_pose(i, nf, *_crown(i, nf, self._invert))
             self._aim(ctx, h, pan, tilt, snap=jump)
             e = max(env[i], tail)
-            h.set_dimmer((0.12 + 0.10 * f.energy + 0.78 * e)
-                         * self._snap_fx.gate(i, nf, now))
-            h.set_color(color)
+            dim, fxw = self._fx((0.12 + 0.10 * f.energy + 0.78 * e)
+                                * self._snap_fx.gate(i, nf, now), i, nf)
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1080,12 +1438,14 @@ class CenterBloom(_MoverProgram):
         if fjump:
             self._floor_invert = not self._floor_invert
         for j, h in enumerate(floor):
-            pan, tilt = _crown(j, nm, self._floor_invert)
+            pan, tilt = self._fx_pose(j, nm, *_crown(j, nm, self._floor_invert))
             self._aim(ctx, h, pan, tilt, snap=fjump)
             e = max(env[nf + j], tail)
-            h.set_dimmer((0.12 + 0.10 * f.energy + 0.78 * e)
-                         * self._floor_fx.gate(j, nm, now))
-            h.set_color(color)
+            dim, fxw = self._fx((0.12 + 0.10 * f.energy + 0.78 * e)
+                                * self._floor_fx.gate(j, nm, now),
+                                j, nm, zone="floor")
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1124,25 +1484,38 @@ class BuildRise(_MoverProgram):
         w = _ease(_clip01(f.build_intensity / 0.5))          # FAN → FOCUS
         rise = _ease(_clip01((f.build_intensity - 0.5) / 0.5))
         committed = f.beat_reliable and f.build_intensity > 0.6
-        final_bar = committed and f.phrase_pos > 0.875
-        half_bar = committed and f.phrase_pos > 0.9375
+        # Ceremony (SONGBRAIN 3): the Director's countdown makes "one bar
+        # out" a KNOWN fact instead of a phrase-clock guess — the unison
+        # blinks trigger off bars_to_drop too, so a planned drop gets its
+        # final bar even when the phrase clock and the song disagree.
+        cere_bar = (f.drop_ceremony >= 1 and 0.0 <= f.bars_to_drop
+                    <= float(getattr(cfg, "CEREMONY_BLINK_BARS", 1.0)))
+        final_bar = (committed and f.phrase_pos > 0.875) or cere_bar
+        half_bar = ((committed and f.phrase_pos > 0.9375)
+                    or (cere_bar and f.bars_to_drop <= 0.5))
         # Blinks are timestamp-gated, so a missed frame costs brightness, not
         # the flash: 120 ms of white after each accent, final bar only.
         blink = final_bar and (now - self._last_accent_t) < 0.12
+        # The final half-bar strobe walks through the budget gate ONCE per
+        # frame (profile Hz cap + per-song metering); structural caps under.
+        srate = self._strobe_grant(ctx, f, 0.45) if half_bar else 0.0
 
         for i, h in enumerate(front):
             fp, _ft = _fan(i, nf)
             cp, _ct = _focus(i, nf)
-            self._aim(ctx, h, fp + (cp - fp) * w, 0.55 + 0.30 * rise)
+            pan, tilt = self._fx_pose(i, nf, fp + (cp - fp) * w,
+                                      0.55 + 0.30 * rise)
+            self._aim(ctx, h, pan, tilt)
             dim = _clip01(0.25 + 0.55 * _ease(f.build_intensity) + 0.15 * mid)
             if final_bar:
                 # Clean blinks need contrast: the base drops away so the four
                 # hits read as four hits, not a shimmer on a wash.
                 dim = 1.0 if (blink or half_bar) else 0.35
+            dim, fxw = self._fx(dim, i, nf)
             h.set_dimmer(dim)
-            h.set_color("white" if (blink or half_bar) else color)
+            h.set_color("white" if (blink or half_bar or fxw) else color)
             h.set_gobo("open")
-            _strobe(h, 0.45 if half_bar else 0.0)
+            _strobe(h, srate)
             h.set_prism(False)
 
         if not floor:
@@ -1159,15 +1532,18 @@ class BuildRise(_MoverProgram):
         for j, h in enumerate(floor):
             ap, _at = _fan(j, nm)
             cp, _ct = _focus(j, nm)
-            self._aim(ctx, h, ap + (cp - ap) * wf, 0.55 + 0.30 * risef)
+            pan, tilt = self._fx_pose(j, nm, ap + (cp - ap) * wf,
+                                      0.55 + 0.30 * risef)
+            self._aim(ctx, h, pan, tilt)
             dim = _clip01(0.25 + 0.55 * _ease(bi) + 0.15 * mid)
             if final_bar:
                 # The four unison blinks are ALL heads — no echo, no lag.
                 dim = 1.0 if (blink or half_bar) else 0.35
+            dim, fxw = self._fx(dim, j, nm, zone="floor")
             h.set_dimmer(dim)
-            h.set_color("white" if (blink or half_bar) else color)
+            h.set_color("white" if (blink or half_bar or fxw) else color)
             h.set_gobo("open")
-            _strobe(h, 0.45 if half_bar else 0.0)
+            _strobe(h, srate)
             h.set_prism(False)
 
 
@@ -1217,6 +1593,99 @@ class DropSlam(_MoverProgram):
         self._pose_now = "fan"
         self._floor_pulse = 0.0        # the depth-chase echo (tail)
         self._echo_i = 0               # which accent the floor last echoed
+        self._soft_t0 = -1e9           # when the soft bloom began
+        self._wub_seen_t = -1e9        # last time frame.wub was live
+
+    def _render_soft(self, ctx, f: _Frame, front: list, floor: list,
+                     now: float) -> None:
+        """SOFT DROP (SONGBRAIN 5.3, house_melodic): the drop is an ARRIVAL,
+        not a slam. One bar of bloom up to the palette base while the canopy
+        GLIDES shut at the lit rate (the governor makes the glide legal) —
+        no white, no strobe, no prism, no snap. Restraint IS the look."""
+        nf, nm = len(front), len(floor)
+        color = _mover_color(f)
+        bloom = _ease(_clip01((now - self._soft_t0) / (4.0 * _beat_s(f))))
+        for i, h in enumerate(front):
+            pan, _t = _fan(i, nf)
+            self._aim(ctx, h, pan, 0.52)         # lit glide, never a snap
+            dim, _w = self._fx(0.30 + 0.70 * bloom, i, nf)
+            h.set_dimmer(dim)
+            h.set_strobe(0.0)
+            h.set_prism(False)
+            h.set_color(color)
+            h.set_gobo("open")
+        for j, h in enumerate(floor):
+            pan, _t = _fan_tight(j, nm)
+            self._aim(ctx, h, pan, CANOPY_TILT)  # canopy GLIDE, not snap
+            dim, _w = self._fx(0.30 + 0.70 * bloom, j, nm, zone="floor")
+            h.set_dimmer(dim)
+            h.set_strobe(0.0)
+            h.set_prism(False)
+            h.set_color(color)
+            h.set_gobo("open")
+
+    def _render_sustain(self, ctx, f: _Frame, front: list, floor: list,
+                        now: float) -> None:
+        """The SUSTAIN plateau (SONGBRAIN 5.4): a dnb/dubstep drop is a
+        16-32 bar SECTION — decay-to-zero reads dead. Position holds the
+        burst's pose; the ENERGY carries the plateau:
+
+          * wub_follow (dubstep_bass): frame.wub — the 40-120 Hz envelope at
+            the wub rate — drives the dimmer of BOTH lines in sync with the
+            laser size and the ceiling. The genre signature.
+          * halftime (dnb/dubstep): spatial chains — front line trades with
+            floor line on the half-tempo pulse, strobing only while the
+            budget grants it, plain full/low chase when it does not.
+          * anything else that reaches here: a clean plateau at the
+            profile's sustain level, unison per-beat breath on top.
+        """
+        nf, nm = len(front), len(floor)
+        color = _mover_color(f)
+        try:
+            level = float(self._knobs.get("sustain_level", 0.0))
+        except (TypeError, ValueError):
+            level = 0.0
+        if level <= 0.0:
+            level = float(getattr(cfg, "SUSTAIN_LEVEL_DEFAULT", 0.75))
+        ht = self._halftime()
+        # A live wub is LATCHED for a second: the follower must ride through
+        # the envelope's own zero crossings (wub == 0 twice per cycle) without
+        # snapping to the plateau for one frame, while a Director that stops
+        # publishing (field back at its 0.0 default) still hands back.
+        if f.wub > 0.0:
+            self._wub_seen_t = now
+        use_wub = (bool(self._knobs.get("wub_follow", False))
+                   and (now - self._wub_seen_t) < 1.0)
+        wfloor = _clip01(float(getattr(cfg, "SUSTAIN_WUB_FLOOR", 0.25)))
+        base = (wfloor + (1.0 - wfloor) * f.wub) if use_wub else level
+        group = self._step_i() % 2               # halftime-aware alternation
+        srate = self._strobe_grant(ctx, f, STROBE_MAX) if ht else 0.0
+        spatial = bool(floor)
+
+        for i, h in enumerate(front):
+            pan, _t = (_cross(i, nf) if self._pose_now == "cross"
+                       else _fan(i, nf))
+            self._aim(ctx, h, pan, 0.52)
+            lit = ((group == 0) if spatial else ((i % 2) == group)) if ht \
+                else True
+            dim = base if lit else 0.45 * base
+            dim, _w = self._fx(dim, i, nf)
+            h.set_dimmer(dim)
+            _strobe(h, srate if (ht and lit) else 0.0)
+            h.set_prism(False)
+            h.set_color(color)
+            h.set_gobo("open")
+        for j, h in enumerate(floor):
+            pan, _t = _fan_tight(j, nm)
+            self._aim(ctx, h, pan, CANOPY_TILT)
+            lit = (group == 1) if ht else True
+            dim = base if lit else 0.45 * base
+            dim, _w = self._fx(dim, j, nm, zone="floor")
+            h.set_dimmer(dim)
+            _strobe(h, srate if (ht and lit) else 0.0)
+            h.set_prism(False)
+            h.set_color(color)
+            h.set_gobo("open")
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -1229,6 +1698,7 @@ class DropSlam(_MoverProgram):
         phase = f.drop_phase
         entered = phase != self._seen_phase
         self._seen_phase = phase
+        soft = bool(self._knobs.get("soft_drop", False))
 
         if phase == "hit":
             if entered:
@@ -1239,6 +1709,10 @@ class DropSlam(_MoverProgram):
                 self._pulse_env = 1.0            # primes the tail pulses
                 self._floor_pulse = 0.0
                 self._echo_i = self._accent_i
+                self._soft_t0 = now
+            if soft:
+                self._render_soft(ctx, f, front, floor, now)
+                return
             for i, h in enumerate(front):
                 # Widest fan the CALIBRATED ARC holds: _spread is ±0.5, so the
                 # FAN pose's 0.85 asks for 0.075..0.925 — wider would clip the
@@ -1270,6 +1744,11 @@ class DropSlam(_MoverProgram):
             if self._burst_t is None:
                 self._burst_t = now
                 self._burst_bar = f.bar_count
+            if soft:
+                # SOFT DROP: the burst is the rest of the bloom — no strobe
+                # chase, no white, no CROSS snap. The statement is the glide.
+                self._render_soft(ctx, f, front, floor, now)
+                return
             # ONE dark snap to CROSS at the bar turn (2 s timer, untrusted).
             if not self._crossed:
                 turn = (f.bar_count != self._burst_bar if f.beat_reliable
@@ -1280,8 +1759,9 @@ class DropSlam(_MoverProgram):
             jump = self._snap_fx.update(now)
             if jump:
                 self._pose_now = "cross"
-            group = self._accent_i % 2
+            group = self._step_i() % 2           # halftime-aware chase clock
             spatial = bool(floor)                # front line vs floor line
+            srate = self._strobe_grant(ctx, f, STROBE_MAX)
             for i, h in enumerate(front):
                 pan, _t = (_cross(i, nf) if self._pose_now == "cross"
                            else _fan(i, nf))
@@ -1289,7 +1769,7 @@ class DropSlam(_MoverProgram):
                 gate = self._snap_fx.gate(i, nf, now)
                 lit = (group == 0) if spatial else ((i % 2) == group)
                 h.set_dimmer((1.0 if lit else 0.30) * gate)
-                _strobe(h, STROBE_MAX if (lit and gate >= 1.0) else 0.0)
+                _strobe(h, srate if (lit and gate >= 1.0) else 0.0)
                 h.set_prism(True, rotate=0.6)
                 h.set_color("white")
                 h.set_gobo("open")
@@ -1298,10 +1778,17 @@ class DropSlam(_MoverProgram):
                 self._aim(ctx, h, pan, CANOPY_TILT)  # canopy stays frozen
                 lit = group == 1                     # the spatial alternation
                 h.set_dimmer(1.0 if lit else 0.30)
-                _strobe(h, STROBE_MAX if lit else 0.0)
+                _strobe(h, srate if lit else 0.0)
                 h.set_prism(True, rotate=0.6)
                 h.set_color("white")
                 h.set_gobo("open")
+            return
+
+        if phase == "sustain":
+            # The plateau (SONGBRAIN 5.4) — between burst and tail when the
+            # profile's envelope holds the section. Unknown to v2's Director,
+            # so this branch is unreachable until S3 publishes it.
+            self._render_sustain(ctx, f, front, floor, now)
             return
 
         if phase == "tail":
@@ -1321,8 +1808,10 @@ class DropSlam(_MoverProgram):
                 pan, _t = (_cross(i, nf) if self._pose_now == "cross"
                            else _fan(i, nf))
                 self._aim(ctx, h, pan, 0.52 + 0.10 * melt)
-                h.set_dimmer(_clip01(0.20 + 0.50 * f.drop_env
-                                     + 0.30 * self._pulse_env * f.drop_env))
+                dim, _w = self._fx(_clip01(0.20 + 0.50 * f.drop_env
+                                           + 0.30 * self._pulse_env
+                                           * f.drop_env), i, nf)
+                h.set_dimmer(dim)
                 h.set_strobe(0.0)
                 h.set_prism(False)
                 h.set_color(color)
@@ -1331,8 +1820,10 @@ class DropSlam(_MoverProgram):
                 pan, _t = _fan_tight(j, nm)
                 # The canopy un-crosses: both tilts melt toward 0.62.
                 self._aim(ctx, h, pan, CANOPY_TILT - 0.10 * melt)
-                h.set_dimmer(_clip01(0.20 + 0.50 * f.drop_env
-                                     + 0.30 * self._floor_pulse * f.drop_env))
+                dim, _w = self._fx(_clip01(0.20 + 0.50 * f.drop_env
+                                           + 0.30 * self._floor_pulse
+                                           * f.drop_env), j, nm, zone="floor")
+                h.set_dimmer(dim)
                 h.set_strobe(0.0)
                 h.set_prism(False)
                 h.set_color(color)
@@ -1343,17 +1834,20 @@ class DropSlam(_MoverProgram):
         # narrow fan rather than freezing on the last burst frame.
         sway = 0.05 * _swing(self._phase(ctx, f, "idle", 8.0))
         for i, h in enumerate(front):
-            pan, tilt = _fan_tight(i, nf)
-            self._aim(ctx, h, pan + sway, 0.60)
-            h.set_dimmer(0.15 + 0.35 * f.energy)
+            pan, tilt = self._fx_pose(i, nf, _fan_tight(i, nf)[0] + sway, 0.60)
+            self._aim(ctx, h, pan, tilt)
+            dim, _w = self._fx(0.15 + 0.35 * f.energy, i, nf)
+            h.set_dimmer(dim)
             h.set_strobe(0.0)
             h.set_prism(False)
             h.set_color(color)
             h.set_gobo("open")
         for j, h in enumerate(floor):
-            pan, tilt = _fan_tight(j, nm)
-            self._aim(ctx, h, pan + sway, 0.60)
-            h.set_dimmer(FLOOR_ECHO * (0.15 + 0.35 * f.energy))
+            pan, tilt = self._fx_pose(j, nm, _fan_tight(j, nm)[0] + sway, 0.60)
+            self._aim(ctx, h, pan, tilt)
+            dim, _w = self._fx(FLOOR_ECHO * (0.15 + 0.35 * f.energy),
+                               j, nm, zone="floor")
+            h.set_dimmer(dim)
             h.set_strobe(0.0)
             h.set_prism(False)
             h.set_color(color)
@@ -1411,7 +1905,7 @@ class BreakdownDrift(_MoverProgram):
         else:
             self._xf = max(0.0, self._xf - step)
 
-        sway = 0.05 * _swing(self._phase_s(ctx, "glide", 30.0))
+        sway = 0.05 * _swing(self._phase_s(ctx, "glide", self._msecs(30.0)))
         breath = _wave(self._phase_s(ctx, "breath", 7.0))
         lvl = 0.30 * (0.72 + 0.28 * breath)      # breathing under 0.3
         xf = _ease(self._xf)
@@ -1420,16 +1914,17 @@ class BreakdownDrift(_MoverProgram):
         # goes dark (still aimed, so it is placed when something relights it).
         if floor:
             for i, h in enumerate(front):
-                pan, tilt = _sky(i, nf)
+                pan, tilt = self._fx_pose(i, nf, *_sky(i, nf))
                 self._aim(ctx, h, pan + sway, tilt)
-                h.set_dimmer(0.0)
+                dim, _w = self._fx(0.0, i, nf)
+                h.set_dimmer(dim)
                 h.set_color(color)
                 h.set_gobo("open")
                 h.set_strobe(0.0)
                 h.set_prism(False)
         line, n_line = (floor, nm) if floor else (front, nf)
         for i, h in enumerate(line):
-            pan, tilt = _sky(i, n_line)
+            pan, tilt = self._fx_pose(i, n_line, *_sky(i, n_line))
             self._aim(ctx, h, pan + sway, tilt)
             if _pair(i, n_line) == 0:            # the centre pair
                 w = 1.0 - xf
@@ -1437,8 +1932,12 @@ class BreakdownDrift(_MoverProgram):
                 w = xf
             else:
                 w = 0.0                          # everyone else: dark
-            h.set_dimmer(lvl * w)
-            h.set_color(color)
+            # The solo line is the LEAD voice here whichever zone it is, so
+            # the trench's floor-strip does not apply to it (stripping the
+            # only lit layer would read as failure, not tension).
+            dim, fxw = self._fx(lvl * w, i, n_line)
+            h.set_dimmer(dim)
+            h.set_color("white" if fxw else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)

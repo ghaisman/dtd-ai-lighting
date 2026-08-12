@@ -597,6 +597,32 @@ TRIANGLE_BEAT_LEAD_S = 0.040  # ceiling transport + 30.4 ms strip shift skew
 DDP_PACKET_GAP_S = 0.0
 
 # ══════════════════════════════════════════════════════════════════════
+# TEAM S5 — SURFACE CHOREOGRAPHY v3 (SONGBRAIN.md section 5; R4 +
+# CHOREOGRAPHY.md). Every key is read through getattr with the same
+# default, so an older config still loads and removing this block
+# degrades the surfaces to exact v2 behaviour.
+# All numeric grammar values here are professional-practice judgment, NOT
+# measured on this room (R4 risks): ship these, tune from real nights.
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Ceremony thresholds (bars_to_drop, published by the Director) ─────
+CEREMONY_TRENCH_BARS = 16.0     # layer stripping begins (floor line fades)
+CEREMONY_STRIP2_BARS = 8.0      # lasers drop to a single statement / dark
+CEREMONY_CONVERGE_BARS = 4.0    # all heads glide to FOCUS over the floor
+CEREMONY_BLINK_BARS = 1.0       # room-wide unison blinks on the beats
+
+# ── Drop SUSTAIN phase (dnb / dubstep plateau; R4 rank 2) ─────────────
+SUSTAIN_LEVEL_DEFAULT = 0.75    # plateau dimmer when the profile has no say
+SUSTAIN_WUB_FLOOR = 0.25        # dimmer floor while the wub follower drives
+
+# ── Strobe budget enforcement (per-song; fixture caps stay structural) ─
+# The Director publishes remaining seconds as frame.strobe_budget_left;
+# the surfaces ALSO meter locally against the profile's own budget, so an
+# absent Director field cannot un-cap a genre look. Mover strobe "rate" is
+# 0..1; this maps a profile's Hz cap onto it (0.5 ~= 10 Hz house ceiling).
+MOVER_STROBE_HZ_PER_RATE = 20.0
+
+# ══════════════════════════════════════════════════════════════════════
 # SongBrain offline (team S2) — see SONGBRAIN.md section 2, docs/research/
 # R2-fingerprint.md and R3-analysis.md
 # ══════════════════════════════════════════════════════════════════════
@@ -669,3 +695,106 @@ SONGBRAIN_VIBE_BPM_WEIGHT = 2.5    # tempo is the strongest genre signal
 
 # ── Show plans (songbrain/plan.py) ──
 SONGBRAIN_MOMENT_MIN_BEATS = 32    # minimum spacing between one-shot moments
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM S4 — LED CEILING block (SONGBRAIN.md section 4; evidence:
+# docs/research/R6-led.md). Every key here is read through getattr with the
+# same default, so removing this block degrades the ceiling to its contract
+# defaults instead of breaking it.
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Depth axis (the room's spatial truth) ─────────────────────────────
+# strip index -> room row. booth_at_strip0=True means strip 0 hangs over the
+# booth and strip 7 over the back wall; row_flip marks strips whose in-row
+# pixel order runs backwards (serpentine wiring). BOTH ARE UNVERIFIED ON THE
+# RIG (R6 risk 1): run the cascade 'front_back' variant and watch which wall
+# lights first BEFORE trusting the shockwave's direction. One-flag fixes.
+CEILING_DEPTH = {
+    "booth_at_strip0": True,
+    "row_flip": [False] * 8,
+}
+
+# ── LED show host ("show" effect) ─────────────────────────────────────
+LED_CROSSFADE_S = 0.2        # program-switch buffer melt (hard cut INTO
+                             # shockwave/charge — impact must snap)
+LED_PALETTE_MELT_S = 0.4     # palette LUT melt; snaps during drop hits and
+                             # dark frames (LEDs may melt where movers must
+                             # change colour in darkness — R6 declared
+                             # deviation from the mover grammar)
+LED_STROBE_MAX_HZ = 10.0     # house rule. STRUCTURAL ceiling is 10 Hz in
+                             # effects/programs/base.py; this may only LOWER it
+LED_AMBIENT_FLOOR = 2.5      # 8-bit peak of the per-row palette coat that
+                             # keeps the ceiling from reading dead while the
+                             # room is loud (never applies inside the gasp)
+
+# ── Genre parameter table overrides ───────────────────────────────────
+# Per-profile knob overrides merged over effects/programs/base.py's
+# LED_PROFILES defaults (keys: default/edm/dnb/house/pop_hiphop), e.g.
+#   LED_PROFILES = {"dnb": {"crest_width": 0.12, "strobe_hz": 8.0}}
+LED_PROFILES = {}
+
+# The conductor renders at strobe-clean rate (R6: DDP + 8-way GPIO proven at
+# 72 by strobe_drop; all program timing is wall-clock analytic, so a slipped
+# frame degrades smoothness, never sync).
+EFFECT_HTTP_FPS["show"] = 72
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM S3 — TIMELINE DIRECTOR block (SONGBRAIN.md section 3; evidence:
+# docs/research/R2-fingerprint.md + R4-vjdesign.md). Every key here is read
+# through getattr with the same default, so removing this block degrades the
+# show to v2 reactive behaviour instead of breaking it. Ceremony numbers are
+# R4 professional-practice judgment, NOT room-measured: tune from real
+# nights, don't sweep on no data (project memory).
+# ══════════════════════════════════════════════════════════════════════
+
+# ── SongLock (live fingerprint timeline tracker) ──────────────────────
+SONGLOCK_ENABLED = True      # False = no song ID thread, show is exactly v2
+SONGLOCK_PUSH_S = 0.25       # audio-push cadence into the tracker (R2 design)
+
+# ── Ceremony timeline (R4 rank 1, normative) ──────────────────────────
+# Bars before the planned slam at which each stage begins. The stage itself
+# is derived by surfaces from drop_ceremony + bars_to_drop.
+CEREMONY_TRENCH_BARS = 16.0  # room dim slide + palette lock + layer strip
+CEREMONY_STRIP_BARS = 8.0    # strip layer two (lasers to one statement/dark)
+CEREMONY_CONVERGE_BARS = 4.0 # all heads glide to FOCUS + booth->back fill
+CEREMONY_BLINK_BARS = 1.0    # room-wide unison blinks on the beats
+# THE GASP (-1 beat, all surfaces dark): the highest-value gesture and the
+# most dangerous one. All three gates must pass or it silently degrades to
+# blinks-into-slam — a missing gesture, never a wrong one.
+GASP_MIN_CONF = 0.9          # timeline confidence floor
+GASP_CONFIRM_MAX_AGE_S = 3.0 # fingerprint re-confirm age allowed at -4 bars
+GASP_PER_SONG = 1            # novelty budget (plan may lower, never raise)
+# Ceremony gating and degradation.
+CEREMONY_MIN_CONF = 0.6      # below this no ceremony arms at all
+CEREMONY_ABORT_CONF = 0.5    # mid-ceremony sag below this = abort (1-bar ease)
+CEREMONY3_PER_HOUR = 4       # level-3 budget, scaled by the night arc
+BREAKDOWN_PREDIM = 0.85      # pre-dim level 1 bar before a known breakdown
+
+# ── Drop sustain phase (dnb / dubstep / house bloom) ──────────────────
+# Unknown section end: the sustain holds until the room's raw loudness sits
+# under SUSTAIN_COLLAPSE_LOUD for SUSTAIN_COLLAPSE_S, hard-capped at
+# SUSTAIN_MAX_S. A locked timeline uses the known section boundary instead.
+SUSTAIN_COLLAPSE_LOUD = 0.30
+SUSTAIN_COLLAPSE_S = 1.0
+SUSTAIN_MAX_S = 60.0
+
+# ── Live profile guess (no lock) ──────────────────────────────────────
+PROFILE_GUESS_DWELL_S = 3.0  # the guess must hold this long before it commits
+
+# ── Moments (one-shot gestures over the running look) ─────────────────
+MOMENT_MIN_BEATS = 32        # minimum spacing (plan budgets may override)
+
+# ── Night arc (warmup / peak / wind-down governor) ────────────────────
+# (hour, level) pairs; hours > 24 mean past midnight. Piecewise-linear on the
+# wall clock, overridable live via POST /show/arc/{v} (or /show/arc/auto).
+NIGHT_ARC_SCHEDULE = (
+    (21.0, 0.35),   # doors: warm-up floor
+    (23.0, 0.75),   # filling
+    (24.5, 1.00),   # peak window opens (00:30)
+    (26.5, 1.00),   # peak window closes (02:30)
+    (28.0, 0.40),   # wind-down (04:00)
+)
+
+# ── Wub follower (analyzer-side, published as AudioState.wub) ─────────
+WUB_FREQ_LO = 40.0
+WUB_FREQ_HI = 120.0

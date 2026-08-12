@@ -424,6 +424,34 @@ def _now(ctx) -> float:
         return 0.0
 
 
+def _dt(ctx) -> float:
+    """Frame time, clamped like the mover programs': a stalled frame must not
+    bill a huge chunk of strobe budget."""
+    try:
+        return max(0.0, min(0.25, float(getattr(ctx, "dt", 0.0) or 0.0)))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+# Genre knobs (SONGBRAIN 5.2). dmx.mover_programs carries the shared fallback
+# table and prefers show/profiles.py (team S3) once it lands; a bare laser
+# bench that cannot import the mover stack degrades to the v2 neutrals.
+_KNOBS_NEUTRAL = dict(halftime=False, wub_follow=False, soft_drop=False,
+                      strobe_budget_s=-1.0, strobe_max_hz=10.0)
+
+
+def _knobs(name: str) -> dict:
+    try:
+        from .mover_programs import _profile_knobs   # cached over there
+        return _profile_knobs(name)
+    except Exception:  # noqa: BLE001 — profiles are modulation, never safety
+        return _KNOBS_NEUTRAL
+
+
+def _ctx_knobs(ctx) -> dict:
+    return _knobs(str(_frame(ctx, "profile", "default") or "default"))
+
+
 def palette_laser(ctx) -> tuple[int, int]:
     """(CH2 colour, CH3 flow) for the frame's palette. show/palettes.py ships in
     this same wave, so the import is lazy and every failure — module missing,
@@ -487,10 +515,86 @@ class LaserCue:
     _acc_sched_t = -1e9
     _acc_seen_beat = -1
     _acc_seen_pulse = -1
+    # v3 overlay + budget state (class-level defaults = neutral = v2).
+    _ov_dark = False              # the gasp / laser_statement's own gap
+    _ov_size = 1.0                # size pop (room_wave / unison_hit answer)
+    _sb_used = 0.0                # local per-song strobe metering (seconds)
+    _sb_song = ""
 
     def enter(self, ctx) -> None:
         """Called once when the cue becomes active."""
         self._sync(ctx)
+
+    # ── v3 overlays (SONGBRAIN 5.5) — call once at the top of render() ──
+    def _overlay(self, ctx) -> None:
+        """Ceremony gasp + the laser's voice in the moment vocabulary, off
+        the room-shared frame.moment/moment_t0. Self-expiring; neutral (no
+        Director, no moment) leaves both fields at their v2 defaults."""
+        self._ov_dark = False
+        self._ov_size = 1.0
+        name = str(_frame(ctx, "moment", "") or "")
+        if not name:
+            return
+        beat = _beat_s(ctx)
+        t0 = float(_frame(ctx, "moment_t0", 0.0) or 0.0)
+        age = _now(ctx) - t0 if t0 > 0.0 else -1.0
+        if name == "gasp":
+            # THE GASP: every surface dark for one beat before the slam.
+            self._ov_dark = 0.0 <= age < beat
+        elif name == "laser_statement":
+            # Everyone else holds; WE take a 1-beat dark gap and re-arrive
+            # a size bigger — the gap is what makes the arrival read
+            # (CHOREOGRAPHY 4). Expires after 2 more beats.
+            if 0.0 <= age < beat:
+                self._ov_dark = True
+            elif age < 3.0 * beat:
+                self._ov_size = 1.15
+        elif name == "room_wave":
+            # The wavefront's last stop on the depth axis: the size pop
+            # answers the floor line's crest (R4 3d), then expires.
+            bar = 4.0 * beat
+            if 1.75 * bar <= age < 2.0 * bar:
+                self._ov_size = 1.15
+        elif name == "unison_hit":
+            if 0.0 <= age < beat:
+                self._ov_size = 1.12
+
+    def _size_fx(self, v: float) -> float:
+        """Overlay-scaled pattern size — bit-identical when neutral."""
+        return v if self._ov_size == 1.0 else _clip01(v * self._ov_size)
+
+    def _strobe_grant(self, ctx, hz: float) -> float:
+        """Every WANTED gate-strobe walks through here once per frame: the
+        profile's Hz cap, the Director's published remaining budget
+        (frame.strobe_budget_left) and the local per-song meter against the
+        profile's own budget — 'cap locally regardless'. The structural caps
+        (LASER_STROBE_MAX_HZ, the 10 Hz house rule) stay inside the fixture
+        and always win. Neutral = the rate untouched = v2."""
+        if hz <= 0.0:
+            return 0.0
+        k = _ctx_knobs(ctx)
+        try:
+            hz = min(hz, float(k.get("strobe_max_hz", 10.0)))
+        except (TypeError, ValueError):
+            pass
+        try:
+            left = float(_frame(ctx, "strobe_budget_left", -1.0))
+        except (TypeError, ValueError):
+            left = -1.0
+        if 0.0 <= left < 1e-3:
+            return 0.0                    # Director says the song is spent
+        try:
+            budget = float(k.get("strobe_budget_s", -1.0))
+        except (TypeError, ValueError):
+            budget = -1.0
+        if budget >= 0.0:
+            song = str(_frame(ctx, "song_id", "") or "")
+            if song != self._sb_song:
+                self._sb_song, self._sb_used = song, 0.0
+            if self._sb_used >= budget:
+                return 0.0
+            self._sb_used += _dt(ctx)
+        return hz
 
     def render(self, ctx) -> None:
         raise NotImplementedError
@@ -624,6 +728,7 @@ class AmbientLines(LaserCue):
 
     def render(self, ctx):
         now = _now(ctx)
+        self._overlay(ctx)
         if self._phrase_edge(ctx) and self._seen_phrase % 2 == 0:
             # Every 2 phrases: one beat of darkness, then a new size. The gap
             # is what turns the re-light into an arrival (CHOREOGRAPHY 4).
@@ -634,13 +739,13 @@ class AmbientLines(LaserCue):
         for las in _lasers(ctx):
             las.color(color, min(flow, 12))     # flow <= 12 or static — liquid
             las.pattern("geo", 0.03)            # the line pattern
-            las.size(self.SIZES[self._stmt])
+            las.size(self._size_fx(self.SIZES[self._stmt]))
             # FIXED horizontal: 0 on the left; the mirror writes 127, which is
             # the same line rotated a half-turn — still horizontal.
             las.rotate_angle(0.0)
             las.pos(0.35, 0.60)                 # mirrored -> one line each side
             las.wave(0.08 + 0.07 * energy)      # 0.08-0.15: liquid sky
-            las.on(now >= self._dark_until)
+            las.on(now >= self._dark_until and not self._ov_dark)
 
 
 class SkyFan(LaserCue):
@@ -661,6 +766,7 @@ class SkyFan(LaserCue):
 
     def render(self, ctx):
         now = _now(ctx)
+        self._overlay(ctx)
         if self._phrase_edge(ctx):
             # Phrase turnaround: 1-beat dark gap, re-light on the other preset.
             self._wide = not self._wide
@@ -675,11 +781,11 @@ class SkyFan(LaserCue):
         for las in _lasers(ctx):
             las.color(color, flow)
             las.pattern("edge", 0.20)
-            las.size(_clip01(base * breathe))
+            las.size(self._size_fx(_clip01(base * breathe)))
             las.rotate_angle(0.06)              # PARKED; mirror -> L/R oppose
             las.pos(0.5, 0.55 + 0.13 * pp)      # 0.55 -> 0.68 across 8 bars
             las.wave(0.0)
-            las.on(now >= self._dark_until)
+            las.on(now >= self._dark_until and not self._ov_dark)
 
 
 class BeatStep(LaserCue):
@@ -693,12 +799,14 @@ class BeatStep(LaserCue):
     _i = 0
     _pop_t = -1e9
     _seen_bar = None
+    _acc_n = 0                    # accents seen (halftime pop divider)
 
     def enter(self, ctx):
         super().enter(ctx)
         self._i = 0
         self._pop_t = -1e9
-        self._seen_bar = _bar_index(ctx)
+        self._seen_bar = None      # adopted on the first render (the halftime
+        self._acc_n = 0            # divider is only knowable with a frame)
 
     def render(self, ctx):
         self._render(ctx, 1.0)
@@ -706,7 +814,12 @@ class BeatStep(LaserCue):
     def _render(self, ctx, gain: float) -> None:
         """gain lets drop_burst reuse this look while it decays with drop_env."""
         now = _now(ctx)
-        bar = _bar_index(ctx)
+        self._overlay(ctx)
+        # Halftime (SONGBRAIN 5.2, dnb/dubstep_bass): every chase/step clock
+        # derives from the HALF tempo — the pose steps once per TWO bars, the
+        # pop lands on every OTHER beat, the turnaround gates at half rate.
+        ht = bool(_ctx_knobs(ctx).get("halftime", False))
+        bar = _bar_index(ctx) // 2 if ht else _bar_index(ctx)
         if self._seen_bar is None:
             self._seen_bar = bar
         if bar != self._seen_bar:               # once per BAR, never per beat
@@ -718,7 +831,9 @@ class BeatStep(LaserCue):
         # (the v2 counter delta) is what this degrades to when the grid is not
         # trusted, and still owns the per-bar pose stepping above.
         if self.accent_due(now, getattr(ctx, "show", None), LASER_BEAT_LEAD_S):
-            self._pop_t = now
+            self._acc_n += 1
+            if not ht or self._acc_n % 2 == 0:
+                self._pop_t = now
         pop = _clip01(1.0 - (now - self._pop_t) / 0.30)
         energy = _clip01(_frame(ctx, "energy", 0.4))
         pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
@@ -732,22 +847,25 @@ class BeatStep(LaserCue):
                 if str(_frame(ctx, "drop_phase", "none")) == "tail" else 0.0)
         size = max((0.42 + 0.22 * energy) * (1.0 + 0.12 * pop),
                    0.45 + 0.55 * tail) * g
+        # Halftime gates on the half notes instead of the quarters — the
+        # pulse the genre counts. Still far under every cap.
+        gate_hz = 1.0 / ((2.0 if ht else 1.0) * _beat_s(ctx))
         for las in _lasers(ctx):
             # SEG2_COLOR = 102: CH2 2-segment band centre (95-109), on a slow
             # FORWARD flow — the statement colour the doc names for this cue.
             las.color(SEG2_COLOR, _flow_forward(0.06))
             las.pattern("geo", 0.50)
-            las.size(_clip01(size))
+            las.size(self._size_fx(_clip01(size)))
             las.rotate_angle(self._i / self.STEPS)
             las.pos(0.5, 0.55 + 0.25 * energy)
             las.wave(0.0)
-            if g <= 0.05:
+            if g <= 0.05 or self._ov_dark:
                 las.on(False)
             elif pp > 0.875:
                 # Last bar of the phrase: gate CH1 on the quarter notes. One
                 # gate cycle per beat (~2.1 Hz at 124 BPM) — far under the
                 # strobe cap; phase off the wall clock per las.strobe().
-                las.strobe(1.0 / _beat_s(ctx), now)
+                las.strobe(gate_hz, now)
             else:
                 las.on(True)
 
@@ -764,12 +882,36 @@ class BuildSpin(LaserCue):
         b = _clip01(_frame(ctx, "build_intensity", 0.0))
         pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         color, _flow = palette_laser(ctx)
+        self._overlay(ctx)
+        # CEREMONY LAYER STRIP (SONGBRAIN 5.3, R4 rank 1 at -8 bars): inside
+        # a full ceremony the laser is the SECOND layer stripped — one parked
+        # static statement, no spin ramp, no wave, while the movers and the
+        # ceiling carry the rise. The Director owns the gates; publishing
+        # nothing (bars_to_drop < 0) leaves this branch cold = v2.
+        try:
+            btd = float(_frame(ctx, "bars_to_drop", -1.0))
+        except (TypeError, ValueError):
+            btd = -1.0
+        strip = (int(_frame(ctx, "drop_ceremony", 0) or 0) >= 3
+                 and 0.0 <= btd <= float(getattr(cfg, "CEREMONY_STRIP2_BARS",
+                                                 8.0)))
+        if strip:
+            for las in _lasers(ctx):
+                las.color(color, _flow_forward(0.06))
+                las.pattern("edge", 0.20)       # the sky_fan statement, held
+                las.size(self._size_fx(0.40))
+                las.rotate_angle(0.06)          # PARKED — stillness is a look
+                las.pos(0.5, 0.62)
+                las.wave(0.0)
+                las.on(not self._ov_dark)
+            return
         # The gasp: "dark on the FINAL beat before the drop" is not knowable —
         # the drop has not happened yet — so the proxy is: the build is
         # effectively topped out (>= 0.97) AND the phrase turnaround is within
         # one beat (1/32 of an 8-bar phrase). phrase_pos fades to 0 on a stale
         # grid (SHOW_ARCHITECTURE 11.17), so the gasp cannot latch dark
-        # through a beat-tracker outage.
+        # through a beat-tracker outage. The Director's own gasp (the moment
+        # mechanism) rides _ov_dark below and needs no proxy.
         gasp = b >= 0.97 and pp >= 1.0 - 1.0 / 32.0
         for las in _lasers(ctx):
             # Flow accelerates with the build — and stays in CH3's FORWARD
@@ -786,7 +928,7 @@ class BuildSpin(LaserCue):
             # The wave joins in the final quarter of the build, growing from
             # nothing so its onset is felt rather than switched.
             las.wave(0.40 * (b - 0.75) / 0.25 if b > 0.75 else 0.0)
-            las.on(not gasp)
+            las.on(not gasp and not self._ov_dark)
 
 
 class DropBurst(LaserCue):
@@ -809,6 +951,7 @@ class DropBurst(LaserCue):
     _hit_beat = 0
     _hit_t = -1e9
     _last_phase = "none"
+    _wub_seen_t = -1e9            # last time frame.wub was live (see sustain)
 
     def enter(self, ctx):
         super().enter(ctx)
@@ -825,12 +968,31 @@ class DropBurst(LaserCue):
         phase = str(_frame(ctx, "drop_phase", "none"))
         env = _clip01(_frame(ctx, "drop_env", 0.0))
         now = _now(ctx)
+        self._overlay(ctx)
+        k = _ctx_knobs(ctx)
+        soft = bool(k.get("soft_drop", False))
         if phase in ("hit", "burst") and self._last_phase not in ("hit", "burst"):
             # The hit lands: remember WHEN in both authorities, so "the first
             # bar" survives a grid that stops being trusted mid-drop.
             self._hit_beat = int(_frame(ctx, "beat_count", 0))
             self._hit_t = now
         self._last_phase = phase
+        if phase in ("hit", "burst") and soft:
+            # SOFT DROP (SONGBRAIN 5.3, house_melodic): an ambient statement
+            # BLOOM — the palette colour swelling over a bar, liquid wave,
+            # rotation held under the 0.30 ceiling, no white, no strobe.
+            color, flow = palette_laser(ctx)
+            t = _clip01((now - self._hit_t) / (4.0 * _beat_s(ctx)))
+            grow = t * t * (3.0 - 2.0 * t)      # eased — an arrival, felt
+            for las in _lasers(ctx):
+                las.color(color, flow)
+                las.pattern("geo", 0.62)        # the fan, kept in the family
+                las.size(self._size_fx(0.35 + 0.55 * grow))
+                las.rotate_speed(0.12)          # well under the 0.30 ceiling
+                las.pos(0.5, 0.72)
+                las.wave(0.12)                  # liquid, nothing like the slam
+                las.on(not self._ov_dark)
+            return
         if phase == "hit":
             for las in _lasers(ctx):
                 las.color(self.WHITE, 0)
@@ -848,6 +1010,9 @@ class DropBurst(LaserCue):
                              - self._hit_beat) < 4
             else:
                 first_bar = (now - self._hit_t) < self.BAR_FALLBACK_S
+            # Profile cap + per-song budget, once per frame ('cap locally
+            # regardless'); the fixture's own caps still sit underneath.
+            hz = self._strobe_grant(ctx, self.STROBE_HZ) if first_bar else 0.0
             for las in _lasers(ctx):
                 # SEG8_COLOR = 153: CH2 8-segment band centre (146-161), on a
                 # fast flow held inside CH3's FORWARD band.
@@ -859,10 +1024,36 @@ class DropBurst(LaserCue):
                 las.rotate_speed(min(0.60, 0.40 + 0.20 * env))
                 las.pos(0.5, 0.80)
                 las.wave(0.0)
-                if first_bar:
-                    las.strobe(self.STROBE_HZ, now)
+                if first_bar and hz > 0.0:
+                    las.strobe(hz, now)
                 else:
                     las.on(True)
+        elif phase == "sustain":
+            # The SUSTAIN plateau (SONGBRAIN 5.4): a dnb/dubstep drop is a
+            # 16-32 bar section. Geometry holds; the SIZE carries the energy —
+            # the wub follower (frame.wub, the 40-120 Hz envelope at the wub
+            # rate) when the profile listens to it, in sync with the mover
+            # dimmers and the ceiling; a steady palette statement otherwise.
+            # Rotation back under the 0.30 ceiling; the strobe budget belongs
+            # to the burst, so none is spent here.
+            wub = _clip01(_frame(ctx, "wub", 0.0))
+            # Latched like the movers': the follower rides through the wub's
+            # own zero crossings; a Director that stops publishing (0.0
+            # default) hands back within a second.
+            if wub > 0.0:
+                self._wub_seen_t = now
+            follow = (bool(k.get("wub_follow", False))
+                      and (now - self._wub_seen_t) < 1.0)
+            color, flow = palette_laser(ctx)
+            size = (0.35 + 0.60 * wub) if follow else (0.55 + 0.25 * env)
+            for las in _lasers(ctx):
+                las.color(color, flow)
+                las.pattern("geo", 0.62)
+                las.size(self._size_fx(_clip01(size)))
+                las.rotate_speed(0.18)
+                las.pos(0.5, 0.75)
+                las.wave(0.0)
+                las.on(not self._ov_dark)
         else:
             # tail (and the quiet frames either side): keep the beat alive,
             # shrinking with the envelope. env 0.0 renders dark.
@@ -898,6 +1089,7 @@ class BreakdownDots(LaserCue):
 
     def render(self, ctx):
         now = _now(ctx)
+        self._overlay(ctx)
         grp = _bar_index(ctx) // 4              # every 4 bars: a new offset
         if self._seen_grp is None:
             self._seen_grp = grp
@@ -911,11 +1103,11 @@ class BreakdownDots(LaserCue):
         for las in _lasers(ctx):
             las.color(color, min(flow, 16))     # barely-moving crawl at most
             las.pattern("dots", 0.20)
-            las.size(0.15 + 0.10 * energy)      # 0.15-0.25: tiny
+            las.size(self._size_fx(0.15 + 0.10 * energy))  # 0.15-0.25: tiny
             las.rotate_angle(0.0)               # static angle — no drift
             las.pos(self._x_at(now), 0.50)
             las.wave(0.0)
-            las.on(True)
+            las.on(not self._ov_dark)
 
     def _x_at(self, now: float) -> float:
         """Current x: smoothstepped over the 2 s glide, then held."""

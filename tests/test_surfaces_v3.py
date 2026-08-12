@@ -1,0 +1,605 @@
+"""
+tests/test_surfaces_v3.py — Team S5 quick checks (SONGBRAIN.md section 5).
+
+Plain stdlib script, same doctrine as test_show_sim.py: no pytest, no rig, no
+sockets. It drives the mover programs / laser cues / triangle renderer with a
+synthetic v3 ShowFrame (a SimpleNamespace — the consumers are duck-typed by
+contract) and asserts the SURFACE half of the v3 grammar:
+
+  1. profile modulation — dnb's halftime chase/step clocks run measurably at
+     HALF the default rate (line_wave crest, beat_step pops), and everything
+     is bit-neutral on the default profile;
+  2. soft drop (house_melodic) — zero strobe, zero white, zero snap on the
+     movers; palette colour and no gate-strobe on the laser; no white strobe
+     frames on the triangle;
+  3. wub follower — during drop SUSTAIN with dubstep_bass, frame.wub drives
+     the mover dimmer exactly (floor + span·wub) at the wub rate, and the
+     laser size follows the same field;
+  4. moments — render while young, expire on their own clock (unison_hit,
+     spotlight, room_wave front-then-floor ordering, laser_statement gap);
+  5. the gasp — movers, lasers and triangle all dark on the SAME beat;
+  6. ceremony — trench strips the floor line (exact 0.5x at -12 bars, 0 by
+     -8), convergence pulls the outer heads toward FOCUS by -0 bars;
+  7. strobe budget — dnb's 6 s/song budget is metered locally: the sustain
+     chains strobe early and fall silent once the budget is spent.
+
+Run:  .venv\\Scripts\\python.exe tests\\test_surfaces_v3.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import config as cfg                                               # noqa: E402
+import numpy as np                                                 # noqa: E402
+
+from dmx.laser import LASER_CUES, ZQ03251Laser                     # noqa: E402
+from dmx.mover_programs import MOVER_PROGRAMS, _focus              # noqa: E402
+from effects.base import AudioState                                # noqa: E402
+from effects.triangle import TriangleRenderer                      # noqa: E402
+from show import palettes                                          # noqa: E402
+
+BPM = 120.0
+BEAT_S = 60.0 / BPM
+DT = 0.025
+PHRASE_BEATS = 4 * int(getattr(cfg, "PHRASE_BARS", 8))
+BASE_T = 50000.0
+
+
+class Group:
+    def __init__(self, num: int, title: str) -> None:
+        self.num, self.title = num, title
+        self.fails: list = []
+        self.checks = 0
+
+    def check(self, cond, msg: str) -> bool:
+        self.checks += 1
+        if not cond:
+            self.fails.append(msg)
+        return bool(cond)
+
+    def report(self) -> bool:
+        tag = "PASS" if not self.fails else "FAIL"
+        print("%s  group %d: %s (%d checks)" % (tag, self.num, self.title,
+                                                self.checks))
+        for m in self.fails[:6]:
+            print("        %s" % m)
+        if len(self.fails) > 6:
+            print("        ... and %d more" % (len(self.fails) - 6))
+        return not self.fails
+
+
+# ── Harness ───────────────────────────────────────────────────────────
+class FakeHead:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.snap = False
+        self.pan = 0.5
+        self.tilt = 0.5
+        self.dim = 0.0
+        self.color = "white"
+        self.gobo = "open"
+        self.strobe = 0.0
+        self.prism = False
+
+    def set_pan(self, v): self.pan = float(v)               # noqa: E704
+    def set_tilt(self, v): self.tilt = float(v)             # noqa: E704
+    def set_dimmer(self, v): self.dim = float(v)            # noqa: E704
+    def set_color(self, c): self.color = c                  # noqa: E704
+    def set_gobo(self, g): self.gobo = g                    # noqa: E704
+    def set_strobe(self, r): self.strobe = float(r)         # noqa: E704
+    def set_prism(self, on, rotate=0.0): self.prism = bool(on)  # noqa: E704
+
+
+class Ctx:
+    def __init__(self, n_front: int = 8, n_floor: int = 0,
+                 lasers=None) -> None:
+        front = [FakeHead("mh%d" % i) for i in range(n_front)]
+        floor = [FakeHead("mid%d" % j) for j in range(n_floor)]
+        self.heads = front + floor
+        self._zones = {"booth": front, "middle": floor}
+        self.lasers = lasers if lasers is not None else []
+        self.state = None
+        self.show = None
+        self.now = BASE_T
+        self.dt = DT
+
+    def zone(self, name):
+        return self._zones.get(name, [])
+
+    def front(self):
+        return self._zones["booth"]
+
+    def floor(self):
+        return self._zones["middle"]
+
+
+def frame(now: float, **kw) -> SimpleNamespace:
+    """A v3 ShowFrame stand-in: every field the surfaces read, at its frozen
+    default unless the test overrides it. now is absolute (BASE_T + t)."""
+    t = now - BASE_T
+    beats = int(t / BEAT_S)
+    d = dict(t=now, beat_count=beats, last_beat_t=0.0, next_beat_t=0.0,
+             beat_lead_ok=False, beat_phase=(t / BEAT_S) % 1.0, bpm=BPM,
+             beat_reliable=True, pulse_count=beats,
+             bar_count=beats // 4, beat_in_bar=beats % 4,
+             phrase_count=beats // PHRASE_BEATS,
+             phrase_pos=(t % (PHRASE_BEATS * BEAT_S)) / (PHRASE_BEATS * BEAT_S),
+             section="steady", build_intensity=0.0, energy=0.5, loud=0.5,
+             silent=False, drop_count=0, last_drop_t=0.0, drop_phase="none",
+             drop_env=0.0, look="groove", palette=palettes.DEFAULT_PALETTE,
+             mode="auto", laser_armed=True, grand_master=1.0, blackout=False,
+             profile="default", timeline_conf=0.0, bars_to_drop=-1.0,
+             drop_ceremony=0, moment="", moment_t0=0.0, wub=0.0,
+             strobe_budget_left=-1.0, song_id="songA")
+    d.update(kw)
+    return SimpleNamespace(**d)
+
+
+def run(prog, ctx: Ctx, seconds: float, frame_fn, t0: float = 0.0):
+    """Step a mover program over a synthetic timeline; yields (t, ctx)."""
+    steps = int(seconds / DT)
+    for i in range(steps):
+        t = t0 + i * DT
+        ctx.now = BASE_T + t
+        ctx.dt = DT
+        ctx.show = frame_fn(ctx.now, t)
+        prog.render(ctx)
+        yield t, ctx
+
+
+def make_laser() -> ZQ03251Laser:
+    las = ZQ03251Laser(name="l", universe=0, addr=1)
+    las.armed = True
+    las.emit_ok = True
+    return las
+
+
+def audio() -> AudioState:
+    return AudioState(sample_smth=100.0, bpm=BPM, grid_confidence=0.9)
+
+
+# ══════════════════════════════════════════════════════════════════════
+def group_1_halftime(g: Group) -> None:
+    """dnb halftime clocks are measurably HALF the default's."""
+    # line_wave's crest phase rate (the once-per-bar dimmer wave).
+    rates = {}
+    for prof in ("default", "dnb"):
+        prog = MOVER_PROGRAMS["line_wave"]()
+        ctx = Ctx(8)
+        prog.enter(ctx)
+        adv, prev = 0.0, None
+        for t, _ in run(prog, ctx, 10.0,
+                        lambda now, t, p=prof: frame(now, profile=p)):
+            ph = prog._ph.get("crest")
+            if ph is not None:
+                if prev is not None:
+                    adv += (ph - prev) % 1.0
+                prev = ph
+        rates[prof] = adv / 10.0
+    g.check(rates["default"] > 0.0, "line_wave crest never advanced")
+    ratio = rates["default"] / max(1e-9, rates["dnb"])
+    g.check(1.8 < ratio < 2.2,
+            "dnb crest clock is not half rate: default %.3f vs dnb %.3f cyc/s"
+            % (rates["default"], rates["dnb"]))
+
+    # beat_step's per-beat size pop count halves under dnb.
+    pops = {}
+    for prof in ("default", "dnb"):
+        cue = LASER_CUES["beat_step"]()
+        las = make_laser()
+        ctx = Ctx(0, lasers=[las])
+        ctx.show = frame(BASE_T, profile=prof)
+        cue.enter(ctx)
+        n, seen = 0, None
+        steps = int(16 * BEAT_S / DT)          # 16 beats
+        for i in range(steps):
+            t = i * DT
+            ctx.now = BASE_T + t
+            ctx.show = frame(ctx.now, profile=prof, phrase_pos=0.5)
+            cue.render(ctx)
+            if cue._pop_t != seen:
+                if seen is not None:
+                    n += 1
+                seen = cue._pop_t
+        pops[prof] = n
+    g.check(pops["default"] >= 14,
+            "beat_step barely popped on default: %d" % pops["default"])
+    g.check(abs(pops["dnb"] * 2 - pops["default"]) <= 3,
+            "dnb pops not half the default's: %d vs %d"
+            % (pops["dnb"], pops["default"]))
+
+
+def group_2_soft_drop(g: Group) -> None:
+    """house_melodic soft drop: zero strobe, zero white, zero snap."""
+    def drive(prof: str):
+        prog = MOVER_PROGRAMS["drop_slam"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        strobes = whites = snaps = 0
+        drop_t = BASE_T + 0.2
+
+        def fr(now, t):
+            age = now - drop_t
+            if age < 0:
+                ph, env = "none", 0.0
+            elif age < float(cfg.DROP_HIT_S):
+                ph, env = "hit", 1.0
+            elif age < float(cfg.DROP_BURST_S):
+                ph, env = "burst", 0.9
+            else:
+                ph, env = "tail", 0.5
+            return frame(now, profile=prof, drop_phase=ph, drop_env=env,
+                         last_drop_t=drop_t)
+        for h in ctx.heads:
+            h.snap = False
+        for t, _ in run(prog, ctx, 3.0, fr):
+            for h in ctx.heads:
+                if h.strobe > 0.0:
+                    strobes += 1
+                if h.color == "white" and h.dim > 0.05:
+                    whites += 1
+                if h.snap:
+                    snaps += 1
+                h.snap = False
+        return strobes, whites, snaps
+
+    strobes, whites, snaps = drive("house_melodic")
+    g.check(strobes == 0, "soft drop strobed %d head-frames" % strobes)
+    g.check(whites == 0, "soft drop went white on %d head-frames" % whites)
+    g.check(snaps == 0, "soft drop snapped %d times (bloom must GLIDE)" % snaps)
+    # Sanity: the default profile still slams (white + strobe chase exist).
+    strobes, whites, _snaps = drive("default")
+    g.check(strobes > 0 and whites > 0,
+            "default drop lost its slam (strobe %d, white %d) - the soft "
+            "path leaked into the default profile" % (strobes, whites))
+
+    # Laser: soft drop_burst = palette bloom, steady on, never the white slot.
+    cue = LASER_CUES["drop_burst"]()
+    las = make_laser()
+    ctx = Ctx(0, lasers=[las])
+    drop_t = BASE_T
+    ctx.show = frame(BASE_T, profile="house_melodic")
+    cue.enter(ctx)
+    white_frames = off_frames = 0
+    steps = int(2.5 / DT)
+    for i in range(steps):
+        t = i * DT
+        ctx.now = BASE_T + t
+        ph = "hit" if t < float(cfg.DROP_HIT_S) else "burst"
+        ctx.show = frame(ctx.now, profile="house_melodic", drop_phase=ph,
+                         drop_env=1.0, last_drop_t=drop_t)
+        cue.render(ctx)
+        if las.ch[las.COLOR] < 10:              # CH2 0-9 = the white band
+            white_frames += 1
+        if las.ch[las.SWITCH] == 0:
+            off_frames += 1
+    g.check(white_frames == 0,
+            "soft laser drop hit the white band on %d frames" % white_frames)
+    g.check(off_frames == 0,
+            "soft laser drop gate-strobed / blanked on %d frames (must be a "
+            "steady bloom)" % off_frames)
+
+    # Triangle: soft drop has NO white strobe frames; default profile does.
+    class StubWLED:
+        def set_pixels(self, buf): pass                     # noqa: E704
+        def set_all_segments_solid(self, cols): pass        # noqa: E704
+        def set_power(self, on): pass                       # noqa: E704
+
+    def tri_white_frames(prof: str) -> int:
+        tri = TriangleRenderer(StubWLED(), cfg)
+        import time as _time
+        n = 0
+        for i in range(int(2.0 / 0.05)):
+            age = i * 0.05
+            now = _time.perf_counter()
+            ph = "hit" if age < float(cfg.DROP_HIT_S) else "burst"
+            fr = frame(BASE_T, profile=prof, drop_phase=ph, drop_env=1.0,
+                       last_drop_t=now - age)
+            tri.update(audio(), frame=fr)
+            buf = tri._buf[0].astype(int)
+            if int(buf.min(initial=255, axis=None)) >= 250:
+                n += 1                          # a full-white (slam) frame
+        return n
+
+    g.check(tri_white_frames("house_melodic") == 0,
+            "triangle soft drop still strobes white")
+    g.check(tri_white_frames("default") > 0,
+            "triangle default drop lost its white strobe (harness broken?)")
+
+
+def group_3_wub(g: Group) -> None:
+    """SUSTAIN: frame.wub drives the mover dimmer + laser size at the wub
+    rate (dim = floor + span*wub, exactly, on the lit chain)."""
+    import math
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8)                                # front only: odd/even chains
+    prog.enter(ctx)
+    wfloor = float(getattr(cfg, "SUSTAIN_WUB_FLOOR", 0.25))
+    errs, frames = 0, 0
+
+    def fr(now, t):
+        wub = 0.5 + 0.5 * math.sin(2.0 * math.pi * 2.0 * t)   # 2 Hz wub
+        return frame(now, profile="dubstep_bass", drop_phase="sustain",
+                     drop_env=0.8, wub=wub, last_drop_t=BASE_T)
+    for t, _ in run(prog, ctx, 3.0, fr):
+        wub = 0.5 + 0.5 * math.sin(2.0 * math.pi * 2.0 * t)
+        want = wfloor + (1.0 - wfloor) * wub
+        got = max(h.dim for h in ctx.front())   # the lit chain group
+        frames += 1
+        if abs(got - want) > 1e-6:
+            errs += 1
+    g.check(frames > 100, "wub run rendered too few frames")
+    g.check(errs == 0,
+            "mover dimmer did not track the wub follower on %d/%d frames"
+            % (errs, frames))
+
+    # Laser size follows the same field: size = 0.35 + 0.60*wub.
+    cue = LASER_CUES["drop_burst"]()
+    las = make_laser()
+    lctx = Ctx(0, lasers=[las])
+    lctx.show = frame(BASE_T, profile="dubstep_bass")
+    cue.enter(lctx)
+    errs = 0
+    for i in range(int(2.0 / DT)):
+        t = i * DT
+        lctx.now = BASE_T + t
+        wub = 0.5 + 0.5 * math.sin(2.0 * math.pi * 2.0 * t)
+        lctx.show = frame(lctx.now, profile="dubstep_bass",
+                          drop_phase="sustain", drop_env=0.8, wub=wub,
+                          last_drop_t=BASE_T)
+        cue.render(lctx)
+        want = int(min(1.0, 0.35 + 0.60 * wub) * 255)
+        if abs(las.ch[las.SIZE] - want) > 2:
+            errs += 1
+    g.check(errs == 0, "laser size did not follow the wub on %d frames" % errs)
+
+
+def group_4_moments(g: Group) -> None:
+    """Moments render while young and expire on their own clock."""
+    # unison_hit on drift (idle dims ~0.05-0.12 -> a 1.0 pop is unambiguous).
+    prog = MOVER_PROGRAMS["drift"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    m_t0 = BASE_T + 1.0
+    hit_dims, after_dims = [], []
+    for t, _ in run(prog, ctx, 4.0,
+                    lambda now, t: frame(now, moment="unison_hit",
+                                         moment_t0=m_t0)):
+        age = (BASE_T + t) - m_t0
+        dim = max(h.dim for h in ctx.heads)
+        if 0.0 <= age < BEAT_S * 0.9:
+            hit_dims.append(dim)
+        elif age > BEAT_S * 1.5:
+            after_dims.append(dim)
+    g.check(hit_dims and min(hit_dims) >= 0.99,
+            "unison_hit did not pop every surface to full")
+    g.check(after_dims and max(after_dims) < 0.5,
+            "unison_hit never expired (max dim %.2f after the beat)"
+            % (max(after_dims) if after_dims else -1))
+
+    # spotlight: centre pair FOCUS white at full, everyone else dipped.
+    prog = MOVER_PROGRAMS["line_wave"]()
+    ctx = Ctx(8)
+    prog.enter(ctx)
+    m_t0 = BASE_T + 0.5
+    mid_white = others_dipped = True
+    seen = 0
+    for t, _ in run(prog, ctx, 2.0,
+                    lambda now, t: frame(now, moment="spotlight",
+                                         moment_t0=m_t0)):
+        age = (BASE_T + t) - m_t0
+        if 0.5 * BEAT_S <= age < 4.0 * BEAT_S:
+            seen += 1
+            front = ctx.front()
+            centre = [front[3], front[4]]
+            if not all(h.color == "white" and h.dim >= 0.99 for h in centre):
+                mid_white = False
+            rest = [h for h in front if h not in centre]
+            if max(h.dim for h in rest) > 0.35:
+                others_dipped = False
+    g.check(seen > 10, "spotlight window never sampled")
+    g.check(mid_white, "spotlight centre pair not FOCUS white at full")
+    g.check(others_dipped, "spotlight did not dip the rest of the line")
+
+    # room_wave: the front line crests a half-bar BEFORE the floor line.
+    prog = MOVER_PROGRAMS["drift"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    m_t0 = BASE_T + 0.5
+    front_peak_t = floor_peak_t = None
+    front_max = floor_max = 0.0
+    for t, _ in run(prog, ctx, 5.0,
+                    lambda now, t: frame(now, moment="room_wave",
+                                         moment_t0=m_t0)):
+        fd = max(h.dim for h in ctx.front())
+        md = max(h.dim for h in ctx.floor())
+        if fd > front_max:
+            front_max, front_peak_t = fd, t
+        if md > floor_max:
+            floor_max, floor_peak_t = md, t
+    g.check(front_max > 0.9 and floor_max > 0.9,
+            "room_wave crest missing (front %.2f floor %.2f)"
+            % (front_max, floor_max))
+    if front_peak_t is not None and floor_peak_t is not None:
+        lag = floor_peak_t - front_peak_t
+        g.check(0.5 * BEAT_S < lag < 3.5 * BEAT_S,
+                "room_wave floor crest lag %.2fs - not travelling booth->back"
+                % lag)
+
+    # laser_statement: the laser takes its own 1-beat gap, then re-arrives.
+    cue = LASER_CUES["sky_fan"]()
+    las = make_laser()
+    lctx = Ctx(0, lasers=[las])
+    lctx.show = frame(BASE_T)
+    cue.enter(lctx)
+    m_t0 = BASE_T + 0.5
+    gap_dark = True
+    relit = False
+    for i in range(int(3.0 / DT)):
+        t = i * DT
+        lctx.now = BASE_T + t
+        lctx.show = frame(lctx.now, moment="laser_statement", moment_t0=m_t0)
+        cue.render(lctx)
+        age = (BASE_T + t) - m_t0
+        if 0.05 <= age < BEAT_S * 0.9 and las.ch[las.SWITCH] != 0:
+            gap_dark = False
+        if age > 1.2 * BEAT_S and las.ch[las.SWITCH] != 0:
+            relit = True
+    g.check(gap_dark, "laser_statement gap was not dark")
+    g.check(relit, "laser never re-arrived after its statement gap")
+
+
+def group_5_gasp(g: Group) -> None:
+    """The gasp: movers, lasers, triangle all dark on the same beat."""
+    m_t0 = BASE_T + 1.0
+    # Movers (line_wave, both lines lit before the gasp).
+    prog = MOVER_PROGRAMS["line_wave"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    lit_before = dark_inside = True
+    for t, _ in run(prog, ctx, 2.5,
+                    lambda now, t: frame(now, moment="gasp", moment_t0=m_t0)):
+        age = (BASE_T + t) - m_t0
+        peak = max(h.dim for h in ctx.heads)
+        if -0.5 < age < -0.1 and peak < 0.2:
+            lit_before = False
+        if 0.05 <= age < BEAT_S * 0.9 and peak > 0.0:
+            dark_inside = False
+    g.check(lit_before, "room was already dark before the gasp (bad harness)")
+    g.check(dark_inside, "movers not fully dark inside the gasp beat")
+
+    # Laser.
+    cue = LASER_CUES["beat_step"]()
+    las = make_laser()
+    lctx = Ctx(0, lasers=[las])
+    lctx.show = frame(BASE_T)
+    cue.enter(lctx)
+    dark = True
+    for i in range(int(2.5 / DT)):
+        t = i * DT
+        lctx.now = BASE_T + t
+        lctx.show = frame(lctx.now, moment="gasp", moment_t0=m_t0,
+                          phrase_pos=0.5)
+        cue.render(lctx)
+        age = (BASE_T + t) - m_t0
+        if 0.05 <= age < BEAT_S * 0.9 and las.ch[las.SWITCH] != 0:
+            dark = False
+    g.check(dark, "laser CH1 stayed up inside the gasp beat")
+
+    # Triangle: same beat, buffer fully black.
+    class StubWLED:
+        def set_pixels(self, buf): pass                     # noqa: E704
+        def set_all_segments_solid(self, cols): pass        # noqa: E704
+        def set_power(self, on): pass                       # noqa: E704
+    import time as _time
+    tri = TriangleRenderer(StubWLED(), cfg)
+    now = _time.perf_counter()
+    fr = frame(BASE_T, moment="gasp", moment_t0=now)   # age 0 -> inside
+    fr.bpm = BPM
+    tri.update(audio(), frame=fr)
+    g.check(int(tri._buf[0].max(initial=0, axis=None)) == 0,
+            "triangle not black inside the gasp beat")
+
+
+def group_6_ceremony(g: Group) -> None:
+    """Trench floor-strip and convergence, off bars_to_drop."""
+    # Trench: floor dims are exactly 0.5x at -12 bars, 0 by -8 (ceremony 3).
+    def floor_dims(btd: float) -> list:
+        prog = MOVER_PROGRAMS["line_wave"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        out = []
+        for t, _ in run(prog, ctx, 2.0,
+                        lambda now, t, b=btd: frame(now, bars_to_drop=b,
+                                                    drop_ceremony=3)):
+            if t > 1.0:
+                out.append([h.dim for h in ctx.floor()])
+        return out
+
+    base = floor_dims(-1.0)
+    half = floor_dims(12.0)
+    gone = floor_dims(8.0)
+    ok_half = all(abs(b * 0.5 - h) < 1e-6
+                  for rb, rh in zip(base, half) for b, h in zip(rb, rh))
+    g.check(ok_half, "trench at -12 bars is not an exact 0.5x floor strip")
+    g.check(all(d == 0.0 for row in gone for d in row),
+            "floor line not fully stripped by -8 bars")
+    g.check(any(d > 0.1 for row in base for d in row),
+            "baseline floor was dark (bad harness)")
+
+    # Convergence: by -0.5 bars the outer front head has glided to FOCUS.
+    prog = MOVER_PROGRAMS["line_wave"]()
+    ctx = Ctx(8)
+    prog.enter(ctx)
+    for t, _ in run(prog, ctx, 8.0,
+                    lambda now, t: frame(now, bars_to_drop=0.5,
+                                         drop_ceremony=2)):
+        pass
+    fp, ft = _focus(0, 8)
+    h0 = ctx.front()[0]
+    g.check(abs(h0.pan - fp) < 0.15 and abs(h0.tilt - ft) < 0.12,
+            "outer head did not converge on FOCUS: pan %.2f (want %.2f) "
+            "tilt %.2f (want %.2f)" % (h0.pan, fp, h0.tilt, ft))
+
+
+def group_7_budget(g: Group) -> None:
+    """dnb strobe budget (6 s/song) is metered locally in the sustain."""
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    early = late = 0.0
+    for t, _ in run(prog, ctx, 9.0,
+                    lambda now, t: frame(now, profile="dnb",
+                                         drop_phase="sustain", drop_env=0.8,
+                                         last_drop_t=BASE_T)):
+        s = sum(h.strobe for h in ctx.heads)
+        if t < 3.0:
+            early += s
+        elif t > 7.0:
+            late += s
+    g.check(early > 0.0, "dnb sustain chains never strobed at all")
+    g.check(late == 0.0,
+            "strobe budget not enforced: still strobing %.1f after 7 s of a "
+            "6 s/song budget" % late)
+    # And the default profile is unmetered (v2): no budget ever silences it.
+    prog2 = MOVER_PROGRAMS["drop_slam"]()
+    ctx2 = Ctx(8, 4)
+    prog2.enter(ctx2)
+    granted = 0.0
+    for t, _ in run(prog2, ctx2, 9.0,
+                    lambda now, t: frame(now, drop_phase="burst",
+                                         drop_env=0.9, last_drop_t=BASE_T)):
+        if t > 7.0:
+            granted += sum(h.strobe for h in ctx2.heads)
+    g.check(granted > 0.0,
+            "default profile got budget-limited - v2 behaviour forked")
+
+
+def main() -> int:
+    groups = [
+        (1, "profile modulation: dnb halftime clocks", group_1_halftime),
+        (2, "soft drop: no strobe, no white, no snap", group_2_soft_drop),
+        (3, "wub follower drives dimmer + laser size", group_3_wub),
+        (4, "moments render + expire", group_4_moments),
+        (5, "the gasp: all surfaces dark, same beat", group_5_gasp),
+        (6, "ceremony: trench strip + convergence", group_6_ceremony),
+        (7, "strobe budget metered per song", group_7_budget),
+    ]
+    ok = True
+    for num, title, fn in groups:
+        grp = Group(num, title)
+        try:
+            fn(grp)
+        except Exception as e:  # noqa: BLE001
+            grp.check(False, "raised: %r" % (e,))
+        ok = grp.report() and ok
+    print("RESULT: %s" % ("PASS" if ok else "FAIL"))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

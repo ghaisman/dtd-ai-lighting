@@ -14,9 +14,13 @@ from .note_fall import NoteFall
 from .jam import Jam
 from .stutter_pulse import StutterPulse
 from .auto_pilot import AutoPilot
+from .led_show import LedShow
 
 EFFECTS = {
     "auto_pilot": AutoPilot,
+    # v3 ceiling conductor (SONGBRAIN §4): the Director casts LED programs
+    # through it. DEFAULT_EFFECT stays auto_pilot until the wave-3 gate flips.
+    "show": LedShow,
     "beat_flash": BeatFlash,
     "freq_bars": FreqBars,
     "cascade": Cascade,

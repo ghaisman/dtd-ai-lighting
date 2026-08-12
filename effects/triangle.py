@@ -35,6 +35,37 @@ import numpy as np
 
 from .base import Effect, AudioState
 
+# ── Genre knobs the triangle consumes (SONGBRAIN 5) ───────────────────
+# show/profiles.py (team S3) is the authority once it lands; these name sets
+# are the R4 rank-2 fallback so the behaviour is correct before it exists.
+_SOFT_FALLBACK = ("house_melodic",)
+_WUB_FALLBACK = ("dnb", "dubstep_bass")
+
+
+def _drop_knobs(profile: str) -> tuple:
+    """(soft_drop, wub_follow) for a profile name."""
+    try:
+        from show.profiles import PROFILES          # lazy: S3's module
+        p = PROFILES.get(profile)
+        if p is not None:
+            return (bool(getattr(p, "soft_drop", profile in _SOFT_FALLBACK)),
+                    bool(getattr(p, "wub_follow", profile in _WUB_FALLBACK)))
+    except Exception:  # noqa: BLE001 — profiles are modulation, never safety
+        pass
+    return profile in _SOFT_FALLBACK, profile in _WUB_FALLBACK
+
+
+def _frame_beat_s(frame) -> float:
+    """One musical beat off the frame's grid, 0.5 s (~120 BPM) untrusted."""
+    try:
+        if bool(getattr(frame, "beat_reliable", False)):
+            bpm = float(getattr(frame, "bpm", 0.0) or 0.0)
+            if bpm > 0.0:
+                return 60.0 / bpm
+    except (TypeError, ValueError):
+        pass
+    return 0.5
+
 
 class TriangleRenderer(Effect):
     name = "triangle"
@@ -56,9 +87,12 @@ class TriangleRenderer(Effect):
         self._beat_color = (255, 255, 255)
         self._hue = 0.0
         # Palette hue memo: one name -> one hue, so the per-frame path is a
-        # dict compare instead of an import + colour conversion.
+        # dict compare instead of an import + colour conversion. The accent
+        # rides the same memo (v3 soft-drop bloom / moment pops paint in it).
         self._pal_name: str | None = None
         self._pal_hue: float | None = None
+        self._pal_accent: tuple | None = None
+        self._wub_seen_t = -1e9      # last time frame.wub was live (sustain)
         # The triangle's own send-ahead: ceiling transport plus the 30.4 ms
         # WS2812 shift time of 1014 pixels on one data line, plus the send
         # skew against the ceiling (R1). Config knob, bench-calibrated.
@@ -74,6 +108,7 @@ class TriangleRenderer(Effect):
         if name == self._pal_name:
             return self._pal_hue
         hue = None
+        accent = None
         try:
             from show.palettes import PALETTES     # lazy: optional layer
             p = PALETTES.get(name)
@@ -81,10 +116,21 @@ class TriangleRenderer(Effect):
                 r, g, b = p.led_gradient(0.5)
                 hue = float(colorsys.rgb_to_hsv(r / 255.0, g / 255.0,
                                                 b / 255.0)[0])
+                a = getattr(p, "accent", None)
+                if a is not None and len(a) == 3:
+                    accent = (float(a[0]), float(a[1]), float(a[2]))
         except Exception:  # noqa: BLE001 - colour is decoration, never fatal
             hue = None
-        self._pal_name, self._pal_hue = name, hue
+            accent = None
+        self._pal_name, self._pal_hue, self._pal_accent = name, hue, accent
         return hue
+
+    def _accent_rgb(self, frame) -> tuple:
+        """The palette's accent (hit colour), memoised with the hue; the
+        latched beat colour when no palette resolves."""
+        self._palette_hue(frame)                   # refresh the memo
+        return self._pal_accent if self._pal_accent is not None \
+            else tuple(float(c) for c in self._beat_color)
 
     def on_enter(self) -> None:
         # Blank the triangle (segment 0 on its own controller).
@@ -160,9 +206,21 @@ class TriangleRenderer(Effect):
         # movers and the lasers come down together. Without one, the private
         # DROP_BURST_S timer (unchanged legacy behaviour).
         if frame is not None:
-            if str(getattr(frame, "drop_phase", "none")) in ("hit", "burst"):
+            phase = str(getattr(frame, "drop_phase", "none"))
+            profile = str(getattr(frame, "profile", "default") or "default")
+            soft, wub_follow = _drop_knobs(profile)
+            if phase in ("hit", "burst"):
                 drop_age = max(0.0, now - float(getattr(frame, "last_drop_t", 0.0)))
                 k = float(np.clip(getattr(frame, "drop_env", 1.0), 0.0, 1.0))
+                if soft:
+                    # SOFT DROP (SONGBRAIN 5.3, house_melodic): no white
+                    # strobe — the triangle BLOOMS to the palette accent over
+                    # a bar, in step with the movers' canopy glide.
+                    bar = 4.0 * _frame_beat_s(frame)
+                    t = min(1.0, drop_age / bar)
+                    bloom = t * t * (3.0 - 2.0 * t)
+                    strip += (np.array(self._accent_rgb(frame),
+                                       dtype=np.float32) * (0.7 * k * bloom))
                 # Gate phase from the WALL CLOCK, not from a per-frame counter
                 # parity. The legacy `int(age*40) % 2` is a 20 Hz square, and
                 # the EffectRunner's wled_builtin cadence is exactly 20 fps, so
@@ -172,8 +230,25 @@ class TriangleRenderer(Effect):
                 # the drop landed. 8 Hz read off the timestamp (the same form
                 # the laser gate-strobe uses) reads as a strobe at 20, 50 or
                 # 72 fps alike, and stays under the 10 Hz house rule.
-                if ((drop_age * 8.0) % 1.0) < 0.5:
+                elif ((drop_age * 8.0) % 1.0) < 0.5:
                     strip += 255.0 * k
+            elif phase == "sustain":
+                # SUSTAIN plateau (SONGBRAIN 5.4): the drop is a SECTION.
+                # dnb/dubstep ride the wub follower — frame.wub, the 40-120 Hz
+                # envelope at the wub rate — so the triangle breathes with the
+                # mover dimmers and the laser size; other profiles hold a
+                # steady accent plateau on the room envelope.
+                k = float(np.clip(getattr(frame, "drop_env", 0.0), 0.0, 1.0))
+                wub = float(np.clip(getattr(frame, "wub", 0.0), 0.0, 1.0))
+                acc = np.array(self._accent_rgb(frame), dtype=np.float32)
+                # Latched: ride through the wub's own zero crossings, hand
+                # back within a second if the field stops being published.
+                if wub > 0.0:
+                    self._wub_seen_t = now
+                if wub_follow and (now - self._wub_seen_t) < 1.0:
+                    strip += acc * (0.15 + 0.85 * wub) * 0.9
+                else:
+                    strip += acc * (0.55 * k)
         elif state.last_drop_t > 0.0:
             drop_age = now - state.last_drop_t
             if 0.0 <= drop_age < self.DROP_BURST_S:
@@ -182,5 +257,54 @@ class TriangleRenderer(Effect):
                 if int(drop_age * 40.0) % 2 == 0:
                     strip += 255.0 * k
 
+        # ── v3 room grammar (SONGBRAIN 5): ceremony + moments, dark last ──
+        # Everything below is a no-op while the Director publishes nothing
+        # (all fields at their frozen defaults) — the v2 fallback doctrine.
+        if frame is not None:
+            strip = self._room_overlays(frame, strip, now)
+
         self._buf[0] = np.clip(strip, 0, 255).astype(np.uint8)
         self.wled.set_pixels(self._buf)
+
+    # ── Ceremony + moment overlays (SONGBRAIN 5.3 / 5.5) ─────────────────
+    def _room_overlays(self, frame, strip, now: float):
+        """The triangle's voice in the room-wide gestures. Layered OVER the
+        running look off the shared clocks (bars_to_drop, moment_t0), and the
+        gasp's darkness always wins — it is the last word here."""
+        beat = _frame_beat_s(frame)
+
+        # −1 bar: room-wide unison blinks with the movers (ceremony >= 1).
+        try:
+            btd = float(getattr(frame, "bars_to_drop", -1.0))
+        except (TypeError, ValueError):
+            btd = -1.0
+        blink_bars = float(getattr(self.cfg, "CEREMONY_BLINK_BARS", 1.0))
+        if (int(getattr(frame, "drop_ceremony", 0) or 0) >= 1
+                and 0.0 <= btd <= blink_bars
+                and self._last_beat_t > 0.0
+                and (now - self._last_beat_t) < 0.12):
+            strip[:] = 255.0                      # the blink: full white, all
+
+        moment = str(getattr(frame, "moment", "") or "")
+        if not moment:
+            return strip
+        t0 = float(getattr(frame, "moment_t0", 0.0) or 0.0)
+        age = now - t0 if t0 > 0.0 else -1.0
+        bar = 4.0 * beat
+        if moment == "room_wave" and 0.0 <= age < 0.5 * beat:
+            # The wavefront STARTS here: triangle flash, then ceiling rows,
+            # front line, floor line, laser pop (R4 3d — the depth axis).
+            strip += np.array(self._accent_rgb(frame), dtype=np.float32)
+        elif moment == "unison_hit" and 0.0 <= age < beat:
+            strip += np.array(self._accent_rgb(frame),
+                              dtype=np.float32) * 0.8
+        elif moment == "spotlight" and 0.0 <= age < 2.0 * bar:
+            strip *= 0.2                          # the room dips for the voice
+        elif moment == "heartbeat" and 0.0 <= age < 2.0 * bar:
+            ph = (age % (2.0 * beat)) / (2.0 * beat)
+            strip *= 0.35 + 0.65 * float(np.exp(-4.0 * ph))
+        elif moment == "laser_statement" and 0.0 <= age < 2.0 * beat:
+            strip *= 0.55                         # hold: the laser arrives
+        elif moment == "gasp" and 0.0 <= age < beat:
+            strip[:] = 0.0                        # THE GASP — darkness wins
+        return strip

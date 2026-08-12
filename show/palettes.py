@@ -123,6 +123,59 @@ _PALETTES = (
         mover_color="green",
         laser_color=LASER_GREEN, laser_color_flow=FLOW_STATIC,
     ),
+    # ── v3 additions (SONGBRAIN §5 / R4 rank 5) ───────────────────────
+    # Five more palettes so the genre families (show/profiles.py) have a
+    # voice of their own. Every mover_color below is a CALIBRATED booth-wheel
+    # slot (cfg.MH_COLORS — 8 slots, no pink-distinct-from-magenta, no UV);
+    # two-tone reads come from the LED anchors and odd/even splits, never the
+    # wheel. MID_COLORS is still a guess table and the laser 2-SEG pairings
+    # are UNVERIFIED-UNTIL-BENCH (which two hardware colours a segment bank
+    # pairs is not in the manual) — flagged per-palette below; re-check after
+    # the laser_test.py / dmx_calibrate bench sessions.
+    Palette(
+        # party_pop's sugar rush: hot pink into gold into near-white.
+        name="candy", label="Candy",
+        anchors=((255, 24, 128), (255, 168, 40), (255, 236, 214)),
+        accent=(255, 214, 235),
+        mover_color="magenta",       # calibrated slot; the wheel has no pink
+        laser_color=LASER_PINK, laser_color_flow=FLOW_STATIC,
+    ),
+    Palette(
+        # house_melodic's northern sky: teal through violet to a rose edge.
+        name="aurora", label="Aurora",
+        anchors=((0, 175, 150), (110, 60, 205), (235, 105, 150)),
+        accent=(160, 255, 220),
+        mover_color="cyan",
+        # UNVERIFIED-UNTIL-BENCH: 2-seg bank pairing unknown on hardware —
+        # if the bench shows a clashing pair, fall back to LASER_CYAN/static.
+        laser_color=LASER_2SEG_COOL, laser_color_flow=FLOW_SLOW,
+    ),
+    Palette(
+        # the RUFUS live look: deep amber and rose sinking into smoke.
+        name="ember", label="Ember",
+        anchors=((188, 62, 8), (235, 92, 84), (96, 58, 72)),
+        accent=(255, 168, 96),
+        mover_color="orange",
+        # UNVERIFIED-UNTIL-BENCH: 2-seg warm pairing unknown on hardware —
+        # if the bench shows a clashing pair, fall back to LASER_RED/static.
+        laser_color=LASER_2SEG_WARM, laser_color_flow=FLOW_SLOW,
+    ),
+    Palette(
+        # dubstep_bass acid: poisonous green with a magenta bite.
+        name="toxic", label="Toxic",
+        anchors=((70, 220, 16), (178, 255, 0), (196, 24, 178)),
+        accent=(208, 255, 64),
+        mover_color="green",
+        laser_color=LASER_GREEN, laser_color_flow=FLOW_STATIC,
+    ),
+    Palette(
+        # dubstep_bass cold: electric blue arcing to white.
+        name="voltage", label="Voltage",
+        anchors=((0, 56, 255), (72, 156, 255), (214, 238, 255)),
+        accent=(240, 250, 255),
+        mover_color="blue",
+        laser_color=LASER_BLUE, laser_color_flow=FLOW_STATIC,
+    ),
 )
 
 PALETTES: dict[str, Palette] = {p.name: p for p in _PALETTES}

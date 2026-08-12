@@ -78,6 +78,13 @@ class AudioState:
     pulse_level: float = 0.0      # 0..1 strength of that pulse
     pulse_rate: float = 0.0       # recent pulses/sec (high during stutters)
 
+    # Wub follower (SONGBRAIN 3): 40-120 Hz envelope against its own rolling
+    # peak (fast attack), plus an LFO-rate estimate of that envelope's wobble.
+    # The dubstep signature: during a drop sustain the ceiling brightness /
+    # mover dimmer / laser size ride `wub` at the wub rate (profile-gated).
+    wub: float = 0.0              # 0..1 low-band envelope, ~30 ms smoothing
+    wub_rate_hz: float = 0.0      # estimated envelope LFO rate (0 = none)
+
     # Manual performance pads (jam mode): perf_counter of each pad's last hit
     pad_last_t: np.ndarray = field(default_factory=lambda: np.zeros(8))
 
@@ -132,6 +139,8 @@ class AudioState:
             last_pulse_t=self.last_pulse_t,
             pulse_level=self.pulse_level,
             pulse_rate=self.pulse_rate,
+            wub=self.wub,
+            wub_rate_hz=self.wub_rate_hz,
             pad_last_t=self.pad_last_t.copy(),
             energy_low=self.energy_low,
             energy_mid=self.energy_mid,
