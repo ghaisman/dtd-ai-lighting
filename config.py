@@ -366,7 +366,7 @@ MH_PAN_TILT_SWAP = False         # set True only if the fixture physically moves
 # Full range = 0.0/1.0. Find these in dmx_calibrate.py: move with p/t, then
 # pmin/pmax/tmin/tmax to record the edges; 'q' prints the values to paste.
 MH_PAN_MIN = 0.0
-MH_PAN_MAX = 1.0
+MH_PAN_MAX = 0.655
 MH_TILT_MIN = 0.0
 MH_TILT_MAX = 1.0
 MH_STROBE_MIN = 20               # ch7 value where the fixture's strobe begins
