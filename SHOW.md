@@ -1,8 +1,9 @@
 # SHOW.md — running the coordinated light show
 
 The operator manual for the **Conductor**: one director that drives the ceiling
-LEDs, the booth triangle, the eight moving heads and the two lasers from the
-same musical clock, so the whole room hits together. The design contract is
+LEDs, the booth triangle, the twelve moving heads — two lines: 8 beams over the
+booth, 4 middle heads over the dancefloor — and the two lasers from the same
+musical clock, so the whole room hits together. The design contract is
 [SHOW_ARCHITECTURE.md](SHOW_ARCHITECTURE.md); the DMX patch and the moving-head
 cue list are in [DMX.md](DMX.md). This file is the one you read before a gig.
 
@@ -28,9 +29,15 @@ cue list are in [DMX.md](DMX.md). This file is the one you read before a gig.
    ┌────────┼─────────────┬───────────────┬──────────────┐
    │        │             │               │              │
  EffectRunner   TriangleRenderer      DMXShow 40 Hz   Dashboard
- 8x200 ceiling   1014-LED triangle    8 movers +      WS 30 Hz
+ 8x200 ceiling   1014-LED triangle    12 movers +     WS 30 Hz
  LEDs, 50/72 Hz  (palette + drop)     2 lasers        + REST
 ```
+
+The twelve movers are TWO different fixtures in two lines: the **front line**
+(8× 120 W beam, 12-ch, over the booth) and the **floor line** (4× 11-ch middle
+heads over the dancefloor, `mid1` leftmost from the DJ's view). Every auto
+program speaks in two voices — front leads, floor answers (CHOREOGRAPHY.md
+section 6) — and the same program runs fine with the floor line unpatched.
 
 Everything downstream reads the **same** ShowFrame, so a drop is one moment in
 the room rather than four renderers each guessing. Consumers detect events from
@@ -180,6 +187,23 @@ phrase, geometry only, with a 1-beat dark gap at every statement change. If a
 mover looks "still", that is the design, not a fault — v1's beat-rate wiggle
 is gone.
 
+**What the floor line adds** (CHOREOGRAPHY.md section 6 — front leads, floor
+answers): in `drift` it echoes the front wall's breathing at 0.6, half a bar
+late; in `line_wave` the per-bar dimmer wave keeps travelling past head 8 and
+crosses the floor line — one wavefront through the whole room; in `crossover`
+the floor holds its X opposite the front's and snaps to the new opposite one
+bar after the front flips; in `phrase_fan` it closes as the front opens
+(breathing room), dim echoed at 0.7; in `center_bloom` the per-beat bloom
+radiates front-centre → front-edges → floor line; in `build_rise` both lines
+converge on a point above the dancefloor and rise together, floor 10 % behind,
+with the final-bar blinks in unison on ALL twelve; `drop_slam`'s hit is the
+**crossing canopy** — the floor tilts back toward the booth so the beams cross
+overhead in an X, all white, perfectly still — the burst strobe-chases the
+whole front line against the whole floor line, and the tail runs per-beat
+depth chases; `breakdown_drift` is the floor's solo, front dark. With no
+middle heads patched every floor layer is a clean no-op and the front voice
+renders exactly as before.
+
 ### The drop envelope
 
 One envelope for the whole room, from `DROP_HIT_S` / `DROP_BURST_S` /
@@ -205,7 +229,9 @@ palette name turns the entire room. Defined in `show/palettes.py`.
 
 ---
 
-## 5. Lasers: one-time setup
+## 5. One-time panel setup: lasers + middle heads
+
+### 5.1 Lasers
 
 Two WZYBUTA ZQ03251 (UKING OEM) units, left and right of the booth.
 
@@ -218,10 +244,35 @@ Two WZYBUTA ZQ03251 (UKING OEM) units, left and right of the booth.
 
 16-channel mode is not optional — every other personality has a different
 channel map and the safety clamps would land on the wrong channels. The
-addresses sit clear of the movers (300-395) and the reserved middle heads
-(400-443). They are already in `config.py` as `DMX_LASERS`; the right unit is
-patched `mirror=True`, which inverts X position and rotation direction inside
-the fixture so a cue writes one set of values and the room reads symmetric.
+addresses sit clear of the movers (300-395) and the middle heads (400-443).
+They are already in `config.py` as `DMX_LASERS`; the right unit is patched
+`mirror=True`, which inverts X position and rotation direction inside the
+fixture so a cue writes one set of values and the room reads symmetric.
+
+### 5.2 Middle heads (the floor line)
+
+Four 11-channel heads hung as a second line over the dancefloor, parallel to
+and deeper than the booth line. **On each unit's panel:**
+
+| Head | Mode | Address | Position |
+|---|---|---|---|
+| `mid1` | `CHnd = 11CH` | `Addr d400` | leftmost, from the DJ's view |
+| `mid2` | `CHnd = 11CH` | `Addr d411` | |
+| `mid3` | `CHnd = 11CH` | `Addr d422` | |
+| `mid4` | `CHnd = 11CH` | `Addr d433` | rightmost |
+
+11-channel mode is not optional either — a 13CH personality exists (pan/tilt
+fine) and would shift every channel the software writes. Hang order matters:
+`mid1` must be the LEFTMOST head seen from the booth, or every fan, wave and
+ripple on the floor line reads backwards against the front line's. If a head
+is mounted mirror-image, set `MID_PAN_INVERT` / `MID_TILT_INVERT` in config
+instead of re-hanging it.
+
+Two channels on this model are booby traps and are **pinned in software** —
+CH10 at ≥ 60 hands the head to its internal auto/sound shows, CH11 at ≥ 250
+held ~5 s factory-resets it. `MidMovingHead` pins both to 0 at blit time, so
+no cue, scene or raw poke can reach them; the one deliberate exception is
+`dmx_calibrate`'s type-YES `fixreset` bench command.
 
 Physical aim: both units above head height, pointed at a wall or the ceiling,
 nothing reflective downrange. The safe band (section 7) constrains the beam
@@ -230,7 +281,7 @@ at the dance floor.
 
 ---
 
-## 6. Calibration — two bench sessions
+## 6. Calibration — three bench sessions
 
 Both tools stream Art-Net themselves, so **stop `soundserver.py` and close
 QLC+ first**.
@@ -300,6 +351,43 @@ Other useful commands: `sel l|r|both`, `on` / `off`, `color`, `group`, `size`,
 poke (the blit gate still clamps CH1 / CH11 / CH14), `show` to compare set vs
 actually-sent values, `q` to park dark and exit.
 
+### 6.3 Middle heads — `dmx_calibrate.py` again, on the floor line
+
+Same tool as 6.1; select a middle head and it follows that fixture's profile:
+
+```
+f mid1
+```
+
+From there the prompts change with the model — 8-bit pan/tilt (`p+`/`t+`
+default to exactly one DMX step, and every pan/tilt print shows the raw byte
+so you record arc limits ON a step, not between two), colour range 0-139,
+gobo 0-127, and two commands the booth heads don't have: `focus <0-255>`
+(hunt the sharp beam — the value you stop on prints as `MID_FOCUS_DEFAULT`)
+and the type-YES `fixreset` (CH11 = 255 held 6 s — the ONLY path past the
+fixture's CH10/CH11 pins, for a locked-up head on the bench).
+
+**Everything MID_\* in config is a GUESS until this session happens.** Unlike
+`MH_COLORS` — which is calibrated on the real booth wheels and must NOT be
+re-tagged — `MID_COLORS` and `MID_GOBOS` shipped as evenly-spaced placeholders
+with white *assumed* to be the open slot at 0: "green" may well be pink on the
+real wheel. The session:
+
+1. `f mid1`, then `csweep` (it runs 0→139 on a mid head) and `c <v>` +
+   `tag <name>` each colour you can see; `g` / `gtag` for gobos.
+2. Move with `p` / `t` / the one-step nudges and record `pmin` `pmax` `tmin`
+   `tmax` — the floor line has its own arc (`MID_PAN_MIN..MID_TILT_MAX`),
+   currently 0..1 = the full uncalibrated sweep.
+3. `s <v>` to find where ch5's strobe actually starts (the chart documents no
+   bands) — the value you leave it on prints as `MID_STROBE_MIN`.
+4. `focus` until sharp; `q`.
+
+Quitting prints a paste-ready `MID_*` block (`MID_COLORS`, `MID_GOBOS`, the
+arc, `MID_STROBE_MIN`, `MID_FOCUS_DEFAULT`) alongside the usual `MH_*` block —
+paste it over the guesses in `config.py`. A session that touched both lines
+prints both blocks; tags always land in the block of the line you had
+selected.
+
 ---
 
 ## 7. The safety model
@@ -329,6 +417,12 @@ be able to point a laser at a person.
   frame (`MH_MAX_SLEW_PER_S`), applies the grand master to the dimmer, and
   zeroes dimmer + strobe under blackout. Programs may set `head.snap` for one
   frame to bypass the slew clamp (drop hits are supposed to slam).
+* Middle heads (`MidMovingHead`): CH10 (auto mode) and CH11 (reset) are pinned
+  to 0 at blit time — a raw poke of 255 never reaches the wire — and the
+  colour byte is clamped ≤ 139 / gobo ≤ 127 both in the setters and again on
+  the way out, so the fixture's own colour-cycle and pattern-cycle bands are
+  unreachable. The only path past the pins is `dmx_calibrate`'s confirmed
+  `fixreset`, which writes the universe buffer after blit, on the bench.
 * PANIC disarms the lasers as well as latching the blackout, and RESUME does
   not re-arm them.
 
@@ -336,8 +430,11 @@ be able to point a laser at a person.
 
 `LASER_Y_MIN` / `LASER_Y_MAX` / `LASER_Y_INVERT` (the safe band — bench-measure
 them, section 6.2), `LASER_XFLIP_MIN/MAX`, `LASER_STROBE_MAX_HZ` (may only
-slow the gate down), `MH_MAX_SLEW_PER_S`, `MH_PAN_MIN/MAX`, `MH_TILT_MIN/MAX`,
-`GRAND_MASTER_DEFAULT`, `LASER_ARM_ON_START` (leave it `False`).
+slow the gate down), `MH_MAX_SLEW_PER_S` (one budget for both mover lines),
+`MH_PAN_MIN/MAX`, `MH_TILT_MIN/MAX` and their `MID_*` equivalents for the
+floor line, `GRAND_MASTER_DEFAULT`, `LASER_ARM_ON_START` (leave it `False`).
+The mid heads' colour/gobo/CH10/CH11 ceilings are NOT config — they live in
+the fixture class, like the laser speed cap, so a typo cannot raise them.
 
 ### Known gap
 
@@ -359,12 +456,17 @@ silence), drives the Director and the full DMXShow render path with a fake
 Art-Net link, and audits the bytes that would have gone on the wire: every
 laser band and speed ceiling, the emission gate under every cue and every gate
 condition, mover byte range / slew / blackout / panic, the drop envelope, all
-56 look x program and 49 look x cue combinations, the phrase clock, and the
+56 look x program and 49 look x cue combinations, the phrase clock, the
 CHOREOGRAPHY.md motion-realism gate (lit motion never clipped, fast moves dark
-or snapping, travel floors, no laser anim groups or built-in dynamics). Eight
-PASS lines and exit 0, or it tells you which invariant broke. Run it after
-touching anything in `show/`, `dmx/` or the config block — it takes ~3 seconds
-and no hardware.
+or snapping, travel floors, no laser anim groups or built-in dynamics), and
+the second line's own gate (group 9: CH10/CH11 pins vs hostile pokes, the
+colour/gobo clamps, the inverted prism band, focus, arc mapping and the floor
+line's slew discipline, across every program x drop phase). Groups 1-8 run
+TWICE — once on the live 12-head patch, once on a booth-only 8-head patch, so
+an unpatched floor line is proven to no-op cleanly. Seventeen PASS lines and
+exit 0, or it tells you which invariant broke. Run it after touching anything
+in `show/`, `dmx/` or the config block — it takes ~12 seconds and no
+hardware.
 
 ---
 

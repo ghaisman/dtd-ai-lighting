@@ -1,28 +1,49 @@
 """
-dmx.fixtures — the moving-head fixture model + patch/zone loading.
+dmx.fixtures — the moving-head fixture models + patch/zone loading.
 
 MovingHead encodes the 120W beam's 12-channel map and exposes a clean,
 normalized API for scenes (pan/tilt in 0..1, dimmer 0..1, colour by name,
 strobe rate 0..1). Each fixture owns its 12 DMX bytes; render() blits them
 into the right universe buffer at its start address.
 
+MidMovingHead is the second line over the dancefloor: a DIFFERENT model in
+11-channel mode (SHOW_ARCHITECTURE.md 0.2) with the SAME public API, so one
+program drives both lines and nothing above this file has to know which line
+it is talking to. Everything that differs — 8-bit pan/tilt, a focus channel,
+an inverted prism-rotation band, and the two channels that would hand the
+fixture to itself — is contained in that class.
+
 Two things belong to the fixture and NOT to the cues, so no scene can get them
 wrong: finalize() (run once per frame after render, before blit) slew-limits
 pan/tilt against what we actually sent last frame — a cue change or a program
 switch glides instead of slamming the gearbox — then applies the show-wide
 grand master and honours blackout. A program that genuinely wants to slam sets
-head.snap for that frame; finalize clears it.
+head.snap for that frame; finalize clears it. The middle heads add a third:
+the hazard channels are clamped/pinned in the fixture, not remembered in cues.
 """
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass, field
 
 import config as cfg
 
+log = logging.getLogger("fixtures")
+
+
+def _cfg(name: str, default):
+    """The MID_* keys arrived with the middle heads' chart — never explode on
+    a config.py that predates them."""
+    return getattr(cfg, name, default)
+
 
 def _clip01(v: float) -> float:
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else v
+
+
+def _clip8(v) -> int:
+    return 0 if v < 0 else 255 if v > 255 else int(v)
 
 
 def _toward(cur: int, target: int, max_delta: float) -> int:
@@ -212,12 +233,264 @@ class MovingHead:
         buf[start:end] = out[:end - start]
 
 
-def load_moving_heads() -> list[MovingHead]:
-    """Build the fixture list from the config patch table."""
+@dataclass
+class MidMovingHead:
+    """The 4 middle heads — the second line over the dancefloor, 11-ch mode.
+
+    A different model from the booth beams (SHOW_ARCHITECTURE.md 0.2): pan and
+    tilt are 8-bit on CH1/CH2, there is a focus channel the booth heads do not
+    have, the prism's rotation band runs backwards, and two channels can take
+    the fixture away from us entirely.
+
+    The public API is deliberately identical to MovingHead's — set_pan/set_tilt/
+    set_dimmer/set_strobe/set_color/set_gobo/set_prism/reset_defaults/finalize/
+    blit plus `snap` — because CHOREOGRAPHY.md 6 asks the same program to speak
+    to both lines. A cue never learns which line it is driving; it asks for 0..1
+    and this class decides what that means on this fixture.
+
+    The hazards are structural, not conventions: colour is clamped to the 0-139
+    slot band (140+ is the fixture's own colour-cycle), gobo to 0-127 (129+ is
+    its pattern-cycle), and CH10/CH11 are pinned at blit time — see blit().
+    """
+    name: str
+    universe: int
+    addr: int                     # 1-based DMX start channel
+    zone: str
+    ch: list = field(default_factory=lambda: [0] * _cfg("MID_CHANNELS", 11))
+
+    # Same one-frame slam bypass as MovingHead; finalize() clears it.
+    snap: bool = False
+    # Slew memory in this fixture's 8-bit units. Outside reset_defaults() for
+    # the same reason as the booth head's: it describes where the head
+    # physically is, not what a scene is asking for.
+    _last_pan: int | None = field(default=None, repr=False)
+    _last_tilt: int | None = field(default=None, repr=False)
+
+    # ── Channel indices (0-based within this fixture) ─────────────────
+    PAN, TILT, SPEED, DIMMER, STROBE = 0, 1, 2, 3, 4
+    COLOR, GOBO, PRISM, FOCUS, AUTO, RESET = 5, 6, 7, 8, 9, 10
+
+    # Hazard ceilings from the manufacturer chart. Hard-coded rather than
+    # config, exactly like the laser's speed cap: config may not raise a limit
+    # whose whole job is to keep the fixture out of its own auto modes.
+    COLOR_MAX = 139               # 140-255 = auto colour-cycle
+    GOBO_MAX = 127                # 129-255 = auto pattern-cycle (128 is the
+                                  #   last fixed slot; we stop one below it)
+
+    def reset_defaults(self) -> None:
+        """Blackout + sane control channels (called each frame before a scene)."""
+        for i in range(int(_cfg("MID_CHANNELS", 11))):
+            self.ch[i] = 0
+        self.ch[self.SPEED] = int(_cfg("MID_SPEED", 0))
+        # CH9 is not a "leave it at zero" channel — 0 is a real focus position,
+        # so every frame starts from the configured default. A cue or the
+        # calibrator may still override it for this frame via set_focus().
+        self.set_focus(_cfg("MID_FOCUS_DEFAULT", 128))
+        # pan/tilt default to centre so an unset scene doesn't slam to a corner
+        self.set_pan(0.5)
+        self.set_tilt(0.5)
+
+    # ── Movement (8-bit, CH1/CH2) ─────────────────────────────────────
+    def _write8(self, chan: int, frac: float) -> None:
+        self.ch[chan] = int(_clip01(frac) * 255)
+
+    def set_pan_raw(self, frac: float) -> None:
+        """Raw mechanical position 0..1 (full sweep). For calibration only —
+        bypasses invert + usable-range mapping."""
+        self._write8(self.PAN, frac)
+
+    def set_tilt_raw(self, frac: float) -> None:
+        self._write8(self.TILT, frac)
+
+    def set_pan(self, v: float) -> None:
+        """Scene-facing: 0..1 maps into the calibrated [MID_PAN_MIN, MAX] arc,
+        with optional inversion. Same contract as the booth head — the floor
+        line's arc is simply its own."""
+        if _cfg("MID_PAN_INVERT", False):
+            v = 1.0 - v
+        lo, hi = _cfg("MID_PAN_MIN", 0.0), _cfg("MID_PAN_MAX", 1.0)
+        self._write8(self.PAN, lo + _clip01(v) * (hi - lo))
+
+    def set_tilt(self, v: float) -> None:
+        if _cfg("MID_TILT_INVERT", False):
+            v = 1.0 - v
+        lo, hi = _cfg("MID_TILT_MIN", 0.0), _cfg("MID_TILT_MAX", 1.0)
+        self._write8(self.TILT, lo + _clip01(v) * (hi - lo))
+
+    def set_speed(self, v: int) -> None:
+        self.ch[self.SPEED] = _clip8(v)
+
+    # ── Intensity ─────────────────────────────────────────────────────
+    def set_dimmer(self, level: float) -> None:
+        self.ch[self.DIMMER] = int(_clip01(level) * 255)
+
+    def set_strobe(self, rate: float) -> None:
+        """rate 0 = open (steady), 0<rate<=1 = slow→fast strobe on ch5.
+        The chart documents no bands, so MID_STROBE_MIN is a guess until a
+        dmx_calibrate session finds the onset — the mapping is the booth
+        head's so a cue's rate means the same thing on both lines."""
+        if rate <= 0.0:
+            self.ch[self.STROBE] = 0
+        else:
+            lo = int(_cfg("MID_STROBE_MIN", 20))
+            self.ch[self.STROBE] = int(lo + _clip01(rate) * (255 - lo))
+
+    # ── Colour / gobo / prism / focus (wheels) ────────────────────────
+    def set_color(self, name_or_val) -> None:
+        """Colour wheel (CH6). 140+ is the fixture's OWN colour-cycle program:
+        it would start changing colour on its own clock, against the palette
+        the whole room agreed on. Clamped here so no cue — and no raw value
+        handed in by a bench tool — can reach it."""
+        if isinstance(name_or_val, str):
+            val = _cfg("MID_COLORS", {}).get(name_or_val, 0)
+        else:
+            val = int(name_or_val)
+        self.ch[self.COLOR] = max(0, min(self.COLOR_MAX, val))
+
+    def set_gobo(self, name_or_val) -> None:
+        """Gobo wheel (CH7). 129+ is the auto pattern-cycle; same reasoning."""
+        if isinstance(name_or_val, str):
+            val = _cfg("MID_GOBOS", {}).get(name_or_val, 0)
+        else:
+            val = int(name_or_val)
+        self.ch[self.GOBO] = max(0, min(self.GOBO_MAX, val))
+
+    def set_prism(self, on: bool = False, rotate: float = 0.0) -> None:
+        # CH8: 0-99 off, 100-127 static on, 128-255 rotation — but on THIS
+        # model the rotation band runs 128 = fastest -> 255 = slowest, the
+        # inverse of the booth head's. The shared API keeps its meaning
+        # (rotate 0..1 = slow -> fast), so the byte is flipped right here:
+        # byte = 255 - rotate*127. One cue asking both lines for 0.8 gets the
+        # same spin on both.
+        if not on:
+            self.ch[self.PRISM] = 0
+        elif rotate <= 0.0:
+            self.ch[self.PRISM] = 110
+        else:
+            self.ch[self.PRISM] = int(255 - _clip01(rotate) * 127)
+
+    def set_focus(self, v) -> None:
+        """CH9 — no booth-head equivalent. reset_defaults() writes
+        MID_FOCUS_DEFAULT every frame; this is the override (the calibrator
+        hunts the sharp value with it)."""
+        self.ch[self.FOCUS] = _clip8(v)
+
+    # ── Frame finalize (slew limit + grand master + blackout) ─────────
+    @staticmethod
+    def _arc_raw(lo: float, hi: float) -> float:
+        """Width of the calibrated arc in raw 8-bit units. A degenerate arc
+        (MIN == MAX, i.e. uncalibrated) falls back to the full sweep so the
+        slew budget still means something for raw/calibration writes."""
+        span = abs(float(hi) - float(lo))
+        return (span if span > 1e-6 else 1.0) * 255.0
+
+    def finalize(self, dt: float, master: float = 1.0,
+                 blackout: bool = False) -> None:
+        """Identical discipline to MovingHead.finalize(), in 8-bit units.
+
+        MH_MAX_SLEW_PER_S is deliberately the ONE budget for the whole rig:
+        both lines travel at the same fraction-of-arc per second, so a gesture
+        that crosses from the booth line to the floor line arrives at the speed
+        it was authored at instead of racing ahead on whichever fixture has the
+        coarser resolution. `snap` opts this frame out and is always cleared.
+        """
+        # Clamped on the way in as well as out: the slew memory has to be what
+        # the wire will actually carry, or one out-of-range poke would leave
+        # the clamp walking back from a position the head never went to.
+        pan, tilt = _clip8(self.ch[self.PAN]), _clip8(self.ch[self.TILT])
+
+        if self._last_pan is None or self._last_tilt is None:
+            pass                        # first frame: adopt wherever we point
+        elif not self.snap:
+            budget = (max(0.0, min(0.25, float(dt)))
+                      * float(_cfg("MH_MAX_SLEW_PER_S", 1.4)))
+            pan = _clip8(_toward(
+                self._last_pan, pan,
+                budget * self._arc_raw(_cfg("MID_PAN_MIN", 0.0),
+                                       _cfg("MID_PAN_MAX", 1.0))))
+            tilt = _clip8(_toward(
+                self._last_tilt, tilt,
+                budget * self._arc_raw(_cfg("MID_TILT_MIN", 0.0),
+                                       _cfg("MID_TILT_MAX", 1.0))))
+            self.ch[self.PAN], self.ch[self.TILT] = pan, tilt
+        self._last_pan, self._last_tilt = pan, tilt
+        self.snap = False
+
+        if blackout:
+            self.ch[self.DIMMER] = 0
+            self.ch[self.STROBE] = 0
+        else:
+            self.ch[self.DIMMER] = int(self.ch[self.DIMMER] * _clip01(master))
+
+    # ── Output ────────────────────────────────────────────────────────
+    def blit(self, buffers: dict) -> None:
+        """Write our 11 channels into the universe buffer at addr (1-based),
+        with CH10 and CH11 PINNED to 0 whatever the channel state says.
+
+        The pin lives here, at the last write before the wire, because it is a
+        fact about the fixture rather than a rule a cue can be trusted to
+        remember: CH10 >= 60 hands the head to its internal auto/sound shows
+        (it stops taking our pan/tilt at all) and CH11 >= 250 held ~5 s resets
+        it mid-set. Pinning the OUTPUT means even a raw poke of ch[AUTO] = 255
+        — a stray scene, a bench script, a future program — never reaches the
+        fixture. dmx_calibrate's `fixreset` writes the buffer AFTER blit, which
+        is precisely why that one deliberate bench path still works.
+        """
+        buf = buffers.get(self.universe)
+        if buf is None:
+            return
+        vals = [max(0, min(255, c))
+                for c in self.ch[:int(_cfg("MID_CHANNELS", 11))]]
+        for pinned in (self.AUTO, self.RESET):
+            if pinned < len(vals):
+                vals[pinned] = 0
+        # The colour/gobo ceilings are re-clamped on the way out for the same
+        # reason CH10/CH11 are pinned here: set_color/set_gobo already refuse
+        # the auto-cycle bands, but a raw ch[] poke never went through them,
+        # and 140+/129+ on the wire hands the wheel to the fixture's own clock.
+        if self.COLOR < len(vals):
+            vals[self.COLOR] = min(self.COLOR_MAX, vals[self.COLOR])
+        if self.GOBO < len(vals):
+            vals[self.GOBO] = min(self.GOBO_MAX, vals[self.GOBO])
+        out = bytes(vals)
+        start = self.addr - 1
+        end = min(start + len(out), len(buf))     # a bad patch address must not
+        if start < 0 or end <= start:             # grow the universe buffer and
+            return                                # change the packet length
+        buf[start:end] = out[:end - start]
+
+
+# Fixture profiles a patch row may name in its optional 5th field. "beam12" is
+# the historical default: every row written before the field existed is a booth
+# beam, and must keep loading as one.
+PROFILES = {"beam12": MovingHead, "mid11": MidMovingHead}
+DEFAULT_PROFILE = "beam12"
+
+
+def load_moving_heads() -> list:
+    """Build the fixture list from the config patch table.
+
+    Rows are (name, universe, addr, zone[, profile]). An unknown profile is
+    skipped rather than guessed: writing a channel map we are not sure of into
+    a live universe is how a head ends up in auto mode, or how a 12-channel
+    write walks over the next fixture's pan.
+    """
     heads = []
-    for name, universe, addr, zone in cfg.DMX_MOVING_HEADS:
-        heads.append(MovingHead(name=name, universe=int(universe),
-                                addr=int(addr), zone=str(zone)))
+    for row in cfg.DMX_MOVING_HEADS:
+        try:
+            name, universe, addr = row[0], int(row[1]), int(row[2])
+            zone = str(row[3])
+            profile = str(row[4]) if len(row) > 4 else DEFAULT_PROFILE
+        except (TypeError, ValueError, IndexError, KeyError):
+            log.warning("Bad DMX_MOVING_HEADS row %r - skipped", row)
+            continue
+        cls = PROFILES.get(profile)
+        if cls is None:
+            log.warning("Unknown fixture profile %r for head %r - skipped "
+                        "(have %s)", profile, name, list(PROFILES))
+            continue
+        heads.append(cls(name=str(name), universe=universe,
+                         addr=addr, zone=zone))
     return heads
 
 

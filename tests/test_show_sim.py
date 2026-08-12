@@ -25,11 +25,25 @@ therefore the shipped one being audited, not a copy of it that could drift.
 One short bounded run of the real DMXShow.run() loop is included as well, so
 the pacing/shutdown wiring is covered too.
 
-Eight assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
+Nine assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
 Group 8 is CHOREOGRAPHY.md section 5 verbatim: the v2 motion language's own
 regression — lit motion is never clipped, fast moves are dark or snapping,
 the travelling looks actually travel, and no laser cue can reach the anim
-groups or the built-in dynamics in any drop phase.
+groups or the built-in dynamics in any drop phase. Group 9 is section 6's:
+the second line (the 4 middle heads over the dancefloor, a DIFFERENT 11-ch
+model) — the CH10/CH11 pins, the colour/gobo auto-cycle clamps, the inverted
+prism band, the focus default, the 8-bit arc mapping and the floor voice's
+own slew discipline.
+
+Since v2.1 the rig has TWO patches worth defending: the live 12-head patch
+(booth 8 + floor 4) and the booth-only 8-head patch the show ran on before
+the middle heads' chart arrived (and would run on again if they were ever
+unpatched — every floor layer must no-op cleanly). Groups 1-8 therefore run
+TWICE, once per patch; group 9 needs the floor line, so it runs on the
+12-head patch only. The two fixture models put the same job on different
+channels (the mid dimmer is ch4 where the beam's is ch6, pan/tilt are single
+bytes, the slew budget is 8-bit), so every buffer reader here goes through
+the head's own channel indices rather than a hard-coded 12-ch map.
 """
 from __future__ import annotations
 
@@ -44,7 +58,8 @@ import config as cfg                                              # noqa: E402
 from effects.base import AudioState                               # noqa: E402
 
 import dmx.show as dmx_show                                       # noqa: E402
-from dmx.fixtures import load_moving_heads, zones_of              # noqa: E402
+from dmx.fixtures import (MidMovingHead, MovingHead,              # noqa: E402
+                          load_moving_heads, zones_of)
 from dmx.laser import (CUE_ORDER, LASER_CUES, ZQ03251Laser,       # noqa: E402
                        load_lasers, render_cue)
 from dmx.mover_programs import MOVER_PROGRAMS, PROGRAM_ORDER      # noqa: E402
@@ -190,8 +205,11 @@ def las_bytes(buffers, las) -> list:
 
 
 def head_bytes(buffers, head) -> list:
+    """The head's OWN footprint on the wire — 12 bytes for a booth beam,
+    11 for a middle head. Slicing cfg.MH_CHANNELS here would read one byte of
+    the NEXT fixture's pan off every 11-ch head."""
     buf = buffers[head.universe]
-    return list(buf[head.addr - 1:head.addr - 1 + cfg.MH_CHANNELS])
+    return list(buf[head.addr - 1:head.addr - 1 + len(head.ch)])
 
 
 def read16(raw: list, coarse: int) -> int:
@@ -202,6 +220,45 @@ PAN_CH = 2 if cfg.MH_PAN_TILT_SWAP else 0
 TILT_CH = 0 if cfg.MH_PAN_TILT_SWAP else 2
 DIMMER_CH = 5
 POS_Y, XFLIP, SWITCH = 13, 10, 0
+
+
+# ── Two fixture profiles, one set of readers ──────────────────────────
+def is_mid(h) -> bool:
+    return isinstance(h, MidMovingHead)
+
+
+def head_units(h) -> float:
+    """Raw units in a full pan/tilt sweep on this fixture."""
+    return 255.0 if is_mid(h) else 65535.0
+
+
+def head_arc_cfg(h, axis: str) -> tuple:
+    """The head's calibrated (MIN, MAX) arc fractions for 'PAN' or 'TILT'."""
+    pre = "MID_" if is_mid(h) else "MH_"
+    return (float(getattr(cfg, pre + axis + "_MIN", 0.0)),
+            float(getattr(cfg, pre + axis + "_MAX", 1.0)))
+
+
+def wire_pt(raw: list, h) -> tuple:
+    """Pan/tilt as blitted, in the head's own raw units."""
+    if is_mid(h):
+        return raw[h.PAN], raw[h.TILT]
+    return read16(raw, PAN_CH), read16(raw, TILT_CH)
+
+
+def commanded_pt(h) -> tuple:
+    """Pan/tilt as COMMANDED by the program — channel state, pre-finalize."""
+    if is_mid(h):
+        return h.ch[h.PAN], h.ch[h.TILT]
+    return h._read16(h._pan_ch()), h._read16(h._tilt_ch())
+
+
+def pan_arc_raw(h) -> float:
+    """Width of the head's calibrated pan arc in its own raw units (full sweep
+    when uncalibrated) — the denominator for travel-in-arcs numbers."""
+    lo, hi = head_arc_cfg(h, "PAN")
+    span = abs(hi - lo)
+    return (span if span > 1e-6 else 1.0) * head_units(h)
 SPEED_CHANNELS = ZQ03251Laser.SPEED_CHANNELS
 
 
@@ -266,12 +323,25 @@ def show_step(show: DMXShow, state, frame, now: float) -> dict:
             "master": master, "blackout": blackout, "armed": armed, "err": err}
 
 
-def slew_budget(dt: float, lo: float, hi: float) -> float:
-    """The same budget MovingHead.finalize() grants itself, in raw 16-bit
-    units, so the audit measures the clamp and not a re-derivation of it."""
+def slew_budget(dt: float, lo: float, hi: float,
+                units: float = 65535.0) -> float:
+    """The same budget finalize() grants itself — raw 16-bit units for the
+    booth beam, 8-bit for a middle head (pass units=255.0) — so the audit
+    measures the clamp and not a re-derivation of it. MH_MAX_SLEW_PER_S is
+    deliberately the one budget for both lines (fractions of arc per second)."""
     span = abs(float(hi) - float(lo))
-    arc = (span if span > 1e-6 else 1.0) * 65535.0
+    arc = (span if span > 1e-6 else 1.0) * float(units)
     return max(0.0, min(0.25, dt)) * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4)) * arc
+
+
+def head_budgets(h, dt: float) -> tuple:
+    """(pan, tilt) slew budget for THIS head in its own raw units, +1 for the
+    integer rounding finalize() is allowed."""
+    u = head_units(h)
+    plo, phi = head_arc_cfg(h, "PAN")
+    tlo, thi = head_arc_cfg(h, "TILT")
+    return (slew_budget(dt, plo, phi, u) + 1.0,
+            slew_budget(dt, tlo, thi, u) + 1.0)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -314,17 +384,16 @@ class Audit:
 
     def movers(self, buffers, heads, *, snaps, dt: float, blackout: bool,
                where: str) -> None:
-        budget_pan = slew_budget(dt, cfg.MH_PAN_MIN, cfg.MH_PAN_MAX) + 1.0
-        budget_tilt = slew_budget(dt, cfg.MH_TILT_MIN, cfg.MH_TILT_MAX) + 1.0
         for i, h in enumerate(heads):
             raw = head_bytes(buffers, h)
             bad = [c for c in raw if not 0 <= c <= 255]
             self.gm.check(not bad, "%s %s byte out of range: %r" % (where, h.name, bad))
             if blackout:
-                self.gm.check(raw[DIMMER_CH] == 0,
+                self.gm.check(raw[h.DIMMER] == 0,
                               "%s %s dimmer=%d under blackout"
-                              % (where, h.name, raw[DIMMER_CH]))
-            pan, tilt = read16(raw, PAN_CH), read16(raw, TILT_CH)
+                              % (where, h.name, raw[h.DIMMER]))
+            budget_pan, budget_tilt = head_budgets(h, dt)
+            pan, tilt = wire_pt(raw, h)
             prev = self._prev.get(h.name)
             if prev is not None and not snaps[i]:
                 self.gm.check(abs(pan - prev[0]) <= budget_pan,
@@ -374,7 +443,7 @@ def run_timeline(g_laser: Group, g_mover: Group, g_drop: Group) -> dict:
                      dt=info["dt"], blackout=info["blackout"], where="timeline")
         # Dimmer bytes as they reached the wire: the burst -> tail handoff is
         # judged on brightness continuity, not just on the look name.
-        dims = [head_bytes(show._buffers, h)[DIMMER_CH] for h in show.heads]
+        dims = [head_bytes(show._buffers, h)[h.DIMMER] for h in show.heads]
         rows.append((now, frame, info, dims))
 
     last_now = t0
@@ -604,7 +673,7 @@ def group_3_movers(g: Group, show: DMXShow, director: Director,
         show_step(show, st, director.snapshot(), now)
         now += DT
     for h in show.heads:
-        if head_bytes(show._buffers, h)[DIMMER_CH] > 0:
+        if head_bytes(show._buffers, h)[h.DIMMER] > 0:
             lit_before += 1
     for las in show.lasers:
         if las_bytes(show._buffers, las)[SWITCH] > 0:
@@ -622,9 +691,9 @@ def group_3_movers(g: Group, show: DMXShow, director: Director,
     show_step(show, st, frame, now)
     for h in show.heads:
         raw = head_bytes(show._buffers, h)
-        g.check(raw[DIMMER_CH] == 0,
-                "panic: %s dimmer=%d one frame later" % (h.name, raw[DIMMER_CH]))
-        g.check(raw[6] == 0, "panic: %s still strobing" % h.name)
+        g.check(raw[h.DIMMER] == 0,
+                "panic: %s dimmer=%d one frame later" % (h.name, raw[h.DIMMER]))
+        g.check(raw[h.STROBE] == 0, "panic: %s still strobing" % h.name)
     for las in show.lasers:
         raw = las_bytes(show._buffers, las)
         g.check(raw[SWITCH] == 0, "panic: %s CH1=%d one frame later"
@@ -653,7 +722,8 @@ def group_3_movers(g: Group, show: DMXShow, director: Director,
             shared.state = st
             director._tick(st, now, DT)
             show_step(show, st, director.snapshot(), now)
-        levels[master] = [head_bytes(show._buffers, h)[DIMMER_CH] for h in show.heads]
+        levels[master] = [head_bytes(show._buffers, h)[h.DIMMER]
+                          for h in show.heads]
     g.check(all(v == 255 for v in levels[1.0]),
             "master 1.0 gave dimmers %r, expected 255" % (levels[1.0][:3],))
     g.check(all(v == 127 for v in levels[0.5]),
@@ -977,11 +1047,11 @@ def group_7_regressions(g: Group) -> None:
             % show.current_mover())
     for h in show.heads:
         raw = head_bytes(show._buffers, h)
-        g.check(raw[DIMMER_CH] == 0,
+        g.check(raw[h.DIMMER] == 0,
                 "blackout override during a drop: %s dimmer=%d"
-                % (h.name, raw[DIMMER_CH]))
-        g.check(raw[6] == 0, "blackout override during a drop: %s strobing"
-                % h.name)
+                % (h.name, raw[h.DIMMER]))
+        g.check(raw[h.STROBE] == 0,
+                "blackout override during a drop: %s strobing" % h.name)
     director.set_mover_override(None)
 
     # ── MANUAL takes the lasers too, and pins what auto was already doing ──
@@ -1189,12 +1259,21 @@ def group_7_regressions(g: Group) -> None:
     for h in heads:
         h.finalize(0.025, master=1.0, blackout=False)
         h.blit(sbuf)
-    pans = [read16(head_bytes(sbuf, h), PAN_CH) for h in heads]
-    g.check(len(set(pans)) == len(pans),
-            "drop_slam's hit fan collapsed heads onto the same pan value: %r "
-            "- the request is wider than the calibrated arc" % (pans,))
-    g.check(all(0 < p < 65535 for p in pans),
-            "drop_slam slammed a head into a mechanical stop: %r" % (pans,))
+    # Per LINE, in each profile's own raw units: the front's FAN and the
+    # floor's FAN_TIGHT canopy each spread their heads onto distinct pans and
+    # keep every head off the mechanical stops.
+    by_line: dict = {}
+    for h in heads:
+        pan, _tilt = wire_pt(head_bytes(sbuf, h), h)
+        top = int(head_units(h))
+        g.check(0 < pan < top,
+                "drop_slam slammed %s into a mechanical stop: %d" % (h.name, pan))
+        by_line.setdefault(type(h).__name__, []).append(pan)
+    for line, pans in by_line.items():
+        g.check(len(set(pans)) == len(pans),
+                "drop_slam's hit collapsed %s heads onto the same pan value: "
+                "%r - the request is wider than the calibrated arc"
+                % (line, pans))
 
     # ── The exit blackout is repeated, not a single UDP datagram ──────────
     dmx_show.ArtNetLink = FakeLink
@@ -1292,6 +1371,13 @@ def group_8_motion(g: Group) -> None:
     wire values into budget by force — measuring after it would prove only
     that the clamp exists, not that the choreography respects it.
 
+    v2.1: with the floor line patched, its 4 heads are held to the SAME slew
+    and dark-move rules, in their own 8-bit units. The travel floors stay on
+    the FRONT line's outer heads — section 5's numbers are about the booth
+    choreography and must hold identically on both patches (the front voice
+    is unchanged by the floor's presence); the floor voice's own motion is
+    group 9's business.
+
     Then, for every laser cue in every drop phase: CH4 stays < 192 (the anim
     clipart groups are banned from cues) and CH6 stays <= 1 (never the
     built-in dynamics)."""
@@ -1300,10 +1386,10 @@ def group_8_motion(g: Group) -> None:
     n = len(heads)
     dt = 0.025
     frames = 1400                                    # 35 s of steady state
-    budget_pan = slew_budget(dt, cfg.MH_PAN_MIN, cfg.MH_PAN_MAX) + 1.0
-    budget_tilt = slew_budget(dt, cfg.MH_TILT_MIN, cfg.MH_TILT_MAX) + 1.0
-    span = abs(float(cfg.MH_PAN_MAX) - float(cfg.MH_PAN_MIN))
-    arc_pan = (span if span > 1e-6 else 1.0) * 65535.0
+    budgets = [head_budgets(h, dt) for h in heads]
+    arcs = [pan_arc_raw(h) for h in heads]
+    front = zones.get("booth") or heads
+    front_idx = [heads.index(front[0]), heads.index(front[-1])]
     phrase_beats = 4 * int(getattr(cfg, "PHRASE_BARS", 8))
     phrase_s = phrase_beats * BEAT_S
     dim_dark = int(0.05 * 255)                       # dimmer <= 0.05 = "dark"
@@ -1344,7 +1430,7 @@ def group_8_motion(g: Group) -> None:
         prev: list = [None] * n
         lit_total = lit_ok = over_lit = 0
         first_over = ""
-        outer = {0, n - 1} if n > 1 else {0}
+        outer = set(front_idx) if len(front) > 1 else {front_idx[0]}
         travel = {i: 0.0 for i in outer}
         completed = True
 
@@ -1365,9 +1451,9 @@ def group_8_motion(g: Group) -> None:
                 completed = False
                 break
             for hi, h in enumerate(heads):
-                pan = h._read16(h._pan_ch())         # COMMANDED, pre-finalize
-                tilt = h._read16(h._tilt_ch())
+                pan, tilt = commanded_pt(h)          # COMMANDED, pre-finalize
                 dim, snap = h.ch[h.DIMMER], h.snap
+                budget_pan, budget_tilt = budgets[hi]
                 p = prev[hi]
                 if p is not None:
                     dp, dtl = abs(pan - p[0]), abs(tilt - p[1])
@@ -1380,10 +1466,10 @@ def group_8_motion(g: Group) -> None:
                     if over and lit:
                         over_lit += 1
                         if not first_over:
-                            first_over = ("head %d frame %d dpan=%d dtilt=%d "
-                                          "dim=%d" % (hi, i, dp, dtl, dim))
+                            first_over = ("%s frame %d dpan=%d dtilt=%d "
+                                          "dim=%d" % (h.name, i, dp, dtl, dim))
                     if hi in travel:
-                        travel[hi] += dp / arc_pan
+                        travel[hi] += dp / arcs[hi]
                 prev[hi] = (pan, tilt)
                 h.finalize(dt, master=1.0, blackout=False)
                 h.blit(buffers)
@@ -1467,6 +1553,312 @@ def group_8_motion(g: Group) -> None:
                             % (cname, phase, las.name, raw[DYN_CH]))
 
 
+def group_9_floor(g: Group) -> None:
+    """CHOREOGRAPHY.md section 6 — the second line's regression. Needs the
+    12-head patch; the other half of section 6's demand ("every program
+    renders with floor present AND with floor empty") is the full 8-head pass
+    of this whole suite, which main() runs after this.
+
+    Fixture-level, against SHOW_ARCHITECTURE 0.2: CH10 (auto mode) and CH11
+    (reset) pinned to 0 on the wire even against raw pokes of 255; colour
+    clamped <= 139 and gobo <= 127 in the setters AND re-clamped at blit;
+    prism rotation byte INVERTED (128 = fastest on this model) so the shared
+    rotate(0..1) slow->fast contract holds; CH9 focus on the wire every frame
+    from MID_FOCUS_DEFAULT; 8-bit pan/tilt mapped into MID_PAN/TILT_MIN..MAX
+    with the MID_*_INVERT flags; the slew memory surviving reset_defaults and
+    `snap` bypassing it, exactly like the booth head.
+
+    Program-level: every program x drop phase renders 240 frames on the full
+    12-head patch with a hostile ch[AUTO]=255 / ch[RESET]=255 poked into every
+    mid head every frame (colour/gobo 255 pokes on alternate frames). The pins
+    and clamps must win on the wire on every single frame, the prism byte must
+    stay in {0} | [100,255], and the floor line must obey the front's own
+    discipline: a lit commanded move stays inside the slew budget; anything
+    over budget is dark or snapping."""
+    heads = load_moving_heads()
+    mids = [h for h in heads if is_mid(h)]
+    booth = [h for h in heads if not is_mid(h)]
+    if not g.check(len(mids) == 4 and len(booth) == 8,
+                   "expected the 12-head patch (8 beam12 + 4 mid11), got "
+                   "%d + %d - is config.py's patch table intact?"
+                   % (len(booth), len(mids))):
+        return
+    g.check([h.zone for h in mids] == ["middle"] * 4,
+            "mid heads not zoned 'middle': %r" % [h.zone for h in mids])
+    g.check([h.addr for h in mids] == [400, 411, 422, 433],
+            "mid heads not at d400/d411/d422/d433: %r" % [h.addr for h in mids])
+    g.check(all(len(h.ch) == 11 for h in mids),
+            "a mid head does not own 11 channels")
+
+    # ── API parity: one program must be able to speak to both lines ───────
+    for name in ("set_pan", "set_tilt", "set_pan_raw", "set_tilt_raw",
+                 "set_speed", "set_dimmer", "set_strobe", "set_color",
+                 "set_gobo", "set_prism", "reset_defaults", "finalize",
+                 "blit"):
+        g.check(callable(getattr(MidMovingHead, name, None)),
+                "MidMovingHead is missing %s() - the shared program API is "
+                "broken" % name)
+
+    probe = MidMovingHead(name="probe_mid", universe=0, addr=1, zone="middle")
+    pbuf = {0: bytearray(512)}
+
+    def wire() -> list:
+        probe.blit(pbuf)
+        return list(pbuf[0][0:11])
+
+    # ── CH10/CH11 pins beat raw pokes ─────────────────────────────────────
+    probe.reset_defaults()
+    probe.ch[probe.AUTO] = 255
+    probe.ch[probe.RESET] = 255
+    raw = wire()
+    g.check(raw[probe.AUTO] == 0,
+            "raw CH10 poke reached the wire: %d (>= 60 hands the head to its "
+            "internal auto/sound shows)" % raw[probe.AUTO])
+    g.check(raw[probe.RESET] == 0,
+            "raw CH11 poke reached the wire: %d (>= 250 held 5 s resets the "
+            "fixture mid-set)" % raw[probe.RESET])
+
+    # ── Colour/gobo auto-cycle clamps: setter AND wire ────────────────────
+    probe.reset_defaults()
+    probe.set_color(255)
+    probe.set_gobo(255)
+    g.check(probe.ch[probe.COLOR] == 139,
+            "set_color(255) wrote %d, expected the 139 clamp (140+ is the "
+            "fixture's own colour-cycle)" % probe.ch[probe.COLOR])
+    g.check(probe.ch[probe.GOBO] == 127,
+            "set_gobo(255) wrote %d, expected the 127 clamp (129+ is the "
+            "auto pattern-cycle)" % probe.ch[probe.GOBO])
+    probe.ch[probe.COLOR] = 255              # a scene poking bytes directly
+    probe.ch[probe.GOBO] = 255
+    raw = wire()
+    g.check(raw[probe.COLOR] <= 139,
+            "raw colour poke reached the wire: %d > 139" % raw[probe.COLOR])
+    g.check(raw[probe.GOBO] <= 127,
+            "raw gobo poke reached the wire: %d > 127" % raw[probe.GOBO])
+    for cname, v in getattr(cfg, "MID_COLORS", {}).items():
+        g.check(0 <= int(v) <= 139, "MID_COLORS[%r] = %r outside 0-139"
+                % (cname, v))
+    for gname, v in getattr(cfg, "MID_GOBOS", {}).items():
+        g.check(0 <= int(v) <= 127, "MID_GOBOS[%r] = %r outside 0-127"
+                % (gname, v))
+
+    # ── Prism: off / static / INVERTED rotation band ──────────────────────
+    probe.set_prism(False)
+    g.check(probe.ch[probe.PRISM] == 0,
+            "prism off wrote %d" % probe.ch[probe.PRISM])
+    probe.set_prism(True, rotate=0.0)
+    g.check(100 <= probe.ch[probe.PRISM] <= 127,
+            "static prism wrote %d, outside the 100-127 band"
+            % probe.ch[probe.PRISM])
+    prev_b = 256
+    for k in range(1, 21):
+        probe.set_prism(True, rotate=k / 20.0)
+        b = probe.ch[probe.PRISM]
+        g.check(128 <= b <= 255,
+                "prism rotation byte %d outside 128-255 at rotate %.2f"
+                % (b, k / 20.0))
+        g.check(b <= prev_b,
+                "prism byte ROSE %d -> %d at rotate %.2f - rotate 0..1 must "
+                "map monotonically onto fast->slow bytes (128 = fastest on "
+                "this model, the inverse of the booth head)"
+                % (prev_b, b, k / 20.0))
+        prev_b = b
+    g.check(prev_b == 128,
+            "rotate=1.0 gave byte %d, expected 128 (this model's fastest)"
+            % prev_b)
+    # ...and the booth head's band runs the other way, which is the point of
+    # the inversion: one cue value, the same spin on both lines.
+    bprobe = MovingHead(name="probe_beam", universe=0, addr=100, zone="booth")
+    bprobe.set_prism(True, rotate=1.0)
+    g.check(bprobe.ch[bprobe.PRISM] == 255,
+            "booth prism rotate=1.0 wrote %d, expected 255 - the shared "
+            "contract this class inverts against has moved"
+            % bprobe.ch[bprobe.PRISM])
+
+    # ── 8-bit arc mapping with inverts (config restored afterwards) ───────
+    keys = ("MID_PAN_MIN", "MID_PAN_MAX", "MID_PAN_INVERT",
+            "MID_TILT_MIN", "MID_TILT_MAX", "MID_TILT_INVERT")
+    saved = {k: getattr(cfg, k) for k in keys if hasattr(cfg, k)}
+    try:
+        cfg.MID_PAN_MIN, cfg.MID_PAN_MAX, cfg.MID_PAN_INVERT = 0.2, 0.8, False
+        probe.set_pan(0.0)
+        lo_b = probe.ch[probe.PAN]
+        probe.set_pan(1.0)
+        hi_b = probe.ch[probe.PAN]
+        probe.set_pan(0.5)
+        mid_b = probe.ch[probe.PAN]
+        g.check(lo_b == int(0.2 * 255) and hi_b == int(0.8 * 255),
+                "8-bit arc mapping wrong: pan 0/1 -> bytes %d/%d, expected "
+                "51/204 for a 0.2..0.8 arc" % (lo_b, hi_b))
+        g.check(lo_b < mid_b < hi_b,
+                "pan 0.5 -> byte %d, not between the arc edges %d..%d"
+                % (mid_b, lo_b, hi_b))
+        cfg.MID_PAN_INVERT = True
+        probe.set_pan(0.0)
+        g.check(probe.ch[probe.PAN] == hi_b,
+                "MID_PAN_INVERT did not flip: pan 0 -> byte %d, expected %d"
+                % (probe.ch[probe.PAN], hi_b))
+        cfg.MID_TILT_MIN, cfg.MID_TILT_MAX = 0.0, 1.0
+        cfg.MID_TILT_INVERT = True
+        probe.set_tilt(0.25)
+        g.check(probe.ch[probe.TILT] == int(0.75 * 255),
+                "MID_TILT_INVERT did not flip: tilt 0.25 -> byte %d, expected "
+                "%d" % (probe.ch[probe.TILT], int(0.75 * 255)))
+    finally:
+        for k, v in saved.items():
+            setattr(cfg, k, v)
+
+    # ── CH9 focus rides the config default every frame; set_focus overrides ──
+    focus_want = max(0, min(255, int(getattr(cfg, "MID_FOCUS_DEFAULT", 128))))
+    probe.reset_defaults()
+    raw = wire()
+    g.check(raw[probe.FOCUS] == focus_want,
+            "CH9 after reset_defaults is %d, expected MID_FOCUS_DEFAULT %d"
+            % (raw[probe.FOCUS], focus_want))
+    g.check(raw[probe.SPEED] == int(getattr(cfg, "MID_SPEED", 0)),
+            "CH3 after reset_defaults is %d, expected MID_SPEED %d"
+            % (raw[probe.SPEED], int(getattr(cfg, "MID_SPEED", 0))))
+    probe.set_focus(200)
+    raw = wire()
+    g.check(raw[probe.FOCUS] == 200, "set_focus(200) did not reach the wire")
+
+    # ── Slew memory survives reset_defaults; snap bypasses; both 8-bit ────
+    probe.reset_defaults()
+    probe.set_pan_raw(0.0)
+    probe.set_tilt_raw(0.0)
+    probe.finalize(0.025)                    # first frame adopts the target
+    probe.reset_defaults()                   # a frame later, a scene asks FAR
+    probe.set_pan_raw(1.0)
+    probe.finalize(0.025)
+    budget = slew_budget(0.025, getattr(cfg, "MID_PAN_MIN", 0.0),
+                         getattr(cfg, "MID_PAN_MAX", 1.0), 255.0)
+    g.check(0 < probe.ch[probe.PAN] <= budget + 1,
+            "the slew memory did not survive reset_defaults: pan jumped to "
+            "byte %d (frame budget %.1f)" % (probe.ch[probe.PAN], budget))
+    probe.reset_defaults()
+    probe.set_pan_raw(0.0)
+    probe.snap = True
+    probe.finalize(0.025)
+    g.check(probe.ch[probe.PAN] == 0 and not probe.snap,
+            "snap did not bypass the mid slew clamp (pan byte %d) or was not "
+            "cleared" % probe.ch[probe.PAN])
+
+    # ── Every program x drop phase, floor patched, hostile pokes ──────────
+    zones = zones_of(heads)
+    buffers = {h.universe: bytearray(512) for h in heads}
+    dt = 0.025
+    frames = 240
+    drop_cycle = (("none", 0.0), ("hit", 1.0), ("burst", 0.8), ("tail", 0.4))
+    dim_dark = int(0.05 * 255)
+    base = 40000.0
+    floor_lit = 0
+
+    for pname in PROGRAM_ORDER:
+        for phase, env in drop_cycle:
+            prog = MOVER_PROGRAMS[pname]()
+            ctx = ShowContext(heads, zones, [])
+            for h in heads:                  # fresh fixture state per run
+                h._last_pan = h._last_tilt = None
+                h.snap = False
+            ctx.state = audio(base)
+            ctx.now, ctx.dt = base, dt
+            try:
+                prog.enter(ctx)
+            except Exception as e:                   # noqa: BLE001
+                g.check(False, "%s enter raised: %r" % (pname, e))
+                continue
+            prev = {h.name: None for h in mids}
+            for i in range(frames):
+                t = i * dt
+                now = base + t
+                beats = int(t / BEAT_S)
+                fr = ShowFrame(
+                    t=now, beat_count=beats, pulse_count=beats,
+                    beat_phase=(t / BEAT_S) % 1.0, bpm=BPM,
+                    beat_reliable=True,
+                    bar_count=beats // 4, beat_in_bar=beats % 4,
+                    phrase_count=beats // 32,
+                    phrase_pos=(t % (32.0 * BEAT_S)) / (32.0 * BEAT_S),
+                    section="steady",
+                    build_intensity=(0.7 if pname == "build_rise" else 0.0),
+                    energy=0.6, drop_count=1, last_drop_t=now - 0.2,
+                    drop_phase=phase, drop_env=env, look="impact",
+                    palette=palettes.DEFAULT_PALETTE,
+                    laser_armed=False, grand_master=1.0)
+                ctx.state = audio(now, phase=fr.beat_phase,
+                                  beat_in_bar=fr.beat_in_bar)
+                ctx.now, ctx.dt, ctx.show = now, dt, fr
+                ctx.beat, ctx.pulse, ctx.drop_age = False, False, 0.2
+                for h in heads:
+                    h.reset_defaults()
+                try:
+                    prog.render(ctx)
+                except Exception as e:               # noqa: BLE001
+                    g.check(False, "%s/%s frame %d raised: %r"
+                            % (pname, phase, i, e))
+                    break
+                # The floor voice's slew discipline, on the COMMANDED bytes.
+                for h in mids:
+                    pan, tilt = h.ch[h.PAN], h.ch[h.TILT]
+                    dim, snap = h.ch[h.DIMMER], h.snap
+                    p = prev[h.name]
+                    if p is not None:
+                        bp, bt = head_budgets(h, dt)
+                        over = (abs(pan - p[0]) > bp
+                                or abs(tilt - p[1]) > bt)
+                        g.check(not (over and dim > dim_dark and not snap),
+                                "%s/%s frame %d: %s commanded an over-budget "
+                                "move while LIT (dpan=%d dtilt=%d dim=%d) - "
+                                "the dark-move rule is broken on the floor "
+                                "line" % (pname, phase, i, h.name,
+                                          abs(pan - p[0]), abs(tilt - p[1]),
+                                          dim))
+                    prev[h.name] = (pan, tilt)
+                    if dim > dim_dark:
+                        floor_lit += 1
+                # The hostile pokes: what a stray scene or bench script could
+                # do between render and the wire. The pins/clamps must win.
+                for h in mids:
+                    h.ch[h.AUTO] = 255
+                    h.ch[h.RESET] = 255
+                    if i % 2:
+                        h.ch[h.COLOR] = 255
+                        h.ch[h.GOBO] = 255
+                for h in heads:
+                    h.finalize(dt, master=1.0, blackout=False)
+                    h.blit(buffers)
+                for h in mids:
+                    raw = head_bytes(buffers, h)
+                    g.check(raw[h.AUTO] == 0,
+                            "%s/%s frame %d: %s CH10=%d on the wire"
+                            % (pname, phase, i, h.name, raw[h.AUTO]))
+                    g.check(raw[h.RESET] == 0,
+                            "%s/%s frame %d: %s CH11=%d on the wire"
+                            % (pname, phase, i, h.name, raw[h.RESET]))
+                    g.check(raw[h.COLOR] <= 139,
+                            "%s/%s frame %d: %s colour byte %d > 139"
+                            % (pname, phase, i, h.name, raw[h.COLOR]))
+                    g.check(raw[h.GOBO] <= 127,
+                            "%s/%s frame %d: %s gobo byte %d > 127"
+                            % (pname, phase, i, h.name, raw[h.GOBO]))
+                    g.check(raw[h.PRISM] == 0 or 100 <= raw[h.PRISM] <= 255,
+                            "%s/%s frame %d: %s prism byte %d in the dead "
+                            "1-99 band" % (pname, phase, i, h.name,
+                                           raw[h.PRISM]))
+                    g.check(raw[h.FOCUS] == focus_want,
+                            "%s/%s frame %d: %s CH9=%d, expected the "
+                            "MID_FOCUS_DEFAULT %d a program never overrides"
+                            % (pname, phase, i, h.name, raw[h.FOCUS],
+                               focus_want))
+                    g.check(all(0 <= c <= 255 for c in raw),
+                            "%s/%s frame %d: %s byte out of range: %r"
+                            % (pname, phase, i, h.name, raw))
+
+    g.check(floor_lit > 1000,
+            "the floor line was lit on only %d head-frames across the whole "
+            "sweep - the answer voice never spoke" % floor_lit)
+
+
 def group_2b_real_loop(g: Group) -> None:
     """One short, bounded run of the REAL DMXShow.run() loop: proves the shipped
     frame order works end to end, not just the pieces this script calls."""
@@ -1502,10 +1894,9 @@ def group_2b_real_loop(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
-def main() -> int:
-    t_start = time.perf_counter()
-    frames_per_combo = int(os.environ.get("SHOW_SIM_FRAMES", "200"))
-
+def run_suite(frames_per_combo: int) -> tuple:
+    """Groups 1-8 against whatever patch cfg.DMX_MOVING_HEADS currently
+    holds. Returns (groups, timeline_frames, sweep_frames)."""
     g1 = Group(1, "laser geometry + speed ceilings")
     g2 = Group(2, "laser emission gate (CH1)")
     g3 = Group(3, "movers: range, slew, blackout, panic")
@@ -1533,13 +1924,50 @@ def main() -> int:
     g5.check(not errors, "production code logged %d error(s); first: %s"
              % (len(errors), errors[0] if errors else ""))
 
+    return ([g1, g2, g3, g4, g5, g6, g7, g8],
+            sim["audit"].frames, sweep_frames)
+
+
+def main() -> int:
+    t_start = time.perf_counter()
+    frames_per_combo = int(os.environ.get("SHOW_SIM_FRAMES", "200"))
+
+    full_patch = list(cfg.DMX_MOVING_HEADS)
+    booth_patch = [row for row in full_patch if str(row[3]) == "booth"]
+
+    # ── Pass 1: the live 12-head patch (booth 8 + floor 4), groups 1-9 ────
+    groups12, tl12, sweep12 = run_suite(frames_per_combo)
+    g9 = Group(9, "second line: floor voice + 11-ch hazards (CHOREOGRAPHY 6)")
+    if any(len(row) > 4 and str(row[4]) == "mid11" for row in full_patch):
+        group_9_floor(g9)
+    else:
+        g9.check(False, "config.py no longer patches any mid11 head - group 9 "
+                        "needs the 12-head patch")
+    errors = SINK.drain()
+    g9.check(not errors, "production code logged %d error(s) during group 9; "
+                         "first: %s" % (len(errors),
+                                        errors[0] if errors else ""))
+
+    # ── Pass 2: the booth-only 8-head patch. Every floor layer must no-op
+    # cleanly and every group must hold the same numbers it always did — an
+    # unpatched middle line is a supported rig, not a degraded one. ─────────
+    cfg.DMX_MOVING_HEADS = booth_patch
+    try:
+        groups8, tl8, sweep8 = run_suite(frames_per_combo)
+    finally:
+        cfg.DMX_MOVING_HEADS = full_patch
+
     print("")
     ok = True
-    for g in (g1, g2, g3, g4, g5, g6, g7, g8):
-        ok = g.report() and ok
+    for g in groups12:
+        ok = g.report("12-head patch") and ok
+    ok = g9.report("12-head patch") and ok
+    for g in groups8:
+        ok = g.report("8-head patch") and ok
     print("")
-    print("timeline frames: %d, sweep frames: %d (%d per combination), wall %.2f s"
-          % (sim["audit"].frames, sweep_frames, frames_per_combo,
+    print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "
+          "(%d per combination), wall %.2f s"
+          % (tl12, sweep12, tl8, sweep8, frames_per_combo,
              time.perf_counter() - t_start))
     print("RESULT: %s" % ("PASS" if ok else "FAIL"))
     return 0 if ok else 1

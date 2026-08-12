@@ -17,10 +17,14 @@ audio. There are two ways to drive them:
 ```
 dmx/
   artnet.py         ArtDMX packet + UDP link (port 6454)
-  fixtures.py       MovingHead (12-ch beam) + patch/zone loading + finalize()
-                      (per-frame slew limit, grand master, blackout)
+  fixtures.py       MovingHead (12-ch booth beam) + MidMovingHead (11-ch floor
+                      line, hazard channels pinned/clamped at blit) +
+                      patch/zone loading + finalize() (per-frame slew limit,
+                      grand master, blackout)
   scenes.py         the cue list (audio-reactive looks) + registry
-  mover_programs.py the AUTO looks the director selects (read the ShowFrame)
+  mover_programs.py the AUTO looks the director selects (read the ShowFrame);
+                      every program runs a front voice (booth) + a floor voice
+                      (middle), per CHOREOGRAPHY.md section 6
   laser.py          ZQ03251Laser fixture + the laser cue list + safety gates
   show.py           DMXShow thread: resolves both layers, sends Art-Net at 40 fps
 ```
@@ -40,23 +44,39 @@ when the director is running, a **SHOW** strip above it.
 
 ## 2. The rig as patched
 
-| Zone | Count | Model | Channels | Address |
-|---|---|---|---|---|
-| `booth` | **8** | 120 W white beam | 12-ch | 300, 312, ... 384 (left -> right) |
-| `middle` | 4 | a DIFFERENT model | 11-ch | 400-443 — **reserved, commented out** |
-| lasers | 2 | WZYBUTA ZQ03251 (UKING OEM) | 16-ch | 450 (left), 470 (right, mirrored) |
+| Zone | Count | Model | Profile | Channels | Address |
+|---|---|---|---|---|---|
+| `booth` | **8** | 120 W white beam | `beam12` | 12-ch | 300, 312, ... 384 (left -> right) |
+| `middle` | **4** | white beam, DIFFERENT model | `mid11` | 11-ch | 400, 411, 422, 433 (mid1 leftmost from the DJ) |
+| lasers | 2 | WZYBUTA ZQ03251 (UKING OEM) | — | 16-ch | 450 (left), 470 (right, mirrored) |
 
-Only the 8 booth heads are live. The middle 4 are a different fixture with an
-11-channel map, so driving them with the 12-channel `MovingHead` would write
-the wrong channels — they stay commented out in `DMX_MOVING_HEADS` until their
-chart arrives, and they need their own fixture class when it does. Everything
-in `mover_programs.py` walks `ctx.heads` in patch order rather than assuming
-eight, so enabling them later just makes the waves longer.
+**All 12 heads are live.** The middle 4 hang as a second line over the
+dancefloor, parallel to and deeper than the booth line — the room's depth
+axis. Their chart arrived 2026-08-11 (SHOW_ARCHITECTURE.md section 0.2) and
+they are driven by their own fixture class, `MidMovingHead`: same public API
+as `MovingHead`, so every scene and program speaks to both lines without
+knowing which is which. Panels: `CHnd = 11CH`, `Addr d400/d411/d422/d433`
+(SHOW.md section 5.2).
+
+**CH10/CH11 hazard.** On the 11-ch model, CH10 ≥ 60 hands the head to its
+internal auto/sound shows (it stops taking pan/tilt at all) and CH11 ≥ 250
+held ~5 s factory-resets it mid-set. Both are PINNED to 0 in
+`MidMovingHead.blit()` — a raw `ch[]` poke of 255 never reaches the wire —
+and colour is clamped ≤ 139 / gobo ≤ 127 the same way (140+/129+ are the
+fixture's own colour/pattern auto-cycles). The two deliberate exceptions,
+both bench tools: `dmx_calibrate`'s type-YES `fixreset`, and `dmx_test.py
+--raw`, which builds a bare buffer and bypasses the fixture classes entirely
+— so never `--raw` a value onto DMX channels 409/410, 420/421, 431/432 or
+442/443 (the mid heads' CH10/CH11 at their 400/411/422/433 base addresses).
 
 Edit `DMX_MOVING_HEADS` to re-patch — one row per head:
 ```python
-("booth1", 0, 300, "booth"),   # (name, universe, start_channel[1-based], zone)
+("booth1", 0, 300, "booth", "beam12"),  # (name, universe, start_channel[1-based],
+("mid1",   0, 400, "middle", "mid11"),  #  zone, profile)
 ```
+`profile` picks the fixture class (`beam12` = `MovingHead`, `mid11` =
+`MidMovingHead`); a 4-field row still loads as `beam12`, and an unknown
+profile is SKIPPED with a warning rather than guessed onto a live universe.
 The universe field is the **Art-Net** universe (0-based): QLC+'s "Universe 1"
 is Art-Net universe 0. Patch order within a zone = physical order, so fans and
 sweeps read left-to-right.
@@ -100,6 +120,12 @@ QLC+ stopped) and paste its output into `config.py`:
 - `MH_PAN_INVERT` / `MH_TILT_INVERT` — flip a head that mirrors.
 - `MH_SPEED` — ch5. 0 = fastest tracking (our software LFOs do the smoothing);
   raise it only if you want the fixture to slew slowly instead.
+
+The **middle heads need their own session** with the same tool (`f mid1`
+switches it to the 11-ch profile): everything `MID_*` in config —
+`MID_COLORS`, `MID_GOBOS`, the `MID_PAN/TILT_MIN/MAX` arc, `MID_STROBE_MIN`,
+`MID_FOCUS_DEFAULT` — shipped as **uncalibrated guesses**, unlike the
+calibrated `MH_COLORS`. Flow and paste block: SHOW.md section 6.3.
 
 Lasers get their own session — `laser_test.py`, see SHOW.md section 6.2.
 
@@ -157,4 +183,8 @@ the manual cue list drives the movers and the lasers stay gated off.
   take 0..1) and never write `ch[]` directly.
 
 Then run `tests\test_show_sim.py` — it renders every look x program x cue
-combination and audits the safety invariants on the resulting DMX bytes.
+combination and audits the safety invariants on the resulting DMX bytes, on
+BOTH patches (the live 12-head one and a booth-only 8-head one, so a new look
+is proven to no-op cleanly on the floor line when the middle heads are
+unpatched), including group 9's mid-head hazard gate (CH10/CH11 pins, colour
+139 / gobo 127 clamps, the inverted prism band, the floor line's slew).

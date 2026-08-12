@@ -391,28 +391,89 @@ MH_COLORS = {
 # Gobo slots (0-127): open + a few patterns. Recalibrate as needed.
 MH_GOBOS = {"open": 0, "dots": 20, "lines": 40, "break": 60, "star": 80}
 
+# ── Middle heads: DIFFERENT MODEL, 11-channel mode ────────────────────
+# The 4 heads of the second line over the dancefloor. Channel map (1-based,
+# manufacturer manual received 2026-08-11; the authority is
+# SHOW_ARCHITECTURE.md 0.2 — read it before touching anything here):
+#   1 pan(8-bit)  2 tilt(8-bit)  3 pan/tilt speed  4 dimmer  5 strobe
+#   6 colour  7 gobo  8 prism  9 focus  10 auto-mode  11 reset
+# Panels are set to CHnd = 11CH. The four hazards on this fixture — colour
+# >= 140 (its own colour-cycle), gobo >= 129 (its own pattern-cycle), CH10
+# >= 60 (internal auto/sound shows) and CH11 >= 250 (fixture reset) — are
+# clamped and pinned inside MidMovingHead, NOT here: they are not tunables.
+MID_CHANNELS = 11
+MID_PAN_RANGE_DEG = 540
+MID_TILT_RANGE_DEG = 180
+MID_SPEED = 0                    # ch3: 0 = fastest tracking, same story as
+                                 # MH_SPEED — our slew limiter owns smoothing
+MID_PAN_INVERT = False           # flip if a head pans mirror-image (calibrate)
+MID_TILT_INVERT = False
+# Usable pan/tilt arc, exactly like MH_PAN_MIN..MH_TILT_MAX but for this line:
+# scenes emit 0..1 which maps into [MIN, MAX] of the full mechanical range.
+# Full range = 0.0/1.0 = UNCALIBRATED — record real edges with dmx_calibrate.py
+# ('f mid1', move with p/t, then pmin/pmax/tmin/tmax; 'q' prints the block).
+MID_PAN_MIN = 0.0
+MID_PAN_MAX = 1.0
+MID_TILT_MIN = 0.0
+MID_TILT_MAX = 1.0
+MID_STROBE_MIN = 20              # ch5 strobe onset — UNCALIBRATED GUESS: the
+                                 # manual documents no bands for this channel
+MID_FOCUS_DEFAULT = 128          # ch9, written every frame — UNCALIBRATED
+                                 # (mid-scale guess; find the sharp value on
+                                 # the bench with dmx_calibrate's 'focus')
+
+# Colour-wheel slots (0-139) — ***GUESSES***, evenly spaced over the slot band
+# with white assumed to be the open slot at 0. NOTHING here has been seen on
+# the real fixture: "green" may well be pink. These exist so palettes and
+# programs can name colours today; book a dmx_calibrate session ('f mid1',
+# csweep, tag <name>) and paste the real values over them.
+# Contrast with MH_COLORS above, which IS calibrated and must not be retuned.
+MID_COLORS = {
+    "white": 0,                  # assumed OPEN slot (single white LED source)
+    "red": 20,
+    "green": 40,
+    "blue": 60,
+    "yellow": 80,
+    "orange": 100,
+    "cyan": 120,
+}
+# Gobo slots (0-127) — open is the only one we are sure of; the rest are
+# guesses on the same footing as MID_COLORS. gtag them on the bench.
+MID_GOBOS = {"open": 0, "dots": 24, "lines": 48, "break": 72, "star": 96}
+
 # ── Patch table ───────────────────────────────────────────────────────
-# One row per fixture: (name, ART-NET universe, start_channel[1-based], zone).
+# One row per fixture:
+#   (name, ART-NET universe, start_channel[1-based], zone, profile)
+# `profile` names the fixture class in dmx/fixtures.py, because the two lines
+# are different models with different channel maps:
+#   "beam12" — the 12-ch 120W booth beam (MovingHead). ASSUMED when the field
+#              is omitted, so a 4-field row written before the mid heads
+#              arrived still loads exactly as it did.
+#   "mid11"  — the 11-ch middle head (MidMovingHead), SHOW_ARCHITECTURE 0.2.
+# An unrecognised profile is skipped with a warning rather than guessed — a
+# wrong channel map on a live universe is how a head ends up in auto mode.
 # The universe field is the ART-NET universe number (0-based). QLC+'s
 # "Universe 1" is Art-Net universe 0 — confirmed by the broadcast scan — so
-# these use 0. The 8 booth heads (12-ch beam) are at ch 300-395, LEFT→RIGHT
-# from the booth's view so scene fans read correctly. The 4 middle heads are a
-# DIFFERENT 11-channel model at ch 400-443 — DISABLED until their DMX chart is
-# provided (they'd need a separate fixture class; the 12-ch map would be wrong).
+# these use 0. The 8 booth heads are at ch 300-395, LEFT→RIGHT from the booth's
+# view so scene fans read correctly. The 4 middle heads hang as a SECOND LINE
+# over the dancefloor, parallel to and deeper than the booth line, mid1
+# leftmost from the DJ's view — the room's depth axis (CHOREOGRAPHY.md 6).
+# Their chart arrived 2026-08-11, so they are live: panels set to CHnd = 11CH,
+# Addr d400/d411/d422/d433 inside the reserved 400-443 block.
 DMX_MOVING_HEADS = [
-    ("booth1", 0, 300, "booth"),   # leftmost
-    ("booth2", 0, 312, "booth"),
-    ("booth3", 0, 324, "booth"),
-    ("booth4", 0, 336, "booth"),
-    ("booth5", 0, 348, "booth"),
-    ("booth6", 0, 360, "booth"),
-    ("booth7", 0, 372, "booth"),
-    ("booth8", 0, 384, "booth"),   # rightmost
-    # ── Middle 4 (11-ch, different model) — enable once specs are in ──
-    # ("mid1", 0, 400, "middle"),
-    # ("mid2", 0, 411, "middle"),
-    # ("mid3", 0, 422, "middle"),
-    # ("mid4", 0, 433, "middle"),
+    ("booth1", 0, 300, "booth", "beam12"),   # leftmost
+    ("booth2", 0, 312, "booth", "beam12"),
+    ("booth3", 0, 324, "booth", "beam12"),
+    ("booth4", 0, 336, "booth", "beam12"),
+    ("booth5", 0, 348, "booth", "beam12"),
+    ("booth6", 0, 360, "booth", "beam12"),
+    ("booth7", 0, 372, "booth", "beam12"),
+    ("booth8", 0, 384, "booth", "beam12"),   # rightmost
+    # ── Middle 4: the floor line (11-ch, different model) ──
+    ("mid1", 0, 400, "middle", "mid11"),     # leftmost (DJ's view)
+    ("mid2", 0, 411, "middle", "mid11"),
+    ("mid3", 0, 422, "middle", "mid11"),
+    ("mid4", 0, 433, "middle", "mid11"),     # rightmost
 ]
 
 DMX_DEFAULT_SCENE = "ambient_wash"   # scene on startup
