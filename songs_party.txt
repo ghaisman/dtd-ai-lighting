@@ -1,0 +1,112 @@
+# songs_party.txt — party-music corpus for SongBrain v3 genre balance.
+# The disk library is mostly EDM/dnb/house; this adds the "typical party" side:
+# current pop hits, hip-hop club staples, throwback singalongs, EDM-pop
+# crossovers, Latin party canon. Fetched 2026-08-12 for offline analysis +
+# vibe-classifier training. Run: python fetch_songs.py songs_party.txt --no-label
+
+# ── Current pop / party (2020s) ──
+Sabrina Carpenter - Espresso
+Chappell Roan - HOT TO GO!
+Charli XCX - 360
+Dua Lipa - Levitating
+Dua Lipa - Don't Start Now
+Doja Cat - Say So
+Doja Cat - Woman
+Lizzo - About Damn Time
+Harry Styles - As It Was
+The Weeknd - Blinding Lights
+The Weeknd - Save Your Tears
+Miley Cyrus - Flowers
+Beyonce - CUFF IT
+Olivia Rodrigo - good 4 u
+Jack Harlow - First Class
+Lil Nas X - INDUSTRY BABY
+Tate McRae - greedy
+Post Malone - rockstar
+
+# ── Hip-hop / club staples ──
+Usher - Yeah!
+50 Cent - In Da Club
+Nelly - Hot In Herre
+Missy Elliott - Work It
+OutKast - Hey Ya!
+Kanye West - Gold Digger
+Kanye West - Stronger
+Drake - One Dance
+Drake - Nice For What
+Travis Scott - SICKO MODE
+Travis Scott - FE!N
+Kendrick Lamar - Not Like Us
+Kendrick Lamar - HUMBLE.
+Cardi B - I Like It
+Megan Thee Stallion - Savage
+DMX - Party Up (Up in Here)
+House of Pain - Jump Around
+Snoop Dogg - Drop It Like It's Hot
+Fetty Wap - 679
+Chris Brown - Forever
+Montell Jordan - This Is How We Do It
+Mark Morrison - Return of the Mack
+
+# ── 2000s-2010s dance-pop / EDM-pop crossover ──
+Flo Rida - Low
+Flo Rida - Club Can't Handle Me
+Pitbull - Give Me Everything
+Pitbull - Timber
+Kesha - Tik Tok
+Kesha - Die Young
+LMFAO - Party Rock Anthem
+Black Eyed Peas - I Gotta Feeling
+Rihanna - We Found Love
+Rihanna - Don't Stop the Music
+Rihanna - Where Have You Been
+Lady Gaga - Just Dance
+Lady Gaga - Poker Face
+Britney Spears - Toxic
+Beyonce - Crazy In Love
+Beyonce - Single Ladies (Put a Ring on It)
+Justin Timberlake - SexyBack
+Justin Timberlake - Can't Stop the Feeling!
+Bruno Mars - Uptown Funk
+Bruno Mars - 24K Magic
+Bruno Mars - Treasure
+Katy Perry - Teenage Dream
+Calvin Harris - One Kiss
+Calvin Harris - Feel So Close
+Calvin Harris - Summer
+David Guetta - Titanium
+David Guetta - Sexy Bitch
+Avicii - Levels
+Avicii - Wake Me Up
+Swedish House Mafia - Don't You Worry Child
+Zedd - Clarity
+Martin Garrix - Animals
+DJ Snake - Turn Down for What
+Major Lazer - Lean On
+Daft Punk - Get Lucky
+Darude - Sandstorm
+
+# ── Throwbacks / singalongs ──
+The Killers - Mr. Brightside
+Journey - Don't Stop Believin'
+ABBA - Dancing Queen
+Whitney Houston - I Wanna Dance with Somebody (Who Loves Me)
+Earth, Wind & Fire - September
+Michael Jackson - Billie Jean
+Prince - Kiss
+Bon Jovi - Livin' on a Prayer
+Spice Girls - Wannabe
+Backstreet Boys - Everybody (Backstreet's Back)
+NSYNC - Bye Bye Bye
+Shakira - Hips Don't Lie
+Gala - Freed from Desire
+Eiffel 65 - Blue (Da Ba Dee)
+Robin S - Show Me Love
+Modjo - Lady (Hear Me Tonight)
+Stardust - Music Sounds Better with You
+
+# ── Latin party canon ──
+Bad Bunny - Titi Me Pregunto
+Daddy Yankee - Gasolina
+Luis Fonsi - Despacito
+J Balvin - Mi Gente
