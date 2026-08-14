@@ -79,6 +79,20 @@ class GenreProfile:
     wub_follow: bool            # frame.wub drives dimmers in drop sustain
     soft_drop: bool             # house bloom variant: no white slam/strobe
     ceremony_cap: int           # highest ceremony level this genre wears
+    # ── v4 drop arcs (CHOREOGRAPHY 8.3; RC rec 2) ──
+    # The vibe-default arc rotation for UNPLANNED drops (reactive, manual,
+    # BIG DROP) and the pool the plan compiler cycles for planned ones.
+    # Always >= 2 entries when non-empty so "never the same arc twice in a
+    # row" holds by construction; () = this genre runs no arc (tech_house —
+    # its cap stands), which is also the drop_arc=='' identity path.
+    arc_cycle: tuple = ()
+    # 8.3 auto-extend: "locked = artifact section end (exists); big_room
+    # GAINS sustain_level 0.7". True = the plateau applies only when a
+    # KNOWN section end was latched (a locked, scheduled slam); an
+    # unlocked reactive drop keeps the v2 envelope and relies on the
+    # heuristic promotion — which keeps the unknown-song fallback
+    # byte-identical to v3 for this genre.
+    sustain_locked_only: bool = False
 
 
 # The default IS v2: envelope numbers come straight from config so with an
@@ -95,6 +109,10 @@ _DEFAULT = GenreProfile(
     laser_family=("ambient_lines", "sky_fan", "beat_step"),
     halftime=False, wub_follow=False, soft_drop=False,
     ceremony_cap=2,
+    # RC gives no default-vibe arc; chase/strobe is the judgment call — the
+    # unknown-song drop is exactly the one RC rec 4's promotion exists to
+    # save, and it needs an arc to ride (deviation recorded, 11.2).
+    arc_cycle=("chase", "strobe"),
 )
 
 PROFILES: dict[str, GenreProfile] = {
@@ -113,6 +131,7 @@ PROFILES: dict[str, GenreProfile] = {
             laser_family=("sky_fan", "beat_step"),      # no rainbow
             halftime=False, wub_follow=False, soft_drop=False,
             ceremony_cap=2,
+            arc_cycle=("chase", "strobe"),   # RC: party_pop -> A (+B alternate)
         ),
         # RÜFÜS, Ben Böhmer, Tinlicker, ODESZA — restraint IS the look.
         GenreProfile(
@@ -127,6 +146,9 @@ PROFILES: dict[str, GenreProfile] = {
             laser_family=("ambient_lines",),            # liquid sky
             halftime=False, wub_follow=False, soft_drop=True,
             ceremony_cap=2,
+            # RC: house -> E; canopy is the no-strobe alternate that keeps
+            # "never the same arc twice" true on multi-drop songs.
+            arc_cycle=("soft", "canopy"),
         ),
         # Dimension, Sub Focus, Friction — 170-176 BPM, halftime pulse,
         # drop = SUSTAINED PLATEAU (16-32 bars; decay-to-zero reads dead).
@@ -142,6 +164,7 @@ PROFILES: dict[str, GenreProfile] = {
             laser_family=("beat_step", "ambient_lines"),
             halftime=True, wub_follow=False, soft_drop=False,
             ceremony_cap=3,
+            arc_cycle=("chase", "canopy"),   # RC: dnb -> A/C
         ),
         # Subtronics, Excision, Kai Wachi, SLANDER — the DEEPEST trench, the
         # most violent contrast, and the wub follower is the genre signature.
@@ -157,6 +180,9 @@ PROFILES: dict[str, GenreProfile] = {
             laser_family=("beat_step", "drop_burst"),
             halftime=True, wub_follow=True, soft_drop=False,
             ceremony_cap=3,
+            # RC: dubstep -> D; strobe is the alternate (10 s budget carries
+            # it) so consecutive drops never repeat the arc.
+            arc_cycle=("wub", "strobe"),
         ),
         # Tiësto, DVBBS, Showtek — the most formulaic builds, SongBrain's
         # easiest wins; the current default envelope already fits.
@@ -166,12 +192,17 @@ PROFILES: dict[str, GenreProfile] = {
             motion_scale=1.0, glide_period_s=6.0,
             strobe_budget_s=8.0, strobe_max_hz=10.0,
             drop_hit_s=_HIT_S, drop_burst_s=_BURST_S,
-            drop_sustain_level=0.0, drop_tail_s=max(0.0, _TAIL_S - _BURST_S),
+            # v4 (CHOREOGRAPHY 8.3 / RC rec 4): the corpus contradicts the
+            # old "v2 shape, no sustain" — big_room has the LONGEST drops
+            # (med 18, p90 40 bars), so it gains a sustain plateau.
+            drop_sustain_level=0.7, drop_tail_s=max(0.0, _TAIL_S - _BURST_S),
             palette_family=("ultra", "bloodmoon", "ocean"),
             color_cadence_phrases=4,
             laser_family=("sky_fan", "beat_step"),
             halftime=False, wub_follow=False, soft_drop=False,
             ceremony_cap=3,                             # full ceremony each drop
+            arc_cycle=("strobe", "chase"),   # RC: big_room -> B/A
+            sustain_locked_only=True,        # plateau = the LOCKED shape
         ),
         # FISHER, Dom Dolla, Mau P — rolling dimmer waves, restraint reads pro.
         GenreProfile(
@@ -222,3 +253,22 @@ def guess_profile(bpm: float, energy: float, bass_dominant: bool) -> str:
     if 124.0 <= bpm <= 132.0 and energy >= 0.55:
         return "big_room"
     return DEFAULT_PROFILE
+
+
+# ── v4 energy-adaptive floors (CHOREOGRAPHY 8.4 R7) — the Director-side
+# hooks the surfaces consume so the numbers live in exactly one place. ──
+def dim_floor(loud: float) -> float:
+    """Steady-look dimmer floor as a function of frame.loud (RD R7: the
+    measured peak look sat at 0.24-0.34 mean — the hot look read dim).
+    Surfaces apply it to groove/peak dimmers: floor = 0.22 + 0.35 * loud."""
+    l = 0.0 if loud < 0.0 else 1.0 if loud > 1.0 else float(loud)
+    return 0.22 + 0.35 * l
+
+
+def motion_scale_for(profile: GenreProfile, look: str) -> float:
+    """Effective motion scale for a look (RD R7): clamped >= 0.7 while the
+    room is in the peak look, so a slow genre (house motion_scale 0.5,
+    measured 22 deg/min tilt travel) still moves when it is hot. The 0.5
+    arc/s lit ceiling is untouched — this moves authored speed only."""
+    ms = float(profile.motion_scale)
+    return max(0.7, ms) if look == "peak" else ms

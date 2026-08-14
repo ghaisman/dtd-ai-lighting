@@ -43,6 +43,19 @@ Commands (type + Enter):
                   Asks for a typed YES. The ONLY path past the fixture class's
                   CH10/CH11 pins, and the only one you want.
 
+  Booth heads only — APRON down-tilt zone (CHOREOGRAPHY.md 8.6):
+    tdown         show the capture checklist + what is recorded so far
+    tdown aim     record CURRENT pan/tilt as the apron WASH AIM (the beam on
+                  the floor strip in front of the booth) -> MH_APRON_TILT
+    tdown pl/pr   record CURRENT pan as the strip's left/right edge
+                  -> MH_APRON_PAN_LO/HI
+    tdown tl/th   record CURRENT tilt as the zone's shallow/deep edge
+                  -> MH_APRON_TILT_LO/HI (the band finalize() polices)
+    tdown clear   forget all apron recordings
+                  'q' prints the MH_APRON_* paste block once all five exist —
+                  including MH_APRON_AVAILABLE = True, which is what arms the
+                  feature. Until you paste it, APRON stays unavailable.
+
     f <name|all>  drive one head (e.g. f booth1, f mid1) or all (default)
     show          print current channel values + pan/tilt
     q / quit      blackout + print the MH_* (booth) / MID_* (middle) block
@@ -92,6 +105,9 @@ class Calibrator:
         self.mid_color_tags: dict[str, int] = {}
         self.mid_gobo_tags: dict[str, int] = {}
         self.mid_pt_limits: dict[str, float] = {}
+        # APRON down-tilt zone recordings (booth line only) — raw fractions,
+        # printed as the MH_APRON_* block on quit (CHOREOGRAPHY.md 8.6).
+        self.apron: dict[str, float] = {}
         self._mid_strobe: int | None = None      # last strobe value shown on a
         self._mid_focus: int | None = None       #   middle head (-> MID_*)
         self._pan = 0.5                          # current RAW mechanical fracs
@@ -197,6 +213,8 @@ class Calibrator:
             self._set_focus(args[0])
         elif cmd == "fixreset":
             self._fixreset()
+        elif cmd == "tdown":
+            self._tdown(args[0].lower() if args else "")
         elif cmd == "d" and args:
             for h in sel: h.set_dimmer(_clampf(args[0]))
             print(f"dimmer = {args[0]}")
@@ -299,6 +317,85 @@ class Calibrator:
         print(f"focus {self._chname('focus')} = {v}  "
               f"(paste the sharp one as MID_FOCUS_DEFAULT)")
 
+    # ── APRON down-tilt zone capture (CHOREOGRAPHY.md 8.6) ─────────────
+    _APRON_KEYS = {"aim": "MH_APRON_TILT", "pl": "MH_APRON_PAN_LO",
+                   "pr": "MH_APRON_PAN_HI", "tl": "MH_APRON_TILT_LO",
+                   "th": "MH_APRON_TILT_HI"}
+
+    def _tdown(self, sub: str) -> None:
+        """Record the booth-front floor strip in RAW mechanical fractions.
+
+        Booth beams only: the zone is the FRONT line's grammar (lasers are
+        never part of down-tilt, and the middle heads have no apron). The
+        five recordings become the MH_APRON_* paste block on quit; nothing
+        is armed until the user pastes it — the feature ships hard OFF."""
+        if self._mid_sel():
+            print("tdown is a BOOTH-line capture — select a booth head "
+                  "first, e.g. 'f booth1'")
+            return
+        if sub == "clear":
+            self.apron.clear()
+            print("apron recordings cleared")
+            return
+        if sub in self._APRON_KEYS:
+            if sub == "aim":
+                # the wash aim wants BOTH axes on record: tilt is the
+                # config value; pan should sit mid-strip when you take it.
+                self.apron["MH_APRON_TILT"] = round(self._tilt, 4)
+                print(f"recorded apron AIM tilt = {self._tilt:.4f}  "
+                      f"({self._tilt * self._range_deg('t'):.0f}°) — take it "
+                      f"with the beam ON the strip, pan mid-strip")
+            elif sub in ("pl", "pr"):
+                self.apron[self._APRON_KEYS[sub]] = round(self._pan, 4)
+                print(f"recorded apron pan edge {sub} = {self._pan:.4f}")
+            else:
+                self.apron[self._APRON_KEYS[sub]] = round(self._tilt, 4)
+                print(f"recorded apron tilt edge {sub} = {self._tilt:.4f}")
+        elif sub:
+            print("?  tdown subcommands: aim | pl | pr | tl | th | clear")
+            return
+        have = {k for k in self._APRON_KEYS.values() if k in self.apron}
+        missing = [s for s, k in self._APRON_KEYS.items() if k not in have]
+        print("APRON capture checklist (dim the beam first — 'd 0.3'):")
+        print("  1. sweep the beam onto the floor strip in front of the booth")
+        print("  2. 'tdown aim' on the wash aim   3. 'tdown pl'/'tdown pr' at")
+        print("     the strip's pan edges         4. 'tdown tl'/'tdown th' at")
+        print("     the shallowest/deepest safe tilt (the finalize band)")
+        print(f"  recorded: {sorted(have) if have else 'nothing yet'}"
+              + (f"  ·  missing: {missing}" if missing else
+                 "  ·  COMPLETE — 'q' prints the paste block"))
+
+    def _print_apron(self) -> bool:
+        if not self.apron:
+            return False
+        complete = all(k in self.apron for k in self._APRON_KEYS.values())
+        print("\n# ── v4 APRON down-tilt zone (raw mechanical fractions; "
+              "CHOREOGRAPHY.md 8.6) ──")
+        if complete:
+            # normalise edge ordering so the config band is always lo < hi
+            plo = min(self.apron["MH_APRON_PAN_LO"],
+                      self.apron["MH_APRON_PAN_HI"])
+            phi = max(self.apron["MH_APRON_PAN_LO"],
+                      self.apron["MH_APRON_PAN_HI"])
+            tlo = min(self.apron["MH_APRON_TILT_LO"],
+                      self.apron["MH_APRON_TILT_HI"])
+            thi = max(self.apron["MH_APRON_TILT_LO"],
+                      self.apron["MH_APRON_TILT_HI"])
+            print("MH_APRON_AVAILABLE = True   # arms the feature — review "
+                  "the values before pasting")
+            print(f"MH_APRON_PAN_LO = {plo}")
+            print(f"MH_APRON_PAN_HI = {phi}")
+            print(f"MH_APRON_TILT_LO = {tlo}")
+            print(f"MH_APRON_TILT_HI = {thi}")
+            print(f"MH_APRON_TILT = {self.apron['MH_APRON_TILT']}")
+        else:
+            print("# INCOMPLETE capture — APRON stays unavailable. Recorded:")
+            for k in sorted(self.apron):
+                print(f"#   {k} = {self.apron[k]}")
+            print("# re-run tdown for the missing edges; do NOT set "
+                  "MH_APRON_AVAILABLE = True on a partial zone.")
+        return True
+
     def _fixreset(self) -> None:
         """Factory-reset a locked-up middle head: CH11 = 255 held 6 s.
 
@@ -382,6 +479,7 @@ class Calibrator:
         # do not have. A session that touched both lines gets both blocks.
         wrote = self._print_block("MID", self.mid_color_tags,
                                   self.mid_gobo_tags, self.mid_pt_limits) or wrote
+        wrote = self._print_apron() or wrote
         if not wrote:
             print("No tags recorded.  Use  c <v> + tag <name>,  or move p/t + pmin/pmax.")
         print("=" * 60)

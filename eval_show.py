@@ -72,6 +72,14 @@ Scores
               (dnb/dubstep hold 0.75-0.8, house bloom 0.5): did a "sustain"
               phase actually get published after a drop?
               HARD TARGET: yes, for those profiles.
+  v4 (CHOREOGRAPHY 8.7 / RD): sustain coverage — fraction of the artifact's
+              REAL drop section spent in a drop-grade phase (HARD: >= 0.9
+              locked, >= 0.6 unknown); switch-up count = floor(bars/8)-1
+              (HARD, locked); and the RD variety targets as SOFT gates:
+              any-head-moving >= 90% in sustain / >= 95% on lit looks,
+              accents/min in band, median program run >= 15 s,
+              (program,palette) first-repeat >= 120 s, strobe budget spend
+              20-100%.
 
 Hard targets exit non-zero. The rest are scored and flagged (a "%" of looks
 on boundaries is a taste number, and this file refuses to fail a build over
@@ -137,6 +145,22 @@ LASER_CHOP_MIN_HZ = 5          # CH1 gate edges/s that count as a strobe.
 LOOK_SOFT_PCT = 60.0
 PAL_SOFT_PCT = 90.0
 ENTROPY_SOFT = 0.45
+
+# ── v4 (CHOREOGRAPHY 8.7 / RD) scored columns and their gates ─────────
+# Sustain coverage and the switch-up count are the 8.7 HARD gates; the RD
+# steady-state-variety numbers ship as SOFT gates initially (targets, not
+# taste — they harden once the v4 surfaces have a few nights of tuning).
+SUSTAIN_COV_LOCKED = 0.90      # fraction of the real drop section in a
+SUSTAIN_COV_UNKNOWN = 0.60     #   drop-grade phase (hit/burst/sustain)
+MOVE_SUSTAIN_PCT = 90.0        # RD R1: any-head-moving during sustain
+MOVE_LIT_PCT = 95.0            # RD R3: any-head-moving on every lit look
+ACCENTS_MIN_BAND = (6.0, 20.0)  # accents/min in groove+peak (RD R4 band)
+RUN_MEDIAN_S = 15.0            # RD R2: median mover-program run
+PAIR_REPEAT_S = 120.0          # RD R5: (program, palette) first-repeat
+SPEND_BAND_PCT = (20.0, 100.0)  # strobe budget spend (RD R1; cap is hard)
+MOVE_RATE_ARC_S = 0.01         # "moving" = >= this, in arc/s (RD's meter)
+_PHASE_CODE = {"none": 0, "hit": 1, "burst": 2, "sustain": 3, "tail": 4}
+_DROP_GRADE = (1, 2, 3)        # hit/burst/sustain count toward coverage
 
 # The cached analyzer sweep's field set. Timestamps (last_drop_t, last_pulse_t)
 # are stored in SONG seconds, 0 = never, and re-based onto the injected wall
@@ -431,6 +455,29 @@ class SurfaceRig:
         self.tri = TriangleRenderer(FakeWLED(), cfg)
         self._prev_now = None
         self._prev_ch1 = None
+        # v4 movement meter (RD): per-head calibrated spans, so "moving"
+        # means arc/s the way the choreography counts it, on both fixture
+        # classes (16-bit booth beam, 8-bit mid head).
+        self._spans = []
+        for h in self.heads:
+            mid = len(h.ch) == 11
+            units = 255.0 if mid else 65535.0
+            pre = "MID_" if mid else "MH_"
+            spans = []
+            for axis in ("PAN", "TILT"):
+                lo = float(getattr(cfg, pre + axis + "_MIN", 0.0))
+                hi = float(getattr(cfg, pre + axis + "_MAX", 1.0))
+                s = abs(hi - lo)
+                spans.append((s if s > 1e-6 else 1.0) * units)
+            self._spans.append((spans[0], spans[1], mid))
+        self._prev_pts = None
+        self._prev_dims = None
+
+    def _wire_pt(self, i: int, h) -> tuple:
+        if self._spans[i][2]:
+            return float(h.ch[h.PAN]), float(h.ch[h.TILT])
+        return (float(h._read16(h._pan_ch())),
+                float(h._read16(h._tilt_ch())))
 
     def step(self, state, frame, now: float) -> dict:
         ctx = self.ctx
@@ -493,7 +540,25 @@ class SurfaceRig:
         rise = bool(self._prev_ch1 is not None and self._prev_ch1 == 0
                     and ch1 > 0)
         self._prev_ch1 = ch1
+
+        # v4: any-head-moving + the sharpest dimmer attack this frame
+        pts = [self._wire_pt(i, h) for i, h in enumerate(self.heads)]
+        dims = [int(h.ch[h.DIMMER]) for h in self.heads]
+        any_move = False
+        dim_rise = 0
+        if self._prev_pts is not None and ctx.dt > 1e-6:
+            for i, (p, t) in enumerate(pts):
+                sp, st_, _mid = self._spans[i]
+                rate = max(abs(p - self._prev_pts[i][0]) / sp,
+                           abs(t - self._prev_pts[i][1]) / st_) / ctx.dt
+                if rate >= MOVE_RATE_ARC_S:
+                    any_move = True
+                    break
+            dim_rise = max((d - pd) for d, pd
+                           in zip(dims, self._prev_dims)) if dims else 0
+        self._prev_pts, self._prev_dims = pts, dims
         return {
+            "any_move": any_move, "dim_rise": dim_rise,
             "mover_dim": max((h.ch[h.DIMMER] for h in self.heads), default=0),
             "mover_strobe": max((h.ch[h.STROBE] for h in self.heads),
                                 default=0),
@@ -547,6 +612,20 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
     sustain_seen = False
     phases = []
     prev = None
+    # ── v4 (8.7 / RD) per-tick logs ────────────────────────────────────
+    phase_codes = []               # one uint code per director tick
+    blocks = []                    # (song_t, new_block, old_block) changes
+    prev_block = None
+    pair_seq = []                  # (song_t, (mover_program, palette))
+    look_move = {}                 # look -> [lit_ticks, moving_ticks]
+    sus_move = [0, 0]              # sustain-phase [lit, moving]
+    accents, last_acc, act_ticks = 0, -9.9, 0
+    arc_seen = False
+    arc_flags = bytearray()        # per-tick: 1 while drop_arc is published
+    frz_flags = bytearray()        # per-tick: 1 while a ceremony stage holds
+    #                                the block clock frozen (RC rec 6)
+    rehits = []                    # song_t of each re_hit accent (RD R2c)
+    moment_prev = ""
 
     for i in range(n):
         now = t0 + i * director_dt
@@ -578,6 +657,25 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
             sustain_seen = True
         if not phases or phases[-1] != f.drop_phase:
             phases.append(f.drop_phase)
+        phase_codes.append(_PHASE_CODE.get(f.drop_phase, 0))
+        blk = getattr(f, "drop_block", None)
+        blk = -1 if blk is None else int(blk)
+        if prev_block is not None and blk != prev_block:
+            blocks.append((song_t, blk, prev_block))
+        prev_block = blk
+        arc_now = bool(str(getattr(f, "drop_arc", "") or ""))
+        arc_flags.append(1 if arc_now else 0)
+        frz_flags.append(1 if stage in ("trench", "strip", "converge",
+                                        "blinks", "gasp") else 0)
+        if arc_now:
+            arc_seen = True
+        mom = str(getattr(f, "moment", "") or "")
+        if mom == "re_hit" and moment_prev != "re_hit":
+            rehits.append(song_t)
+        moment_prev = mom
+        pr = (f.mover_program, f.palette)
+        if not pair_seq or pair_seq[-1][1] != pr:
+            pair_seq.append((song_t, pr))
 
         palette_n += 1
         if f.palette in fam:
@@ -597,6 +695,26 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
             strobing.append(cap["mover_strobe"] > 0
                             or f.led_program == "strobe_wall")
             laser_rise.append(bool(cap["laser_rise"]))
+            # v4: movement per look / per sustain, dimmer-attack accents.
+            # The hit/burst are excluded from the per-look meter: drop_slam
+            # holds PERFECTLY still by design (CHOREOGRAPHY 3) — stillness
+            # sells the hit, and RD R3's >= 95% target starts after bar 1.
+            lit = cap["mover_dim"] > 12          # dimmer > 0.05
+            if lit:
+                if f.drop_phase not in ("hit", "burst"):
+                    lm = look_move.setdefault(f.look, [0, 0])
+                    lm[0] += 1
+                    if cap["any_move"]:
+                        lm[1] += 1
+                if f.drop_phase == "sustain":
+                    sus_move[0] += 1
+                    if cap["any_move"]:
+                        sus_move[1] += 1
+            if f.look in ("groove", "peak"):
+                act_ticks += 1
+                if cap["dim_rise"] >= 64 and (song_t - last_acc) > 0.35:
+                    accents += 1
+                    last_acc = song_t
         prev = f
 
     if gasp_start is not None:
@@ -625,6 +743,14 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
         "drops": drops, "gasps": gasps, "peak_ceremony": peak_ceremony,
         "strobe_s": strobe_s, "sustain_seen": sustain_seen,
         "phases": phases,
+        # v4 (8.7 / RD) logs
+        "phase_codes": phase_codes, "phase_dt": director_dt,
+        "blocks": blocks, "pair_seq": pair_seq,
+        "arc_flags": arc_flags, "frz_flags": frz_flags, "rehits": rehits,
+        "look_move": look_move, "sus_move": sus_move,
+        "accents": accents, "act_ticks": act_ticks,
+        "surface_hz": surface_hz if rig is not None else 0.0,
+        "arc_seen": arc_seen,
     }
 
 
@@ -698,6 +824,8 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
 
     fired = [w for w, _ in run["drops"]]
     errs, matched, used = [], 0, set()
+    rehit_credit = 0
+    fired_beats = set()            # slam beats that fired as OWN envelopes
     for w, b in slams:
         best, bi = None, None
         for i, ft in enumerate(fired):
@@ -709,7 +837,16 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
         if best is not None:
             used.add(bi)
             matched += 1
+            fired_beats.add(b)
             errs.append((best - w) * 1000.0)
+        elif any(abs(rt - (w - t0)) <= DROP_MATCH_S
+                 for rt in (run.get("rehits") or [])):
+            # RD R2c / CHOREOGRAPHY 8.3: a plan drop re-firing into a live
+            # envelope (env > 0.3, tier below the re-slam licence) becomes a
+            # 1-bar re-hit ACCENT by contract — the room answered the slam,
+            # it just (correctly) refused a full impact re-entry. Credited
+            # as fired for the every-slam gate; excluded from timing stats.
+            rehit_credit += 1
     extras = len(fired) - len(used)
 
     # ── gasp ──────────────────────────────────────────────────────────
@@ -746,6 +883,121 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
     ratio = (live_bpm / bpm) if (bpm > 0 and live_bpm > 0) else 0.0
     mismatch = bool(ratio > 0.0 and abs(ratio - 1.0) > 0.06)
 
+    # ── v4 (CHOREOGRAPHY 8.7): sustain coverage + switch-up count ─────
+    # Coverage = fraction of the ARTIFACT's real drop section (slam beat to
+    # the plan's next section boundary) the room spent in a drop-grade
+    # phase. Switch-ups = drop_block increments inside that window (an
+    # increment landing on the section end is the clock rolling into
+    # RESOLVE, not a switch the crowd saw — same rule as the sim's).
+    model = _beats_map(song)
+    codes = run.get("phase_codes") or []
+    dtick = float(run.get("phase_dt") or 0.01)
+    sec_starts = sorted(int(s["start_beat"]) for s in (sp.get("sections")
+                                                       or [])
+                        if isinstance(s.get("start_beat"), int))
+    bar_s_lib = (60.0 / bpm) * bpb if bpm > 0 else 2.0
+    covs, sw_meas, sw_exp = [], 0, 0
+    sw_rows = []
+    fired_s = sorted(ft - t0 for ft in fired)  # every envelope-opening fire
+    arcf = run.get("arc_flags") or b""
+    for w, b in slams:
+        end_beat = next((s for s in sec_starts if s > b), None)
+        if end_beat is None:
+            continue
+        t_a = w - t0                          # song seconds of the slam
+        t_b = float(model.seconds_at(float(end_beat)))
+        i_a = max(0, int(t_a / dtick))
+        i_b = min(len(codes), int(t_b / dtick))
+        if i_b - i_a >= 10:
+            grade = sum(1 for c in codes[i_a:i_b] if c in _DROP_GRADE)
+            # UNKNOWN pass: coverage scores 8.3's EXTENSION machinery, which
+            # can only extend an envelope the reactive detector opened —
+            # a section whose slam never fired is not scoreable here
+            # (detection has its own columns: drops_fired / err ms).
+            if locked or any(abs(fs - t_a) <= DROP_MATCH_S
+                             for fs in fired_s):
+                covs.append(grade / float(i_b - i_a))
+        # Switch-ups belong to THIS drop's OWN envelope. A planned slam
+        # that never fired one (missed, or contract-converted to a re-hit
+        # accent riding the live envelope — RD R2c) owns no switch-ups:
+        # counting the running envelope's blocks in its window double-books
+        # them against the envelope that made them.
+        if b not in fired_beats:
+            sw_rows.append((b, 0, 0))
+            continue
+        # The window ends at the section end, at the envelope's own RESOLVE
+        # (first departure from a drop-grade phase — the block clock stops
+        # switching at the tail), or at the next FIRED envelope (a re-slam
+        # or reactive re-fire resets the block clock and owns its own
+        # switch-ups) — whichever comes first. The scan starts at the first
+        # drop-grade tick, not the artifact instant: a slam a few ms late
+        # must not collapse the whole window.
+        t_end = t_b
+        j0 = next((j for j in range(i_a, i_b) if codes[j] in _DROP_GRADE),
+                  None)
+        if j0 is not None:
+            jn = next((j for j in range(j0, i_b)
+                       if codes[j] not in _DROP_GRADE), None)
+            if jn is not None:
+                t_end = min(t_end, jn * dtick)
+        nxt = next((ts2 for ts2 in fired_s if ts2 > t_a + 1.0), None)
+        if nxt is not None:
+            t_end = min(t_end, nxt)
+        # Expected count from the window the room actually owned, on the
+        # 8.7 formula (floor(bars/8)-1 == 8-bar boundaries strictly inside,
+        # excluding one landing in the last half-bar = the RESOLVE roll).
+        # Ceremony-frozen spans are subtracted: trench-from-sustain STOPS
+        # the block clock by contract (RC rec 6 — the strip-down is the
+        # exit ramp), so a boundary the freeze swallowed was never owed.
+        # No arc in the window (tech_house plans none) = no block clock.
+        i_e = min(len(codes), max(0, int(t_end / dtick)))
+        arc_live = any(arcf[j] for j in range(i_a, min(len(arcf), i_e)))
+        frzf = run.get("frz_flags") or b""
+        frozen_s = dtick * sum(frzf[j] for j in range(i_a,
+                                                      min(len(frzf), i_e)))
+        end_beat_w = min(float(end_beat), float(model.beats_at(t_end)))
+        bars_w = max(0.0, (end_beat_w - float(b)) / float(bpb)
+                     - frozen_s / bar_s_lib)
+        exp = max(0, int((bars_w - 0.5) // 8)) if arc_live else 0
+        meas = sum(1 for (ts, new, old) in (run.get("blocks") or [])
+                   if old >= 0 and new == old + 1
+                   and t_a <= ts <= t_end - 0.5 * bar_s_lib)
+        sw_exp += exp
+        sw_meas += meas
+        sw_rows.append((b, meas, exp))
+    # Per-song aggregate = MEAN over the song's drop sections: a missed drop
+    # scores its section 0 (the room wasn't in a drop-grade state), but one
+    # miss must not zero a three-drop song the way a median would.
+    sustain_cov = (round(sum(covs) / len(covs), 3) if covs else None)
+
+    # ── v4 (RD): steady-state variety columns ──────────────────────────
+    lm = run.get("look_move") or {}
+    lit_pcts = {k: 100.0 * v[1] / v[0] for k, v in lm.items()
+                if v[0] >= 40 and k not in ("idle", "deep")}
+    move_lit_min = round(min(lit_pcts.values()), 1) if lit_pcts else None
+    move_lit_worst = (min(lit_pcts, key=lit_pcts.get) if lit_pcts else None)
+    sm = run.get("sus_move") or [0, 0]
+    move_sus = round(100.0 * sm[1] / sm[0], 1) if sm[0] >= 40 else None
+    hz = float(run.get("surface_hz") or 0.0)
+    act_s = (run.get("act_ticks") or 0) / hz if hz > 0 else 0.0
+    acc_min = (round(run.get("accents", 0) / (act_s / 60.0), 1)
+               if act_s >= 30.0 else None)
+    seq = run.get("mover_seq") or []
+    runs_s = [b2 - a2 for (a2, _), (b2, _) in zip(seq, seq[1:])]
+    if seq:
+        runs_s.append(dur - seq[-1][0])
+    run_med = round(_median(runs_s), 1) if runs_s else None
+    last_seen, gaps = {}, []
+    for ts, pr2 in (run.get("pair_seq") or []):
+        if pr2 in last_seen:
+            gaps.append(ts - last_seen[pr2])
+        last_seen[pr2] = ts
+    pair_rpt = round(_median(gaps), 1) if gaps else None
+    budget = float((sp.get("budgets") or {}).get("strobe_budget_s")
+                   or prof.strobe_budget_s)
+    spend_pct = (round(100.0 * run["strobe_s"] / budget, 1)
+                 if budget > 0 else None)
+
     return {
         "session": song["session"], "title": song["title"],
         "profile": song["profile"], "locked": locked,
@@ -757,7 +1009,8 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
         "grid_confidence": grid.get("grid_confidence"),
         "bpm_octave_confidence": grid.get("bpm_octave_confidence"),
         "drops_planned": len(slams), "drops_fired": len(fired),
-        "drops_matched": matched, "drops_missed": len(slams) - matched,
+        "drops_matched": matched, "drops_rehit": rehit_credit,
+        "drops_missed": len(slams) - matched - rehit_credit,
         "drops_extra": extras,
         "drop_err_ms_median": (round(_median([abs(e) for e in errs]), 1)
                                if errs else None),
@@ -784,12 +1037,26 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
         "palettes_seen": run["palettes_seen"],
         "palette_family": sorted(_family(song)),
         "sustain_profile": prof.drop_sustain_level > 0.0,
+        "arc_capable": bool(getattr(prof, "arc_cycle", ())),
         "sustain_seen": bool(run["sustain_seen"]),
         "drop_phases": run["phases"][:8],
+        # ── v4 scored columns (CHOREOGRAPHY 8.7 / RD) ──────────────────
+        "sustain_coverage": sustain_cov,
+        "switchups": sw_meas,
+        "switchups_expected": (sw_exp if sw_rows else None),
+        "switchup_rows": sw_rows,
+        "arc_seen": bool(run.get("arc_seen")),
+        "move_sustain_pct": move_sus,
+        "move_lit_min_pct": move_lit_min,
+        "move_lit_worst_look": move_lit_worst,
+        "accents_per_min": acc_min,
+        "mover_run_median_s": run_med,
+        "pair_repeat_median_s": pair_rpt,
+        "strobe_spend_pct": spend_pct,
     }
 
 
-def gates(rows: list, *, strict: bool) -> list:
+def gates(rows: list, *, strict: bool, unknown_rows: list = None) -> list:
     """(name, ok, hard, detail). Hard failures exit non-zero."""
     out = []
     all_locked = [r for r in rows if r["locked"]]
@@ -819,8 +1086,12 @@ def gates(rows: list, *, strict: bool) -> list:
 
     missed = sum(r["drops_missed"] for r in locked)
     planned = sum(r["drops_planned"] for r in locked)
+    rehit = sum(r.get("drops_rehit", 0) for r in locked)
     out.append(("every planned slam fired", missed == 0, True,
-                "%d/%d planned slams missed" % (missed, planned)))
+                "%d/%d planned slams missed%s"
+                % (missed, planned,
+                   " (%d re-hit conversion(s) credited)" % rehit
+                   if rehit else "")))
 
     outliers = [(r["session"], r["drop_err_ms_median"]) for r in locked
                 if r["drop_err_ms_median"] is not None
@@ -886,6 +1157,95 @@ def gates(rows: list, *, strict: bool) -> list:
     out.append(("program variety (mover entropy)", bool(ent)
                 and v >= ENTROPY_SOFT, strict,
                 "%.2f median vs soft target >= %.2f" % (v, ENTROPY_SOFT)))
+
+    # ── v4 HARD gates (CHOREOGRAPHY 8.7) ──────────────────────────────
+    # Scope: profiles that hold a locked plateau (7.5 sustain profiles +
+    # big_room's v4 gain). tech_house/default keep the v2 envelope on the
+    # locked path BY CONTRACT (no arc, no plateau — 8.3 extends only via
+    # the unlocked loudness-hold/promotion), so 0.9 coverage cannot apply.
+    cov = [(r["session"], r["sustain_coverage"]) for r in locked
+           if r["sustain_coverage"] is not None and r["drops_planned"] > 0
+           and r.get("sustain_profile")]
+    n_skip = sum(1 for r in locked if r["sustain_coverage"] is not None
+                 and r["drops_planned"] > 0 and not r.get("sustain_profile"))
+    bad = [(s, c) for s, c in cov if c < SUSTAIN_COV_LOCKED]
+    out.append(("sustain coverage >= %.1f (locked)" % SUSTAIN_COV_LOCKED,
+                bool(cov) and not bad, True,
+                ("no scoreable drop section" if not cov else
+                 "%d/%d sustain-profile song(s) under%s%s"
+                 % (len(bad), len(cov),
+                    (": " + ", ".join("%s %.2f" % (s[:22], c)
+                                      for s, c in bad[:3])) if bad else "",
+                    ("; %d non-plateau profile song(s) out of scope"
+                     % n_skip) if n_skip else ""))))
+    if unknown_rows:
+        # Scope: profiles with an arc cycle. 8.3's unlocked lane (loudness-
+        # hold + promotion "with the arc starting there") never engages on
+        # an arc-less profile — tech_house's 1-bar accent grammar stands by
+        # contract (RC: tech_house -> no arc), so 0.6 cannot apply to it.
+        # Coverage itself is already scoped to sections whose slam FIRED
+        # (detection is the analyzer's scoreboard, not 8.3's).
+        cov_u = [(r["session"], r["sustain_coverage"]) for r in unknown_rows
+                 if r["sustain_coverage"] is not None
+                 and r["drops_planned"] > 0 and not r["grid_mismatch"]
+                 and r.get("arc_capable", True)]
+        bad = [(s, c) for s, c in cov_u if c < SUSTAIN_COV_UNKNOWN]
+        out.append(("sustain coverage >= %.1f (unknown)"
+                    % SUSTAIN_COV_UNKNOWN, bool(cov_u) and not bad, True,
+                    ("no scoreable drop section" if not cov_u else
+                     "%d/%d arc-capable song(s) under%s"
+                     % (len(bad), len(cov_u),
+                        (": " + ", ".join("%s %.2f" % (s[:22], c)
+                                          for s, c in bad[:3]))
+                        if bad else ""))))
+
+    sw = [r for r in locked if r["switchups_expected"] is not None]
+    bad = [r for r in sw if r["switchups"] != r["switchups_expected"]]
+    out.append(("switch-ups = floor(bars/8)-1 (locked)", bool(sw) and not bad,
+                True,
+                ("no scoreable section" if not sw else
+                 "%d/%d song(s) off%s"
+                 % (len(bad), len(sw),
+                    (": " + ", ".join("%s %d/%d" % (r["session"][:22],
+                                                    r["switchups"],
+                                                    r["switchups_expected"])
+                                      for r in bad[:3])) if bad else ""))))
+
+    # ── v4 SOFT gates (RD targets — harden after live tuning) ─────────
+    def _soft(name, vals, ok_fn, fmt):
+        have = [(s, x) for s, x in vals if x is not None]
+        if not have:
+            out.append((name, True, False, "no surface capture"))
+            return
+        bad = [(s, x) for s, x in have if not ok_fn(x)]
+        out.append((name, not bad, strict,
+                    "%d/%d song(s) off%s"
+                    % (len(bad), len(have),
+                       (": " + ", ".join(fmt % (s[:20], x)
+                                         for s, x in bad[:3]))
+                       if bad else "")))
+
+    _soft("sustain any-head-moving >= %.0f%%" % MOVE_SUSTAIN_PCT,
+          [(r["session"], r["move_sustain_pct"]) for r in locked],
+          lambda x: x >= MOVE_SUSTAIN_PCT, "%s %.0f%%")
+    _soft("lit looks any-head-moving >= %.0f%%" % MOVE_LIT_PCT,
+          [(r["session"], r["move_lit_min_pct"]) for r in locked],
+          lambda x: x >= MOVE_LIT_PCT, "%s %.0f%%")
+    _soft("accents/min in [%.0f, %.0f]" % ACCENTS_MIN_BAND,
+          [(r["session"], r["accents_per_min"]) for r in locked],
+          lambda x: ACCENTS_MIN_BAND[0] <= x <= ACCENTS_MIN_BAND[1],
+          "%s %.1f")
+    _soft("median program run >= %.0f s" % RUN_MEDIAN_S,
+          [(r["session"], r["mover_run_median_s"]) for r in locked],
+          lambda x: x >= RUN_MEDIAN_S, "%s %.1f s")
+    _soft("(program,palette) repeat >= %.0f s" % PAIR_REPEAT_S,
+          [(r["session"], r["pair_repeat_median_s"]) for r in locked],
+          lambda x: x >= PAIR_REPEAT_S, "%s %.0f s")
+    _soft("strobe budget spend in [%.0f%%, %.0f%%]" % SPEND_BAND_PCT,
+          [(r["session"], r["strobe_spend_pct"]) for r in locked
+           if r["drops_matched"] > 0],
+          lambda x: SPEND_BAND_PCT[0] <= x <= SPEND_BAND_PCT[1],
+          "%s %.0f%%")
     return out
 
 
@@ -933,6 +1293,38 @@ def table(rows: list, title: str) -> None:
         ]
         print("  " + "  ".join(str(c)[:w].ljust(w)
                                for c, (_, w) in zip(cells, COLS)))
+
+
+V4_COLS = [("song", 30), ("arc", 4), ("suscov", 6), ("swup", 7),
+           ("mv sus%", 7), ("mv lit%", 8), ("acc/m", 6), ("run s", 6),
+           ("rpt s", 6), ("spend%", 6)]
+
+
+def v4_table(rows: list, title: str) -> None:
+    """The v4 scoreboard (CHOREOGRAPHY 8.7 / RD): sustain coverage,
+    switch-ups vs floor(bars/8)-1, movement, accents, run/repeat cadence,
+    strobe spend."""
+    print("")
+    print(title)
+    print("  " + "  ".join(h.ljust(w) for h, w in V4_COLS))
+    print("  " + "  ".join("-" * w for _, w in V4_COLS))
+    for r in rows:
+        cells = [
+            r["title"][-30:] if len(r["title"]) > 30 else r["title"],
+            "yes" if r.get("arc_seen") else "no",
+            _fmt(r.get("sustain_coverage"), "%.2f"),
+            ("%d/%s" % (r.get("switchups", 0),
+                        _fmt(r.get("switchups_expected"), "%d"))),
+            _fmt(r.get("move_sustain_pct"), "%.0f"),
+            ("%s@%s" % (_fmt(r.get("move_lit_min_pct"), "%.0f"),
+                        (r.get("move_lit_worst_look") or "-")[:4])),
+            _fmt(r.get("accents_per_min"), "%.1f"),
+            _fmt(r.get("mover_run_median_s"), "%.1f"),
+            _fmt(r.get("pair_repeat_median_s"), "%.0f"),
+            _fmt(r.get("strobe_spend_pct"), "%.0f"),
+        ]
+        print("  " + "  ".join(str(c)[:w].ljust(w)
+                               for c, (_, w) in zip(cells, V4_COLS)))
 
 
 def summarise(rows: list, label: str) -> dict:
@@ -1060,6 +1452,9 @@ def main() -> int:
         table(results[label], "── %s ─────────────────────────────────────"
               % ("LOCKED (SongBrain timeline)" if label == "locked"
                  else "UNKNOWN (timeline_conf 0 — v2 reactive)"))
+        v4_table(results[label],
+                 "── v4 drop arcs + variety (%s, CHOREOGRAPHY 8.7/RD) ──"
+                 % label)
 
     print("")
     aggs = {}
@@ -1095,7 +1490,8 @@ def main() -> int:
               % (_fmt(kl["look_on_boundary_pct"], "%.0f"),
                  _fmt(ku["look_on_boundary_pct"], "%.0f")))
 
-    gs = gates(results.get("locked", []), strict=args.strict)
+    gs = gates(results.get("locked", []), strict=args.strict,
+               unknown_rows=results.get("unknown"))
     print("")
     print("── gates ────────────────────────────────────────────────────")
     hard_fail = False
@@ -1106,7 +1502,7 @@ def main() -> int:
         print("  %-4s %-38s %s" % (tag, name, detail))
 
     payload = {
-        "tool": "eval_show", "version": 1,
+        "tool": "eval_show", "version": 2,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "config": {"songs": len(songs), "conf": args.conf,
                    "surface_hz": args.surface_hz,
@@ -1117,7 +1513,16 @@ def main() -> int:
         "targets": {"drop_err_ms": DROP_TARGET_MS,
                     "look_on_boundary_pct": LOOK_SOFT_PCT,
                     "palette_in_family_pct": PAL_SOFT_PCT,
-                    "mover_entropy": ENTROPY_SOFT},
+                    "mover_entropy": ENTROPY_SOFT,
+                    # v4 (CHOREOGRAPHY 8.7 / RD)
+                    "sustain_coverage_locked": SUSTAIN_COV_LOCKED,
+                    "sustain_coverage_unknown": SUSTAIN_COV_UNKNOWN,
+                    "move_sustain_pct": MOVE_SUSTAIN_PCT,
+                    "move_lit_pct": MOVE_LIT_PCT,
+                    "accents_per_min_band": list(ACCENTS_MIN_BAND),
+                    "mover_run_median_s": RUN_MEDIAN_S,
+                    "pair_repeat_s": PAIR_REPEAT_S,
+                    "strobe_spend_band_pct": list(SPEND_BAND_PCT)},
         "aggregate": aggs,
         "songs": {k: v for k, v in results.items()},
         "gates": [{"name": n, "ok": bool(o), "hard": bool(h), "detail": dt}

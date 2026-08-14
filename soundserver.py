@@ -2238,6 +2238,25 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         ok = director.set_night_arc(_auto_name(v))
         return show_reply(ok, f"bad night arc {v!r} (0..1 or 'auto')")
 
+    @app.post("/show/bigdrop")
+    async def show_bigdrop():
+        """BIG DROP (TEAM A v4 — CHOREOGRAPHY 8.3, RC rec 5). During a live
+        drop envelope: +16 bars of sustain, escalation +1, an immediate
+        SWITCH arrival. Outside one: the full drop path, mirroring
+        /manual_drop (the D-key contract) so the analyzer's LED overlay and
+        the Director's room-wide envelope fire together. Debounced 2 s
+        inside the Director (wall-clock gate); it never buys strobe the
+        profile refused and never arms a gasp."""
+        if director is None or not hasattr(director, "big_drop"):
+            return no_director()
+        r = director.big_drop()
+        if r.get("ok") and r.get("action") == "fire":
+            analyzer.register_manual_drop()
+            runner.trigger_drop()
+        reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
+        reply["bigdrop"] = str(r.get("action", ""))
+        return reply
+
     @app.post("/show/relock")
     async def show_relock():
         """Manual RE-SEARCH (SONGBRAIN §3, sticky lock). Always available:
@@ -2427,6 +2446,16 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                             director.force_look(_auto_name(data.get("look")))
                         elif mtype == "force_palette" and director is not None:
                             director.force_palette(_auto_name(data.get("name")))
+                        elif (mtype == "bigdrop" and director is not None
+                                and hasattr(director, "big_drop")):
+                            # Fire-and-forget like every other WS command;
+                            # the debounce verdict shows up in the next
+                            # status frame. The "fire" path mirrors
+                            # /manual_drop so all surfaces hit together.
+                            r = director.big_drop()
+                            if r.get("ok") and r.get("action") == "fire":
+                                analyzer.register_manual_drop()
+                                runner.trigger_drop()
                         elif mtype == "relock" and songlock is not None:
                             songlock.relock()
                         elif mtype == "toggle_mode":

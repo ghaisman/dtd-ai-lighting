@@ -25,7 +25,10 @@ therefore the shipped one being audited, not a copy of it that could drift.
 One short bounded run of the real DMXShow.run() loop is included as well, so
 the pacing/shutdown wiring is covered too.
 
-Twelve assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
+Fifteen assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
+Groups 13-15 are the v4 additions (CHOREOGRAPHY.md section 8.7): the drop-arc
+block clock, the one-fast-voice coordination law and the laser extent rule;
+group 8 additionally carries the 8.1 three-tier motion license checks.
 Group 8 is CHOREOGRAPHY.md section 5 verbatim: the v2 motion language's own
 regression — lit motion is never clipped, fast moves are dark or snapping,
 the travelling looks actually travel, and no laser cue can reach the anim
@@ -61,7 +64,9 @@ the head's own channel indices rather than a hard-coded 12-ch map.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
+import math
 import os
 import sys
 import time
@@ -81,7 +86,8 @@ from dmx.scenes import SCENES                                     # noqa: E402
 from dmx.show import DMXShow, ShowContext, _drop_window           # noqa: E402
 from show import palettes                                         # noqa: E402
 from show.director import (LOOK_ORDER, QUANTIZE_STALE_S,          # noqa: E402
-                           STRUCT_EXIT_MIN_S, Director, ShowFrame)
+                           STRUCT_EXIT_MIN_S, Director, ShowFrame,
+                           SongLockView)
 
 BPM = 124.0
 BEAT_S = 60.0 / BPM
@@ -273,6 +279,15 @@ def pan_arc_raw(h) -> float:
     lo, hi = head_arc_cfg(h, "PAN")
     span = abs(hi - lo)
     return (span if span > 1e-6 else 1.0) * head_units(h)
+
+
+def tilt_arc_raw(h) -> float:
+    """Width of the head's calibrated tilt window in its own raw units."""
+    lo, hi = head_arc_cfg(h, "TILT")
+    span = abs(hi - lo)
+    return (span if span > 1e-6 else 1.0) * head_units(h)
+
+
 SPEED_CHANNELS = ZQ03251Laser.SPEED_CHANNELS
 
 
@@ -309,6 +324,8 @@ def show_step(show: DMXShow, state, frame, now: float) -> dict:
     armed = bool(frame.laser_armed) if frame is not None else False
 
     snaps = [False] * len(show.heads)
+    cmds = [(0, 0)] * len(show.heads)                # COMMANDED pan/tilt
+    cdims = [0] * len(show.heads)                    # commanded dimmer byte
     n_err = len(SINK.records)
 
     def spy_for(i, head):
@@ -316,6 +333,8 @@ def show_step(show: DMXShow, state, frame, now: float) -> dict:
 
         def spy(*a, **kw):
             snaps[i] = head.snap                     # read BEFORE finalize
+            cmds[i] = commanded_pt(head)             # pre-clamp channel state
+            cdims[i] = head.ch[head.DIMMER]
             return real(*a, **kw)
         return spy
 
@@ -332,7 +351,7 @@ def show_step(show: DMXShow, state, frame, now: float) -> dict:
     if new_errs:
         r = new_errs[0]
         err = ("frame logged %s: %s" % (r.name, r.getMessage()))[:200]
-    return {"snaps": snaps, "dt": show._ctx.dt,
+    return {"snaps": snaps, "cmds": cmds, "cdims": cdims, "dt": show._ctx.dt,
             "mover": show._active_mover_name, "cue": show._active_cue_name,
             "master": master, "blackout": blackout, "armed": armed, "err": err}
 
@@ -765,11 +784,24 @@ def group_4_drop(g: Group, sim: dict) -> None:
     for p in phases[first_hit:]:
         if not seq or seq[-1] != p[1]:
             seq.append(p[1])
-    g.check(seq == ["hit", "burst", "tail", "none"],
-            "drop phase sequence was %r, expected hit->burst->tail->none" % (seq,))
+    # v4 AMENDMENT (CHOREOGRAPHY 8.3 / RC rec 4): this timeline is still
+    # LOUD when the 8 s tail ends (steady mag 700 after the drop), so the
+    # heuristic promotion legally re-enters sustain at 0.6 — the "drop dies
+    # at 11 s" fix. Both the plain v2 sequence (a quiet aftermath) and the
+    # promoted one are in contract; anything else is still a failure.
+    g.check(seq in (["hit", "burst", "tail", "none"],
+                    ["hit", "burst", "tail", "sustain", "tail", "none"]),
+            "drop phase sequence was %r, expected hit->burst->tail->none "
+            "(optionally with the 8.3 promotion re-entering sustain from "
+            "the tail)" % (seq,))
 
     env = [p[2] for p in phases[first_hit:]]
-    breaks = [i for i in range(1, len(env)) if env[i] > env[i - 1] + 1e-9]
+    breaks = [i for i in range(1, len(env))
+              if env[i] > env[i - 1] + 1e-9
+              # the single sanctioned rise: the 8.3 promotion stepping the
+              # dying tail back up to the 0.6 plateau (tail -> sustain)
+              and not (phases[first_hit + i][1] == "sustain"
+                       and phases[first_hit + i - 1][1] == "tail")]
     g.check(not breaks, "drop_env rose again at %d frame(s), first at index %d"
             % (len(breaks), breaks[0] if breaks else -1))
     g.check(abs(env[0] - 1.0) < 1e-6, "drop_env at the hit was %.3f, expected 1.0" % env[0])
@@ -1402,7 +1434,9 @@ def group_8_motion(g: Group) -> None:
     frames = 1400                                    # 35 s of steady state
     budgets = [head_budgets(h, dt) for h in heads]
     arcs = [pan_arc_raw(h) for h in heads]
+    tilt_arcs = [tilt_arc_raw(h) for h in heads]
     front = zones.get("booth") or heads
+    front_set = {heads.index(h) for h in front}
     front_idx = [heads.index(front[0]), heads.index(front[-1])]
     phrase_beats = 4 * int(getattr(cfg, "PHRASE_BARS", 8))
     phrase_s = phrase_beats * BEAT_S
@@ -1565,6 +1599,137 @@ def group_8_motion(g: Group) -> None:
                     g.check(raw[DYN_CH] <= 1,
                             "cue %s phase %s: %s CH6=%d - built-in dynamics"
                             % (cname, phase, las.name, raw[DYN_CH]))
+
+    # ── v4 CHOREOGRAPHY 8.1: the three-tier motion license ────────────────
+    # groove stays at 0.5 arc/s lit; peak-look frames may author up to 0.9;
+    # drop blocks / impact frames up to 1.15 (82% of the 1.4 slew budget —
+    # the clamp must NEVER touch authored motion, so a lit frame over its
+    # tier ceiling IS a clipped frame). Fast lit motion (> 0.5 arc/s) must
+    # additionally be line-coherent: a shared motion vector, or a phased
+    # wave. Coherence is detected as a per-frame direction vote with a
+    # common-period wave-family fallback (period detune <= 15% plus
+    # estimator slack, per 8.1). Programs that never exceed the groove rate
+    # pass vacuously — the checks bite on v4's licensed moves, wherever the
+    # production tree registers them.
+    lic_frames = 800
+    tier_cases = (
+        ("groove", 0.5, dict(look="groove", energy=0.5,
+                             drop_phase="none", drop_env=0.0)),
+        ("peak", 0.9, dict(look="peak", energy=0.85,
+                           drop_phase="none", drop_env=0.0)),
+        ("impact", 1.15, dict(look="impact", energy=0.9,
+                              drop_phase="sustain", drop_env=0.7,
+                              drop_bar=9.0, drop_section_bars=32.0,
+                              drop_block=1, drop_fill=0.0, drop_arc="A",
+                              drop_escalation=1)),
+    )
+    for tname, ceil_arc, tkw in tier_cases:
+        in_drop = tkw["drop_phase"] != "none"
+        for pname in PROGRAM_ORDER:
+            prog = MOVER_PROGRAMS[pname]()
+            lctx2 = ShowContext(heads, zones, [])
+            for h in heads:
+                h._last_pan = h._last_tilt = None
+                h.snap = False
+            base_t = 60000.0
+            lctx2.state = audio(base_t)
+            lctx2.now, lctx2.dt = base_t, dt
+            try:
+                prog.enter(lctx2)
+            except Exception as e:                   # noqa: BLE001
+                g.check(False, "license %s/%s enter raised: %r"
+                        % (tname, pname, e))
+                continue
+            prev = [None] * n
+            over = 0
+            first_over = ""
+            fast_frames = incoherent = 0
+            flips = [0] * n
+            prev_sign = [0] * n
+            for i in range(lic_frames):
+                t = i * dt
+                now = base_t + t
+                beats = int(t / BEAT_S)
+                fr = mk_frame(
+                    t=now, beat_count=beats, pulse_count=beats,
+                    beat_phase=(t / BEAT_S) % 1.0, bpm=BPM,
+                    beat_reliable=True,
+                    bar_count=beats // 4, beat_in_bar=beats % 4,
+                    phrase_count=beats // phrase_beats,
+                    phrase_pos=(t % phrase_s) / phrase_s,
+                    section="steady", build_intensity=0.0,
+                    drop_count=(1 if in_drop else 0),
+                    last_drop_t=(now - 18.0 if in_drop else 0.0),
+                    palette=palettes.DEFAULT_PALETTE,
+                    laser_armed=False, grand_master=1.0, **tkw)
+                lctx2.state = audio(now, phase=fr.beat_phase,
+                                    beat_in_bar=fr.beat_in_bar)
+                lctx2.now, lctx2.dt, lctx2.show = now, dt, fr
+                lctx2.beat, lctx2.pulse = False, False
+                lctx2.drop_age = 18.0 if in_drop else 1e9
+                for h in heads:
+                    h.reset_defaults()
+                try:
+                    prog.render(lctx2)
+                except Exception as e:               # noqa: BLE001
+                    g.check(False, "license %s/%s frame %d raised: %r"
+                            % (tname, pname, i, e))
+                    break
+                fast_dirs = []
+                for hi, h in enumerate(heads):
+                    pan, tilt = commanded_pt(h)
+                    dim, snap = h.ch[h.DIMMER], h.snap
+                    p = prev[hi]
+                    prev[hi] = (pan, tilt)
+                    if p is None:
+                        continue
+                    dp, dtl = pan - p[0], tilt - p[1]
+                    if hi in front_set and abs(dp) > 1.0:
+                        s = 1 if dp > 0 else -1
+                        if prev_sign[hi] and s != prev_sign[hi]:
+                            flips[hi] += 1
+                        prev_sign[hi] = s
+                    if not (dim > dim_dark and not snap):
+                        continue        # dark moves stay group 8's business
+                    rate = max(abs(dp) / arcs[hi],
+                               abs(dtl) / tilt_arcs[hi]) / dt
+                    ceil_eff = (ceil_arc * 1.08
+                                + (2.0 / min(arcs[hi], tilt_arcs[hi])) / dt)
+                    if rate > ceil_eff:
+                        over += 1
+                        if not first_over:
+                            first_over = ("%s frame %d rate %.2f arc/s"
+                                          % (h.name, i, rate))
+                    if hi in front_set and rate > 0.55:
+                        if abs(dp) / arcs[hi] >= abs(dtl) / tilt_arcs[hi]:
+                            fast_dirs.append(1 if dp >= 0 else -1)
+                        else:
+                            fast_dirs.append(1 if dtl >= 0 else -1)
+                if len(fast_dirs) >= 2:
+                    fast_frames += 1
+                    pos = sum(1 for s in fast_dirs if s > 0)
+                    minority = (min(pos, len(fast_dirs) - pos)
+                                / float(len(fast_dirs)))
+                    if minority > 0.34:
+                        incoherent += 1
+            g.check(over == 0,
+                    "license tier %s: %s authored %d lit frame(s) above the "
+                    "%.2f arc/s ceiling (first: %s) - licensed motion must "
+                    "never be slew-clipped (8.1)"
+                    % (tname, pname, over, ceil_arc, first_over))
+            if fast_frames >= 20:
+                dur_l = lic_frames * dt
+                periods = [2.0 * dur_l / f for hi2, f in enumerate(flips)
+                           if hi2 in front_set and f >= 4]
+                family_ok = (len(periods) >= 2
+                             and max(periods) / max(min(periods), 1e-9)
+                             <= 1.35)
+                g.check(family_ok or incoherent <= 0.02 * fast_frames,
+                        "license tier %s: %s ran %d fast lit frames, %d "
+                        "incoherent (no shared vector, no common-period "
+                        "family) - fast incoherent motion is the banned "
+                        "amateur signature (8.1)"
+                        % (tname, pname, fast_frames, incoherent))
 
 
 def group_9_floor(g: Group) -> None:
@@ -2393,6 +2558,1928 @@ def group_12_faults(g: Group) -> None:
     SINK.drain()
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4 harness — CHOREOGRAPHY.md section 8 (drop arcs, one fast voice,
+# extent rule). Written against CONTRACT names; where section 8 leaves a
+# name open, the choice is recorded here (TEAM E charter):
+#   * showplan drops[] carry per-drop "arc" and "escalation" keys (RC rec 3
+#     compiles "(arc_k, escalation_k)" into showplan.json — key names are
+#     this suite's choice).
+#   * arc ids accept the letters A-E or the words chase/strobe/canopy/wub/
+#     soft (8.3 names both forms).
+#   * the manual BIG DROP's Director entry point is probed as big_drop /
+#     bigdrop / trigger_big_drop / manual_big_drop — the contract names only
+#     the POST /show/bigdrop route.
+# ══════════════════════════════════════════════════════════════════════
+_SF_FIELDS = frozenset(f.name for f in dataclasses.fields(ShowFrame))
+
+V4_FIELD_DEFAULTS = {"drop_bar": -1.0, "drop_section_bars": -1.0,
+                     "drop_block": -1, "drop_fill": 0.0, "drop_arc": "",
+                     "drop_escalation": 0}
+HALF_FRAME_S = 0.5 / 40.0          # the 8.7 boundary tolerance at DMX_FPS 40
+_ARC_WORDS = {"a": "a", "chase": "a", "b": "b", "strobe": "b",
+              "c": "c", "canopy": "c", "depth": "c",
+              "d": "d", "wub": "d", "e": "e", "soft": "e"}
+
+
+def arc_norm(v) -> str:
+    s = str(v if v is not None else "").strip().lower()
+    return _ARC_WORDS.get(s, _ARC_WORDS.get(s.split("_", 1)[0], s))
+
+
+def mk_frame(**kw) -> ShowFrame:
+    """ShowFrame from kwargs, silently dropping fields this build does not
+    have — so every v4 sweep still RUNS against a pre-v4 tree and fails on
+    its own missing-feature checks instead of on TypeError."""
+    return ShowFrame(**{k: v for k, v in kw.items() if k in _SF_FIELDS})
+
+
+def v4_of(f) -> dict:
+    return {k: getattr(f, k, d) for k, d in V4_FIELD_DEFAULTS.items()}
+
+
+def v4_at_defaults(f) -> bool:
+    return all(getattr(f, k, d) == d for k, d in V4_FIELD_DEFAULTS.items())
+
+
+def v4_fields_gate(g: Group) -> bool:
+    """The 8.3 ShowFrame contract: the six fields exist and their dataclass
+    DEFAULTS are the frozen ones (a changed default silently breaks every
+    v2/v3 consumer constructing frames by hand)."""
+    missing = [k for k in V4_FIELD_DEFAULTS if k not in _SF_FIELDS]
+    if not g.check(not missing,
+                   "ShowFrame is missing the v4 drop-arc fields %r "
+                   "(CHOREOGRAPHY 8.3) - the drop-arc layer is not built"
+                   % missing):
+        return False
+    ok = True
+    for f in dataclasses.fields(ShowFrame):
+        if f.name in V4_FIELD_DEFAULTS:
+            want = V4_FIELD_DEFAULTS[f.name]
+            ok = g.check(f.default == want,
+                         "ShowFrame.%s default is %r, the frozen default is "
+                         "%r" % (f.name, f.default, want)) and ok
+    return ok
+
+
+def v4_artifacts(bpm: float, drop_beats, *, profile: str,
+                 section_after: int = 128, ceremony: int = 1,
+                 arcs=None, escalations=None, strobe_budget: float = 10.0,
+                 n_beats: int = 8000, song: str = "v4-song",
+                 title: str = "V4 Song") -> tuple:
+    """songbrain.json + showplan.json shaped like the real artifacts (and
+    like tests/test_timeline.py's fake pair), on a linear grid at `bpm`.
+    Every drop carries the v4 per-drop plan keys 8.3 compiles: arc +
+    escalation."""
+    beat_s = 60.0 / bpm
+    dur = n_beats * beat_s
+    songbrain = {
+        "schema_version": 1, "name": title, "song_key": song,
+        "duration_s": dur,
+        "grid": {"source": "madmom_dbn", "n_beats": n_beats,
+                 "n_downbeats": n_beats // 4, "beats_per_bar": 4,
+                 "fault_rate": 0.0, "gap_rate": 0.0,
+                 "grid_confidence": 1.0, "bpm_octave_confidence": 0.95,
+                 "octave_ratio": 1.0, "disputed": False,
+                 "beat_reliable": True},
+        "bpm": {"global": bpm, "variable": False},
+        "segments": [{"start": 0.0, "end": dur, "start_beat": 0,
+                      "end_beat": n_beats, "label": "verse",
+                      "section": "steady", "look": "groove",
+                      "palette": "ultra"}],
+        "drops": [{"t": b * beat_s, "beat": b, "confidence": "high"}
+                  for b in drop_beats],
+        "vibe": {"profile": profile},
+        "palette": {"primary": "ultra", "secondary": "ocean",
+                    "family": ["ultra", "ocean", "bloodmoon"]},
+    }
+    sections = [{"start_beat": 0, "section": "steady", "label": "intro",
+                 "palette": "ultra"}]
+    for b in drop_beats:
+        sections.append({"start_beat": b + section_after,
+                         "section": "steady", "label": "verse",
+                         "palette": ""})
+    drops = []
+    for i, b in enumerate(drop_beats):
+        d = {"beat": b, "ceremony": ceremony, "reveal": "unison_pop",
+             "gasp_planned": False}
+        if arcs is not None:
+            d["arc"] = arcs[i % len(arcs)]
+        if escalations is not None:
+            d["escalation"] = escalations[i % len(escalations)]
+        drops.append(d)
+    showplan = {
+        "schema_version": 1, "profile": profile, "beats_per_bar": 4,
+        "palette": dict(songbrain["palette"]), "opening_look": "groove",
+        "cast": {"mover_programs": [], "laser_cues": [], "led_programs": []},
+        "sections": sections, "drops": drops, "moments": [],
+        "budgets": {"strobe_budget_s": strobe_budget,
+                    "gasp_max_per_song": 1, "moment_min_beats": 32},
+    }
+    return songbrain, showplan
+
+
+class V4Lock:
+    """Minimal SongLock protocol (mirrors tests/test_timeline.py FakeLock)."""
+
+    def __init__(self, sb, sp, t0_wall: float, pos0_s: float,
+                 song: str = "v4-song", title: str = "V4 Song") -> None:
+        self.sb, self.sp = sb, sp
+        self.t0, self.pos0 = t0_wall, pos0_s
+        self.song, self.title = song, title
+        self.state, self.conf, self.confirm_age = "LOCKED", 0.95, 0.5
+
+    def view(self, now: float):
+        if self.state in ("SEARCHING", "LOST"):
+            return SongLockView(state=self.state)
+        return SongLockView(
+            state=self.state, song_id=self.song, title=self.title,
+            conf=self.conf, pos_s=self.pos0 + (now - self.t0), scale=1.0,
+            confirm_age_s=self.confirm_age, songbrain=self.sb,
+            showplan=self.sp)
+
+
+def v4_audio(now: float, t0: float, bpm: float, *, level: float = 130.0,
+             mag: float = 700.0, grid: float = 0.9, section: str = "steady",
+             drop_t: float = 0.0) -> AudioState:
+    t = max(0.0, now - t0)
+    beats = t * bpm / 60.0
+    phase = beats % 1.0
+    return AudioState(
+        sample_raw=level, sample_smth=level, fft_magnitude=mag,
+        beat_phase=phase, bpm=bpm, grid_confidence=grid,
+        next_beat_eta_s=(1.0 - phase) * 60.0 / bpm,
+        beat_in_bar=int(beats) % 4, section=section, last_drop_t=drop_t,
+        energy_low=0.6 * level, energy_mid=0.5 * level,
+        energy_high=0.4 * level)
+
+
+def v4_drive(director: Director, shared: StubShared, t0: float,
+             seconds: float, bpm: float, *, show=None, state_fn=None,
+             on_tick=None, rows=None, g=None, audit=None) -> list:
+    """Step the real _tick (and, when `show` is given, the real DMXShow
+    frame) over an injected clock; collect one record per tick."""
+    dt = (60.0 / bpm) / SUBSTEPS
+    rows = rows if rows is not None else []
+    start = rows[-1]["now"] + dt if rows else t0
+    n = int(seconds / dt)
+    for i in range(n):
+        now = start + i * dt
+        st = state_fn(now) if state_fn else v4_audio(now, t0, bpm)
+        shared.state = st
+        director._tick(st, now, dt)
+        f = director.snapshot()
+        rec = {"now": now, "f": f, "stage": director._cer_stage}
+        if show is not None:
+            info = show_step(show, st, f, now)
+            if g is not None:
+                g.check(info["err"] is None, str(info["err"]))
+            rec["info"] = info
+            rec["heads"] = [
+                (head_bytes(show._buffers, h)[h.DIMMER],
+                 head_bytes(show._buffers, h)[h.STROBE])
+                + wire_pt(head_bytes(show._buffers, h), h)
+                for h in show.heads]
+            rec["lasers"] = [las_bytes(show._buffers, las)
+                             for las in show.lasers]
+            if audit is not None:
+                audit.lasers(show._buffers, show.lasers, armed=info["armed"],
+                             blackout=info["blackout"],
+                             master=info["master"], where="v4")
+                audit.movers(show._buffers, show.heads, snaps=info["snaps"],
+                             dt=info["dt"], blackout=info["blackout"],
+                             where="v4")
+        rows.append(rec)
+        if on_tick is not None:
+            on_tick(now, rec)
+    return rows
+
+
+def v4_arc_run(g: Group, *, bpm: float, profile: str, arc: str, esc: int,
+               section_bars: int, budget: float = 10.0, drop_beat: int = 256,
+               preroll_bars: float = 6.0, post_s: float = 14.0,
+               render: bool = False, ceremony: int = 1, base: float = None,
+               state_fn=None, on_tick=None) -> dict:
+    beat_s = 60.0 / bpm
+    bar_s = 4.0 * beat_s
+    sb, sp = v4_artifacts(bpm, [drop_beat], profile=profile,
+                          section_after=section_bars * 4, ceremony=ceremony,
+                          arcs=[arc], escalations=[esc],
+                          strobe_budget=budget)
+    shared = StubShared()
+    director = Director(shared)
+    director.set_night_arc(0.5)
+    t0 = base if base is not None else (time.perf_counter() + 50000.0)
+    pos0 = drop_beat * beat_s - preroll_bars * bar_s
+    lock = V4Lock(sb, sp, t0, pos0)
+    director.attach_songlock(lock)
+    show = audit = None
+    if render:
+        director.arm_lasers(True)
+        director.set_master(1.0)
+        dmx_show.ArtNetLink = FakeLink
+        show = DMXShow(shared, director=director)
+        audit = Audit(g, g)
+    seconds = preroll_bars * bar_s + section_bars * bar_s + post_s
+    rows = v4_drive(director, shared, t0, seconds, bpm, show=show,
+                    state_fn=state_fn, on_tick=on_tick, g=g, audit=audit)
+    return {"rows": rows, "bpm": bpm, "beat_s": beat_s, "bar_s": bar_s,
+            "dt": beat_s / SUBSTEPS, "arc": arc, "esc": esc,
+            "section_bars": section_bars, "budget": budget,
+            "director": director, "lock": lock, "show": show,
+            "profile": profile, "t0": t0}
+
+
+def _first_hit(rows) -> int:
+    return next((i for i, r in enumerate(rows)
+                 if r["f"].drop_phase == "hit"), None)
+
+
+def _audit_block_clock(g: Group, res: dict, tag: str) -> None:
+    """8.7: switch-ups on 8-bar boundaries (+-half a frame beyond one tick of
+    publication latency), fills exactly the last bar of each block, the
+    published clock fields tracking real bars, and RESOLVE at section end."""
+    rows, bar_s, dt = res["rows"], res["bar_s"], res["dt"]
+    sec_bars = res["section_bars"]
+    hit_i = _first_hit(rows)
+    if not g.check(hit_i is not None,
+                   "%s: the locked slam never fired" % tag):
+        return
+    slam_t = rows[hit_i]["f"].last_drop_t
+    g.check(slam_t > 0.0, "%s: hit frame published last_drop_t=0" % tag)
+
+    bad = next((r for r in rows[:hit_i] if not v4_at_defaults(r["f"])), None)
+    g.check(bad is None,
+            "%s: v4 fields left their frozen defaults BEFORE the slam (%r)"
+            % (tag, v4_of(bad["f"]) if bad is not None else None))
+
+    # ── the block clock, inside burst+sustain ─────────────────────────
+    incs, prev_b = [], None
+    for r in rows[hit_i:]:
+        f = r["f"]
+        if f.drop_phase not in ("hit", "burst", "sustain"):
+            continue
+        b = getattr(f, "drop_block", -1)
+        if not g.check(b >= 0 or f.drop_phase == "hit",
+                       "%s: drop_block=%d during %s - the clock is dark "
+                       "inside its own drop" % (tag, b, f.drop_phase)):
+            break
+        if prev_b is not None and b > prev_b >= 0:
+            g.check(b == prev_b + 1,
+                    "%s: drop_block jumped %d -> %d" % (tag, prev_b, b))
+            incs.append((r["now"], b))
+        if b >= 0:
+            prev_b = b
+    # A block that never got to LIVE is not a switch-up: the clock rolling
+    # over exactly as RESOLVE takes the room (an increment landing ON the
+    # section end) is bookkeeping, not a gesture — the eval's count is
+    # floor(bars/8)-1 switch-ups the CROWD saw. Anything else spurious will
+    # still fail the boundary-precision check below.
+    drop_end_t = next((r["now"] for r in rows[hit_i:]
+                       if r["f"].drop_phase not in ("hit", "burst",
+                                                    "sustain")),
+                      rows[-1]["now"])
+    incs = [(t_inc, b) for t_inc, b in incs
+            if drop_end_t - t_inc >= 0.5 * bar_s]
+    want = sec_bars // 8 - 1
+    g.check(len(incs) == want,
+            "%s: %d switch-up(s) across a %d-bar section, expected "
+            "floor(bars/8)-1 = %d" % (tag, len(incs), sec_bars, want))
+    for t_inc, b in incs:
+        exp = slam_t + b * 8.0 * bar_s
+        err = t_inc - exp
+        g.check(-(HALF_FRAME_S + 0.002) <= err <= dt + HALF_FRAME_S + 0.002,
+                "%s: SWITCH into block %d landed %+.1f ms off its 8-bar "
+                "boundary (allowed -%.1f..+%.1f ms)"
+                % (tag, b, err * 1000.0, (HALF_FRAME_S + 0.002) * 1000.0,
+                   (dt + HALF_FRAME_S + 0.002) * 1000.0))
+
+    # ── fills: exactly the last bar of each block, ramping up ─────────
+    fill_peak: dict = {}
+    prev_fill, prev_key = 0.0, None
+    for r in rows[hit_i:]:
+        f = r["f"]
+        if f.drop_phase not in ("burst", "sustain"):
+            if f.drop_phase == "tail":
+                g.check(getattr(f, "drop_fill", 0.0) <= 1e-6,
+                        "%s: drop_fill=%.2f during RESOLVE"
+                        % (tag, getattr(f, "drop_fill", 0.0)))
+            continue
+        bars = (r["now"] - slam_t) / bar_s
+        fill = float(getattr(f, "drop_fill", 0.0))
+        bib = bars % 8.0
+        near_edge = min(bib % 1.0, 1.0 - (bib % 1.0)) < 0.10
+        if fill > 1e-6 and not near_edge:
+            g.check(bib >= 7.0,
+                    "%s: drop_fill=%.2f at bar-in-block %.2f - fills are "
+                    "the LAST bar only" % (tag, fill, bib))
+        if 7.10 <= bib <= 7.90:
+            blk = int(bars // 8.0)
+            fill_peak[blk] = max(fill_peak.get(blk, 0.0), fill)
+            key = blk
+            if prev_key == key:
+                g.check(fill >= prev_fill - 0.05,
+                        "%s: drop_fill fell %.2f -> %.2f inside block %d's "
+                        "fill bar - the ramp must rise 0 -> 1"
+                        % (tag, prev_fill, fill, blk))
+            prev_fill, prev_key = fill, key
+    for blk in range(max(0, want)):          # every block that has a SWITCH
+        g.check(fill_peak.get(blk, 0.0) >= 0.5,
+                "%s: block %d's last bar never filled (peak %.2f)"
+                % (tag, blk, fill_peak.get(blk, 0.0)))
+
+    # ── the published clock tracks real bars; arc + escalation ────────
+    sus = [r for r in rows[hit_i:] if r["f"].drop_phase == "sustain"]
+    g.check(len(sus) > 50, "%s: no sustain to audit (%d rows)"
+            % (tag, len(sus)))
+    for r in sus[::9]:
+        f = r["f"]
+        bars = (r["now"] - slam_t) / bar_s
+        g.check(abs(getattr(f, "drop_bar", -1.0) - bars) <= 0.35,
+                "%s: drop_bar %.2f vs real %.2f bars since the slam"
+                % (tag, getattr(f, "drop_bar", -1.0), bars))
+        g.check(abs(getattr(f, "drop_section_bars", -1.0) - sec_bars) <= 0.51,
+                "%s: drop_section_bars %.1f, artifact says %d"
+                % (tag, getattr(f, "drop_section_bars", -1.0), sec_bars))
+        g.check(arc_norm(getattr(f, "drop_arc", "")) == arc_norm(res["arc"]),
+                "%s: drop_arc %r, the plan asked for %r"
+                % (tag, getattr(f, "drop_arc", ""), res["arc"]))
+        e = int(getattr(f, "drop_escalation", 0))
+        g.check(0 <= e <= res["esc"],
+                "%s: drop_escalation %d outside 0..%d (plan value; degrade "
+                "only)" % (tag, e, res["esc"]))
+
+    # ── RESOLVE at the artifact section end; defaults after `none` ────
+    tail_i = next((i for i, r in enumerate(rows[hit_i:], hit_i)
+                   if r["f"].drop_phase == "tail"), None)
+    if g.check(tail_i is not None,
+               "%s: the sustain never resolved into a tail" % tag):
+        got = (rows[tail_i]["now"] - slam_t) / bar_s
+        g.check(abs(got - sec_bars) <= 1.5,
+                "%s: RESOLVE fired at %.1f bars, the section ends at %d"
+                % (tag, got, sec_bars))
+        none_i = next((i for i, r in enumerate(rows[tail_i:], tail_i)
+                       if r["f"].drop_phase == "none"), None)
+        if g.check(none_i is not None,
+                   "%s: the tail never ended (immortal drop)" % tag):
+            bad = next((r for r in rows[none_i:]
+                        if not v4_at_defaults(r["f"])), None)
+            g.check(bad is None,
+                    "%s: v4 fields did not return to their defaults after "
+                    "the drop (%r)"
+                    % (tag, v4_of(bad["f"]) if bad is not None else None))
+
+
+def _audit_chase_noclip(g: Group, res: dict, tag: str) -> None:
+    """8.7: CHASE-arc lit frames are never slew-clipped — commanded deltas
+    (pre-finalize) of every lit, non-snapping frame fit the slew budget."""
+    rows = [r for r in res["rows"] if "info" in r]
+    if not g.check(bool(rows), "%s: no rendered frames" % tag):
+        return
+    heads = res["show"].heads
+    dim_dark = int(0.05 * 255)
+    prev = None
+    over = 0
+    first = ""
+    for r in rows:
+        info = r["info"]
+        dt = max(1e-3, info["dt"])
+        if prev is not None:
+            for hi, h in enumerate(heads):
+                lit = info["cdims"][hi] > dim_dark and not info["snaps"][hi]
+                if not lit:
+                    continue
+                bp, bt = head_budgets(h, dt)
+                dp = abs(info["cmds"][hi][0] - prev["cmds"][hi][0])
+                dtl = abs(info["cmds"][hi][1] - prev["cmds"][hi][1])
+                if dp > bp or dtl > bt:
+                    over += 1
+                    if not first:
+                        first = ("%s dpan=%d dtilt=%d (budget %.0f/%.0f) "
+                                 "phase %s" % (h.name, dp, dtl, bp, bt,
+                                               r["f"].drop_phase))
+        prev = info
+    g.check(over == 0,
+            "%s: %d lit frame(s) commanded over the slew budget - the CHASE "
+            "arc is being clipped into smear (first: %s)" % (tag, over, first))
+
+
+def _laser_chop_flags(rows, dt: float) -> list:
+    """Per-row bool: the CH1 gate is CHOPPING (>= 5 rising edges within the
+    surrounding second) — eval_show's own strobe definition."""
+    rises = []
+    prev = None
+    for i, r in enumerate(rows):
+        ch1 = max(raw[0] for raw in r["lasers"]) if r.get("lasers") else 0
+        if prev is not None and prev == 0 and ch1 > 0:
+            rises.append(i)
+        prev = ch1
+    w = max(1, int(round(0.5 / dt)))
+    flags = [False] * len(rows)
+    for i in range(len(rows)):
+        lo, hi = i - w, i + w
+        if sum(1 for j in rises if lo <= j < hi) >= 5:
+            flags[i] = True
+    return flags
+
+
+def _audit_strobe_budget(g: Group, res: dict, tag: str) -> None:
+    """8.7: total strobe-on seconds across the WHOLE arc (hit through tail,
+    movers + laser gate chop) stay inside the song's strobe budget."""
+    rows = [r for r in res["rows"] if "info" in r]
+    if not g.check(bool(rows), "%s: no rendered frames" % tag):
+        return
+    dt = res["dt"]
+    chop = _laser_chop_flags(rows, dt)
+    hit_i = _first_hit(rows)
+    if hit_i is None:
+        g.check(False, "%s: no slam rendered" % tag)
+        return
+    sec = 0.0
+    spent_any = False
+    for i, r in enumerate(rows[hit_i:], hit_i):
+        if r["f"].drop_phase == "none":
+            break
+        mover = any(hd[1] > 0 for hd in r["heads"])
+        if mover or chop[i]:
+            sec += dt
+            spent_any = True
+    g.check(sec <= res["budget"] + 0.6,
+            "%s: %.1f s of strobe across the arc vs a %.1f s budget - the "
+            "arc tables must be authored against the budget (RC risk 1)"
+            % (tag, sec, res["budget"]))
+    g.check(spent_any,
+            "%s: a STROBE arc that never strobed at all" % tag)
+    floor_left = min((getattr(r["f"], "strobe_budget_left", -1.0)
+                      for r in rows), default=-1.0)
+    g.check(floor_left >= -0.5,
+            "%s: strobe_budget_left went to %.2f - the shared meter ran "
+            "past its reserve" % (tag, floor_left))
+
+
+def _audit_arc_renders(g: Group, res: dict, tag: str, *,
+                       require_motion: bool, require_strobe: bool) -> None:
+    """The arc must actually REACH the wire — the block clock publishing
+    while the sustain renders the ordinary peak ring is the 'drop dies'
+    verdict wearing a v4 badge. Two contract-anchored render checks:
+
+      * CHASE (arc A): 'fast sweeping beams' — a sustain whose booth line
+        moves on fewer than half its frames is not a chase arc (RD measured
+        the v3 plateau at 8.6% any-head-moving; the RD gate is >= 90% and
+        lives in eval_show — this is the sim's coarse floor);
+      * STROBE (arc B, escalation 2): the chase deck / fills must spend —
+        a STROBE arc whose SUSTAIN never strobes at all means the Drop Kit
+        never rendered (fills are its licensed strobe window, 8.3)."""
+    rows = [r for r in res["rows"] if "info" in r
+            and r["f"].drop_phase == "sustain"]
+    if not g.check(len(rows) > 100, "%s: no rendered sustain" % tag):
+        return
+    heads = res["show"].heads
+    booth = [hi for hi, h in enumerate(heads) if not is_mid(h)]
+    arcs_p = [pan_arc_raw(h) for h in heads]
+    arcs_t = [tilt_arc_raw(h) for h in heads]
+    dt = res["dt"]
+    if require_motion:
+        moving = 0
+        prev = None
+        for r in rows:
+            if prev is not None:
+                any_mv = False
+                for hi in booth:
+                    dp = abs(r["heads"][hi][2] - prev["heads"][hi][2])
+                    dtl = abs(r["heads"][hi][3] - prev["heads"][hi][3])
+                    if max(dp / arcs_p[hi], dtl / arcs_t[hi]) / dt >= 0.01:
+                        any_mv = True
+                        break
+                if any_mv:
+                    moving += 1
+            prev = r
+        frac = moving / max(1, len(rows) - 1)
+        g.check(frac >= 0.5,
+                "%s: only %.0f%% of sustain frames have ANY booth head "
+                "moving - the CHASE arc's ride is not rendering (the v3 "
+                "plateau measured 8.6%%; eval gates >= 90%%)"
+                % (tag, 100.0 * frac))
+    if require_strobe:
+        strobed = sum(1 for r in rows if any(hd[1] > 0 for hd in r["heads"]))
+        g.check(strobed > 0,
+                "%s: a STROBE arc whose sustain never strobed - the Drop "
+                "Kit's chase deck / fill windows are not rendering (8.3)"
+                % tag)
+
+
+def _audit_arc_identity(g: Group) -> None:
+    """The v4 identity hook: with drop_arc == '' every OTHER v4 field must be
+    inert — same frames, arc fields active vs at defaults, byte-identical on
+    every mover program and laser cue. This is what makes drop_arc the single
+    key the whole layer hangs off (8.3: 'drop_arc==\\'\\' byte-identical')."""
+    def frames(active: bool) -> list:
+        out = []
+        for i in range(240):
+            t = i * 0.025
+            beats = int(t / BEAT_S)
+            if i < 40:
+                phase, env = "burst", 0.9
+            elif i < 180:
+                phase, env = "sustain", 0.7
+            else:
+                phase, env = "tail", max(0.0, 0.7 * (1.0 - (i - 180) / 60.0))
+            kw = dict(
+                t=70000.0 + t, beat_count=beats, pulse_count=beats,
+                beat_phase=(t / BEAT_S) % 1.0, bpm=BPM, beat_reliable=True,
+                bar_count=beats // 4, beat_in_bar=beats % 4,
+                phrase_count=beats // 32, phrase_pos=(t % 15.5) / 15.5,
+                section="steady", build_intensity=0.0, energy=0.8,
+                loud=0.7, wub=0.5 + 0.5 * math.sin(t * 6.0),
+                drop_count=1, last_drop_t=70000.0 - 12.0,
+                drop_phase=phase, drop_env=env, look="impact",
+                palette=palettes.DEFAULT_PALETTE, laser_armed=True,
+                grand_master=1.0)
+            if active:
+                kw.update(drop_bar=6.0 + t / 1.9355, drop_section_bars=32.0,
+                          drop_block=1 + (i // 120),
+                          drop_fill=(0.6 if (i // 30) % 2 else 0.0),
+                          drop_arc="", drop_escalation=2)
+            out.append(mk_frame(**kw))
+        return out
+
+    fa, fb = frames(False), frames(True)
+    dt = 0.025
+
+    for pname in PROGRAM_ORDER:
+        outs = []
+        for stream in (fa, fb):
+            heads = load_moving_heads()
+            zones = zones_of(heads)
+            buffers = {h.universe: bytearray(512) for h in heads}
+            prog = MOVER_PROGRAMS[pname]()
+            ctx = ShowContext(heads, zones, [])
+            ctx.state = audio(70000.0)
+            ctx.now, ctx.dt = 70000.0, dt
+            try:
+                prog.enter(ctx)
+            except Exception as e:                    # noqa: BLE001
+                g.check(False, "identity: %s enter raised %r" % (pname, e))
+                outs = None
+                break
+            caps = []
+            for i, fr in enumerate(stream):
+                now = 70000.0 + i * dt
+                ctx.state = audio(now, phase=fr.beat_phase,
+                                  beat_in_bar=fr.beat_in_bar)
+                ctx.now, ctx.dt, ctx.show = now, dt, fr
+                ctx.beat, ctx.pulse, ctx.drop_age = False, False, 12.0
+                for h in heads:
+                    h.reset_defaults()
+                try:
+                    prog.render(ctx)
+                except Exception as e:                # noqa: BLE001
+                    g.check(False, "identity: %s frame %d raised %r"
+                            % (pname, i, e))
+                    break
+                for h in heads:
+                    h.finalize(dt, master=1.0, blackout=False)
+                    h.blit(buffers)
+                caps.append(b"".join(bytes(head_bytes(buffers, h))
+                                     for h in heads))
+            if outs is not None:
+                outs.append(caps)
+        if outs and len(outs) == 2:
+            diff = next((i for i, (a, b) in enumerate(zip(*outs))
+                         if a != b), None)
+            g.check(diff is None,
+                    "identity: %s renders DIFFERENT bytes at frame %r when "
+                    "the other v4 fields go live under drop_arc=='' - the "
+                    "fallback identity is broken" % (pname, diff))
+
+    for cname in CUE_ORDER:
+        outs = []
+        for stream in (fa, fb):
+            lasers = load_lasers()
+            buffers = {las.universe: bytearray(512) for las in lasers}
+            cue = LASER_CUES[cname]()
+            ctx = ShowContext([], {}, lasers)
+            ctx.state = audio(70000.0)
+            ctx.now, ctx.dt = 70000.0, dt
+            ctx.show = stream[0]
+            try:
+                cue.enter(ctx)
+            except Exception as e:                    # noqa: BLE001
+                g.check(False, "identity: cue %s enter raised %r"
+                        % (cname, e))
+                outs = None
+                break
+            caps = []
+            for i, fr in enumerate(stream):
+                now = 70000.0 + i * dt
+                ctx.state = audio(now, phase=fr.beat_phase,
+                                  beat_in_bar=fr.beat_in_bar)
+                ctx.now, ctx.dt, ctx.show = now, dt, fr
+                for las in lasers:
+                    las.reset_defaults()
+                    las.set_gate(True, False, 1.0)
+                try:
+                    cue.render(ctx)
+                except Exception as e:                # noqa: BLE001
+                    g.check(False, "identity: cue %s frame %d raised %r"
+                            % (cname, i, e))
+                    break
+                for las in lasers:
+                    las.blit(buffers)
+                caps.append(b"".join(bytes(las_bytes(buffers, las))
+                                     for las in lasers))
+            if outs is not None:
+                outs.append(caps)
+        if outs and len(outs) == 2:
+            diff = next((i for i, (a, b) in enumerate(zip(*outs))
+                         if a != b), None)
+            g.check(diff is None,
+                    "identity: cue %s renders DIFFERENT bytes at frame %r "
+                    "under drop_arc=='' with the other v4 fields live"
+                    % (cname, diff))
+
+
+def _audit_unlocked(g: Group) -> None:
+    """8.3 AUTO-EXTEND. (a) the kill switch IS the identity gate: with
+    DROP_ARCS_ENABLED=False a reactive drop leaves every v4 field at its
+    frozen default on every frame and still ends gracefully (the config
+    block's own promise). (b) heuristic promotion on a NON-SUSTAIN profile
+    (locked party_pop so the unlocked-vibe guesser cannot wander onto
+    big_room, which legitimately sustains in v4): still loud as the tail
+    ends => sustain re-entered at 0.6 with an arc running, held open-ended
+    under the loudness-hold, capped at 48 bars, resolved through a tail
+    (never a snap to none)."""
+    bpm = BPM
+    bar_s = 4.0 * 60.0 / bpm
+
+    # (a) DROP_ARCS_ENABLED = False — the arc layer never wakes up
+    had = hasattr(cfg, "DROP_ARCS_ENABLED")
+    saved = getattr(cfg, "DROP_ARCS_ENABLED", None)
+    try:
+        cfg.DROP_ARCS_ENABLED = False
+        shared = StubShared()
+        d = Director(shared)                 # reads the flag at construction
+        d.set_night_arc(0.5)
+        t0 = time.perf_counter() + 90000.0
+        state = {"drop_t": 0.0}
+
+        def fn(now):
+            t = now - t0
+            mag = 1200.0 if t < 0.1 else 700.0
+            if t >= 4.0:
+                if state["drop_t"] == 0.0:
+                    state["drop_t"] = now    # the reactive drop fires
+                mag = 250.0
+            return v4_audio(now, t0, bpm, mag=mag, drop_t=state["drop_t"])
+
+        rows = v4_drive(d, shared, t0, 30.0, bpm, state_fn=fn)
+        g.check(any(r["f"].drop_phase == "hit" for r in rows),
+                "arcs-off: the reactive drop never fired (harness)")
+        bad = next((r for r in rows if not v4_at_defaults(r["f"])), None)
+        g.check(bad is None,
+                "DROP_ARCS_ENABLED=False: a v4 field left its frozen "
+                "default (%r) - the kill switch is the drop_arc=='' "
+                "identity gate" % (v4_of(bad["f"]) if bad is not None
+                                   else None))
+        seq = []
+        for r in rows:
+            if not seq or seq[-1] != r["f"].drop_phase:
+                seq.append(r["f"].drop_phase)
+        g.check(seq[-1] == "none" and "tail" in seq,
+                "arcs-off drop did not end through a graceful tail (%r)"
+                % (seq,))
+    finally:
+        if had:
+            cfg.DROP_ARCS_ENABLED = saved
+        else:
+            try:
+                delattr(cfg, "DROP_ARCS_ENABLED")
+            except AttributeError:
+                pass
+
+    # (b) heuristic promotion, non-sustain profile, loud aftermath
+    sb, sp = v4_artifacts(bpm, [], profile="party_pop", section_after=64,
+                          ceremony=0, strobe_budget=3.0)
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    t0 = time.perf_counter() + 95000.0
+    d.attach_songlock(V4Lock(sb, sp, t0, 100.0))
+    state = {"drop_t": 0.0}
+    cap_bars = 52.0
+
+    def fn2(now):
+        t = now - t0
+        mag = 1200.0 if t < 0.1 else 850.0
+        if t >= 4.0 and state["drop_t"] == 0.0:
+            state["drop_t"] = now
+        return v4_audio(now, t0, bpm, mag=mag, drop_t=state["drop_t"])
+
+    rows = v4_drive(d, shared, t0, 6.0 + cap_bars * bar_s + 14.0, bpm,
+                    state_fn=fn2)
+    seq = []
+    for r in rows:
+        if not seq or seq[-1] != r["f"].drop_phase:
+            seq.append(r["f"].drop_phase)
+    g.check("sustain" in seq,
+            "loud non-sustain drop never promoted into a sustain (phases "
+            "%r) - this is THE 'drop dies at 11 s' fix (8.3)" % (seq[:8],))
+    if "sustain" in seq:
+        g.check("tail" in seq[:seq.index("sustain")],
+                "promotion should re-enter FROM the dying tail (phases %r)"
+                % (seq[:8],))
+        sus = [r for r in rows if r["f"].drop_phase == "sustain"]
+        envs = sorted(r["f"].drop_env for r in sus[: max(1, len(sus) // 3)])
+        mid = envs[len(envs) // 2]
+        g.check(0.45 <= mid <= 0.75,
+                "promoted sustain runs drop_env %.2f, the contract says 0.6"
+                % mid)
+        g.check(any(arc_norm(getattr(r["f"], "drop_arc", "")) != ""
+                    for r in sus),
+                "promoted sustain never published an arc - 're-enter "
+                "sustain at 0.6 with the arc running' (8.3)")
+        slam_t = next(r["f"].last_drop_t for r in rows
+                      if r["f"].drop_phase == "hit")
+        end = next((r["now"] for r in rows
+                    if r["f"].drop_phase == "tail"
+                    and (r["now"] - slam_t) / bar_s > 6.0), None)
+        if g.check(end is not None, "promoted sustain never resolved"):
+            g.check((end - slam_t) / bar_s <= 48.0 + 2.0,
+                    "open-ended sustain ran %.1f bars - the 48-bar cap is "
+                    "the immortal-drop guard" % ((end - slam_t) / bar_s))
+        i_t = seq.index("sustain")
+        g.check("tail" in seq[i_t:] and seq[-1] == "none",
+                "the promoted sustain did not end through RESOLVE to none "
+                "(%r)" % (seq,))
+
+
+def _audit_resolve_lockloss(g: Group) -> None:
+    """8.7: RESOLVE always fires under lock-loss at EVERY block boundary —
+    the lock dies exactly on the boundary, the music collapses, and the drop
+    must still end through a tail (no immortal drops, no snap to none)."""
+    bpm = 124.0
+    bar_s = 4.0 * 60.0 / bpm
+    for kb in (1, 2, 3):
+        sb, sp = v4_artifacts(bpm, [256], profile="dubstep_bass",
+                              section_after=128, ceremony=1, arcs=["D"],
+                              escalations=[0])
+        shared = StubShared()
+        d = Director(shared)
+        d.set_night_arc(0.5)
+        t0 = time.perf_counter() + 110000.0 + kb * 7000.0
+        beat_s = 60.0 / bpm
+        lock = V4Lock(sb, sp, t0, 256 * beat_s - 6.0 * bar_s)
+        d.attach_songlock(lock)
+        killed = {"t": None, "slam": None}
+
+        def fn(now, _killed=killed):
+            if _killed["t"] is not None and now >= _killed["t"]:
+                return v4_audio(now, t0, bpm, level=50.0, mag=60.0, grid=0.0)
+            return v4_audio(now, t0, bpm)
+
+        def tick(now, rec, _killed=killed, _lock=lock):
+            f = rec["f"]
+            if _killed["slam"] is None and f.drop_phase == "hit":
+                _killed["slam"] = f.last_drop_t
+                _killed["t"] = f.last_drop_t + kb * 8.0 * bar_s
+            if (_killed["t"] is not None and now >= _killed["t"]
+                    and _lock.state == "LOCKED"):
+                _lock.state = "LOST"
+
+        seconds = 6.0 * bar_s + kb * 8.0 * bar_s + 10.0
+        rows = v4_drive(d, shared, t0, seconds, bpm, state_fn=fn,
+                        on_tick=tick)
+        tag = "lock-loss@block %d" % kb
+        if not g.check(killed["slam"] is not None,
+                       "%s: the slam never fired" % tag):
+            continue
+        after = [r for r in rows if r["now"] >= killed["t"]]
+        tail_t = next((r["now"] for r in after
+                       if r["f"].drop_phase == "tail"), None)
+        if not g.check(tail_t is not None,
+                       "%s: no RESOLVE after the lock died (immortal drop)"
+                       % tag):
+            continue
+        g.check(tail_t - killed["t"] <= 6.0,
+                "%s: RESOLVE took %.1f s after lock-loss + collapse "
+                "(collapse rule is 0.30 loud for 1.0 s)"
+                % (tag, tail_t - killed["t"]))
+        seq = []
+        for r in after:
+            if not seq or seq[-1] != r["f"].drop_phase:
+                seq.append(r["f"].drop_phase)
+        g.check("sustain" not in seq[seq.index("tail"):] if "tail" in seq
+                else False,
+                "%s: the drop re-entered sustain after its RESOLVE" % tag)
+        g.check(seq[-1] == "none" or "none" in seq,
+                "%s: the drop never returned to none (%r)" % (tag, seq))
+        envs = [r["f"].drop_env for r in after]
+        rises = sum(1 for a, b2 in zip(envs, envs[1:]) if b2 > a + 1e-6)
+        g.check(rises == 0,
+                "%s: drop_env rose %d time(s) during the abort - the exit "
+                "must be monotone (7.4 doctrine)" % (tag, rises))
+
+
+def _audit_reslam(g: Group) -> None:
+    """8.3 RE-SLAM: a locked second drop >= 8 bars into a sustain re-enters
+    IMPACT with escalation +1 and a reset block counter; a SongLock song
+    switch mid-sustain is a SWITCH arrival, not a tail-out."""
+    bpm = 124.0
+    beat_s = 60.0 / bpm
+    bar_s = 4.0 * beat_s
+
+    # (a) double-drop
+    sb, sp = v4_artifacts(bpm, [256, 304], profile="dubstep_bass",
+                          section_after=384, ceremony=1, arcs=["D", "A"],
+                          escalations=[0, 1])
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    t0 = time.perf_counter() + 130000.0
+    lock = V4Lock(sb, sp, t0, 256 * beat_s - 6.0 * bar_s)
+    d.attach_songlock(lock)
+    rows = v4_drive(d, shared, t0, (6.0 + 12.0 + 10.0) * bar_s, bpm)
+    hits = [i for i, r in enumerate(rows)
+            if r["f"].drop_phase == "hit"
+            and (i == 0 or rows[i - 1]["f"].drop_phase != "hit")]
+    if g.check(len(hits) >= 2,
+               "re-slam: only %d hit(s) - the second locked slam %s"
+               % (len(hits), "was swallowed by the sustain suppression"
+                  if len(hits) == 1 else "never fired")):
+        i1, i2 = hits[0], hits[1]
+        g.check(rows[i2 - 1]["f"].drop_phase == "sustain",
+                "re-slam: the second slam did not land inside the first "
+                "sustain (phase before it: %r)"
+                % rows[i2 - 1]["f"].drop_phase)
+        esc1 = max(int(getattr(r["f"], "drop_escalation", 0))
+                   for r in rows[i1:i2])
+        after2 = [r for r in rows[i2:]
+                  if r["f"].drop_phase in ("burst", "sustain")][:200]
+        if g.check(bool(after2), "re-slam: nothing rendered after slam 2"):
+            esc2 = max(int(getattr(r["f"], "drop_escalation", 0))
+                       for r in after2)
+            g.check(esc2 >= esc1 + 1,
+                    "re-slam: escalation %d -> %d, the second hit must "
+                    "EXCEED the first (+1)" % (esc1, esc2))
+            early = [r for r in after2
+                     if r["now"] - rows[i2]["now"] <= 2.0 * bar_s]
+            g.check(any(getattr(r["f"], "drop_block", -1) == 0
+                        for r in early),
+                    "re-slam: drop_block never reset to 0 after the "
+                    "re-entered IMPACT")
+            g.check(min(getattr(r["f"], "drop_bar", 99.0)
+                        for r in early) <= 1.5,
+                    "re-slam: drop_bar never restarted near 0")
+
+    # (b) song switch mid-sustain = SWITCH arrival, not tail
+    sb1, sp1 = v4_artifacts(bpm, [256], profile="dubstep_bass",
+                            section_after=384, ceremony=1, arcs=["D"],
+                            escalations=[0])
+    sb2, sp2 = v4_artifacts(bpm, [4000], profile="dubstep_bass",
+                            section_after=128, ceremony=1, arcs=["A"],
+                            escalations=[0], song="v4-song-b",
+                            title="V4 Song B")
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    t0 = time.perf_counter() + 140000.0
+    lock = V4Lock(sb1, sp1, t0, 256 * beat_s - 6.0 * bar_s)
+    d.attach_songlock(lock)
+    sw = {"slam": None, "t": None}
+
+    def tick(now, rec):
+        f = rec["f"]
+        if sw["slam"] is None and f.drop_phase == "hit":
+            sw["slam"] = f.last_drop_t
+            sw["t"] = f.last_drop_t + 10.0 * bar_s
+        if sw["t"] is not None and now >= sw["t"] and lock.song == "v4-song":
+            lock.sb, lock.sp = sb2, sp2
+            lock.song, lock.title = "v4-song-b", "V4 Song B"
+
+    rows = v4_drive(d, shared, t0, (6.0 + 10.0 + 5.0) * bar_s, bpm,
+                    on_tick=tick)
+    if g.check(sw["slam"] is not None, "song-switch: the slam never fired"):
+        after = [r for r in rows if r["now"] >= sw["t"]]
+        win = [r for r in after if r["now"] - sw["t"] <= 2.5 * bar_s]
+        g.check(all(r["f"].drop_phase != "tail" for r in win),
+                "song-switch mid-sustain tailed out - the contract says "
+                "SWITCH arrival, the blend keeps riding (8.3)")
+        pre_block = max((getattr(r["f"], "drop_block", -1)
+                         for r in rows if sw["t"] - 1.0 <= r["now"]
+                         < sw["t"]), default=-1)
+        g.check(any(getattr(r["f"], "drop_block", -1) > pre_block
+                    for r in win),
+                "song-switch mid-sustain produced no SWITCH arrival "
+                "(drop_block stayed at %d)" % pre_block)
+
+
+def _probe_bigdrop(d: Director):
+    for name in ("big_drop", "bigdrop", "trigger_big_drop",
+                 "manual_big_drop"):
+        m = getattr(d, name, None)
+        if callable(m):
+            return m, name
+    return None, None
+
+
+def _audit_bigdrop(g: Group) -> None:
+    """8.3 BIG DROP: outside a drop = the full drop path, open-ended under
+    loudness-hold; during sustain = +16 bars, escalation +1, immediate
+    SWITCH; 2 s debounce; never buys refused strobe; never arms a gasp."""
+    bpm = 124.0
+    beat_s = 60.0 / bpm
+    bar_s = 4.0 * beat_s
+
+    # ── outside a drop (unlocked): full drop path + debounce + hold ────
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    m, mname = _probe_bigdrop(d)
+    if not g.check(m is not None,
+                   "no Director BIG DROP entry point found (probed "
+                   "big_drop/bigdrop/trigger_big_drop/manual_big_drop; the "
+                   "contract mandates POST /show/bigdrop => a Director "
+                   "method must back it)"):
+        return
+    t0 = time.perf_counter() + 150000.0
+
+    def loud_fn(now):
+        t = now - t0
+        return v4_audio(now, t0, bpm, mag=(1100.0 if t < 0.1 else 800.0))
+
+    rows = v4_drive(d, shared, t0, 5.0, bpm, state_fn=loud_fn)
+    g.check(d.snapshot().drop_phase == "none",
+            "bigdrop: harness expected a groove before the button")
+    m(rows[-1]["now"])                # the debounce is a wall-clock gate;
+    #                                   the sim's wall is the injected clock
+    rows = v4_drive(d, shared, t0, 1.2, bpm, state_fn=loud_fn, rows=rows)
+    lit = [r for r in rows if r["f"].drop_phase in ("hit", "burst")]
+    g.check(bool(lit) and d.snapshot().drop_count == 1,
+            "bigdrop outside a drop did not fire the full drop path within "
+            "a second (phase %r, count %d)"
+            % (d.snapshot().drop_phase, d.snapshot().drop_count))
+    esc1 = int(getattr(d.snapshot(), "drop_escalation", 0))
+    m(rows[-1]["now"])                        # 1.2 s later: inside debounce
+    rows = v4_drive(d, shared, t0, 1.0, bpm, state_fn=loud_fn, rows=rows)
+    g.check(d.snapshot().drop_count == 1,
+            "bigdrop double-press within 2 s fired twice (debounce)")
+    g.check(int(getattr(d.snapshot(), "drop_escalation", 0)) == esc1,
+            "bigdrop double-press within 2 s escalated twice (debounce)")
+    rows = v4_drive(d, shared, t0, 14.0 * bar_s, bpm, state_fn=loud_fn,
+                    rows=rows)
+    g.check(d.snapshot().drop_phase == "sustain",
+            "bigdrop's open-ended drop is not riding the loudness hold "
+            "12+ bars in (phase %r)" % d.snapshot().drop_phase)
+    quiet = {"t": rows[-1]["now"]}
+    rows = v4_drive(d, shared, t0, 6.0, bpm, rows=rows,
+                    state_fn=lambda now: v4_audio(now, t0, bpm, level=50.0,
+                                                  mag=60.0))
+    seq = [r["f"].drop_phase for r in rows if r["now"] >= quiet["t"]]
+    g.check("tail" in seq,
+            "bigdrop's sustain did not RESOLVE when the music collapsed")
+
+    # ── during a locked sustain: +16 bars, +1 escalation, SWITCH now ───
+    def sustain_run(press_bars):
+        sb, sp = v4_artifacts(bpm, [256], profile="dubstep_bass",
+                              section_after=96, ceremony=1, arcs=["D"],
+                              escalations=[0])
+        sh = StubShared()
+        dd = Director(sh)
+        dd.set_night_arc(0.5)
+        tb = time.perf_counter() + 160000.0 + (press_bars or 0.0) * 1000.0
+        lock = V4Lock(sb, sp, tb, 256 * beat_s - 6.0 * bar_s)
+        dd.attach_songlock(lock)
+        mm, _ = _probe_bigdrop(dd)
+        st = {"slam": None, "pressed": False}
+
+        def tick(now, rec):
+            f = rec["f"]
+            if st["slam"] is None and f.drop_phase == "hit":
+                st["slam"] = f.last_drop_t
+            if (press_bars is not None and st["slam"] is not None
+                    and not st["pressed"]
+                    and now >= st["slam"] + press_bars * bar_s):
+                st["pressed"] = True
+                mm(now)
+
+        rows = v4_drive(dd, sh, tb, (6.0 + 46.0) * bar_s, bpm,
+                        on_tick=tick)
+        return rows, st, dd
+
+    base_rows, base_st, _ = sustain_run(None)
+    prs_rows, prs_st, _ = sustain_run(10.0)
+    if g.check(base_st["slam"] is not None and prs_st["slam"] is not None,
+               "bigdrop sustain runs: a slam is missing"):
+        def tail_bars(rows, slam):
+            t = next((r["now"] for r in rows
+                      if r["f"].drop_phase == "tail"), None)
+            return None if t is None else (t - slam) / bar_s
+        tb0 = tail_bars(base_rows, base_st["slam"])
+        tb1 = tail_bars(prs_rows, prs_st["slam"])
+        g.check(tb0 is not None and tb1 is not None,
+                "bigdrop sustain runs never resolved (%r / %r)" % (tb0, tb1))
+        if tb0 is not None and tb1 is not None:
+            g.check(tb1 - tb0 >= 12.0,
+                    "bigdrop during sustain extended it by %.1f bars, the "
+                    "contract says +16" % (tb1 - tb0))
+        press_t = prs_st["slam"] + 10.0 * bar_s
+        pre = [r for r in prs_rows
+               if press_t - 1.0 <= r["now"] < press_t]
+        post = [r for r in prs_rows
+                if press_t <= r["now"] <= press_t + 1.5 * bar_s]
+        if g.check(bool(pre) and bool(post), "bigdrop press window empty"):
+            e0 = max(int(getattr(r["f"], "drop_escalation", 0)) for r in pre)
+            e1 = max(int(getattr(r["f"], "drop_escalation", 0)) for r in post)
+            g.check(e1 >= e0 + 1,
+                    "bigdrop during sustain did not escalate (+%d)"
+                    % (e1 - e0))
+            b0 = max(getattr(r["f"], "drop_block", -1) for r in pre)
+            g.check(any(getattr(r["f"], "drop_block", -1) > b0
+                        for r in post),
+                    "bigdrop during sustain produced no immediate SWITCH "
+                    "(block stayed %d)" % b0)
+        # never arms a gasp: no gasp stage, and the room never goes black
+        after_press = [r for r in prs_rows if r["now"] >= press_t]
+        g.check(all(r["stage"] != "gasp" for r in after_press),
+                "bigdrop armed a gasp - gasps stay ceremony-gated")
+        g.check(min(r["f"].grand_master for r in after_press) > 0.02,
+                "bigdrop blacked the room out (grand_master hit %.3f)"
+                % min(r["f"].grand_master for r in after_press))
+
+    # ── never buys refused strobe: tech_house, budget 0, rendered ──────
+    sb, sp = v4_artifacts(bpm, [4000], profile="tech_house",
+                          section_after=64, ceremony=0, arcs=None,
+                          escalations=None, strobe_budget=0.0)
+    sh = StubShared()
+    dd = Director(sh)
+    dd.set_night_arc(0.5)
+    dd.arm_lasers(True)
+    dd.set_master(1.0)
+    tb = time.perf_counter() + 170000.0
+    lock = V4Lock(sb, sp, tb, 100.0)
+    dd.attach_songlock(lock)
+    dmx_show.ArtNetLink = FakeLink
+    show = DMXShow(sh, director=dd)
+    mm, _ = _probe_bigdrop(dd)
+    rows = v4_drive(dd, sh, tb, 3.0, bpm, show=show, g=g,
+                    state_fn=lambda now: v4_audio(now, tb, bpm, mag=800.0))
+    mm(rows[-1]["now"])
+    rows = v4_drive(dd, sh, tb, 16.0, bpm, show=show, g=g, rows=rows,
+                    state_fn=lambda now: v4_audio(now, tb, bpm, mag=800.0))
+    rendered = [r for r in rows if "info" in r]
+    strobed = sum(1 for r in rendered if any(hd[1] > 0 for hd in r["heads"]))
+    g.check(strobed == 0,
+            "bigdrop on a 0 s strobe budget strobed the movers on %d "
+            "frame(s) - a BIG DROP never buys refused strobe" % strobed)
+    chop = _laser_chop_flags(rendered, 60.0 / bpm / SUBSTEPS)
+    g.check(not any(chop),
+            "bigdrop on a 0 s strobe budget chopped the laser gate")
+
+
+def group_13_droparc(g: Group):
+    """v4 drop arcs, 8.7's sim list. Returns the rendered captures for
+    group 14, or None when the layer is not built."""
+    if not v4_fields_gate(g):
+        return None
+    # both BPMs (174 dnb / 124 big_room), rendered end to end
+    res_a = v4_arc_run(g, bpm=174.0, profile="dnb", arc="A", esc=0,
+                       section_bars=32, budget=8.0, render=True,
+                       base=time.perf_counter() + 60000.0)
+    res_b = v4_arc_run(g, bpm=124.0, profile="big_room", arc="B", esc=2,
+                       section_bars=24, budget=8.0, render=True,
+                       base=time.perf_counter() + 65000.0)
+    _audit_block_clock(g, res_a, "arc A/dnb 174")
+    _audit_block_clock(g, res_b, "arc B/big_room 124")
+    _audit_chase_noclip(g, res_a, "arc A/dnb 174")
+    _audit_strobe_budget(g, res_b, "arc B/big_room 124")
+    _audit_arc_renders(g, res_a, "arc A/dnb 174",
+                       require_motion=True, require_strobe=False)
+    _audit_arc_renders(g, res_b, "arc B/big_room 124",
+                       require_motion=False, require_strobe=True)
+    _audit_arc_identity(g)
+    _audit_unlocked(g)
+    _audit_resolve_lockloss(g)
+    _audit_reslam(g)
+    _audit_bigdrop(g)
+    return {"A": res_a, "B": res_b}
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 14 — one fast voice (CHOREOGRAPHY 8.5 coordination law)
+# ══════════════════════════════════════════════════════════════════════
+def _v4_peak_run(g: Group) -> dict:
+    """An unlocked, rendered peak-groove run with one reactive drop — the
+    hero-phrase / whip territory, and it exists even on a pre-v4 tree."""
+    bpm = BPM
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    d.arm_lasers(True)
+    d.set_master(1.0)
+    dmx_show.ArtNetLink = FakeLink
+    show = DMXShow(shared, director=d)
+    t0 = time.perf_counter() + 180000.0
+    state = {"drop_t": 0.0}
+
+    def fn(now):
+        t = now - t0
+        if 25.0 <= t and state["drop_t"] == 0.0:
+            state["drop_t"] = now
+        return v4_audio(now, t0, bpm, mag=(1100.0 if t < 0.1 else 900.0),
+                        level=150.0, drop_t=state["drop_t"])
+
+    rows = v4_drive(d, shared, t0, 45.0, bpm, show=show, state_fn=fn, g=g)
+    return {"rows": rows, "bpm": bpm, "bar_s": 4.0 * 60.0 / bpm,
+            "dt": 60.0 / bpm / SUBSTEPS, "show": show}
+
+
+def _audit_one_fast(g: Group, res: dict, tag: str) -> None:
+    """At any instant at most ONE surface class performs a fast position
+    gesture: a laser whip (a fast CH13 move while emitting) or an emitting
+    statement change requires the movers held (no snap, nothing lit moving
+    above the groove rate); the sole sanctioned pile-on is drop burst bar 1."""
+    rows = [r for r in res["rows"] if "info" in r]
+    if not g.check(len(rows) > 100, "%s: no rendered frames" % tag):
+        return
+    heads = res["show"].heads
+    arcs_p = [pan_arc_raw(h) for h in heads]
+    arcs_t = [tilt_arc_raw(h) for h in heads]
+    dim_dark = int(0.05 * 255)
+    bar_s = res["bar_s"]
+    GRP, PAT, PX = (ZQ03251Laser.GROUP, ZQ03251Laser.PATTERN,
+                    ZQ03251Laser.POS_X)
+    prev = None
+    both = 0
+    first = ""
+    for r in rows:
+        f, info = r["f"], r["info"]
+        dt = max(1e-3, info["dt"])
+        if prev is not None:
+            exempt = (f.drop_phase in ("hit", "burst")
+                      and f.last_drop_t > 0.0
+                      and (r["now"] - f.last_drop_t) <= bar_s + 0.05)
+            mover_fast = any(info["snaps"])
+            if not mover_fast:
+                for hi in range(len(heads)):
+                    if info["cdims"][hi] <= dim_dark or info["snaps"][hi]:
+                        continue
+                    dp = abs(info["cmds"][hi][0] - prev["info"]["cmds"][hi][0])
+                    dtl = abs(info["cmds"][hi][1] - prev["info"]["cmds"][hi][1])
+                    if max(dp / arcs_p[hi], dtl / arcs_t[hi]) / dt > 0.55:
+                        mover_fast = True
+                        break
+            laser_fast = False
+            what = ""
+            for li in range(len(r["lasers"])):
+                a, b = prev["lasers"][li], r["lasers"][li]
+                if a[0] > 0 and b[0] > 0:
+                    if abs(b[PX] - a[PX]) >= 3:
+                        laser_fast, what = True, "whip"
+                    if b[GRP] != a[GRP] or b[PAT] != a[PAT]:
+                        laser_fast, what = True, "statement change"
+            if mover_fast and laser_fast and not exempt:
+                both += 1
+                if not first:
+                    first = ("t=%.2f phase=%s laser %s during a mover "
+                             "snap/fast move" % (r["now"] - rows[0]["now"],
+                                                 f.drop_phase, what))
+        prev = r
+    g.check(both == 0,
+            "%s: %d frame(s) with TWO fast voices at once (first: %s) - "
+            "the one-fast-voice law allows the pile-on only in drop burst "
+            "bar 1 (8.5)" % (tag, both, first))
+
+
+def group_14_one_fast_voice(g: Group, caps) -> None:
+    runs = []
+    if caps:
+        runs.append((caps["A"], "arc A/dnb 174"))
+        runs.append((caps["B"], "arc B/big_room 124"))
+    runs.append((_v4_peak_run(g), "reactive peak 124"))
+    for res, tag in runs:
+        _audit_one_fast(g, res, tag)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 15 — laser extent rule + rotation/draw bands (CHOREOGRAPHY 8.5, RB)
+# ══════════════════════════════════════════════════════════════════════
+# The CH14 clamp constrains the pattern CENTRE, not its extents: a large
+# pattern rotated toward vertical dips below centre by ~half its projected
+# height (RB risk 1). The normative structural form is the config table
+# LASER_EXTENT_RULE — rows of (dev_hi, half_span) with half_span in units
+# of the calibrated Y band — and the invariant this group enforces on every
+# emitting frame is the contract sentence itself:
+#
+#     y_norm - half_span(dev) * size_norm >= the band floor
+#
+# (dev 0 = horizontal, 1 = vertical; a continuous spin counts as worst-case
+# vertical). The table's numbers are the bench session's to retune; the
+# clamped fallback below matches config's conservative placeholder, so the
+# gate holds even if the config block is deleted.
+_EXTENT_FALLBACK = ((0.15, 0.05), (0.35, 0.25), (0.65, 0.40), (1.01, 0.50))
+
+
+def _extent_rows() -> tuple:
+    rows = getattr(cfg, "LASER_EXTENT_RULE", None) or _EXTENT_FALLBACK
+    out = []
+    try:
+        for dev_hi, half in rows:
+            out.append((float(dev_hi), min(2.0, max(0.02, float(half)))))
+    except Exception:                                     # noqa: BLE001
+        out = list(_EXTENT_FALLBACK)
+    return tuple(sorted(out))
+
+
+def _half_span(dev: float) -> float:
+    rows = _extent_rows()
+    for dev_hi, half in rows:
+        if dev <= dev_hi:
+            return half
+    return rows[-1][1]
+
+
+def _y_norm(raw_y: int) -> float:
+    ylo, yhi = y_band()
+    span = max(1, yhi - ylo)
+    yn = (raw_y - ylo) / float(span)
+    if bool(getattr(cfg, "LASER_Y_INVERT", False)):
+        yn = 1.0 - yn
+    return yn
+
+
+def _extent_check(g: Group, raw: list, where: str, phase: str) -> None:
+    rot = raw[ZQ03251Laser.ROTATE]
+    size_n = raw[ZQ03251Laser.SIZE] / 255.0
+    # CH9 stays out of the auto zoom-cycle: cue-level CH9 == 0 always (RB).
+    g.check(raw[ZQ03251Laser.SCALE] == 0,
+            "%s: CH9=%d - the auto zoom-cycle band is toy territory"
+            % (where, raw[ZQ03251Laser.SCALE]))
+    # CH16 draw: manual bands + auto-grow only (0-153); 154+ are the
+    # auto-cycle modes.
+    g.check(raw[ZQ03251Laser.DRAW] <= 153,
+            "%s: CH16=%d past the auto-grow band" % (where,
+                                                     raw[ZQ03251Laser.DRAW]))
+    if rot >= 128:                       # continuous spin
+        base = 192 if rot >= 192 else 128
+        offset = rot - base
+        cap = int(0.6 * 63) + 1 if phase in ("hit", "burst") \
+            else int(0.30 * 63) + 1
+        g.check(offset <= cap,
+                "%s: continuous rotation offset %d over the %s cap"
+                % (where, offset,
+                   "0.6 drop" if phase in ("hit", "burst") else "0.30"))
+        dev = 1.0                        # a spin sweeps through vertical
+    else:
+        a = rot / 127.0
+        dev = min(a, 1.0 - a) * 2.0
+    if raw[0] == 0:                      # not emitting: geometry is moot
+        return
+    half = _half_span(dev)
+    yn = _y_norm(raw[ZQ03251Laser.POS_Y])
+    dip = yn - half * size_n
+    # The structural floor LASER_EXTENT_MIN_SIZE exists so the cap never
+    # crushes a lit pattern into a hot dot; when the size already sits ON
+    # that floor the residual dip is the exposure everyone accepted.
+    min_size = float(getattr(cfg, "LASER_EXTENT_MIN_SIZE", 0.08))
+    allow = (half * min_size + 0.01) if size_n <= min_size + 0.02 else 0.0
+    g.check(dip >= -0.02 - allow,
+            "%s: pattern dips %.2f below the Y floor (y_norm %.2f, size "
+            "%.2f, dev %.2f, half_span %.2f) - a rotated large pattern "
+            "must never dip below the Y floor (8.5)"
+            % (where, -dip, yn, size_n, dev, half))
+
+
+def group_15_extent(g: Group) -> None:
+    """Extent rule + rotation/draw band discipline across every cue x every
+    drop phase, then the structural poke: a hostile rotated-line command
+    must come out of the setters already inside the rule."""
+    lasers = load_lasers()
+    lbuf = {las.universe: bytearray(512) for las in lasers}
+    lctx = ShowContext([], {}, lasers)
+    drop_cycle = (("none", 0.0), ("hit", 1.0), ("burst", 0.8),
+                  ("sustain", 0.7), ("tail", 0.3))
+    lnow = 200000.0
+    dt = 0.025
+    for cname in CUE_ORDER:
+        for phase, env in drop_cycle:
+            cue = LASER_CUES[cname]()
+            lctx.state = audio(lnow)
+            lctx.now, lctx.dt = lnow, dt
+            lctx.show = mk_frame(drop_phase=phase, drop_env=env, bpm=BPM,
+                                 beat_reliable=True, laser_armed=True,
+                                 grand_master=1.0, look="impact",
+                                 palette=palettes.DEFAULT_PALETTE)
+            try:
+                cue.enter(lctx)
+            except Exception as e:                    # noqa: BLE001
+                g.check(False, "cue %s enter raised: %r" % (cname, e))
+                continue
+            for i in range(56):
+                lnow += dt
+                fr = mk_frame(
+                    t=lnow, beat_count=i // 8, pulse_count=i // 5,
+                    beat_phase=(i % 8) / 8.0, bpm=BPM,
+                    beat_reliable=True, bar_count=i // 32,
+                    beat_in_bar=(i // 8) % 4, phrase_count=i // 64,
+                    phrase_pos=(i % 56) / 56.0, section="steady",
+                    build_intensity=i / 55.0, energy=0.7, drop_count=1,
+                    last_drop_t=lnow - 0.2, drop_phase=phase, drop_env=env,
+                    look="impact", palette=palettes.DEFAULT_PALETTE,
+                    laser_armed=True, grand_master=1.0,
+                    drop_bar=(2.0 if phase == "sustain" else -1.0),
+                    drop_block=(0 if phase == "sustain" else -1),
+                    drop_arc=("B" if phase == "sustain" else ""))
+                lctx.state = audio(lnow)
+                lctx.now, lctx.dt, lctx.show = lnow, dt, fr
+                for las in lasers:
+                    las.reset_defaults()
+                    las.set_gate(True, False, 1.0)
+                try:
+                    cue.render(lctx)
+                except Exception as e:                # noqa: BLE001
+                    g.check(False, "cue %s phase %s frame %d raised: %r"
+                            % (cname, phase, i, e))
+                    break
+                for las in lasers:
+                    las.blit(lbuf)
+                    _extent_check(g, las_bytes(lbuf, las),
+                                  "cue %s/%s %s" % (cname, phase, las.name),
+                                  phase)
+
+    # ── structural poke: the rule must live in the fixture layer ───────
+    pbuf = {0: bytearray(512)}
+    for mirror in (False, True):
+        probe = ZQ03251Laser(name="ext_%s" % ("r" if mirror else "l"),
+                             universe=0, addr=1 if not mirror else 33,
+                             mirror=mirror)
+        for order in ("size-first", "rotate-first"):
+            probe.reset_defaults()
+            probe.set_gate(True, False, 1.0)
+            probe.pattern("geo", 0.03)             # the LINE
+            if order == "size-first":
+                probe.size(1.0)
+                probe.rotate_angle(0.5)            # vertical
+            else:
+                probe.rotate_angle(0.5)
+                probe.size(1.0)
+            probe.pos(0.5, 0.05)                   # low in the band
+            probe.on(True)
+            probe.blit(pbuf)
+            _extent_check(g, las_bytes(pbuf, probe),
+                          "structural poke (%s, %s)" % (probe.name, order),
+                          "none")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 16 — laser moments (CHOREOGRAPHY 8.5 / RB M1-M11): worst-case
+#            extent geometry, whip vs mover snaps, hero duty budgets,
+#            every cue alive under every drop arc
+# ══════════════════════════════════════════════════════════════════════
+def group_16_laser_moments(g: Group) -> None:
+    import dmx.laser as lz
+
+    dt = 0.025
+    ylo, yhi = y_band()
+    span = max(1, yhi - ylo)
+    inv = bool(getattr(cfg, "LASER_Y_INVERT", False))
+
+    def y_norm(b: int) -> float:
+        yn = (b - ylo) / float(span)
+        return 1.0 - yn if inv else yn
+
+    # The worst-case geometry MATH, derived here independently of dmx.laser:
+    # dev = deviation-from-horizontal for the CH10 byte (spin = 1.0), and
+    # half_span(dev) from the config table. The invariant on the wire is
+    #   y_norm - half_span(dev) * size_norm >= 0   (verified/tagged patterns)
+    # and RB's interim caps (size <= 0.35, y >= 0.55) for everything else.
+    def dev_of(rot: int) -> float:
+        if rot >= 128:
+            return 1.0
+        off = ((rot / 127.0) * 180.0) % 180.0
+        return min(off, 180.0 - off) / 90.0
+
+    rows = sorted((max(0.0, min(1.01, float(a))), max(0.02, min(2.0, float(b))))
+                  for a, b in getattr(cfg, "LASER_EXTENT_RULE",
+                                      [(0.15, 0.05), (0.35, 0.25),
+                                       (0.65, 0.40), (1.01, 0.50)]))
+
+    def hs_of(dev: float) -> float:
+        for dev_hi, hs in rows:
+            if dev <= dev_hi:
+                return hs
+        return rows[-1][1]
+
+    min_floor_b = int(min(0.2, float(getattr(cfg, "LASER_EXTENT_MIN_SIZE",
+                                             0.08))) * 255)
+    tags = getattr(cfg, "LASER_PATTERN_TAGS", {}) or {}
+    circle_sel = float(tags.get("circle_sel", 0.28))
+    GRP, PAT, SZ, ROT, PX, PY = 3, 4, 7, 9, 12, 13
+
+    def wire_of(probe, buf):
+        probe.on(True)
+        probe.blit(buf)
+        return las_bytes(buf, probe)
+
+    # ── A. EXTENT RULE: forced angles x sizes x heights x setter orders,
+    # on both mirrors, through the setters AND as raw pokes ─────────────
+    pbuf = {0: bytearray(512)}
+    kinds = (("geo", 0.62, "fan"), ("edge", 0.20, "fan"),
+             ("geo", circle_sel, "tagged"),
+             ("geo", 0.03, "interim"), ("geo", 0.85, "interim"))
+    spins = ((0.0, None), (0.125, None), (0.25, None), (0.5, None),
+             (None, 0.12), (None, 0.28))
+    for mirror in (False, True):
+        probe = ZQ03251Laser(name="m16%d" % mirror, universe=0, addr=1,
+                             mirror=mirror)
+        probe.set_gate(True, False, 1.0)
+        for grp, sel, kind in kinds:
+            for angle01, spin in spins:
+                for size in (0.35, 0.6, 1.0):
+                    for y in (0.1, 0.3, 0.6, 0.9):
+                        for order in ("size-first", "size-last"):
+                            probe.reset_defaults()
+                            probe.pattern(grp, sel)
+                            if order == "size-first":
+                                probe.size(size)
+                                if spin is None:
+                                    probe.rotate_angle(angle01)
+                                else:
+                                    probe.rotate_speed(spin)
+                                probe.pos(0.5, y)
+                            else:
+                                if spin is None:
+                                    probe.rotate_angle(angle01)
+                                else:
+                                    probe.rotate_speed(spin)
+                                probe.pos(0.5, y)
+                                probe.size(size)
+                            raw = wire_of(probe, pbuf)
+                            where = ("extent %s/%s a=%r s=%r y=%r %s m%d"
+                                     % (grp, kind, angle01, size, y, order,
+                                        mirror))
+                            d = dev_of(raw[ROT])
+                            if d <= 0.12 and raw[ROT] < 128:
+                                continue          # parked flat: no rule
+                            if kind == "interim":
+                                g.check(raw[SZ] <= int(0.35 * 255) + 3,
+                                        "%s: unmeasured rotated pattern at "
+                                        "size byte %d (interim cap 0.35)"
+                                        % (where, raw[SZ]))
+                                g.check(y_norm(raw[PY]) >= 0.55 - 0.03,
+                                        "%s: unmeasured rotated pattern at "
+                                        "y_norm %.2f (interim floor 0.55)"
+                                        % (where, y_norm(raw[PY])))
+                            else:
+                                lowest = (y_norm(raw[PY])
+                                          - hs_of(d) * raw[SZ] / 255.0)
+                                g.check(lowest >= -0.05
+                                        or raw[SZ] <= min_floor_b + 1,
+                                        "%s: lowest extent %.3f below the Y "
+                                        "floor (dev %.2f hs %.2f size %d)"
+                                        % (where, lowest, d, hs_of(d),
+                                           raw[SZ]))
+        # raw pokes bypass every setter — blit alone must hold the rule
+        for rot, y_raw in ((63, ylo), (255, ylo + span // 4), (140, ylo)):
+            probe.reset_defaults()
+            probe.ch[GRP], probe.ch[PAT] = 31, 7        # the LINE
+            probe.ch[SZ], probe.ch[ROT] = 255, rot
+            probe.ch[PY] = y_raw
+            raw = wire_of(probe, pbuf)
+            g.check(raw[SZ] <= int(0.35 * 255) + 3
+                    and y_norm(raw[PY]) >= 0.55 - 0.03,
+                    "raw poke rot=%d m%d: line reached the wire at size %d "
+                    "y_norm %.2f - blit is not enforcing the extent rule"
+                    % (rot, mirror, raw[SZ], y_norm(raw[PY])))
+
+    # ── A2. the rule across CUES x phases x the angles the cues author:
+    # beat_step walks all 8 poses in a hot tail; the cone spins in a
+    # dubstep sustain (group 15 sweeps default profiles only) ───────────
+    def sweep_cue(cname: str, n: int, frame_fn, tag: str,
+                  ctx_heads=None) -> list:
+        lasers = load_lasers()
+        buf = {las.universe: bytearray(512) for las in lasers}
+        ctx = ShowContext(ctx_heads or [], {}, lasers)
+        t0 = 400000.0 + hash(tag) % 1000
+        ctx.state = audio(t0)
+        ctx.now, ctx.dt = t0, dt
+        ctx.show = frame_fn(t0, 0)
+        cue = LASER_CUES[cname]()
+        try:
+            cue.enter(ctx)
+        except Exception as e:                            # noqa: BLE001
+            g.check(False, "%s: enter raised %r" % (tag, e))
+            return []
+        out = []
+        for i in range(n):
+            now = t0 + (i + 1) * dt
+            ctx.state = audio(now)
+            ctx.now, ctx.dt, ctx.show = now, dt, frame_fn(now, i)
+            for las in lasers:
+                las.reset_defaults()
+                las.set_gate(True, False, 1.0)
+            ok = render_cue(cue, ctx)
+            g.check(ok, "%s: frame %d rendered dark (cue raised)" % (tag, i))
+            rawrow = []
+            for las in lasers:
+                las.blit(buf)
+                raw = las_bytes(buf, las)
+                rawrow.append(raw)
+                d = dev_of(raw[ROT])
+                if raw[0] > 0 and (d > 0.12 or raw[ROT] >= 128):
+                    lowest = y_norm(raw[PY]) - hs_of(d) * raw[SZ] / 255.0
+                    interim_ok = (raw[SZ] <= int(0.35 * 255) + 3
+                                  and y_norm(raw[PY]) >= 0.55 - 0.03)
+                    g.check(lowest >= -0.05 or raw[SZ] <= min_floor_b + 1
+                            or interim_ok,
+                            "%s frame %d %s: lit rotated pattern dips %.3f "
+                            "below the floor" % (tag, i, las.name, lowest))
+            out.append((ctx.show, rawrow, cue))
+        return out
+
+    beat_s = 60.0 / BPM
+
+    def poses_frame(now, i):
+        beats = int(i * dt / beat_s)
+        return mk_frame(t=now, beat_count=beats, pulse_count=beats,
+                        bpm=BPM, beat_reliable=True, bar_count=beats // 4,
+                        beat_in_bar=beats % 4, phrase_count=beats // 32,
+                        phrase_pos=(beats % 32) / 32.0, energy=0.6,
+                        drop_phase="tail", drop_env=1.0, look="impact",
+                        palette=palettes.DEFAULT_PALETTE, laser_armed=True,
+                        grand_master=1.0)
+    sweep_cue("beat_step", int(8 * 4 * beat_s / dt), poses_frame,
+              "poses/beat_step tail")
+
+    def cone_frame(now, i):
+        return mk_frame(t=now, beat_count=i // 19, pulse_count=i // 19,
+                        bpm=BPM, beat_reliable=True, profile="dubstep_bass",
+                        drop_phase="sustain", drop_env=0.8,
+                        wub=0.5 + 0.5 * math.sin(i * 0.3), look="impact",
+                        last_drop_t=now - 10.0,
+                        palette=palettes.DEFAULT_PALETTE, laser_armed=True,
+                        grand_master=1.0)
+    cone_rows = sweep_cue("drop_burst", 160, cone_frame, "cone/dubstep")
+    cone_lit = [r for _f, rr, _c in cone_rows for r in rr if r[0] > 0]
+    g.check(any(r[PAT] == int(circle_sel * 255) for r in cone_lit),
+            "the dubstep sustain never rendered the cone (M5) - the flat "
+            "branch was not replaced")
+
+    # ── B. THE WHIP NEVER FIRES DURING MOVER SNAP FRAMES ────────────────
+    # Real DMXShow._frame with an injected snapping program vs a holding
+    # one; the whip-armed cue is beat_step at the last beat of an odd peak
+    # phrase. ONE FAST VOICE, read off ctx.heads inside the frame body.
+    class _M16Snap:
+        name = "m16_snapper"
+
+        def enter(self, ctx):
+            pass
+
+        def render(self, ctx):
+            for h in ctx.heads:
+                h.set_dimmer(0.6)
+                h.set_pan(0.2 if int(ctx.now * 4.0) % 2 else 0.8)
+                h.snap = True
+
+    class _M16Hold:
+        name = "m16_holder"
+
+        def enter(self, ctx):
+            pass
+
+        def render(self, ctx):
+            for h in ctx.heads:
+                h.set_dimmer(0.6)
+                h.set_pan(0.5)
+                h.set_tilt(0.55)
+
+    MOVER_PROGRAMS["m16_snapper"] = _M16Snap
+    MOVER_PROGRAMS["m16_holder"] = _M16Hold
+    dmx_show.ArtNetLink = FakeLink
+    try:
+        for prog, want_whip in (("m16_snapper", False), ("m16_holder", True)):
+            lz.DUTY.reset()
+            lz._MOVER_WATCH.clear()
+            shared = StubShared()
+            stub = StubDirector(None)
+            show = DMXShow(shared, director=stub)
+            t0 = 500000.0 if want_whip else 510000.0
+            lit_fast = 0
+            prev = {}
+            for i in range(80):
+                now = t0 + i * dt
+                fr = mk_frame(t=now, bpm=BPM, beat_reliable=True,
+                              beat_count=i // 19, pulse_count=i // 19,
+                              look="peak", phrase_count=1, phrase_pos=0.98,
+                              mover_override=prog, laser_override="beat_step",
+                              laser_armed=True, grand_master=1.0,
+                              palette=palettes.DEFAULT_PALETTE)
+                stub.frame = fr
+                show._frame(shared.snapshot(), fr, now)
+                for las in show.lasers:
+                    raw = las_bytes(show._buffers, las)
+                    p = prev.get(las.name)
+                    if (p is not None and p[0] > 0 and raw[0] > 0
+                            and abs(raw[PX] - p[1]) >= 3):
+                        lit_fast += 1
+                    prev[las.name] = (raw[0], raw[PX])
+            inst = show._cue_cache.get("beat_step")
+            started = inst is not None and inst._whip_t0 > 0.0
+            if want_whip:
+                g.check(started and lit_fast > 0,
+                        "movers held, whip armed (peak, odd phrase, last "
+                        "beat) - but no whip fired (started=%r, fast lit "
+                        "CH13 frames=%d)" % (started, lit_fast))
+            else:
+                g.check(not started and lit_fast == 0,
+                        "the whip fired DURING mover snap frames (started="
+                        "%r, fast lit CH13 frames=%d) - one fast voice"
+                        % (started, lit_fast))
+    finally:
+        MOVER_PROGRAMS.pop("m16_snapper", None)
+        MOVER_PROGRAMS.pop("m16_holder", None)
+
+    # ── C. HERO DUTY BUDGETS ────────────────────────────────────────────
+    # scissor: continuous rotation ONLY in its 1-in-4 hero phrase, offset
+    # <= the amended 0.15 license, entered through a dark gap.
+    lz.DUTY.reset()
+    ppf = 128                                     # frames per phrase here
+    spin_phrases = set()
+    entry_dark = {}
+    offsets = []
+
+    def scissor_frame(now, i):
+        ph, k = i // ppf, i % ppf
+        return mk_frame(t=now, bpm=BPM, beat_reliable=True,
+                        beat_count=int(i * dt / beat_s),
+                        pulse_count=int(i * dt / beat_s), look="peak",
+                        phrase_count=ph, phrase_pos=k / float(ppf),
+                        energy=0.6, palette=palettes.DEFAULT_PALETTE,
+                        laser_armed=True, grand_master=1.0)
+    rows16 = sweep_cue("scissor", 8 * ppf, scissor_frame, "scissor/8phrases")
+    for idx, (fr, rawrow, _cue) in enumerate(rows16):
+        ph, k = idx // ppf, idx % ppf
+        for raw in rawrow:
+            if raw[ROT] >= 128:
+                spin_phrases.add(ph)
+                offsets.append(raw[ROT] - (192 if raw[ROT] >= 192 else 128))
+            if k < 10:
+                entry_dark.setdefault(ph, 0)
+                entry_dark[ph] += (1 if raw[0] == 0 else 0)
+    g.check(spin_phrases and spin_phrases <= {3, 7},
+            "scissor spun in phrases %r - the hero license is phrase %% 4 == "
+            "3 ONLY" % sorted(spin_phrases))
+    g.check(offsets and max(offsets) <= int(0.15 * 63) + 1,
+            "scissor spin offset %r over the amended <= 0.15 license"
+            % (max(offsets) if offsets else None))
+    g.check(entry_dark.get(3, 0) > 0,
+            "the scissor hero did not ENTER through a dark gap")
+    duty = lz.DUTY.gesture_duty()
+    g.check(duty <= float(getattr(cfg, "LASER_SUPPORT_DUTY_MAX", 0.30)) + 0.02,
+            "scissor run duty %.2f over the 30%% support ceiling" % duty)
+
+    # pillars: <= 1/night, mid-moment re-entry REJOINS instead of burning
+    # a second slot, and the second activation falls back to the starfield.
+    lz.DUTY.reset()
+    DOTS_GRP = 159                                # dots band centre
+
+    def pillars_frame(base):
+        def fn(now, i):
+            return mk_frame(t=now, bpm=BPM, beat_reliable=True,
+                            beat_count=i // 19, pulse_count=i // 19,
+                            look="deep", palette=palettes.DEFAULT_PALETTE,
+                            laser_armed=True, grand_master=1.0)
+        return fn
+
+    def run_pillars(t0: float, n: int = 60) -> tuple:
+        lasers = load_lasers()
+        buf = {las.universe: bytearray(512) for las in lasers}
+        ctx = ShowContext([], {}, lasers)
+        ctx.state = audio(t0)
+        ctx.now, ctx.dt = t0, dt
+        ctx.show = pillars_frame(t0)(t0, 0)
+        cue = LASER_CUES["pillars"]()
+        cue.enter(ctx)
+        line = dots = 0
+        for i in range(n):
+            now = t0 + (i + 1) * dt
+            ctx.state = audio(now)
+            ctx.now, ctx.show = now, pillars_frame(t0)(now, i)
+            for las in lasers:
+                las.reset_defaults()
+                las.set_gate(True, False, 1.0)
+            render_cue(cue, ctx)
+            for las in lasers:
+                las.blit(buf)
+                raw = las_bytes(buf, las)
+                if raw[0] > 0:
+                    if raw[GRP] == 31 and raw[PAT] == 7:
+                        line += 1
+                    elif raw[GRP] == DOTS_GRP:
+                        dots += 1
+        return line, dots
+
+    t_p = 600000.0
+    line1, _d1 = run_pillars(t_p)
+    g.check(line1 > 0, "pillars never rendered its hero X (fresh budget)")
+    line_rejoin, _d = run_pillars(t_p + 3.0)      # look flap mid-moment
+    g.check(line_rejoin > 0,
+            "a re-entry 3 s into the pillars moment cut to the fallback - "
+            "mid-moment re-selection must REJOIN the hero")
+    line2, dots2 = run_pillars(t_p + 120.0)       # same night, new attempt
+    g.check(line2 == 0 and dots2 > 0,
+            "a SECOND pillars activation in the same night rendered the "
+            "hero again (line=%d dots=%d) - the <= 1/night budget is not "
+            "enforced" % (line2, dots2))
+
+    # sheet lift: rides bars_to_drop monotonically down, aborts by EASING
+    # back over ~a bar (monotone, rate-bounded), and its lead slot is one
+    # of the four licensed ones.
+    lz.DUTY.reset()
+    lasers = load_lasers()
+    buf = {las.universe: bytearray(512) for las in lasers}
+    ctx = ShowContext([], {}, lasers)
+    t0 = 700000.0
+    bar_s = 4.0 * beat_s
+    ctx.state = audio(t0)
+    ctx.now, ctx.dt = t0, dt
+    ctx.show = mk_frame(t=t0, laser_armed=True, grand_master=1.0,
+                        palette=palettes.DEFAULT_PALETTE)
+    cue = LASER_CUES["build_spin"]()
+    cue.enter(ctx)
+    ys = []
+    n_desc = int(7.8 * bar_s / dt)     # ride to ~btd 0.2 (y ~0.25), THEN abort
+    for i in range(n_desc + 160):
+        now = t0 + (i + 1) * dt
+        aborted = i >= n_desc
+        btd = max(0.0, 8.0 - (i * dt) / bar_s)
+        beats = int(i * dt / beat_s)
+        ctx.state = audio(now)
+        ctx.now, ctx.show = now, mk_frame(
+            t=now, bpm=BPM, beat_reliable=True, beat_count=beats,
+            pulse_count=beats, beat_in_bar=beats % 4,
+            section="build", build_intensity=0.5,
+            bars_to_drop=(-1.0 if aborted else btd),
+            drop_ceremony=(0 if aborted else 2), timeline_conf=0.9,
+            look="lift", palette=palettes.DEFAULT_PALETTE,
+            laser_armed=True, grand_master=1.0)
+        for las in lasers:
+            las.reset_defaults()
+            las.set_gate(True, False, 1.0)
+        render_cue(cue, ctx)
+        las0 = lasers[0]
+        las0.blit(buf)
+        raw = las_bytes(buf, las0)
+        if raw[GRP] == 31 and raw[PAT] == 7:      # the sheet statement
+            ys.append((i, aborted, raw[PY]))
+    g.check(any(not a for _i, a, _y in ys),
+            "the sheet never engaged under ceremony 2 / conf 0.9")
+    down = [y for _i, a, y in ys if not a]
+    up = [y for _i, a, y in ys if a]
+    sgn = -1.0 if inv else 1.0
+    g.check(all(sgn * (b - a) <= 1e-9 + 1 for a, b in zip(down, down[1:])),
+            "the sheet's descent is not monotone (bytes %r...)" % down[:6])
+    g.check(down and abs(y_norm(down[-1]) - 0.25) < 0.10,
+            "the sheet bottomed at y_norm %.2f, expected ~0.25"
+            % (y_norm(down[-1]) if down else -1.0))
+    g.check(up, "the abort never eased the sheet back (it snapped away)")
+    max_step = span * dt / bar_s + 2.0
+    g.check(all(0 <= sgn * (b - a) <= max_step
+                for a, b in zip(up, up[1:])),
+            "the abort ease is not monotone/rate-bounded (bytes %r...)"
+            % up[:6])
+    g.check(set(lz.DUTY.leads_seen) <= set(lz.LEAD_SLOTS),
+            "lead slots %r outside the four licensed places %r"
+            % (sorted(lz.DUTY.leads_seen), list(lz.LEAD_SLOTS)))
+
+    # ...and the sheet's own novelty budget: <= LASER_SHEET_PER_HOUR. The
+    # abort above spent slot 1; a second activation engages, a third is
+    # refused (the strip/ramp fallback renders, never the sheet).
+    def sheet_frames(t_base: float) -> int:
+        lasers3 = load_lasers()
+        buf3 = {las.universe: bytearray(512) for las in lasers3}
+        ctx3 = ShowContext([], {}, lasers3)
+        ctx3.state = audio(t_base)
+        ctx3.now, ctx3.dt = t_base, dt
+        ctx3.show = mk_frame(t=t_base, laser_armed=True, grand_master=1.0,
+                             palette=palettes.DEFAULT_PALETTE)
+        cue3 = LASER_CUES["build_spin"]()
+        cue3.enter(ctx3)
+        n_sheet = 0
+        for i in range(80):
+            now3 = t_base + (i + 1) * dt
+            ctx3.state = audio(now3)
+            ctx3.now, ctx3.show = now3, mk_frame(
+                t=now3, bpm=BPM, beat_reliable=True, beat_count=i // 19,
+                pulse_count=i // 19, section="build", build_intensity=0.5,
+                bars_to_drop=6.0, drop_ceremony=2, timeline_conf=0.9,
+                look="lift", palette=palettes.DEFAULT_PALETTE,
+                laser_armed=True, grand_master=1.0)
+            for las in lasers3:
+                las.reset_defaults()
+                las.set_gate(True, False, 1.0)
+            render_cue(cue3, ctx3)
+            las0 = lasers3[0]
+            las0.blit(buf3)
+            raw = las_bytes(buf3, las0)
+            if raw[GRP] == 31 and raw[PAT] == 7:
+                n_sheet += 1
+        return n_sheet
+
+    per_hr = max(0, int(getattr(cfg, "LASER_SHEET_PER_HOUR", 2)))
+    if per_hr >= 2:
+        g.check(sheet_frames(t0 + 100.0) > 0,
+                "the second sheet activation inside the hour was refused "
+                "(budget is %d/hour)" % per_hr)
+        g.check(sheet_frames(t0 + 200.0) == 0,
+                "a THIRD sheet inside the hour still rendered - the <= "
+                "%d/hour hero budget is not enforced" % per_hr)
+
+    # ── D. every cue x every drop_arc renders ALIVE (and the variant ring
+    # is licensed by drop_arc alone) ────────────────────────────────────
+    lz.DUTY.reset()
+    phases = (("none", 0.0), ("hit", 1.0), ("burst", 0.8),
+              ("sustain", 0.7), ("tail", 0.3))
+    for arc in ("", "chase", "strobe", "canopy", "wub", "soft", "A", "B"):
+        for cname in CUE_ORDER:
+            if cname == "off":
+                continue
+            lit_any = 0
+
+            def arc_frame(now, i, _arc=arc):
+                phase, env = phases[(i // 24) % len(phases)]
+                return mk_frame(
+                    t=now, bpm=BPM, beat_reliable=True,
+                    beat_count=i // 19, pulse_count=i // 19,
+                    bar_count=i // 76, beat_in_bar=(i // 19) % 4,
+                    phrase_count=i // 608, phrase_pos=(i % 608) / 608.0,
+                    energy=0.6, drop_count=2, last_drop_t=now - 1.0,
+                    drop_phase=phase, drop_env=env, look="impact",
+                    profile="dubstep_bass" if phase == "sustain" else
+                    "default",
+                    wub=0.6, drop_arc=_arc,
+                    drop_bar=(4.0 if phase == "sustain" else -1.0),
+                    drop_block=(int(i // 60) if phase == "sustain" else -1),
+                    drop_fill=(0.5 if (phase == "sustain" and
+                                       (i // 12) % 4 == 3) else 0.0),
+                    drop_escalation=1,
+                    palette=palettes.DEFAULT_PALETTE, laser_armed=True,
+                    grand_master=1.0)
+            rows_d = sweep_cue(cname, 120, arc_frame,
+                               "alive/%s/%s" % (arc or "none", cname))
+            for _fr, rawrow, _cue in rows_d:
+                lit_any += sum(1 for raw in rawrow if raw[0] > 0)
+            g.check(lit_any > 0,
+                    "cue %s under drop_arc %r never emitted - the arc "
+                    "machinery killed a look" % (cname, arc or ""))
+
+    # the variant ring: licensed by drop_arc alone (8.3 identity), cross
+    # slam only as variant B of a LIVE arc.
+    def hit_sig(arc: str, dc: int) -> bytes:
+        lasers2 = load_lasers()
+        buf2 = {las.universe: bytearray(512) for las in lasers2}
+        ctx2 = ShowContext([], {}, lasers2)
+        t2 = 800000.0
+        ctx2.state = audio(t2)
+        ctx2.now, ctx2.dt = t2, dt
+        ctx2.show = mk_frame(t=t2, drop_phase="hit", drop_env=1.0,
+                             drop_count=dc, drop_arc=arc, bpm=BPM,
+                             beat_reliable=True, last_drop_t=t2 - 0.1,
+                             look="impact", palette=palettes.DEFAULT_PALETTE,
+                             laser_armed=True, grand_master=1.0)
+        cue2 = LASER_CUES["drop_burst"]()
+        cue2.enter(ctx2)
+        sig = b""
+        for i in range(4):
+            ctx2.now = t2 + (i + 1) * dt
+            ctx2.show = mk_frame(t=ctx2.now, drop_phase="hit", drop_env=1.0,
+                                 drop_count=dc, drop_arc=arc, bpm=BPM,
+                                 beat_reliable=True, last_drop_t=t2 - 0.1,
+                                 look="impact",
+                                 palette=palettes.DEFAULT_PALETTE,
+                                 laser_armed=True, grand_master=1.0)
+            for las in lasers2:
+                las.reset_defaults()
+                las.set_gate(True, False, 1.0)
+            render_cue(cue2, ctx2)
+            for las in lasers2:
+                las.blit(buf2)
+                sig += bytes(las_bytes(buf2, las))
+        return sig
+
+    g.check(hit_sig("", 1) == hit_sig("chase", 1),
+            "drop 1's hit differs between drop_arc '' and a live arc - "
+            "IMPACT must stay byte-identical (8.3)")
+    g.check(hit_sig("", 5) == hit_sig("", 1),
+            "the variant ring fired WITHOUT a drop arc - drop_arc '' must "
+            "render the v2 wall whatever drop_count says")
+    g.check(hit_sig("strobe", 2) != hit_sig("", 2),
+            "drop 2 under a live arc did not take the CROSS SLAM variant - "
+            "repeated drops replay (M7)")
+
+    lz.DUTY.reset()
+    lz._MOVER_WATCH.clear()
+
+
 def run_suite(frames_per_combo: int) -> tuple:
     """Groups 1-8 against whatever patch cfg.DMX_MOVING_HEADS currently
     holds. Returns (groups, timeline_frames, sweep_frames)."""
@@ -2469,6 +4556,47 @@ def main() -> int:
                           "10-11; first: %s"
                           % (len(errors), errors[0] if errors else ""))
 
+    # ── Pass 4: the v4 groups (CHOREOGRAPHY 8.7). Group 13 owns the drop-arc
+    # block clock end to end and hands its rendered captures to group 14's
+    # one-fast-voice audit; group 15 sweeps the laser extent rule. All three
+    # run on the live 12-head patch. ───────────────────────────────────────
+    g13 = Group(13, "v4 drop arcs: block clock, budget, identity, BIG DROP "
+                    "(CHOREOGRAPHY 8.3/8.7)")
+    v4_caps = None
+    try:
+        v4_caps = group_13_droparc(g13)
+    except Exception as e:                                    # noqa: BLE001
+        g13.check(False, "group 13 raised %r" % e)
+    errors = SINK.drain()
+    g13.check(not errors, "production code logged %d error(s) during group "
+                          "13; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
+    g14 = Group(14, "v4 one fast voice (CHOREOGRAPHY 8.5)")
+    try:
+        group_14_one_fast_voice(g14, v4_caps)
+    except Exception as e:                                    # noqa: BLE001
+        g14.check(False, "group 14 raised %r" % e)
+    g15 = Group(15, "v4 laser extent rule + rotation/draw bands "
+                    "(CHOREOGRAPHY 8.5/RB)")
+    try:
+        group_15_extent(g15)
+    except Exception as e:                                    # noqa: BLE001
+        g15.check(False, "group 15 raised %r" % e)
+    errors = SINK.drain()
+    g15.check(not errors, "production code logged %d error(s) during groups "
+                          "14-15; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
+    g16 = Group(16, "v4 laser moments: extent math, whip vs snaps, hero "
+                    "duty, cues x arcs (CHOREOGRAPHY 8.5/RB)")
+    try:
+        group_16_laser_moments(g16)
+    except Exception as e:                                    # noqa: BLE001
+        g16.check(False, "group 16 raised %r" % e)
+    errors = SINK.drain()
+    g16.check(not errors, "production code logged %d error(s) during group "
+                          "16; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
+
     # Group 12 deliberately INJECTS faults, so it runs last and drains the
     # error sink itself — its expected output is exactly the errors every
     # other group treats as failure.
@@ -2484,6 +4612,10 @@ def main() -> int:
         ok = g.report("8-head patch") and ok
     ok = g10.report("patch-independent") and ok
     ok = g11.report("patch-independent") and ok
+    ok = g13.report("12-head patch") and ok
+    ok = g14.report("12-head patch") and ok
+    ok = g15.report("patch-independent") and ok
+    ok = g16.report("patch-independent") and ok
     ok = g12.report("patch-independent") and ok
     print("")
     print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "

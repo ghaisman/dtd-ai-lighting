@@ -42,10 +42,10 @@ class Breathe(LedProgram):
         gain = gain * (0.8 + 0.4 * f.loud)
         out = self._paint(buf, self._sat(rows, prof), gain)
 
-        # Texture floor: three spatial cycles drifting once per 4 s, phase
+        # Texture floor: three spatial cycles drifting once per 2.5 s, phase
         # offset per row — a barely-there liquid grain, never a gesture.
         x = np.linspace(0.0, 1.0, int(ctx.n_leds), dtype=np.float32)
-        sh = self._phase_s(ctx, "shimmer", 4.0)
+        sh = self._phase_s(ctx, "shimmer", 2.5)
         shim = (1.0 - 0.35 * (0.5 + 0.5 * np.sin(
             2.0 * np.pi * (x[None, :] * 3.0 - sh)
             + d[:, None] * 2.4))).astype(np.float32)

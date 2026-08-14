@@ -70,16 +70,24 @@ MOMENT_MIN_BEATS = int(paths.cv("SONGBRAIN_MOMENT_MIN_BEATS", 32))
 # exists, and `_profile_params` prefers the real module whenever it imports.
 PROFILE_FALLBACK = {
     #                    ceremony_cap, strobe_budget_s, opening look, soft drop
-    "party_pop":     dict(ceremony_cap=3, strobe_budget_s=3.0, opening="groove"),
+    # arc_cycle (v4, CHOREOGRAPHY 8.3 / RC rec 2): the per-vibe drop-arc
+    # rotation. show/profiles.py is the authority once importable; these
+    # mirror it. Always >= 2 entries when non-empty so "never the same arc
+    # twice consecutively" holds by construction; () = no arc (tech_house).
+    "party_pop":     dict(ceremony_cap=3, strobe_budget_s=3.0, opening="groove",
+                          arc_cycle=("chase", "strobe")),
     "house_melodic": dict(ceremony_cap=2, strobe_budget_s=1.0, opening="groove",
-                          soft_drop=True),
+                          soft_drop=True, arc_cycle=("soft", "canopy")),
     "dnb":           dict(ceremony_cap=3, strobe_budget_s=6.0, opening="groove",
-                          halftime=True),
+                          halftime=True, arc_cycle=("chase", "canopy")),
     "dubstep_bass":  dict(ceremony_cap=3, strobe_budget_s=10.0, opening="groove",
-                          halftime=True),
-    "big_room":      dict(ceremony_cap=3, strobe_budget_s=8.0, opening="groove"),
-    "tech_house":    dict(ceremony_cap=1, strobe_budget_s=0.0, opening="groove"),
-    "default":       dict(ceremony_cap=2, strobe_budget_s=4.0, opening="groove"),
+                          halftime=True, arc_cycle=("wub", "strobe")),
+    "big_room":      dict(ceremony_cap=3, strobe_budget_s=8.0, opening="groove",
+                          arc_cycle=("strobe", "chase")),
+    "tech_house":    dict(ceremony_cap=1, strobe_budget_s=0.0, opening="groove",
+                          arc_cycle=()),
+    "default":       dict(ceremony_cap=2, strobe_budget_s=4.0, opening="groove",
+                          arc_cycle=("chase", "strobe")),
 }
 
 GROOVE_MOVERS_FALLBACK = ("drift", "line_wave", "crossover", "phrase_fan",
@@ -99,7 +107,8 @@ def _profile_params(profile: str) -> dict:
         from show import profiles as _p                 # type: ignore
         prof = _p.PROFILES.get(profile)                 # type: ignore[attr-defined]
         if prof is not None:
-            for k in ("ceremony_cap", "strobe_budget_s", "halftime"):
+            for k in ("ceremony_cap", "strobe_budget_s", "halftime",
+                      "arc_cycle"):
                 if hasattr(prof, k):
                     base[k] = getattr(prof, k)
     except Exception:                                   # noqa: BLE001
@@ -250,6 +259,31 @@ def compile_plan(sb: dict) -> dict:
         entry["gasp_planned"] = bool(level >= 3 and conf == "high"
                                      and gconf >= 0.9 and oconf >= 0.9)
         drops.append(entry)
+
+    # ── v4 drop arcs (CHOREOGRAPHY 8.3; RC rec 3): per drop k, (arc_k,
+    # escalation_k). Never the same arc twice consecutively (the cycles are
+    # >= 2 entries whenever non-empty, so k % len alternates by
+    # construction); escalation = min(k, 2) — the runtime clamps (strobe
+    # budget, night arc) are the Director's, since a plan compiled offline
+    # cannot know what the night has already spent; drop 1 WITHHOLDS (no
+    # floor strobe / strobe_wall — the LD first-drop convention, so drop 2
+    # visibly exceeds it); the LAST drop gets the "everything" final cell.
+    arc_cycle = tuple(pp.get("arc_cycle") or ())
+    prev_arc = ""
+    for k, d in enumerate(drops):
+        arc = ""
+        if arc_cycle:
+            arc = arc_cycle[k % len(arc_cycle)]
+            if arc == prev_arc and len(arc_cycle) > 1:
+                arc = arc_cycle[(k + 1) % len(arc_cycle)]
+        d["arc"] = arc
+        d["escalation"] = min(k, 2) if arc else 0
+        d["withhold"] = bool(k == 0)
+        d["finale"] = False
+        prev_arc = arc
+    if drops and arc_cycle:
+        drops[-1]["finale"] = True
+        drops[-1]["escalation"] = 2
 
     # ── moments at structurally known points ─────────────────────────
     moments = []

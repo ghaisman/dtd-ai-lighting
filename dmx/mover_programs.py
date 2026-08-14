@@ -70,6 +70,34 @@ one-shot vocabulary (room_wave, unison_hit, spotlight, call_response,
 heartbeat, laser_statement) layered over the running look. EVERY one of these
 reads frozen-default ShowFrame fields through getattr and is bit-neutral when
 they are absent — v2 reactive is the fallback layer, extended, never forked.
+
+v4 — CHOREOGRAPHY section 8 (annexes RA/RC/RD). Three additions, all inert
+at the frozen defaults:
+
+  * the THREE-TIER MOTION LICENSE (8.1): _aim grows a `tier` argument fed
+    by _lic(), which grants peak (0.9 arc/s) and impact (1.15 arc/s — 82%
+    of the slew budget, so the clamp never touches authored motion) lit
+    ceilings ONLY from frame context (peak/impact looks, fill bars, drop
+    blocks) to gestures with >= 0.3 arc of travel and ONE line-coherent
+    motion family per frame. Everything else keeps the 0.5 rule verbatim;
+  * the GESTURE CATALOG (8.2): RA ranks 1-22 as reusable g_* blocks on the
+    shared base (rank 18 rotor deliberately skipped until the MID_*
+    calibration session), driven by the Drop Kit, the steady-state
+    retrofits (RD R3 texture / R4 fills / R8 breakdown presence) and
+    gesture_demo() for the bench;
+  * the DROP KIT (8.3): DropSlam._render_arc consumes the Director's
+    drop_arc/drop_block/drop_fill/drop_escalation block clock inside the
+    sustain — five arc tables (A CHASE, B STROBE, C CANOPY/DEPTH with the
+    apron fills stubbed behind calibration, D WUB, E SOFT), one changed
+    dimension per 8-bar switch, fills as the only strobe window, all
+    metered through _strobe_grant. drop_arc == '' renders the v3 sustain
+    byte-identical — the identity gate the sim enforces.
+
+The APRON down-tilt zone (8.6) ships feature-flagged OFF: until the
+dmx_calibrate 'tdown' session records real MH_APRON_* values, _apron_ok()
+is False, g_crowd_dip renders its safe fallback and no program authors an
+in-zone frame; MovingHead.finalize() structurally enforces the in-zone
+caps regardless.
 """
 from __future__ import annotations
 
@@ -90,6 +118,18 @@ STROBE_MAX = 0.5           # conservative: ~<10 Hz on these fixture curves
 LIT_RATE_PER_S = 0.5       # arc/s ceiling for continuously-lit position moves
                            # (~1/3 of MH_MAX_SLEW_PER_S, so authored motion is
                            # never the thing the slew clamp has to rescue)
+# ── v4 three-tier motion license (CHOREOGRAPHY 8.1; annex RA) ─────────
+# groove keeps LIT_RATE_PER_S exactly. peak/impact are LICENSED ceilings:
+# granted only from frame context (look / fill bars / drop blocks) AND only
+# to line-coherent gestures with travel >= 0.3 arc. Impact sits at 82% of
+# the 1.4 slew budget so the finalize() clamp never touches authored
+# licensed motion — fast INCOHERENT motion stays the banned amateur buzz
+# and still has to move dark.
+LIT_RATE_PEAK = float(getattr(cfg, "MH_LIT_RATE_PEAK", 0.9))
+LIT_RATE_IMPACT = float(getattr(cfg, "MH_LIT_RATE_IMPACT", 1.15))
+COHERE_STEP_S = float(getattr(cfg, "MH_COHERENCE_OFFSET_MAX_S", 0.15))
+COHERE_DETUNE = float(getattr(cfg, "MH_COHERENCE_DETUNE_MAX", 0.15))
+LICENSE_MIN_TRAVEL = 0.3   # arc — below this a "fast" move is just wiggle
 DARK_MOVE_S = 0.40         # darkness before a snap (doc band: 0.35–0.5 s)
 POSE_TIMER_S = 2.0         # pose-change fallback cadence, untrusted grid
 BLOOM_STEP_S = 0.045       # centre → out stagger per head PAIR (seconds)
@@ -145,6 +185,116 @@ def _pair(i: int, n: int) -> int:
 def _tilt(v: float) -> float:
     """Clamp into the arc that actually lands on the crowd."""
     return TILT_FLOOR if v < TILT_FLOOR else TILT_CEIL if v > TILT_CEIL else v
+
+
+# ── APRON bridge (CHOREOGRAPHY 8.6) ───────────────────────────────────
+# The down-tilt zone is calibrated in RAW mechanical fractions and enforced
+# structurally in MovingHead.finalize(); these helpers translate it into the
+# program's pose space so a cue can AIM at it — and refuse to author a
+# single in-zone frame while it is unavailable. Lazy import: the programs
+# must keep running on a fixtures.py that predates the zone.
+
+# ── Drop-arc id bridge (CHOREOGRAPHY 8.3) ─────────────────────────────
+# The contract letters the five arcs A..E; the Director publishes names
+# (chase|strobe|canopy|wub|soft). Both spellings normalise here — same
+# table as effects/programs/base.py, duplicated on purpose (the dmx
+# package must not import the LED package). Unknown ids normalise to ''
+# and render the arc-less sustain: never guess a look on a live rig.
+_ARC_ALIAS = {
+    "a": "A", "chase": "A",
+    "b": "B", "strobe": "B",
+    "c": "C", "canopy": "C", "depth": "C", "canopy_depth": "C",
+    "canopy/depth": "C",
+    "d": "D", "wub": "D",
+    "e": "E", "soft": "E",
+}
+
+
+def _arc_id(raw) -> str:
+    s = str(raw or "").strip().lower()
+    if not s:
+        return ""
+    return _ARC_ALIAS.get(s, _ARC_ALIAS.get(s.split("_", 1)[0], ""))
+
+
+def _apron_ok() -> bool:
+    try:
+        from .fixtures import apron_available
+        return bool(apron_available())
+    except Exception:  # noqa: BLE001 — absent machinery = unavailable
+        return False
+
+
+def _wire_pose(h) -> tuple | None:
+    """PROGRAM-space (pan, tilt) of the head's last WIRE frame, or None.
+
+    v4: when a program (re)enters, its governor has no memory (`_cmd` is
+    fresh) — before this helper the first command ADOPTED the new target
+    instantly, so the commanded position jumped across the room while the
+    finalize() clamp dragged the wire behind it: exactly the authored-vs-
+    clamped smear the motion-realism gates exist to kill, at every look
+    seam. Seeding the governor from the fixture's own slew memory makes a
+    program switch GLIDE IN from where the beam physically is, at the
+    authored rate. Duck-typed and failure-safe: a head with no slew memory
+    (bench fakes, first frame ever) returns None and the old adopt-target
+    behaviour stands."""
+    try:
+        rp, rt = h._last_pan, h._last_tilt
+        if rp is None or rt is None:
+            return None
+        if hasattr(h, "PAN_FINE"):               # 16-bit booth head
+            span = 65535.0
+            plo, phi = float(cfg.MH_PAN_MIN), float(cfg.MH_PAN_MAX)
+            tlo, thi = float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)
+            pinv = bool(getattr(cfg, "MH_PAN_INVERT", False))
+            tinv = bool(getattr(cfg, "MH_TILT_INVERT", False))
+        else:                                    # 8-bit middle head
+            span = 255.0
+            plo = float(getattr(cfg, "MID_PAN_MIN", 0.0))
+            phi = float(getattr(cfg, "MID_PAN_MAX", 1.0))
+            tlo = float(getattr(cfg, "MID_TILT_MIN", 0.0))
+            thi = float(getattr(cfg, "MID_TILT_MAX", 1.0))
+            pinv = bool(getattr(cfg, "MID_PAN_INVERT", False))
+            tinv = bool(getattr(cfg, "MID_TILT_INVERT", False))
+        if abs(phi - plo) < 1e-6 or abs(thi - tlo) < 1e-6:
+            return None                          # uncalibrated arc: no map
+        pv = (rp / span - plo) / (phi - plo)
+        tv = (rt / span - tlo) / (thi - tlo)
+        if pinv:
+            pv = 1.0 - pv
+        if tinv:
+            tv = 1.0 - tv
+        return _clip01(pv), _clip01(tv)
+    except Exception:  # noqa: BLE001 — a fake or a foreign head model
+        return None
+
+
+def _apron_prog() -> tuple | None:
+    """(pan_lo, pan_hi, tilt) in PROGRAM space, or None while unavailable.
+    Inverts the set_pan/set_tilt calibrated-arc mapping, so a program aim
+    of exactly these values lands on the calibrated raw bytes."""
+    if not _apron_ok():
+        return None
+    try:
+        raw_t = float(getattr(cfg, "MH_APRON_TILT", -1.0))
+        lo_p = float(getattr(cfg, "MH_APRON_PAN_LO", -1.0))
+        hi_p = float(getattr(cfg, "MH_APRON_PAN_HI", -1.0))
+        t_lo, t_hi = float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)
+        p_lo, p_hi = float(cfg.MH_PAN_MIN), float(cfg.MH_PAN_MAX)
+        if raw_t < 0.0 or abs(t_hi - t_lo) < 1e-6 or abs(p_hi - p_lo) < 1e-6:
+            return None
+        tv = (raw_t - t_lo) / (t_hi - t_lo)
+        if bool(getattr(cfg, "MH_TILT_INVERT", False)):
+            tv = 1.0 - tv
+        pans = []
+        for raw_p in (lo_p, hi_p):
+            pv = (raw_p - p_lo) / (p_hi - p_lo)
+            if bool(getattr(cfg, "MH_PAN_INVERT", False)):
+                pv = 1.0 - pv
+            pans.append(_clip01(pv))
+        return (min(pans), max(pans), _clip01(tv))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _strobe(head, rate: float) -> None:
@@ -425,6 +575,17 @@ class _Frame:
     wub: float = 0.0               # 40-120 Hz envelope follower (0..1)
     strobe_left: float = -1.0      # Director-published strobe seconds left
     song_id: str = ""              # per-song identity (budget reset edge)
+    # ── v4 fields (CHOREOGRAPHY 8.1 + 8.3). Frozen defaults are the
+    # v2/v3 fallback: with all of these absent the license ceiling stays
+    # groove and the drop-arc layer is inert — drop_arc == '' renders the
+    # sustain byte-identical to v3, which the sim enforces.
+    look: str = ""                 # Director look ("" = ungoverned → groove)
+    drop_bar: float = -1.0         # bars since the slam (-1 = no arc clock)
+    drop_section_bars: float = -1.0  # known drop length (-1 = open-ended)
+    drop_block: int = -1           # 8-bar cell index since the slam (-1 = off)
+    drop_fill: float = 0.0         # 0→1 through the LAST bar of each block
+    drop_arc: str = ""             # arc id "A".."E" ("" = no Drop Kit)
+    drop_escalation: int = 0       # 0..2 — per-drop escalation from the plan
 
 
 def _beat_s(f: _Frame) -> float:
@@ -503,6 +664,35 @@ class _MoverProgram(Scene):
         self._m_name = ""              # active moment ("" = none)
         self._m_age = 0.0
         self._m_beat = 0.5
+        # ── v4 state (CHOREOGRAPHY 8) — all inert until context grants ──
+        self._tier_max = 0             # this frame's license ceiling
+        self._fam_granted = ""         # the ONE licensed motion family/frame
+        self._fam_seen = set()         # families that ASKED this frame (tests)
+        self._arc_gate = False         # SWITCH reveal gate active (Drop Kit)
+        self._now_cache = 0.0          # frame time for _fx's gate lookups
+        self._flyup = 0.0              # ceremony fly-out ease (RA rank 4/19)
+        self._fill_t = -1e9            # per-8-bar fill runner start (RD R4)
+        self._fill_phrase = None
+        self._rake_t0 = None           # rank 2 beam rake pass clock
+        self._rake_dir = 1.0
+        self._vol_pair = -1            # rank/RC dark-snap volley state
+        self._vol_t0 = -1e9
+        self._vol_flip: dict = {}
+        self._vol_aim: dict = {}
+        self._pop_seen: dict = {}      # rank 5 popcorn per-head cycle marks
+        self._lad_rungs: list = []     # rank 12 ladder rungs per head
+        self._lad_step = None
+        self._lad_walker = -1
+        self._lad_t0 = -1e9
+        self._nod_t = -1e9             # rank 15 unison nod downbeat
+        self._stab_i = 0               # rank 22 beam stab rotation
+        self._stab_t = -1e9
+        self._stab_snapped = -1
+        self._gobo_i = 0               # rank 21 gobo morph ring position
+        self._wub_seen_t = -1e9        # last time frame.wub was live
+        self._arc_block = None         # Drop Kit: last seen 8-bar block
+        self._arc_reveal = 0           # reveal-variant ring position
+        self._arc_dir = 1.0            # per-block direction alternation
         # Fallback clocks, used only when no ShowFrame is attached.
         self._fb_pulse_t = 0.0
         self._fb_pulse_n = 0
@@ -549,6 +739,17 @@ class _MoverProgram(Scene):
                               if g(show, "strobe_budget_left", None) is not None
                               else -1.0),
             song_id=str(g(show, "song_id", "") or ""),
+            look=str(g(show, "look", "") or ""),
+            drop_bar=float(g(show, "drop_bar", -1.0)
+                           if g(show, "drop_bar", None) is not None else -1.0),
+            drop_section_bars=float(g(show, "drop_section_bars", -1.0)
+                                    if g(show, "drop_section_bars", None)
+                                    is not None else -1.0),
+            drop_block=int(g(show, "drop_block", -1)
+                           if g(show, "drop_block", None) is not None else -1),
+            drop_fill=_clip01(float(g(show, "drop_fill", 0.0) or 0.0)),
+            drop_arc=str(g(show, "drop_arc", "") or ""),
+            drop_escalation=int(g(show, "drop_escalation", 0) or 0),
         )
 
     def _fallback(self, ctx) -> _Frame:
@@ -634,7 +835,49 @@ class _MoverProgram(Scene):
             self._last_accent_t = _now(ctx)
         self._ceremony_sync(ctx, f)
         self._moment_sync(ctx, f)
+        # v4 license state: reset per frame — the ceiling comes from frame
+        # context, the family latch enforces ONE coherent gesture at a time.
+        self._fam_granted = ""
+        self._fam_seen = set()
+        self._tier_max = self._license_ceiling(f)
+        self._arc_gate = False
+        self._now_cache = _now(ctx)
+        self._fill8_sync(ctx, f)
         return f
+
+    # ── v4 three-tier motion license (CHOREOGRAPHY 8.1; annex RA) ─────
+    def _license_ceiling(self, f: _Frame) -> int:
+        """The tier the FRAME context grants: 2 (impact) inside published
+        drop-arc blocks, 1 (peak) in peak/impact looks and fill bars, else
+        0 (groove — today's rule). Frozen defaults leave this at 0, so a
+        show with no v4 Director renders exactly v2/v3."""
+        if f.drop_block >= 0 and f.drop_arc:
+            return 2
+        if (f.look in ("peak", "impact") or f.drop_fill > 0.0
+                or (f.beat_reliable and f.bar_count % 8 == 7)):
+            return 1
+        return 0
+
+    def _lic(self, tier: int, family: str, travel: float = 1.0) -> int:
+        """Authoring-side license grant — every catalog gesture that wants
+        a fast LIT move asks here first. Three refusals, all downgrading to
+        groove (never to darkness — the dark-move rule stays available):
+        the frame's ceiling; travel < 0.3 arc (fast small wiggle IS the
+        amateur signature); and a SECOND motion family in the same frame —
+        line-coherence means the room does one fast thing at a time. The
+        gestures themselves keep per-head stagger <= COHERE_STEP_S and
+        period detune <= COHERE_DETUNE, so a granted family is coherent by
+        construction."""
+        self._fam_seen.add(family)
+        if tier <= 0:
+            return 0
+        t = min(int(tier), int(self._tier_max))
+        if t <= 0 or travel < LICENSE_MIN_TRAVEL:
+            return 0
+        if self._fam_granted and family != self._fam_granted:
+            return 0
+        self._fam_granted = family
+        return t
 
     # ── v3 profile modulation (SONGBRAIN 5.2) ─────────────────────────
     def _mscale(self) -> float:
@@ -731,6 +974,7 @@ class _MoverProgram(Scene):
         self._trench_floor = 1.0
         self._converge = 0.0
         self._cblink = False
+        self._flyup = 0.0
         btd, lvl = f.bars_to_drop, f.drop_ceremony
         if btd < 0.0 or lvl <= 0:
             return
@@ -753,6 +997,14 @@ class _MoverProgram(Scene):
             # gated exactly like build_rise's own — a missed frame costs
             # brightness, never the blink.
             self._cblink = (_now(ctx) - self._last_accent_t) < 0.12
+        if lvl >= 3 and btd <= blink:
+            # v4 FLY-OUT (RA rank 4 + 19): across the ceremony's final bar
+            # the beams peel up and away toward SKY, L→R ~65 ms apart — a
+            # lit glide (≈0.18 arc of tilt in one bar, far inside the lit
+            # rate), so no license needed. The gasp gives the dark beat and
+            # the slam's own snap IS the fly-in. Level 3 only: the peel is
+            # part of the full strip-down grammar, not every blink bar.
+            self._flyup = _ease(_clip01(1.0 - btd / max(1e-6, blink)))
 
     # ── v3 moments (R4 rank 3d) — one-shots layered OVER the look ─────
     _MOMENT_BARS = {"room_wave": 2.0, "unison_hit": 0.25, "spotlight": 2.0,
@@ -788,6 +1040,13 @@ class _MoverProgram(Scene):
         v2' is enforced, not hoped for."""
         if self._gasp:
             return 0.0, False             # darkness wins everything
+        if self._arc_gate:
+            # The Drop Kit's SWITCH arrival: while a block-boundary dark
+            # snap runs, every gesture's dim rides the reveal gate — one
+            # mechanism for every arc block, applied at the same last stop
+            # as every other overlay.
+            fx = self._floor_fx if zone == "floor" else self._snap_fx
+            dim *= fx.gate(i, n, self._now_cache)
         white = False
         if zone == "floor" and self._trench_floor < 1.0:
             dim *= self._trench_floor
@@ -836,10 +1095,16 @@ class _MoverProgram(Scene):
         w = self._converge
         if self._m_name == "spotlight" and _pair(i, n) == 0:
             w = 1.0
-        if w <= 0.0:
-            return pan, tilt
-        fp, ft = _focus(i, n)
-        return pan + (fp - pan) * w, tilt + (ft - tilt) * w
+        if w > 0.0:
+            fp, ft = _focus(i, n)
+            pan, tilt = pan + (fp - pan) * w, tilt + (ft - tilt) * w
+        fl = self._flyup
+        if fl > 0.0:
+            # The sequential peel: heads leave L→R, each starting a little
+            # after its neighbour (RA rank 19), all riding one ease.
+            x = _clip01(fl * 1.3 - 0.3 * _pos(i, n))
+            tilt = tilt + (0.84 - tilt) * _ease(x)
+        return pan, tilt
 
     # ── Scheduled beat accents (SONGBRAIN 1.2) ────────────────────────
     def accent_due(self, now: float, frame, lead_s: float = 0.0) -> bool:
@@ -905,23 +1170,39 @@ class _MoverProgram(Scene):
 
     # ── The lit-motion governor ───────────────────────────────────────
     def _aim(self, ctx, h, pan: float, tilt: float,
-             snap: bool = False) -> None:
+             snap: bool = False, tier: int = 0, apron: bool = False) -> None:
         """The ONE door every position command walks through.
 
-        Lit motion is limited to LIT_RATE_PER_S against what THIS program last
-        commanded, derived from ctx.dt — so authored motion always fits inside
-        the fixture's slew budget and renders exactly as written, at 40 fps or
-        any other. Keyed by head NAME (unique per patch), so the front and
-        floor voices share one governor without caring how long either line
-        is. snap=True (a dark-move jump, a drop hit) bypasses the governor AND
-        marks the head's snap flag so finalize() lets it through. Tilt is
-        clamped to the crowd-safe band before anything else."""
-        pan, tilt = _clip01(pan), _tilt(tilt)
+        Lit motion is limited to the LICENSED rate against what THIS program
+        last commanded, derived from ctx.dt — so authored motion always fits
+        inside the fixture's slew budget and renders exactly as written, at
+        40 fps or any other. `tier` is the motion-license tier ALREADY
+        granted by _lic() (0 = groove, today's 0.5; 1 = peak 0.9; 2 = impact
+        1.15 — 82% of the slew budget, so the finalize() clamp never touches
+        licensed motion either). Callers that never ask for a license get
+        tier 0 and exact v2 behaviour. Keyed by head NAME (unique per
+        patch), so the front and floor voices share one governor without
+        caring how long either line is. snap=True (a dark-move jump, a drop
+        hit) bypasses the governor AND marks the head's snap flag so
+        finalize() lets it through. Tilt is clamped to the crowd-safe band
+        before anything else — except `apron=True`, the calibrated down-tilt
+        dip (CHOREOGRAPHY 8.6), which widens the clamp to the full window
+        and leaves the structural in-zone caps to MovingHead.finalize()."""
+        pan = _clip01(pan)
+        tilt = _clip01(tilt) if (apron and _apron_ok()) else _tilt(tilt)
         prev = self._cmd.get(h.name)
+        if prev is None and not snap:
+            # (Re)entry: glide in from the fixture's physical position
+            # instead of teleporting the COMMAND across the room and
+            # leaving the slew clamp to smear the difference (see
+            # _wire_pose). No wire memory = adopt the target, as before.
+            prev = _wire_pose(h)
         if snap:
             h.snap = True
         elif prev is not None:
-            lim = LIT_RATE_PER_S * _dt(ctx)
+            rate = (LIT_RATE_PER_S, LIT_RATE_PEAK,
+                    LIT_RATE_IMPACT)[max(0, min(2, int(tier)))]
+            lim = rate * _dt(ctx)
             dp, dtl = pan - prev[0], tilt - prev[1]
             if dp > lim:
                 pan = prev[0] + lim
@@ -1009,6 +1290,1155 @@ class _MoverProgram(Scene):
             env[i] = max(env[i] * k, min(1.0, target))
         return env
 
+    # ══════════════════════════════════════════════════════════════════
+    # v4 STEADY-STATE LAYERS (RD R3/R4/R8) — retrofitted into the v2
+    # programs, cheap by design: the texture layer is sub-perceptual-rate
+    # position drift (never clipped, never licensed), the fills are pure
+    # intensity. Both go quiet through _fx's gasp/ceremony discipline.
+    # ══════════════════════════════════════════════════════════════════
+    def _texture(self, ctx, f: _Frame) -> tuple:
+        """RD R3 — the always-on micro-motion layer: whole-line pan drift
+        ±0.05 arc at a 20-40 s period plus a tilt breathe ±0.03 at ~15 s.
+        Peak rate ≈0.016 arc/s — thirty times under the lit governor. Kills
+        the 0.6-20 %-frames-moving dead air without changing any look."""
+        dp = 0.05 * _swing(self._phase_s(ctx, "tex_p", self._msecs(30.0)))
+        dtl = 0.03 * _swing(self._phase_s(ctx, "tex_t", 15.0))
+        return dp, dtl
+
+    def _fill8_sync(self, ctx, f: _Frame) -> None:
+        """RD R4 — arm the per-8-bar fill on each phrase turnaround. Never
+        during a drop or its tail (CHOREOGRAPHY 7.7: no new gestures until
+        the first phrase boundary AFTER the tail ends — which is exactly
+        the next arming edge this passes)."""
+        if self._fill_phrase is None or f.phrase_count < self._fill_phrase:
+            self._fill_phrase = f.phrase_count
+            return
+        if f.phrase_count != self._fill_phrase:
+            self._fill_phrase = f.phrase_count
+            if f.drop_phase == "none" and f.drop_env < 0.05:
+                self._fill_t = _now(ctx)
+
+    def _fill8(self, f: _Frame, i: int, n: int, now: float,
+               zone: str = "front") -> bool:
+        """True while head i flashes the fill's white runner blip: L→R at
+        40 ms/head, 90 ms each, the floor echoing half a bar later."""
+        lag = 2.0 * _beat_s(f) if zone == "floor" else 0.0
+        age = now - (self._fill_t + lag + i * 0.04)
+        return 0.0 <= age < 0.09
+
+    def _blink_fill(self, now: float, f: _Frame) -> bool:
+        """RA rank 20 — phrase-end unison blink: the last beat of every 4th
+        bar pops all heads white for ~70 ms off the scheduled accent. The
+        cheapest tightness signal there is; needs a trusted grid (it is a
+        claim about the bar count) and stays out of drops and tails."""
+        if not f.beat_reliable or f.drop_phase != "none" or f.drop_env >= 0.05:
+            return False
+        if f.beat_count % 16 != 15:
+            return False
+        return 0.0 <= now - self._last_accent_t < 0.07
+
+    def _ride_off(self, ctx, i: int) -> float:
+        """RD R1 — the sustain ride's odd/even counter-sweep: pan ±0.32 arc
+        on a 6-10 s period (0.19-0.37 arc/s — inside the groove lit rate,
+        yet reading fast because the whole line agrees, halves opposed)."""
+        per = max(2.0, float(getattr(cfg, "DROP_RIDE_SWEEP_S", 8.0)))
+        x = _swing(self._phase_s(ctx, "ride", per))
+        return 0.32 * x * (1.0 if i % 2 == 0 else -1.0)
+
+    # ══════════════════════════════════════════════════════════════════
+    # v4 GESTURE CATALOG (CHOREOGRAPHY 8.2; annex RA ranks 1-22, skipping
+    # rank 18 rotor — gated on the MID_* calibration session). Reusable
+    # blocks: the Drop Kit sequencer (DropSlam._render_arc) and the
+    # steady-state retrofits compose them; gesture_demo() drives any one
+    # standalone for the bench and the regression harness. House grammar
+    # binds everywhere: fast lit motion only through _lic() + _aim(tier=),
+    # anything faster moves dark or snapping, strobe only through
+    # _strobe_grant, wheels only inside dark frames.
+    # ══════════════════════════════════════════════════════════════════
+    _GOBO_RING = ("open", "dots", "lines", "break", "star")
+
+    def _chase_lit(self, pattern: str, i: int, n: int, now: float,
+                   beat: float, zone: str = "front") -> bool:
+        """RANK 1 — the strobe-chase deck's spatial patterns (a-f). Pure
+        gating: the caller owns position, dimmer level and any granted
+        strobe rate. Pattern b steps on WALL-CLOCK 16ths (scheduling on
+        frame counts swims against the grid at >150 BPM, RA risk)."""
+        if pattern == "a":                       # odd/even flip
+            return (i % 2) == (self._step_i() % 2)
+        if pattern == "b":                       # L→R run, 1 head per 16th
+            step16 = int(now / max(0.02, beat / 4.0))
+            return i == step16 % max(1, n)
+        if pattern == "c":                       # out-to-in pincer
+            k = self._step_i() % max(1, n // 2)
+            return _pair(i, n) == max(0, n // 2 - 1 - k)
+        if pattern == "d":                       # front line vs floor line
+            return (self._step_i() % 2) == (0 if zone == "front" else 1)
+        if pattern == "e":                       # pods-of-2, no-repeat walk
+            pod = min(i, n - 1 - i) if n > 1 else 0
+            npods = max(1, (n + 1) // 2)
+            step = self._step_i()
+            cur = ((step * 3) % npods if npods % 3
+                   else (step * 2 + 1) % npods)  # never repeats a pod
+            return pod == cur
+        return True                              # "f": all heads unison
+
+    def g_chase_deck(self, ctx, f, front, floor, now, color,
+                     pattern: str = "a", srate: float = 0.0,
+                     dim: float = 1.0, drift: bool = True) -> None:
+        """RANK 1 — mover strobe-chase: beams FROZEN in the wide fan while
+        intensity machine-guns spatial patterns. White for a/f, palette for
+        the rest (the annex's colour rule). `srate` arrives ALREADY through
+        _strobe_grant (0 = plain dim chase). `drift` adds the RD R3 texture
+        under the frozen wall so it never reads wedged."""
+        nf, nm = len(front), len(floor)
+        beat = _beat_s(f) * (2.0 if self._halftime() else 1.0)
+        white = pattern in ("a", "f")
+        dp, dtl = self._texture(ctx, f) if drift else (0.0, 0.0)
+        for i, h in enumerate(front):
+            pan, tilt = _fan(i, nf)
+            self._aim(ctx, h, pan + dp, tilt + dtl)
+            lit = self._chase_lit(pattern, i, nf, now, beat, "front")
+            d, fxw = self._fx(dim if lit else 0.12, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if (white or fxw) else color)
+            h.set_gobo(self._GOBO_RING[self._gobo_i % len(self._GOBO_RING)])
+            _strobe(h, srate if lit else 0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, _fan_tight(j, nm)[0] + dp, CANOPY_TILT + dtl)
+            lit = self._chase_lit(pattern, j, nm, now, beat, "floor")
+            d, fxw = self._fx((dim if lit else 0.12) * FLOOR_ECHO,
+                              j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if (white or fxw) else color)
+            h.set_gobo("open")
+            _strobe(h, srate if lit else 0.0)
+            h.set_prism(False)
+
+    def g_rake(self, ctx, f, front, floor, now, color, waved: bool = True,
+               dim: float = 1.0, srate: float = 0.0,
+               cross_tilt: bool = False) -> None:
+        """RANK 2 — the beam rake: all booth beams, LIT, rake the full
+        crowd arc together in ~2 beats; the waved variant staggers heads
+        80 ms (≤ COHERE_STEP_S) so the fan cracks like a whip. Authored at
+        ≤ 1.15 arc/s through the impact license so the slew clamp NEVER
+        touches it; refused license = the same rake at the groove rate.
+        Turnarounds are dark (a 2-3 frame dimmer dip at the arc ends), and
+        the direction alternates per pass. Floor line rakes the counter-
+        direction half a bar late (arc A's table)."""
+        nf, nm = len(front), len(floor)
+        lo, hi = 0.08, 0.92
+        tier = self._lic(2, "rake", travel=hi - lo)
+        rate = (0.92 * LIT_RATE_IMPACT if tier >= 2 else
+                0.95 * LIT_RATE_PEAK if tier == 1 else 0.9 * LIT_RATE_PER_S)
+        step = min(COHERE_STEP_S, 0.08) if waved else 0.0
+        dur = (hi - lo) / max(1e-3, rate)
+        span = dur + step * max(0, nf - 1)
+        if self._rake_t0 is None or now - self._rake_t0 >= span + 0.1:
+            self._rake_t0 = now
+            self._rake_dir = -self._rake_dir
+        for i, h in enumerate(front):
+            x = _clip01((now - self._rake_t0 - step * i) / dur)
+            if self._rake_dir < 0.0:
+                x = 1.0 - x
+            tilt = (0.48 if i % 2 else 0.62) if cross_tilt else 0.55
+            self._aim(ctx, h, lo + (hi - lo) * x, tilt, tier=tier)
+            edge = x <= 0.02 or x >= 0.98        # dark turnaround
+            d, fxw = self._fx(0.0 if edge else dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            _strobe(h, srate if not edge else 0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            xj = _clip01((now - self._rake_t0 - 2.0 * _beat_s(f)) / dur)
+            if self._rake_dir > 0.0:             # counter-direction
+                xj = 1.0 - xj
+            self._aim(ctx, h, lo + (hi - lo) * xj, CANOPY_TILT, tier=tier)
+            edge = xj <= 0.02 or xj >= 0.98
+            d, fxw = self._fx(0.0 if edge else FLOOR_ECHO * dim,
+                              j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_runner(self, ctx, f, front, floor, now, color,
+                 heads_per_s: float = 8.0, direction: float = 1.0,
+                 dim: float = 1.0, srate: float = 0.0) -> None:
+        """RC's zero-slew fast sweep (a) — the DIMMER-RUNNER: FAN held, a
+        1-2 head brightness crest crosses the line at 4-16 heads/s; the
+        BEAM of light sweeps the room at arbitrary speed while no head
+        moves fast (fps-limited, not slew-limited). The RD R1 ride sway
+        keeps the line itself breathing underneath. Floor runs the
+        counter-direction crest half a bar late."""
+        nf, nm = len(front), len(floor)
+        width = 1.5
+        for line, n_line, zone, lag in ((front, nf, "front", 0.0),
+                                        (floor, nm, "floor",
+                                         2.0 * _beat_s(f))):
+            if not n_line:
+                continue
+            span = n_line + 2.0 * width
+            pos = (((now - lag) * heads_per_s) % span) - width
+            if (direction < 0.0) != (zone == "floor"):
+                pos = (n_line - 1) - pos
+            for i, h in enumerate(line):
+                if zone == "front":
+                    pan, tilt = _fan(i, n_line)
+                    pan += self._ride_off(ctx, i)
+                else:
+                    pan, tilt = _fan_tight(i, n_line)[0], CANOPY_TILT
+                self._aim(ctx, h, pan, tilt)
+                dx = abs(i - pos)
+                crest = max(0.0, math.cos(0.5 * math.pi * min(1.0, dx / width)))
+                d, fxw = self._fx((0.18 + 0.82 * crest) * dim
+                                  * (FLOOR_ECHO if zone == "floor" else 1.0),
+                                  i, n_line, zone=zone)
+                h.set_dimmer(d)
+                h.set_color("white" if fxw else color)
+                h.set_gobo("open")
+                _strobe(h, srate if crest > 0.6 else 0.0)
+                h.set_prism(False)
+
+    def g_volley(self, ctx, f, front, floor, now, color,
+                 dim: float = 1.0, srate: float = 0.0) -> None:
+        """RC's zero-slew fast sweep (b) — DARK-SNAP VOLLEYS: pairs
+        leapfrog between a fan perch and a crossed perch 0.4-0.8 arc away
+        while the rest stay lit — a rolling physical sweep that never
+        violates the lit-motion rule (every reposition is dark + snap).
+        The held aims ride the R1 counter-sweep so nothing sits still."""
+        nf, nm = len(front), len(floor)
+        pairs = max(1, nf // 2)
+        k = self._step_i() % pairs
+        if k != self._vol_pair:
+            self._vol_pair = k
+            self._vol_t0 = now
+            self._vol_flip[k] = not self._vol_flip.get(k, False)
+        dark_w = min(0.12, 0.4 * _beat_s(f))
+        for i, h in enumerate(front):
+            pr = min(i, nf - 1 - i) if nf > 1 else 0
+            side = 1.0 if i >= nf / 2.0 else -1.0
+            a_pan = _fan(i, nf)[0]
+            b_pan = 0.5 - side * 0.35            # crossed to the other side
+            tgt = b_pan if self._vol_flip.get(pr, False) else a_pan
+            if pr == k and now - self._vol_t0 < dark_w:
+                first = self._vol_aim.get(h.name) != tgt
+                self._aim(ctx, h, tgt, 0.55, snap=first)
+                self._vol_aim[h.name] = tgt
+                d, fxw = self._fx(0.0, i, nf)
+            else:
+                held = self._vol_aim.get(h.name, a_pan)
+                self._aim(ctx, h, held + 0.3 * self._ride_off(ctx, i), 0.55)
+                d, fxw = self._fx(dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            _strobe(h, srate if d > 0.5 else 0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, _fan_tight(j, nm)[0], CANOPY_TILT)
+            d, fxw = self._fx(FLOOR_ECHO * dim * 0.6, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def _pop_aim(self, name: str, k: int) -> tuple:
+        """RANK 5's curated aim table — a golden-ratio (blue-noise) walk
+        over the crowd window, per-head offset so no two heads agree:
+        consecutive aims are always ≥ ~0.3 apart in pan, never random and
+        never repeating on a visible cycle. No RNG on a render path."""
+        s = (sum(map(ord, name)) % 97) * 0.01030928
+        pan = 0.10 + 0.80 * ((s + k * 0.6180339887) % 1.0)
+        tilt = 0.45 + 0.30 * ((s * 2.0 + k * 0.3819660113) % 1.0)
+        return pan, tilt
+
+    def g_popcorn(self, ctx, f, front, floor, now, color,
+                  dim: float = 1.0, srate: float = 0.0) -> None:
+        """RANK 5 — beam teleport popcorn ('sniper pops'): each head holds
+        an aim lit for a beat, goes dark ~0.1 s, SNAPS to the next aim from
+        the blue-noise table, re-pops. Reads as impossibly fast motion; all
+        of it is dark + snap, zero slew cost, works at 174 BPM. Heads are
+        staggered on a golden offset so several are lit at any instant."""
+        heads = list(front) + list(floor)
+        n = len(heads)
+        beat = _beat_s(f)
+        cyc = beat + 0.1
+        for i, h in enumerate(heads):
+            off = (i * 0.6180339887) % 1.0
+            ph = ((now / cyc) + off) % 1.0
+            k = int((now / cyc) + off)
+            dark = ph >= beat / cyc
+            zone = "front" if i < len(front) else "floor"
+            if dark:
+                tgt = self._pop_aim(h.name, k + 1)
+                first = self._pop_seen.get(h.name) != k
+                if first:
+                    self._pop_seen[h.name] = k
+                self._aim(ctx, h, tgt[0], tgt[1], snap=first)
+                d, fxw = self._fx(0.0, i, n, zone=zone)
+            else:
+                aim = self._pop_aim(h.name, k)
+                self._aim(ctx, h, aim[0], aim[1])
+                d, fxw = self._fx(dim, i, n, zone=zone)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            _strobe(h, srate if d > 0.5 else 0.0)
+            h.set_prism(False)
+
+    def g_prism_rake(self, ctx, f, front, floor, now, color,
+                     dim: float = 0.85) -> None:
+        """RANK 6 — prism rake: 8 heads × multi-facet prism = the cheapest
+        'suddenly twice the rig' move. Unison lit sweep at ~0.16 arc/s
+        (groove-legal), tilts slightly staggered so the multiplied beams
+        interleave; palette colour (white prism rake washes out). The
+        prism engages here; the caller kills it only inside a dark frame
+        (the arc switch snap) — the mechanical clunk is visible."""
+        nf, nm = len(front), len(floor)
+        sway = 0.30 * _swing(self._phase_s(ctx, "prake", 12.0))
+        for i, h in enumerate(front):
+            self._aim(ctx, h, _clip01(0.5 + _spread(i, nf) * 0.55 + sway),
+                      0.55 + 0.03 * (i % 3))
+            d, fxw = self._fx(dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(True, rotate=0.3)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, _clip01(0.5 + _spread(j, nm) * 0.4 + sway),
+                      CANOPY_TILT)
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(True, rotate=0.3)
+
+    def g_ballyhoo(self, ctx, f, front, floor, now, color,
+                   fast: bool = False, dim: float = 0.9) -> None:
+        """RANK 7/8 — audience ballyhoo: every beam looping its own ellipse
+        through crowd airspace, phases scattered per the annex recipe
+        (i·0.37 wrapped), periods detuned ≤ 15% so it never visibly
+        repeats. FAST (drop blocks/peaks): ±0.30 pan at ~1.9 s → ~1.0
+        arc/s, impact-licensed as ONE shared-ellipse family. LAZY (the
+        'static between drops' fix): the same geometry 10-20× slower, half
+        the heads looping while the rest hold — always breathing, never
+        busy; deep inside today's lit rule, zero license needed."""
+        nf, nm = len(front), len(floor)
+        if fast:
+            tier = self._lic(2, "bally", travel=0.6)
+            amp, per = (0.30, 1.9) if tier >= 2 else (0.14, 2.4)
+        else:
+            tier, amp, per = 0, 0.20, self._msecs(16.0)
+            dim = min(dim, 0.5)
+        for i, h in enumerate(front):
+            hold = (not fast) and (i % 2 == 1)
+            if hold:
+                self._aim(ctx, h, *_fan(i, nf))
+                d, fxw = self._fx(0.30, i, nf)
+            else:
+                det = 1.0 + COHERE_DETUNE * 0.87 * (i / max(1, nf - 1))
+                ph = self._phase_s(ctx, "bh%d" % i, per * det)
+                ang = 2.0 * math.pi * ((ph + i * 0.37) % 1.0)
+                self._aim(ctx, h, 0.5 + amp * math.sin(ang),
+                          0.58 + 0.40 * amp * math.cos(ang), tier=tier)
+                d, fxw = self._fx(dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            det = 1.0 + COHERE_DETUNE * 0.6 * (j / max(1, nm - 1))
+            ph = self._phase_s(ctx, "bhf%d" % j, per * det)
+            ang = 2.0 * math.pi * ((ph + j * 0.37) % 1.0)
+            self._aim(ctx, h, 0.5 + 0.66 * amp * math.sin(ang),
+                      CANOPY_TILT + 0.25 * amp * math.cos(ang), tier=tier)
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_tilt_ripple(self, ctx, f, front, floor, now, color,
+                      peak: bool = False, dim: float = 0.7) -> None:
+        """RANK 9 — tilt ripple: a physical wave of beams rolling down the
+        line and CONTINUING through the floor line half a bar later — one
+        wavefront crossing the whole room in depth. Wavelength ≈ 4 heads,
+        crest synced to the bar; pan stays put (tilt-only waves read
+        cleaner from a line). Groove form is fully lit-legal; the peak
+        form takes the peak tier for headroom."""
+        nf, nm = len(front), len(floor)
+        tier = self._lic(1, "ripple", travel=0.4) if peak else 0
+        per = 4.5 if tier >= 1 else self._msecs(10.0)
+        amp = 0.28 if tier >= 1 else 0.20
+        ph = self._phase_s(ctx, "ripl", per)
+        for i, h in enumerate(front):
+            tl = 0.58 + amp * math.sin(2.0 * math.pi * (ph - i / 4.0))
+            self._aim(ctx, h, _fan(i, nf)[0], tl, tier=tier)
+            d, fxw = self._fx(dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        lagp = (2.0 * _beat_s(f)) / max(1e-3, per)
+        for j, h in enumerate(floor):
+            tl = (CANOPY_TILT - 0.06
+                  + 0.7 * amp * math.sin(2.0 * math.pi * (ph - lagp - j / 4.0)))
+            self._aim(ctx, h, _fan_tight(j, nm)[0], tl, tier=tier)
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_crowd_dip(self, ctx, f, front, floor, now, color) -> None:
+        """RANK 10 — the crowd dip (down-tilt zone dive). UNAVAILABLE until
+        the dmx_calibrate 'tdown' session records the APRON zone: without
+        it this renders the lowest SAFE look (FAN_TIGHT at the tilt floor,
+        dim wash) and never authors an in-zone frame — the fixture clamp
+        in finalize() would refuse one anyway; we do not even ask. With
+        the zone calibrated: a lit 1-bar dive to the wash aim inside the
+        booth-front pan band, dim ≤ 0.4, no strobe, no prism (all four
+        double-bound structurally in MovingHead.finalize), halftime L-R
+        runway scan while dipped; the 2-bar dwell auto-lift is the
+        fixture's. Priced ≤ 3/night by the Director's novelty budget."""
+        nf, nm = len(front), len(floor)
+        zone = _apron_prog()
+        scan = 0.5 * (1.0 + _swing(self._phase_s(
+            ctx, "dip_scan", 8.0 if self._halftime() else 4.0)))
+        for i, h in enumerate(front):
+            if zone is None:
+                self._aim(ctx, h, _fan_tight(i, nf)[0], TILT_FLOOR + 0.05)
+                d, fxw = self._fx(0.35, i, nf)
+            else:
+                lo_p, hi_p, tv = zone
+                pan = lo_p + (hi_p - lo_p) * _clip01(
+                    0.5 + _spread(i, nf) * 0.7 + 0.2 * (scan - 0.5))
+                self._aim(ctx, h, pan, tv, apron=True)
+                d, fxw = self._fx(0.35, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, *_wall(j, nm))
+            d, fxw = self._fx(0.15, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_xmorph(self, ctx, f, front, floor, now, color,
+                 dim: float = 0.8) -> None:
+        """RANK 11 — X-morph / scissor cross, the LIT slow form: odd heads
+        pan one way, even the other, the X inverting hypnotically over
+        ~4 bars (≈0.28 arc/s — lit-legal). Palette colour on purpose: beam
+        crossings need haze contrast, not white. The floor counter-crosses
+        (its X opposes the booth's). The snap form lives in crossover."""
+        nf, nm = len(front), len(floor)
+        sign = _swing(self._phase(ctx, f, "xm", self._mbars(4.0)))
+        for i, h in enumerate(front):
+            self._aim(ctx, h, 0.5 + sign * (0.35 if i % 2 else -0.35), 0.55)
+            d, fxw = self._fx(dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, 0.5 - sign * (0.30 if j % 2 else -0.30), 0.60)
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_ladder(self, ctx, f, front, floor, now, color, dim: float = 0.7,
+                 descend: bool = False) -> None:
+        """RANK 12 — beam ladder: heads frozen at stepped tilts forming a
+        diagonal; every beat the bottom rung dark-snaps to the top (or
+        descends into a breakdown) — the ladder perpetually climbs. All
+        walker moves are dark + snap, zero slew cost; halftime walks at
+        the half tempo through _step_i. Floor holds a counter-ladder."""
+        nf, nm = len(front), len(floor)
+        if len(self._lad_rungs) != nf:
+            self._lad_rungs = list(range(nf))
+            self._lad_step = None
+        step = self._step_i()
+        if step != self._lad_step:
+            self._lad_step = step
+            ext = (min if not descend else max)(self._lad_rungs)
+            w = self._lad_rungs.index(ext)
+            self._lad_rungs[w] = ((max(self._lad_rungs) + 1)
+                                  if not descend else
+                                  (min(self._lad_rungs) - 1))
+            self._lad_walker = w
+            self._lad_t0 = now
+        lo, hi = 0.32, 0.86
+        base = min(self._lad_rungs)
+        rng = max(1, max(self._lad_rungs) - base)
+        for i, h in enumerate(front):
+            r = (self._lad_rungs[i] - base) / rng
+            walking = i == self._lad_walker and now - self._lad_t0 < 0.08
+            # ONE snap frame — the leap happens entirely inside the dark
+            # window (dark-move rule); the reveal is the re-light below.
+            self._aim(ctx, h, _fan_tight(i, nf)[0], lo + (hi - lo) * r,
+                      snap=walking and now == self._lad_t0)
+            d, fxw = self._fx(0.0 if walking else dim * (0.7 + 0.3 * r),
+                              i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            r = 1.0 - _pos(j, nm)                 # descending counter-ladder
+            self._aim(ctx, h, _fan_tight(j, nm)[0],
+                      0.40 + 0.35 * r)
+            d, fxw = self._fx(FLOOR_ECHO * dim * 0.6, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_pods(self, ctx, f, front, floor, now, color) -> None:
+        """RANK 13 — pod work: the rig stops being one instrument and
+        becomes four that trade bars — mirror pods of 2 rotating a micro-
+        vocabulary (hold / lazy-loop / 2-beat sweep / 4-pop chase) every
+        2 bars; the floor line is the 5th pod, answering half a bar late
+        (the two-voice rule). Variety without changing the room's look."""
+        nf, nm = len(front), len(floor)
+        rot = ((f.bar_count // 2) if f.beat_reliable
+               else int(now / 4.0)) % 4
+        for i, h in enumerate(front):
+            pod = min(i, nf - 1 - i) if nf > 1 else 0
+            role = (pod + rot) % 4
+            pan, tilt = _fan(i, nf)
+            d, white = 0.35, False
+            if role == 1:                        # lazy loop
+                ph = self._phase_s(ctx, "pod%d" % pod, 12.0)
+                ang = 2.0 * math.pi * ph
+                pan += 0.08 * math.sin(ang)
+                tilt += 0.05 * math.cos(ang)
+                d = 0.45
+            elif role == 2:                      # 2-beat sweep
+                pan += 0.15 * _swing(self._phase(ctx, f, "podswp", 1.0))
+                d = 0.55
+            elif role == 3:                      # 4-pop chase
+                mem = 0 if i < nf / 2.0 else 1
+                hot = ((self._step_i() % 2) == mem
+                       and (now - self._last_accent_t) < 0.10)
+                d = 0.9 if hot else 0.15
+                white = hot
+            self._aim(ctx, h, pan, tilt)
+            dd, fxw = self._fx(d, i, nf)
+            h.set_dimmer(dd)
+            h.set_color("white" if (white or fxw) else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        bp = _wave(self._phase(ctx, f, "podflr", 1.0)
+                   - 0.5)                        # half a bar behind
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, *_fan_tight(j, nm))
+            d, fxw = self._fx(FLOOR_ECHO * (0.2 + 0.3 * bp), j, nm,
+                              zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_searchlights(self, ctx, f, front, floor, now, color) -> None:
+        """RANK 14 — slow-cross searchlights: the two outer booth beams
+        crossing the room at ~40 s per traverse, everything else dark; the
+        floor's centre pair counter-crosses deeper in the room. Nearly
+        free, and it makes the loud moves land harder by contrast."""
+        nf, nm = len(front), len(floor)
+        x = _swing(self._phase_s(ctx, "srch", self._msecs(40.0)))
+        for i, h in enumerate(front):
+            outer = i == 0 or i == nf - 1
+            if outer:
+                sgn = 1.0 if i == 0 else -1.0
+                self._aim(ctx, h, 0.5 + sgn * 0.35 * x, 0.62)
+                d, fxw = self._fx(0.5, i, nf)
+            else:
+                self._aim(ctx, h, *_wall(i, nf))
+                d, fxw = self._fx(0.0, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            centre = _pair(j, nm) == 0
+            if centre:
+                sgn = 1.0 if j < nm / 2.0 else -1.0
+                self._aim(ctx, h, 0.5 - sgn * 0.30 * x, 0.66)
+                d, fxw = self._fx(0.4, j, nm, zone="floor")
+            else:
+                self._aim(ctx, h, *_wall(j, nm))
+                d, fxw = self._fx(0.0, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_nod(self, ctx, f, front, floor, now, color,
+              dim: float = 0.5) -> None:
+        """RANK 15 — the unison nod: every beam dips tilt 0.20 of the
+        window on the downbeat (0.5 s down, 1.5 s recover — peak ≈0.4
+        arc/s, inside the lit rate) and eases back. The rig headbangs,
+        subtly, forever; halftime nod is the dubstep signature. Floor
+        nods half a bar later (the echo rule)."""
+        nf, nm = len(front), len(floor)
+        if self._accent and self._accent_i % (8 if self._halftime()
+                                              else 4) == 0:
+            self._nod_t = now
+
+        def dip(age: float) -> float:
+            if age < 0.0:
+                return 0.0
+            if age < 0.5:
+                return 0.20 * _ease(age / 0.5)
+            if age < 2.0:
+                return 0.20 * (1.0 - _ease((age - 0.5) / 1.5))
+            return 0.0
+
+        for i, h in enumerate(front):
+            pan, tilt = _fan_tight(i, nf)
+            self._aim(ctx, h, pan, tilt - dip(now - self._nod_t))
+            d, fxw = self._fx(dim, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        lag = 2.0 * _beat_s(f)
+        for j, h in enumerate(floor):
+            pan, tilt = _fan_tight(j, nm)
+            self._aim(ctx, h, pan, tilt - dip(now - self._nod_t - lag))
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_canopy_breathe(self, ctx, f, front, floor, now, color,
+                         dim: float = 0.8, xsign: float = 1.0,
+                         srate: float = 0.0) -> None:
+        """RANK 16 — canopy breathe / travelling X: the two-line crossing
+        canopy, ANIMATED — both lines counter-tilt ±0.10 over 8 bars so
+        the crossing point migrates front-to-back and the tunnel breathes
+        over the dancefloor. Trivially lit-legal; motion WITHOUT strobe,
+        so it also fits the house soft grammar. A dimmer wave runs along
+        each line during the hold. Degrades to a breathing front X when
+        no floor is patched."""
+        nf, nm = len(front), len(floor)
+        br = 0.10 * _swing(self._phase(ctx, f, "cnpy", self._mbars(8.0)))
+        crest = _wave(self._phase(ctx, f, "cnpyw", 1.0))
+        for i, h in enumerate(front):
+            pan, _t = _cross(i, nf, xsign)
+            self._aim(ctx, h, pan, 0.52 + br)
+            w = 0.7 + 0.3 * _wave(crest - _pos(i, nf))
+            d, fxw = self._fx(dim * w, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            _strobe(h, srate)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, _fan_tight(j, nm)[0], CANOPY_TILT - br)
+            w = 0.7 + 0.3 * _wave(crest - 0.5 - _pos(j, nm))
+            d, fxw = self._fx(FLOOR_ECHO * dim * w, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            _strobe(h, srate)
+            h.set_prism(False)
+
+    def g_pingpong(self, ctx, f, front, floor, now, color,
+                   dim: float = 0.85) -> None:
+        """RANK 17 — ping-pong crossing sweep: the left half of the line
+        sweeps right while the right half sweeps left, beams passing
+        through each other mid-room, then bounce back — a pendulum of
+        crossing fans. One pass per bar under the peak tier, one per two
+        bars at groove. Booth pings, floor pongs half a bar late."""
+        nf, nm = len(front), len(floor)
+        tier = self._lic(1, "pingpong", travel=0.5)
+        bars = 1.0 if tier >= 1 else 2.0
+        ph = self._phase(ctx, f, "pp", bars)
+        x = _swing(ph)
+        for i, h in enumerate(front):
+            left = i < nf / 2.0
+            base = 0.30 if left else 0.70
+            self._aim(ctx, h, base + (0.25 if left else -0.25) * x, 0.56,
+                      tier=tier)
+            lead = 0.75 + 0.25 * abs(x)          # crest follows the swing
+            d, fxw = self._fx(dim * lead, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        xf = _swing(ph - 0.125)                  # half a bar behind
+        for j, h in enumerate(floor):
+            left = j < nm / 2.0
+            base = 0.35 if left else 0.65
+            self._aim(ctx, h, base + (0.20 if left else -0.20) * xf,
+                      CANOPY_TILT, tier=tier)
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_peel(self, ctx, f, front, floor, now, color,
+               dim: float = 0.6) -> None:
+        """RANK 4/19 — fly-out / fly-in as a standalone cycle: heads peel
+        up toward SKY one at a time (~65 ms apart), dim away, then cascade
+        back in — feathers leaving and returning. The CEREMONY wiring of
+        the same gesture (fly-out across the final bar, the gasp's dark
+        reposition, the slam as fly-in) lives in _ceremony_sync/_fx_pose
+        and fires off bars_to_drop; this block is the bench/fill form."""
+        nf, nm = len(front), len(floor)
+        x = _wave(self._phase_s(ctx, "peel", 8.0))
+        for i, h in enumerate(front):
+            xi = _clip01(x * 1.4 - 0.4 * _pos(i, nf))
+            pan, tilt = _fan(i, nf)
+            st = _sky(i, nf)[1]
+            self._aim(ctx, h, pan, tilt + (st - tilt) * _ease(xi))
+            d, fxw = self._fx(dim * (1.0 - 0.85 * _ease(xi)), i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, *_fan_tight(j, nm))
+            d, fxw = self._fx(FLOOR_ECHO * dim * (1.0 - 0.6 * x), j, nm,
+                              zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_beam_stab(self, ctx, f, front, floor, now, color) -> None:
+        """RANK 22 — beam stab: ONE head, dark, snaps to the crowd centre
+        and fires a single full-white beat on the '3' of the bar — a rifle
+        shot, not a wash. The answering head rotates. Maps 1:1 onto the
+        spotlight/unison_hit moment vocabulary and an APC pad later."""
+        nf, nm = len(front), len(floor)
+        if self._accent and self._accent_i % 4 == 2:
+            self._stab_i += 1
+            self._stab_t = now
+        w = self._stab_i % max(1, nf)
+        beat = _beat_s(f)
+        for i, h in enumerate(front):
+            if i == w:
+                age = now - self._stab_t
+                if 0.0 <= age < 0.08:
+                    first = self._stab_snapped != self._stab_i
+                    if first:
+                        self._stab_snapped = self._stab_i
+                    self._aim(ctx, h, 0.5, 0.58, snap=first)
+                    d, fxw = self._fx(0.0, i, nf)
+                else:
+                    self._aim(ctx, h, 0.5, 0.58)
+                    d, fxw = self._fx(1.0 if 0.0 <= age < beat else 0.0,
+                                      i, nf)
+                h.set_dimmer(d)
+                h.set_color("white")
+            else:
+                self._aim(ctx, h, *_wall(i, nf))
+                d, fxw = self._fx(0.12, i, nf)
+                h.set_dimmer(d)
+                h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, *_wall(j, nm))
+            d, fxw = self._fx(0.08, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_gobo_morph(self, ctx, f, front, floor, now, color,
+                     dim: float = 0.7) -> None:
+        """RANK 21 — gobo/texture morph: the beam gains teeth, but the
+        wheel only ever turns inside a dark frame (wheel travel is
+        visible). Standalone form: a dark snap every 2 bars carries the
+        step; in the Drop Kit the block-boundary snap carries it."""
+        nf, nm = len(front), len(floor)
+        if self._pose_due(ctx, f, bar_every=2):
+            self._snap_fx.start(now, reveal="unison", dark_s=0.35)
+        jump = self._snap_fx.update(now)
+        if jump:
+            self._gobo_i += 1                    # inside the darkness
+        gobo = self._GOBO_RING[self._gobo_i % len(self._GOBO_RING)]
+        for i, h in enumerate(front):
+            self._aim(ctx, h, *_fan(i, nf), snap=jump)
+            d, fxw = self._fx(dim * self._snap_fx.gate(i, nf, now), i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo(gobo)
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, *_fan_tight(j, nm))
+            d, fxw = self._fx(FLOOR_ECHO * dim, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def g_blink_fill(self, ctx, f, front, floor, now, color) -> None:
+        """RANK 20 standalone form — a calm wall that counts with the DJ:
+        the phrase-end unison blink over a low base. The retrofit form
+        (the same _blink_fill gate inside crossover/center_bloom) is what
+        the show actually runs."""
+        nf, nm = len(front), len(floor)
+        bf = self._blink_fill(now, f)
+        for i, h in enumerate(front):
+            self._aim(ctx, h, *_wall(i, nf))
+            d, fxw = self._fx(1.0 if bf else 0.25, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if (bf or fxw) else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, *_wall(j, nm))
+            d, fxw = self._fx(1.0 if bf else FLOOR_ECHO * 0.25, j, nm,
+                              zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if (bf or fxw) else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    # Bench/regression driver: one catalog block standalone per frame.
+    GESTURE_ORDER = ("chase_deck", "rake", "runner", "volley", "popcorn",
+                     "prism_rake", "ballyhoo_fast", "ballyhoo_lazy",
+                     "tilt_ripple", "crowd_dip", "xmorph", "ladder", "pods",
+                     "searchlights", "nod", "canopy_breathe", "pingpong",
+                     "peel", "blink_fill", "gobo_morph", "beam_stab")
+
+    def gesture_demo(self, ctx, name: str, pattern: str = "a") -> None:
+        """Render ONE catalog gesture as a whole frame — how the bench, the
+        regression harness and (later) busking pads exercise blocks the
+        arc tables compose. Unknown names render nothing."""
+        f = self._sync(ctx)
+        front, floor = _lines(ctx)
+        if not front:
+            return
+        now = _now(ctx)
+        color = _mover_color(f)
+        if name == "chase_deck":
+            self.g_chase_deck(ctx, f, front, floor, now, color, pattern)
+        elif name == "rake":
+            self.g_rake(ctx, f, front, floor, now, color)
+        elif name == "runner":
+            self.g_runner(ctx, f, front, floor, now, color)
+        elif name == "volley":
+            self.g_volley(ctx, f, front, floor, now, color)
+        elif name == "popcorn":
+            self.g_popcorn(ctx, f, front, floor, now, color)
+        elif name == "prism_rake":
+            self.g_prism_rake(ctx, f, front, floor, now, color)
+        elif name == "ballyhoo_fast":
+            self.g_ballyhoo(ctx, f, front, floor, now, color, fast=True)
+        elif name == "ballyhoo_lazy":
+            self.g_ballyhoo(ctx, f, front, floor, now, color, fast=False)
+        elif name == "tilt_ripple":
+            self.g_tilt_ripple(ctx, f, front, floor, now, color, peak=True)
+        elif name == "crowd_dip":
+            self.g_crowd_dip(ctx, f, front, floor, now, color)
+        elif name == "xmorph":
+            self.g_xmorph(ctx, f, front, floor, now, color)
+        elif name == "ladder":
+            self.g_ladder(ctx, f, front, floor, now, color)
+        elif name == "pods":
+            self.g_pods(ctx, f, front, floor, now, color)
+        elif name == "searchlights":
+            self.g_searchlights(ctx, f, front, floor, now, color)
+        elif name == "nod":
+            self.g_nod(ctx, f, front, floor, now, color)
+        elif name == "canopy_breathe":
+            self.g_canopy_breathe(ctx, f, front, floor, now, color)
+        elif name == "pingpong":
+            self.g_pingpong(ctx, f, front, floor, now, color)
+        elif name == "peel":
+            self.g_peel(ctx, f, front, floor, now, color)
+        elif name == "blink_fill":
+            self.g_blink_fill(ctx, f, front, floor, now, color)
+        elif name == "gobo_morph":
+            self.g_gobo_morph(ctx, f, front, floor, now, color)
+        elif name == "beam_stab":
+            self.g_beam_stab(ctx, f, front, floor, now, color)
+
+    def _sustain_base(self, f: _Frame, now: float) -> float:
+        """The plateau's dimmer base — the profile's sustain level, or the
+        wub follower when the genre licenses it. A live wub is LATCHED for
+        a second: the follower must ride through the envelope's own zero
+        crossings (wub == 0 twice per cycle) without snapping to the
+        plateau for one frame, while a Director that stops publishing
+        (field back at its 0.0 default) still hands back. Extracted
+        verbatim from _render_sustain so the arc engine and the plateau
+        share ONE definition of the ride level."""
+        try:
+            level = float(self._knobs.get("sustain_level", 0.0))
+        except (TypeError, ValueError):
+            level = 0.0
+        if level <= 0.0:
+            level = float(getattr(cfg, "SUSTAIN_LEVEL_DEFAULT", 0.75))
+        if f.wub > 0.0:
+            self._wub_seen_t = now
+        use_wub = (bool(self._knobs.get("wub_follow", False))
+                   and (now - self._wub_seen_t) < 1.0)
+        wfloor = _clip01(float(getattr(cfg, "SUSTAIN_WUB_FLOOR", 0.25)))
+        return (wfloor + (1.0 - wfloor) * f.wub) if use_wub else level
+
+    # ── THE DROP KIT (CHOREOGRAPHY 8.3; annexes RA rank 3 + RC) ────────
+    # Block tables per arc, indexed by drop_block % len. Each row is
+    # (gesture, pose) and differs from its predecessor in exactly ONE slot
+    # — the one-dimension-per-switch discipline is authored into the
+    # tables, not policed at runtime. Colour steps ride the switch snap
+    # through _color_step_due; the gobo morph (rank 21) is the late-block
+    # changed dimension for the arcs that have spent position and pattern.
+    _ARC_REVEALS = ("unison", "lr", "center", "oddeven")
+    _ARC_A = (("runner4", "fan"), ("volley", "fan"),
+              ("rake", "fan"), ("rake", "cross"))
+    _ARC_B = (("chase:a", "fan"), ("chase:b", "fan"),
+              ("chase:d", "fan"), ("chase:e", "fan"))
+    _ARC_C = (("canopy", "x+"), ("canopy", "x-"),
+              ("canopy", "x+"), ("canopy", "x-"))
+    _ARC_D = (("grind", "fan"), ("grind", "cross"),
+              ("grind", "fan_tight"), ("grind", "crown"))
+    _ARC_E = (("bloom:0", "soft"), ("bloom:1", "soft"),
+              ("bloom:2", "soft"), ("bloom:3", "soft"))
+
+    def _render_arc(self, ctx, f: _Frame, front: list, floor: list,
+                    now: float) -> None:
+        """The drop-arc sequencer — the 'drop dies after seconds' fix.
+
+        Consumes the Director's published block clock (drop_block /
+        drop_fill / drop_arc / drop_escalation) inside drop_phase ==
+        'sustain'; IMPACT (bar 0's hit+burst) stays the untouched v2 path
+        and RESOLVE is the existing tail. Only reachable while drop_arc is
+        non-empty — drop_arc == '' renders _render_sustain byte-identical,
+        which is the v2/v3 identity gate the sim enforces.
+
+          RIDE    the block's gesture at the block's intensity, over the
+                  RD R1 counter-sweep so ≥90% of frames keep a head moving;
+          FILL    the block's last bar: double-time acknowledgment — chase
+                  density doubles, and the fill is the ONE licensed strobe
+                  window (metered through _strobe_grant; escalation 0
+                  withholds to the final half-bar and keeps the floor out,
+                  so drop 2 can exceed drop 1);
+          SWITCH  on the block edge: a dark snap to the table's next row
+                  with a rotated reveal + colour step (+ gobo morph on
+                  late blocks) — softened to a lit glide when the grid is
+                  untrusted (a mid-cell snap reads worse than none, RC) and
+                  always a glide on arc E (soft grammar).
+
+        Arc C's apron fills are STUBBED behind the calibration flag: until
+        tdown records the zone, fills fall back to the double-time depth
+        chase and no in-zone frame is ever authored."""
+        nf, nm = len(front), len(floor)
+        color = _mover_color(f)
+        arc = _arc_id(f.drop_arc)
+        table = getattr(self, "_ARC_" + arc)
+        block = max(0, int(f.drop_block))
+        esc = max(0, min(2, int(f.drop_escalation)))
+        fill = _clip01(f.drop_fill)
+        gest, pose = table[block % len(table)]
+        soft = bool(self._knobs.get("soft_drop", False))
+
+        # ── SWITCH: the one-bar arrival on the 8-bar boundary ──
+        if self._arc_block is None:
+            self._arc_block = block
+        elif block != self._arc_block:
+            self._arc_block = block
+            self._arc_dir = -self._arc_dir
+            self._rake_t0 = None                 # each block re-arms its pass
+            self._arc_reveal += 1
+            if arc != "E" and not soft and f.beat_reliable:
+                rv = self._ARC_REVEALS[self._arc_reveal
+                                       % len(self._ARC_REVEALS)]
+                # ONE FAST VOICE (8.5): the laser owns the boundary instant
+                # (its statement change + 1-beat dark gap land ON the block
+                # edge), so the mover snap takes beat 2 of the arrival bar —
+                # the SWITCH is a one-bar arrival, and the two fast voices
+                # never share a frame by construction.
+                self._snap_fx.start(now, reveal=rv, dark_s=0.35,
+                                    delay=_beat_s(f))
+                if floor:
+                    self._floor_snap(now, f, reveal=rv, dark_s=0.35)
+        jump = self._snap_fx.update(now)
+        fjump = self._floor_fx.update(now) if floor else False
+        # every gesture's dim rides the SWITCH reveal gate through _fx
+        self._arc_gate = arc != "E" and not soft
+        if jump:
+            self._color_step_due()               # accent step, inside the dark
+            if arc in ("A", "B") and block % len(table) >= 2:
+                self._gobo_i += 1                # rank 21: wheel turns dark
+            for h in front:
+                h.snap = True                    # the arrival jump is a snap
+        if fjump:
+            for h in floor:
+                h.snap = True
+
+        # ── strobe: fills only, centrally metered (RD R1: one 1-bar burst
+        # per 8 bars IS the fill bar). E never strobes; C's fill belongs to
+        # the apron wash / depth chase.
+        srate = 0.0
+        if (arc in ("A", "B", "D") and not soft
+                and fill > (0.5 if esc == 0 else 0.0)):
+            srate = self._strobe_grant(ctx, f, STROBE_MAX)
+        floor_on = esc >= 1                      # drop 1 withholds the floor
+        base = self._sustain_base(f, now)
+        dense = 1.0 + 0.5 * esc                  # escalation: chase density
+
+        if arc == "A":
+            if gest == "volley":
+                self.g_volley(ctx, f, front, floor, now, color,
+                              dim=base, srate=srate)
+            elif gest.startswith("runner"):
+                hps = 4.0 * dense * (2.0 if fill > 0.0 else 1.0)
+                self.g_runner(ctx, f, front, floor, now, color,
+                              heads_per_s=hps, direction=self._arc_dir,
+                              dim=max(0.7, base), srate=srate)
+            else:                                # rake blocks
+                self.g_rake(ctx, f, front, floor if floor_on else [],
+                            now, color, waved=esc >= 1,
+                            dim=max(0.7, base), srate=srate,
+                            cross_tilt=pose == "cross")
+            return
+
+        if arc == "B":
+            pat = gest.split(":")[1]
+            if fill > 0.0 and srate > 0.0:
+                pat = "f"                        # final-bar all-heads unison
+            self.g_chase_deck(ctx, f, front, floor if floor_on else [],
+                              now, color, pattern=pat, srate=srate,
+                              dim=max(0.8, base))
+            return
+
+        if arc == "C":
+            zone = _apron_prog()
+            if fill > 0.0 and zone is not None and not soft:
+                # the apron wash fill: front dips to the calibrated strip
+                # (finalize's structural caps double-bind dim/strobe/prism)
+                self.g_crowd_dip(ctx, f, front, floor, now, color)
+                return
+            # stub while uncalibrated: the depth chase doubles instead
+            self.g_canopy_breathe(ctx, f, front, floor, now, color,
+                                  dim=base, xsign=(1.0 if pose == "x+"
+                                                   else -1.0),
+                                  srate=0.0)
+            return
+
+        if arc == "D":
+            if fill > 0.0:
+                # the wub genre's fill: teleport popcorn at full wub dim
+                self.g_popcorn(ctx, f, front, floor if floor_on else [],
+                               now, color, dim=base,
+                               srate=srate if floor_on else 0.0)
+                return
+            pose_fn = {"fan": _fan, "cross": _cross,
+                       "fan_tight": _fan_tight, "crown": _crown}[pose]
+            ph = self._phase_s(ctx, "grind", 10.0)
+            ang = 2.0 * math.pi * ph
+            for i, h in enumerate(front):
+                po = pose_fn(i, nf)
+                # the slow grind: pose glides walk in at the lit rate (the
+                # governor owns the transition), a ±0.10 ellipse on top
+                self._aim(ctx, h, po[0] + 0.10 * math.sin(ang),
+                          po[1] + 0.05 * math.cos(ang))
+                d, fxw = self._fx(base, i, nf)
+                h.set_dimmer(d)
+                h.set_color("white" if fxw else color)
+                h.set_gobo("open")
+                h.set_strobe(0.0)
+                h.set_prism(False)
+            for j, h in enumerate(floor):
+                self._aim(ctx, h, _fan_tight(j, nm)[0]
+                          + 0.07 * math.sin(ang), CANOPY_TILT)
+                d, fxw = self._fx(base * (1.0 if floor_on else 0.55),
+                                  j, nm, zone="floor")
+                h.set_dimmer(d)
+                h.set_color("white" if fxw else color)
+                h.set_gobo("open")
+                h.set_strobe(0.0)
+                h.set_prism(False)
+            return
+
+        # arc E — SOFT: the house bloom extended. Bloom centres rotate per
+        # block (the one changed dimension), the canopy glides, switch-ups
+        # are lit glides, never snaps; zero strobe, zero white, ever.
+        k = int(gest.split(":")[1]) % 4
+        origin = (0.5, 0.15, 0.85, -1.0)[k]      # centre / L / R / edges
+        blm = _wave(self._phase(ctx, f, "sbloom", 2.0))
+        for i, h in enumerate(front):
+            pan, _t = _fan(i, nf)
+            self._aim(ctx, h, pan, 0.52)         # lit glide, never a snap
+            x = _pos(i, nf)
+            dist = (1.0 - _dist(i, nf)) if origin < 0.0 else abs(x - origin)
+            w = max(0.0, 1.0 - dist * 1.6)
+            d, fxw = self._fx(0.30 + 0.65 * blm * w + 0.05, i, nf)
+            h.set_dimmer(d)
+            h.set_color(color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            self._aim(ctx, h, _fan_tight(j, nm)[0], CANOPY_TILT)
+            d, fxw = self._fx(FLOOR_ECHO * (0.30 + 0.55 * blm), j, nm,
+                              zone="floor")
+            h.set_dimmer(d)
+            h.set_color(color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def _arc_takeover(self, ctx, f: _Frame) -> bool:
+        """CHOREOGRAPHY 8.3: while the Director publishes a KNOWN drop arc
+        inside drop_phase == 'sustain', the DROP KIT owns the room no matter
+        which steady program the look ring happened to cast — the Director
+        deliberately exits impact into peak for the sustain (RD R1), so the
+        ride must not depend on which peak program was on deck. Every steady
+        program calls this right after _sync(); True = the frame is already
+        rendered. Inert unless drop_arc names a real arc, so the v2/v3
+        identity gate holds bit for bit."""
+        if f.drop_phase != "sustain" or not _arc_id(f.drop_arc):
+            return False
+        front, floor = _lines(ctx)
+        if front:
+            self._render_arc(ctx, f, front, floor, _now(ctx))
+        return True
+
     def render(self, ctx) -> None:
         raise NotImplementedError
 
@@ -1034,6 +2464,8 @@ class Drift(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1116,6 +2548,8 @@ class LineWave(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1208,6 +2642,8 @@ class Crossover(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1230,14 +2666,22 @@ class Crossover(_MoverProgram):
         k = 1.0 - math.exp(-_dt(ctx) / 0.08)     # the ~80 ms melt
         self._mix += (target - self._mix) * k
 
+        # v4 (RD R3 + R4 + RA rank 20): texture drift under the held X, the
+        # phrase-turnaround runner fill and the phrase-end unison blink.
+        dp, dtl = self._texture(ctx, f)
+        bf = self._blink_fill(now, f)
+
         for i, h in enumerate(front):
             pan, tilt = self._fx_pose(i, nf, *_cross(i, nf, self._dir))
-            self._aim(ctx, h, pan, tilt + drift, snap=jump)
+            self._aim(ctx, h, pan + dp, tilt + drift + dtl, snap=jump)
             m = self._mix if i % 2 == 0 else 1.0 - self._mix
-            dim, fxw = self._fx((0.35 + 0.55 * m)
-                                * self._snap_fx.gate(i, nf, now), i, nf)
+            blip = bf or self._fill8(f, i, nf, now)
+            lvl = 0.35 + 0.55 * m
+            if blip:
+                lvl = max(lvl, 0.9)
+            dim, fxw = self._fx(lvl * self._snap_fx.gate(i, nf, now), i, nf)
             h.set_dimmer(dim)
-            h.set_color("white" if fxw else color)
+            h.set_color("white" if (blip or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1249,13 +2693,16 @@ class Crossover(_MoverProgram):
             self._floor_dir = -self._dir         # counter the front's NEW X
         for j, h in enumerate(floor):
             pan, tilt = self._fx_pose(j, nm, *_cross(j, nm, self._floor_dir))
-            self._aim(ctx, h, pan, tilt + drift, snap=fjump)
+            self._aim(ctx, h, pan + dp, tilt + drift + dtl, snap=fjump)
             m = 1.0 - self._mix if j % 2 == 0 else self._mix   # melt swapped
-            dim, fxw = self._fx((0.35 + 0.55 * m)
-                                * self._floor_fx.gate(j, nm, now),
+            blip = bf or self._fill8(f, j, nm, now, zone="floor")
+            lvl = 0.35 + 0.55 * m
+            if blip:
+                lvl = max(lvl, 0.9)
+            dim, fxw = self._fx(lvl * self._floor_fx.gate(j, nm, now),
                                 j, nm, zone="floor")
             h.set_dimmer(dim)
-            h.set_color("white" if fxw else color)
+            h.set_color("white" if (blip or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1289,6 +2736,8 @@ class PhraseFan(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1396,6 +2845,8 @@ class CenterBloom(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1425,15 +2876,25 @@ class CenterBloom(_MoverProgram):
         env = self._ripple(ctx, delays, 0.27 * beat_eff, self._step_hit(),
                            strength=_clip01(0.7 + 0.3 * f.energy))
         tail = f.drop_env if f.drop_phase == "tail" else 0.0
+        # v4 (RD R3 + R4 + RA rank 20): the texture layer keeps the crown
+        # breathing between blooms, and the phrase turnaround carries an
+        # L→R white runner fill (echoed by the floor half a bar later) plus
+        # the phrase-end unison blink. All intensity-side; the fill arming
+        # respects the afterglow discipline through _fill8_sync.
+        dp, dtl = self._texture(ctx, f)
+        bf = self._blink_fill(now, f)
 
         for i, h in enumerate(front):
             pan, tilt = self._fx_pose(i, nf, *_crown(i, nf, self._invert))
-            self._aim(ctx, h, pan, tilt, snap=jump)
+            self._aim(ctx, h, pan + dp, tilt + dtl, snap=jump)
             e = max(env[i], tail)
-            dim, fxw = self._fx((0.12 + 0.10 * f.energy + 0.78 * e)
-                                * self._snap_fx.gate(i, nf, now), i, nf)
+            blip = bf or self._fill8(f, i, nf, now)
+            lvl = 0.12 + 0.10 * f.energy + 0.78 * e
+            if blip:
+                lvl = max(lvl, 0.9)
+            dim, fxw = self._fx(lvl * self._snap_fx.gate(i, nf, now), i, nf)
             h.set_dimmer(dim)
-            h.set_color("white" if fxw else color)
+            h.set_color("white" if (blip or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1445,13 +2906,16 @@ class CenterBloom(_MoverProgram):
             self._floor_invert = not self._floor_invert
         for j, h in enumerate(floor):
             pan, tilt = self._fx_pose(j, nm, *_crown(j, nm, self._floor_invert))
-            self._aim(ctx, h, pan, tilt, snap=fjump)
+            self._aim(ctx, h, pan + dp, tilt + dtl, snap=fjump)
             e = max(env[nf + j], tail)
-            dim, fxw = self._fx((0.12 + 0.10 * f.energy + 0.78 * e)
-                                * self._floor_fx.gate(j, nm, now),
+            blip = bf or self._fill8(f, j, nm, now, zone="floor")
+            lvl = 0.12 + 0.10 * f.energy + 0.78 * e
+            if blip:
+                lvl = max(lvl, 0.9)
+            dim, fxw = self._fx(lvl * self._floor_fx.gate(j, nm, now),
                                 j, nm, zone="floor")
             h.set_dimmer(dim)
-            h.set_color("white" if fxw else color)
+            h.set_color("white" if (blip or fxw) else color)
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
@@ -1479,6 +2943,8 @@ class BuildRise(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1604,7 +3070,6 @@ class DropSlam(_MoverProgram):
         self._floor_pulse = 0.0        # the depth-chase echo (tail)
         self._echo_i = 0               # which accent the floor last echoed
         self._soft_t0 = -1e9           # when the soft bloom began
-        self._wub_seen_t = -1e9        # last time frame.wub was live
 
     def _render_soft(self, ctx, f: _Frame, front: list, floor: list,
                      now: float) -> None:
@@ -1651,23 +3116,8 @@ class DropSlam(_MoverProgram):
         """
         nf, nm = len(front), len(floor)
         color = _mover_color(f)
-        try:
-            level = float(self._knobs.get("sustain_level", 0.0))
-        except (TypeError, ValueError):
-            level = 0.0
-        if level <= 0.0:
-            level = float(getattr(cfg, "SUSTAIN_LEVEL_DEFAULT", 0.75))
         ht = self._halftime()
-        # A live wub is LATCHED for a second: the follower must ride through
-        # the envelope's own zero crossings (wub == 0 twice per cycle) without
-        # snapping to the plateau for one frame, while a Director that stops
-        # publishing (field back at its 0.0 default) still hands back.
-        if f.wub > 0.0:
-            self._wub_seen_t = now
-        use_wub = (bool(self._knobs.get("wub_follow", False))
-                   and (now - self._wub_seen_t) < 1.0)
-        wfloor = _clip01(float(getattr(cfg, "SUSTAIN_WUB_FLOOR", 0.25)))
-        base = (wfloor + (1.0 - wfloor) * f.wub) if use_wub else level
+        base = self._sustain_base(f, now)
         group = self._step_i() % 2               # halftime-aware alternation
         srate = self._strobe_grant(ctx, f, STROBE_MAX) if ht else 0.0
         spatial = bool(floor)
@@ -1699,6 +3149,8 @@ class DropSlam(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1796,9 +3248,15 @@ class DropSlam(_MoverProgram):
 
         if phase == "sustain":
             # The plateau (SONGBRAIN 5.4) — between burst and tail when the
-            # profile's envelope holds the section. Unknown to v2's Director,
-            # so this branch is unreachable until S3 publishes it.
-            self._render_sustain(ctx, f, front, floor, now)
+            # profile's envelope holds the section. v4: while the Director
+            # publishes a KNOWN drop arc, the Drop Kit sequencer rides the
+            # section instead; drop_arc == '' (or an id this build has never
+            # heard of) keeps the plateau BYTE-IDENTICAL to v3 — the
+            # identity gate, and the never-guess rule.
+            if _arc_id(f.drop_arc):
+                self._render_arc(ctx, f, front, floor, now)
+            else:
+                self._render_sustain(ctx, f, front, floor, now)
             return
 
         if phase == "tail":
@@ -1899,6 +3357,16 @@ class DropSlam(_MoverProgram):
             h.set_gobo("open")
 
 
+class DropRide(DropSlam):
+    """The Drop Kit voice (CHOREOGRAPHY 8.3; RD R1) — the name the Director
+    casts for a drop's sustain when it wants the arc sequencer front and
+    centre. Behaviour is DropSlam's in every phase (hit and burst stay the
+    byte-identical IMPACT; the tail is RESOLVE); the arc engine lives on
+    the shared class and engages only while frame.drop_arc is published,
+    so pinning either name with no arc renders exactly the v3 look."""
+    name, label = "drop_ride", "Drop Ride"
+
+
 class BreakdownDrift(_MoverProgram):
     """The breakdown — emptiness is the tension. Only the centre pair is lit
     (0.3, breathing), crossfading to the outer pair every 8 bars over a slow
@@ -1923,6 +3391,8 @@ class BreakdownDrift(_MoverProgram):
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
         front, floor = _lines(ctx)
         nf, nm = len(front), len(floor)
         if nf == 0:                     # nothing patched — nothing to conduct
@@ -1952,7 +3422,12 @@ class BreakdownDrift(_MoverProgram):
 
         sway = 0.05 * _swing(self._phase_s(ctx, "glide", self._msecs(30.0)))
         breath = _wave(self._phase_s(ctx, "breath", 7.0))
-        lvl = 0.30 * (0.72 + 0.28 * breath)      # breathing under 0.3
+        # v4 (RD R8): breakdown presence — the solo line's breath amplitude
+        # comes up (dim 0.20-0.40, amplitude 0.10, from ±0.084 under 0.3)
+        # and the outer pair adds a ±0.15 arc cross-glide at 30 s (~0.03
+        # arc/s). The emptiness survives; the room stops looking crashed.
+        lvl = 0.20 + 0.20 * breath
+        xg = 0.15 * _swing(self._phase_s(ctx, "bglide", self._msecs(30.0)))
         xf = _ease(self._xf)
 
         # Floor solo: the middle line carries the whole gesture and the front
@@ -1970,7 +3445,8 @@ class BreakdownDrift(_MoverProgram):
         line, n_line = (floor, nm) if floor else (front, nf)
         for i, h in enumerate(line):
             pan, tilt = self._fx_pose(i, n_line, *_sky(i, n_line))
-            self._aim(ctx, h, pan + sway, tilt)
+            gl = xg * (-1.0 if i == 0 else 1.0 if i == n_line - 1 else 0.0)
+            self._aim(ctx, h, pan + sway + gl, tilt)
             if _pair(i, n_line) == 0:            # the centre pair
                 w = 1.0 - xf
             elif i == 0 or i == n_line - 1:      # the outer pair
@@ -1992,8 +3468,9 @@ class BreakdownDrift(_MoverProgram):
 MOVER_PROGRAMS = {
     p.name: p for p in (
         Drift, LineWave, Crossover, PhraseFan,
-        CenterBloom, BuildRise, DropSlam, BreakdownDrift,
+        CenterBloom, BuildRise, DropSlam, DropRide, BreakdownDrift,
     )
 }
 PROGRAM_ORDER = ["drift", "line_wave", "crossover", "phrase_fan",
-                 "center_bloom", "build_rise", "drop_slam", "breakdown_drift"]
+                 "center_bloom", "build_rise", "drop_slam", "drop_ride",
+                 "breakdown_drift"]

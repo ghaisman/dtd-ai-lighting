@@ -660,26 +660,41 @@ def group_8(g: Group) -> None:
     g.check(rows[0][1].moment == "",
             "song A's running moment does not bleed into song B")
 
-    # 8b: a sustain plateau latched for song A's section end ENDS when song
-    # B locks — the plateau must not run on under the next track.
+    # 8b: v4 AMENDMENT (CHOREOGRAPHY 8.3 / RC rec 7b — supersedes the v3
+    # expectation that the plateau ENDS at song B's lock): with the arc
+    # running, a SongLock song-switch mid-sustain is a SWITCH ARRIVAL, not
+    # a tail-out — the blend keeps riding, handed to the loudness-hold,
+    # which ends it when the room actually goes quiet.
     t0 = time.perf_counter() + 1000.0
     sbA, spA = fake_artifacts([256])              # sustain ends slam + 32 s
     lock = FakeLock(sbA, spA, t0, pos0_s=88.0)
     d = make_director(lock)
-    slam_wall = t0 + (256 / 2.0 - 88.0)
     rows = run(d, t0, 50.0)                       # slam + 10 s, mid-plateau
     g.check(rows[-1][1].drop_phase == "sustain",
             "mid-plateau at slam+10 s (harness; phase %r)"
             % rows[-1][1].drop_phase)
+    block_before = rows[-1][1].drop_block
     now = rows[-1][0] + DT
     sbB, spB = fake_artifacts([1200])
     sbB["song_key"] = "fakesong02"
     lock.sb, lock.sp, lock.song = sbB, spB, "fakesong02"
     lock.t0, lock.pos0 = now, 5.0
     rows = run(d, now, 2.0)
-    g.check(all(f.drop_phase != "sustain" for _, f, _ in rows[5:]),
-            "song A's plateau ends when song B locks (still %r at +%.1f s)"
-            % (rows[-1][1].drop_phase, rows[-1][0] - slam_wall))
+    g.check(all(f.drop_phase == "sustain" for _, f, _ in rows[5:]),
+            "the plateau keeps riding through the song switch (RC rec 7b; "
+            "phase %r)" % rows[-1][1].drop_phase)
+    g.check(rows[-1][1].drop_block > block_before,
+            "the song switch reads as a SWITCH arrival (block %d -> %d)"
+            % (block_before, rows[-1][1].drop_block))
+    g.check(rows[-1][1].drop_section_bars == -1.0,
+            "the plateau is handed to the loudness-hold (open-ended)")
+    # ...and the loudness-hold ends it once the room actually goes quiet
+    now = rows[-1][0] + DT
+    rows = run(d, now, 5.0,
+               state_fn=lambda n: audio(n, t0, mag=2.0))
+    g.check(rows[-1][1].drop_phase in ("tail", "none"),
+            "the loudness collapse releases the ridden plateau to RESOLVE "
+            "(phase %r)" % rows[-1][1].drop_phase)
 
     # 8c: a lock with NO artifacts publishes an inert timeline (conf 0), not
     # LOCKED/0.95 over a layer that can never arm anything.
@@ -993,6 +1008,399 @@ def group_10(g: Group) -> None:
             "(TAKE threshold is 0.7)")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4 DROP ARCS (CHOREOGRAPHY 8.3; annexes RC + RD) — groups 11-15
+# ══════════════════════════════════════════════════════════════════════
+def arc_artifacts(bpm: float, drop_beats, *, profile: str = "dubstep_bass",
+                  section_after: int = 128, n_beats: int = 6000,
+                  ceremony: int = 0, arcs=None, escalations=None,
+                  finales=None, song: str = SONG, name: str = TITLE):
+    """fake_artifacts at an arbitrary BPM, with the v4 per-drop arc plan
+    (arc / escalation / finale) when given. Ceremony defaults to 0 so the
+    block clock is audited without a trench dimming the room around it."""
+    bps = bpm / 60.0
+    dur = n_beats / bps
+    songbrain = {
+        "schema_version": 1, "name": name, "song_key": song,
+        "duration_s": dur,
+        "grid": {"source": "madmom_dbn", "n_beats": n_beats,
+                 "n_downbeats": n_beats // 4, "beats_per_bar": 4,
+                 "fault_rate": 0.0, "gap_rate": 0.0,
+                 "grid_confidence": 1.0, "bpm_octave_confidence": 0.95,
+                 "octave_ratio": 1.0, "disputed": False,
+                 "beat_reliable": True},
+        "bpm": {"global": bpm, "variable": False},
+        "segments": [{"start": 0.0, "end": dur, "start_beat": 0,
+                      "end_beat": n_beats, "label": "verse",
+                      "section": "steady", "look": "groove",
+                      "palette": "ultra"}],
+        "drops": [{"t": b / bps, "beat": b, "confidence": "high"}
+                  for b in drop_beats],
+        "vibe": {"profile": profile},
+        "palette": {"primary": "ultra", "secondary": "ocean",
+                    "family": ["ultra", "ocean", "bloodmoon"]},
+    }
+    sections = [{"start_beat": 0, "section": "steady", "label": "intro",
+                 "palette": "ultra"}]
+    for b in drop_beats:
+        sections.append({"start_beat": b + section_after, "section": "steady",
+                         "label": "verse", "palette": ""})
+    pdrops = []
+    for i, b in enumerate(drop_beats):
+        e = {"beat": b, "ceremony": ceremony, "reveal": "unison_pop",
+             "gasp_planned": False, "confidence": "high"}
+        if arcs is not None:
+            e["arc"] = arcs[i]
+        if escalations is not None:
+            e["escalation"] = escalations[i]
+        if finales is not None:
+            e["finale"] = finales[i]
+        pdrops.append(e)
+    showplan = {
+        "schema_version": 1, "profile": profile, "beats_per_bar": 4,
+        "palette": {"primary": "ultra", "secondary": "ocean",
+                    "family": ["ultra", "ocean", "bloodmoon"]},
+        "opening_look": "groove",
+        "cast": {"mover_programs": ["line_wave"], "laser_cues": ["beat_step"],
+                 "led_programs": ["embers"]},
+        "sections": sections,
+        "drops": pdrops,
+        "moments": [],
+        "budgets": {"strobe_budget_s": 10.0, "gasp_max_per_song": 1,
+                    "moment_min_beats": 32},
+    }
+    return songbrain, showplan
+
+
+def phase_seq(rows):
+    seq: list = []
+    for _, f, _ in rows:
+        if f.drop_count and (not seq or seq[-1] != f.drop_phase):
+            seq.append(f.drop_phase)
+    return seq
+
+
+def group_11(g: Group) -> None:
+    """The block clock: a 32-bar locked sustain at 124 and 174 BPM walks
+    IMPACT -> RIDE blocks -> FILLs -> SWITCHes -> RESOLVE with every block
+    boundary on an 8-bar mark (measured from the fired slam, +-1 tick), the
+    fill occupying exactly the last bar of each block, the finale
+    "everything" cell in the last block, and RESOLVE firing under lock-loss
+    once the loudness-hold releases."""
+    for bpm, profile, arc in ((124.0, "dubstep_bass", "wub"),
+                              (174.0, "dnb", "chase")):
+        tag = "%.0f BPM" % bpm
+        bps = bpm / 60.0
+        bar_s = 4.0 / bps
+        t0 = time.perf_counter() + 5000.0
+        drop_beat = 400
+        sb, sp = arc_artifacts(bpm, [drop_beat], profile=profile,
+                               section_after=128,
+                               arcs=[arc], escalations=[1], finales=[True])
+        lock = FakeLock(sb, sp, t0, pos0_s=(drop_beat - 40) / bps)
+        d = make_director(lock)
+        rows = run(d, t0, 40.0 / bps + 32.0 * bar_s + 12.0,
+                   state_fn=lambda now, _b=bpm: audio(now, t0, bpm=_b))
+
+        slams = [r for a, r in zip(rows, rows[1:])
+                 if r[1].drop_count != a[1].drop_count]
+        if not g.check(len(slams) == 1, "%s: %d slams" % (tag, len(slams))):
+            continue
+        slam_t = slams[0][1].last_drop_t
+        arcrows = [(now, f) for now, f, _ in rows if f.drop_arc]
+        g.check(bool(arcrows) and all(f.drop_arc == arc for _, f in arcrows),
+                "%s: drop_arc is the plan's %r for the whole envelope" % (tag, arc))
+
+        # IMPACT is bar 0, and the hit/burst envelope keeps the v2 shape
+        hit = next((f for _, f, _ in rows if f.drop_phase == "hit"), None)
+        if g.check(hit is not None, "%s: no hit frame" % tag):
+            g.check(hit.drop_env == 1.0 and hit.drop_block == 0
+                    and hit.drop_fill == 0.0 and hit.drop_bar < 1.0,
+                    "%s: IMPACT = bar 0, env 1.0, no fill" % tag)
+        bursts = [f for _, f, _ in rows if f.drop_phase == "burst"]
+        g.check(bool(bursts) and all(0.65 - 1e-6 <= f.drop_env <= 1.0
+                                     for f in bursts),
+                "%s: burst keeps the v2 1.0->0.65 shape" % tag)
+        g.check(all(abs(f.drop_section_bars - 32.0) < 0.1 for _, f in arcrows
+                    if f.drop_phase in ("hit", "burst", "sustain")),
+                "%s: drop_section_bars = 32 (known end)" % tag)
+
+        # SWITCH boundaries on the 8-bar marks, +-1 tick from the slam
+        for blk in (1, 2, 3):
+            t_sw = next((now for now, f in arcrows if f.drop_block == blk),
+                        None)
+            if not g.check(t_sw is not None,
+                           "%s: block %d never arrived" % (tag, blk)):
+                continue
+            err = t_sw - (slam_t + blk * 8.0 * bar_s)
+            g.check(0.0 <= err <= DT + 1e-6,
+                    "%s: block %d boundary off by %.1f ms"
+                    % (tag, blk, 1e3 * err))
+
+        # FILL: exactly the last bar of each block, 0 -> 1, sustain only
+        bad = None
+        for now, f in arcrows:
+            if f.drop_phase == "sustain":
+                want = max(0.0, (f.drop_bar % 8.0) - 7.0)
+                if abs(want - f.drop_fill) > 1e-6:
+                    bad = "fill %.3f at bar %.3f" % (f.drop_fill, f.drop_bar)
+                    break
+            elif f.drop_fill != 0.0:
+                bad = "fill %.3f during %r" % (f.drop_fill, f.drop_phase)
+                break
+        g.check(bad is None, "%s: %s" % (tag, bad))
+
+        # escalation rides at the plan's 1; the finale block publishes 3
+        esc = {}
+        for _, f in arcrows:
+            if f.drop_phase == "sustain":
+                esc.setdefault(int(f.drop_block), f.drop_escalation)
+        g.check(esc.get(1) == 1 and esc.get(2) == 1,
+                "%s: escalation 1 in the ride blocks (got %r)" % (tag, esc))
+        g.check(esc.get(3) == 3,
+                "%s: the last cell is the everything cell (got %r)"
+                % (tag, esc.get(3)))
+
+        # RESOLVE at the 32-bar section end; frozen defaults once it is over
+        t_tail = next((now for now, f, _ in rows
+                       if f.drop_phase == "tail"), None)
+        if g.check(t_tail is not None, "%s: no RESOLVE" % tag):
+            g.check(abs(t_tail - (slam_t + 32.0 * bar_s)) <= 2 * DT,
+                    "%s: RESOLVE landed %.2f s off the section end"
+                    % (tag, t_tail - (slam_t + 32.0 * bar_s)))
+        f_end = rows[-1][1]
+        g.check(f_end.drop_arc == "" and f_end.drop_bar == -1.0
+                and f_end.drop_block == -1 and f_end.drop_fill == 0.0
+                and f_end.drop_section_bars == -1.0
+                and f_end.drop_escalation == 0,
+                "%s: arc fields back to frozen defaults after the envelope"
+                % tag)
+
+    # lock-loss mid-sustain: blocks keep ticking on the wall/live clock and
+    # RESOLVE still fires once the loudness-hold releases (no immortal drop)
+    t0 = time.perf_counter() + 5500.0
+    sb, sp = arc_artifacts(124.0, [400], profile="dubstep_bass",
+                           section_after=128, arcs=["wub"])
+    lock = FakeLock(sb, sp, t0, pos0_s=(400 - 40) / (124.0 / 60.0))
+    d = make_director(lock)
+    lost = {"t": 0.0}
+
+    def losing(now):
+        f = d.snapshot()
+        if lost["t"] == 0.0 and f.drop_block >= 1:
+            lock.state = "LOST"
+            lost["t"] = now
+        mag = 400.0 if (lost["t"] == 0.0 or now < lost["t"] + 18.0) else 2.0
+        return audio(now, t0, bpm=124.0, mag=mag)
+
+    rows = run(d, t0, 70.0, state_fn=losing)
+    if g.check(lost["t"] > 0.0, "lock-loss case never reached block 1"):
+        after = [(now, f) for now, f, _ in rows if now > lost["t"]]
+        blocks = [f.drop_block for _, f in after if f.drop_arc]
+        g.check(bool(blocks) and max(blocks) > blocks[0],
+                "blocks keep advancing after lock-loss (wall timer)")
+        g.check(after[-1][1].drop_phase == "none"
+                and any(f.drop_phase == "tail" for _, f in after),
+                "RESOLVE fired under lock-loss (final phase %r)"
+                % after[-1][1].drop_phase)
+
+
+def group_12(g: Group) -> None:
+    """Unlocked auto-extend (RC rec 4): a default-profile reactive drop is
+    PROMOTED back into sustain at 0.6 when its tail ends loud, rides the
+    loudness-hold while loud >= 0.45, and collapses to RESOLVE within the
+    grace once the room cools."""
+    t0 = time.perf_counter() + 6000.0
+    d = make_director(None)
+    drop_at = t0 + 10.0
+    quiet_at = t0 + 40.0
+
+    def state(now):
+        return audio(now, t0, mag=(400.0 if now < quiet_at else 160.0),
+                     drop_t=(drop_at if now >= drop_at else 0.0))
+
+    rows = run(d, t0, 55.0, state_fn=state)
+    proms = [(now, f) for now, f, _ in rows if f.drop_phase == "sustain"]
+    if not g.check(bool(proms), "the tail never promoted to sustain"):
+        return
+    t_prom, f_prom = proms[0]
+    tail_end = drop_at + 2.6 + 5.4        # the default profile's v2 envelope
+    g.check(tail_end - 0.8 <= t_prom <= tail_end + 2 * DT,
+            "promotion lands as the tail ends (t+%.2f s, tail end %.2f)"
+            % (t_prom - drop_at, tail_end - drop_at))
+    g.check(abs(f_prom.drop_env - 0.6) < 1e-6,
+            "promoted plateau rides at 0.6 (got %.2f)" % f_prom.drop_env)
+    g.check(f_prom.drop_arc == "chase",
+            "unplanned drop wears the vibe-default arc (got %r)"
+            % f_prom.drop_arc)
+    g.check(f_prom.drop_section_bars == -1.0,
+            "promoted sustain is open-ended (the loudness-hold owns it)")
+    at_hold = min(rows, key=lambda r: abs(r[0] - (quiet_at - 0.5)))[1]
+    g.check(at_hold.drop_phase == "sustain",
+            "the hold carries the plateau while loud >= 0.45 (phase %r "
+            "21 s after promotion)" % at_hold.drop_phase)
+    t_tail = next((now for now, f, _ in rows
+                   if now > quiet_at and f.drop_phase == "tail"), None)
+    if g.check(t_tail is not None, "the hold never released to RESOLVE"):
+        g.check(t_tail - quiet_at <= 4.0,
+                "RESOLVE within the grace of the loudness sag (%.1f s)"
+                % (t_tail - quiet_at))
+    g.check(rows[-1][1].drop_count == 1,
+            "no re-fire during the plateau (count %d)"
+            % rows[-1][1].drop_count)
+
+
+def group_13(g: Group) -> None:
+    """BIG DROP (RC rec 5): mid-sustain = +16 bars, escalation +1, an
+    immediate SWITCH, debounced 2 s; outside a drop = the full drop path
+    with escalation 1, the session-cycle arc and an open-ended sustain.
+    Never a gasp, never a re-fired envelope."""
+    t0 = time.perf_counter() + 7000.0
+    sb, sp = arc_artifacts(120.0, [256], profile="dubstep_bass",
+                           section_after=32, arcs=["wub"],
+                           escalations=[0])
+    lock = FakeLock(sb, sp, t0, pos0_s=120.0)     # 4 bars out, slam t0+8
+    d = make_director(lock)
+    press = {"r1": None, "r2": None}
+
+    def punch(now, row):
+        _, f, _ = row
+        if press["r1"] is None and f.drop_phase == "sustain" \
+                and f.drop_bar >= 4.0:
+            press["r1"] = d.big_drop(now=now)
+            press["r2"] = d.big_drop(now=now + 0.5)   # inside the debounce
+
+    rows = run(d, t0, 65.0, on_tick=punch)
+    if not g.check(press["r1"] is not None, "never reached sustain bar 4"):
+        return
+    g.check(press["r1"]["ok"] and press["r1"]["action"] == "extend",
+            "mid-sustain press takes the extend path (%r)" % press["r1"])
+    g.check(not press["r2"]["ok"],
+            "second press inside 2 s is debounced (%r)" % press["r2"])
+    ext = [f for _, f, _ in rows if f.drop_arc and f.drop_section_bars > 20.0]
+    if g.check(bool(ext), "the section never extended"):
+        g.check(abs(ext[0].drop_section_bars - 24.0) < 0.1,
+                "extended 8 -> 24 bars (got %.1f)" % ext[0].drop_section_bars)
+        g.check(ext[0].drop_escalation == 1,
+                "escalation stepped 0 -> 1 (got %d)" % ext[0].drop_escalation)
+        g.check(ext[0].drop_block >= 1,
+                "immediate SWITCH: block advanced (got %d)" % ext[0].drop_block)
+    late = min(rows, key=lambda r: abs(r[0] - (t0 + 8.0 + 16.0 * 2.0)))[1]
+    g.check(late.drop_phase == "sustain",
+            "the plateau outlives its original 8-bar end (phase %r at "
+            "bar 16)" % late.drop_phase)
+    g.check(rows[-1][1].drop_count == 1,
+            "BIG DROP never re-fires a live envelope (count %d)"
+            % rows[-1][1].drop_count)
+    g.check(min(f.room_dim for _, f, _ in rows) >= 1.0 - 1e-9,
+            "BIG DROP never dims or gasps the room")
+    t_tail = next((now for now, f, _ in rows if f.drop_phase == "tail"), None)
+    if g.check(t_tail is not None, "the extended plateau never resolved"):
+        g.check(abs(t_tail - (t0 + 8.0 + 24.0 * 2.0)) <= 2 * DT,
+                "RESOLVE lands at the EXTENDED end (err %.2f s)"
+                % (t_tail - (t0 + 8.0 + 24.0 * 2.0)))
+
+    # outside a drop: the full path
+    t0b = time.perf_counter() + 8000.0
+    d2 = make_director(None)
+    fired = {"r": None}
+
+    def fire_once(now, row):
+        if fired["r"] is None and now - t0b > 2.0:
+            fired["r"] = d2.big_drop(now=now)
+
+    rows2 = run(d2, t0b, 20.0, on_tick=fire_once)
+    g.check(fired["r"] is not None and fired["r"]["ok"]
+            and fired["r"]["action"] == "fire",
+            "outside a drop the press takes the fire path (%r)" % fired["r"])
+    hits = [f for _, f, _ in rows2 if f.drop_phase == "hit"]
+    if g.check(bool(hits) and rows2[-1][1].drop_count == 1,
+               "the full drop path fired exactly once"):
+        g.check(hits[0].room_dim == 1.0 and hits[0].grand_master == 1.0,
+                "the hit is FULL — no gasp ever")
+        g.check(hits[0].drop_arc == "chase" and hits[0].drop_escalation == 1,
+                "session-cycle arc, escalation starts at 1 (%r/%d)"
+                % (hits[0].drop_arc, hits[0].drop_escalation))
+    sus = [f for _, f, _ in rows2 if f.drop_phase == "sustain"]
+    g.check(bool(sus) and sus[0].drop_section_bars == -1.0
+            and abs(sus[0].drop_env - 0.6) < 1e-6,
+            "sustain latched open-ended at 0.6 under the loudness-hold")
+
+
+def group_14(g: Group) -> None:
+    """Second wind (RC rec 6): with the next planned drop within 32 bars,
+    the room hands afterglow to PEAK — palette held, never groove — until
+    the paired drop lands."""
+    t0 = time.perf_counter() + 9000.0
+    sb, sp = arc_artifacts(120.0, [256, 352], profile="dubstep_bass",
+                           section_after=32)
+    lock = FakeLock(sb, sp, t0, pos0_s=120.0)
+    d = make_director(lock)
+    slam1 = t0 + 8.0
+    env_end = slam1 + 16.0 + 8.0          # 8-bar sustain + 8 s tail
+
+    def state(now):
+        # the DJ cools the room between the paired drops: energy sinks well
+        # under the peak-exit threshold, so v3 would sink to groove here
+        return audio(now, t0, mag=(400.0 if now < env_end + 1.0 else 150.0))
+
+    rows = run(d, t0, 60.0, state_fn=state)
+    gap = [(now, f) for now, f, _ in rows
+           if f.drop_phase == "none" and f.drop_count == 1]
+    if not g.check(bool(gap), "no inter-drop gap observed (harness)"):
+        return
+    g.check(all(f.look != "groove" for _, f in gap),
+            "the room never sinks to groove between paired drops")
+    late = [f for now, f in gap if now >= env_end + 4.0]
+    g.check(bool(late) and all(f.look == "peak" for f in late),
+            "second wind holds PEAK through the cooled-down gap")
+    pals = {f.palette for _, f in gap}
+    g.check(len(pals) == 1,
+            "the palette is held through the gap (saw %r)" % sorted(pals))
+    g.check(rows[-1][1].drop_count == 2, "the paired drop still fired")
+
+
+def group_15(g: Group) -> None:
+    """drop_arc == '' identity: a profile with no arc (tech_house) and the
+    config kill switch both keep every arc field at its frozen default and
+    render the exact v2 envelope — no promotion, no loudness-hold, no
+    block clock — however loud the room stays."""
+    t0 = time.perf_counter() + 11000.0
+    sb, sp = arc_artifacts(120.0, [256], profile="tech_house",
+                           section_after=64)
+    lock = FakeLock(sb, sp, t0, pos0_s=120.0)
+    d = make_director(lock)
+    rows = run(d, t0, 30.0)
+    g.check(rows[-1][1].drop_count == 1, "tech_house slam fired (harness)")
+    g.check(all(f.drop_arc == "" and f.drop_bar == -1.0
+                and f.drop_block == -1 and f.drop_fill == 0.0
+                and f.drop_section_bars == -1.0 and f.drop_escalation == 0
+                for _, f, _ in rows),
+            "tech_house: every arc field stays at its frozen default")
+    g.check(phase_seq(rows) == ["hit", "burst", "tail", "none"],
+            "tech_house: the exact v2 envelope, loud room or not (%r)"
+            % phase_seq(rows))
+
+    # the config kill switch on a default-profile reactive drop
+    t0b = time.perf_counter() + 12000.0
+    d2 = make_director(None)
+    d2._arc_enabled = False               # DROP_ARCS_ENABLED = False
+    drop_at = t0b + 5.0
+    rows2 = run(d2, t0b, 25.0,
+                state_fn=lambda now: audio(now, t0b,
+                                           drop_t=(drop_at
+                                                   if now >= drop_at
+                                                   else 0.0)))
+    g.check(all(f.drop_arc == "" and f.drop_bar == -1.0
+                and f.drop_block == -1 and f.drop_fill == 0.0
+                and f.drop_section_bars == -1.0 and f.drop_escalation == 0
+                for _, f, _ in rows2),
+            "kill switch: every arc field stays at its frozen default")
+    g.check(phase_seq(rows2) == ["hit", "burst", "tail", "none"],
+            "kill switch: v2 envelope exactly — no promotion at a loud "
+            "tail end (%r)" % phase_seq(rows2))
+
+
 def main() -> int:
     groups = [Group(1, "full ceremony: trench -> gasp -> slam -> sustain"),
               Group(2, "gasp gate: conf 0.8 = level 2, no gasp"),
@@ -1003,7 +1411,12 @@ def main() -> int:
               Group(7, "operator drop absorbs ceremony; suppression window"),
               Group(8, "per-song resets: moments, sustain, artifacts, title"),
               Group(9, "octave reconciliation (half-time live grid)"),
-              Group(10, "timeline beat authority vs a flapping BeatClock")]
+              Group(10, "timeline beat authority vs a flapping BeatClock"),
+              Group(11, "drop arc: block clock at 124 + 174 BPM (8.3)"),
+              Group(12, "auto-extend: promotion + loudness-hold (unlocked)"),
+              Group(13, "BIG DROP: extend/escalate/switch + full fire"),
+              Group(14, "second wind: paired drops keep PEAK"),
+              Group(15, "drop_arc=='' identity (no arc = v3 exactly)")]
     group_1(groups[0])
     group_2(groups[1])
     group_3(groups[2])
@@ -1014,6 +1427,11 @@ def main() -> int:
     group_8(groups[7])
     group_9(groups[8])
     group_10(groups[9])
+    group_11(groups[10])
+    group_12(groups[11])
+    group_13(groups[12])
+    group_14(groups[13])
+    group_15(groups[14])
     ok = True
     for grp in groups:
         ok = grp.report() and ok

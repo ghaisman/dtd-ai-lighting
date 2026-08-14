@@ -680,9 +680,11 @@ MH_COHERENCE_OFFSET_MAX_S = 0.15
 MH_COHERENCE_DETUNE_MAX = 0.15
 
 # ── Drop Kit sustain ride (CHOREOGRAPHY 8.3; RD R1) ───────────────────
-DROP_RIDE_SWEEP_S = 8.0          # odd/even counter-sweep period (6-10 s band)
-DROP_RIDE_STROBE_BARS = 8        # one 1-bar strobe burst per this many bars
-DROP_RIDE_REHIT_BARS = 16        # re-hit canopy snap cadence (reveal rotates)
+# One knob: the ride's counter-sweep period (6-10 s band). The strobe
+# cadence (one 1-bar burst per 8 bars) and the re-hit/switch cadence are
+# NOT config — they are the Director's published block clock (drop_fill /
+# drop_block), so the movers can never drift from the room's boundaries.
+DROP_RIDE_SWEEP_S = 8.0
 
 # ── APRON down-tilt zone (CHOREOGRAPHY 8.6) — SHIPS UNAVAILABLE ───────
 # The strip of floor in front of the booth the front line may wash. All
@@ -1009,6 +1011,11 @@ LASER_PATTERN_TAGS = {
     "circle_sel": 0.28,        # CH5 0..1 inside the geo group — the circle /
                                #   ellipse pattern M5/M10 need. BENCH GUESS.
     "circle_verified": False,  # flipped by the bench 'circle' command
+    # The circle select's extent tag: a circle is rotation-INVARIANT, so it
+    # rides the proportional table instead of the interim rotated-statement
+    # caps. Key form is "<group>:<CH5 byte>" (0.28 * 255 = 71); the bench
+    # 'circle' command re-tags this when it moves circle_sel.
+    "geo:71": "circle guess — rotation-invariant, extent-safe",
     "draw_manual_lo": 2,       # CH16 gradual-draw manual band (manual's claim,
     "draw_manual_hi": 63,      #   2-63); bench 'drawtest' confirms the edges
     "draw_verified": False,
@@ -1047,3 +1054,50 @@ LASER_PILLARS_PER_NIGHT = 1    # M10 dueling pillars novelty budget
 LASER_NIGHT_S = 21600.0        # the "night" window for per-night budgets (6 h)
 LASER_SHEET_PER_HOUR = 2       # M1 sheet-descend hero budget (RB: <= 2/hour)
 LASER_SHEET_MIN_CONF = 0.75    # M1 gate: ceremony >= 2 AND conf >= this
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM A — DIRECTOR CORE v4 (CHOREOGRAPHY.md §8.3/§8.4; docs/research/
+# RC-droparch + RD-variety). Every key is read through getattr with the
+# same default, so removing this block degrades the Director to the v3
+# grammar instead of breaking it. With DROP_ARCS_ENABLED = False every
+# ShowFrame arc field keeps its frozen default and the drop envelope is
+# byte-for-byte the v3 machine (the drop_arc=='' identity gate).
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Drop arcs (8.3: the "drop dies after seconds" fix) ────────────────
+DROP_ARCS_ENABLED = True       # False = no arc ever assigned (v3 exactly)
+DROP_ARC_BLOCK_BARS = 8        # the block cell: IMPACT/RIDE/FILL/SWITCH clock
+
+# ── Auto-extend (RC rec 4): unlocked sustain = loudness-HOLD ──────────
+# Locked keeps the artifact section end verbatim. Unlocked (arc running):
+# sustain persists while loud >= SUSTAIN_HOLD_LOUD with a grace window; the
+# collapse rule (SUSTAIN_COLLAPSE_*) stays unchanged underneath; hard cap in
+# BARS (converts via the current beat period), covering the corpus p90=32
+# with headroom. Without an arc the old SUSTAIN_MAX_S semantics hold (v3).
+SUSTAIN_HOLD_LOUD = 0.45
+SUSTAIN_HOLD_GRACE_S = 1.5
+SUSTAIN_MAX_BARS = 48
+# Heuristic promotion: a non-sustain profile still loud when the 8 s tail
+# would end re-enters sustain at PROMOTE_LEVEL with the arc running — the
+# single change that stops unknown-song drops from dying at 11 s (RC rec 4).
+SUSTAIN_PROMOTE_LOUD = 0.55
+SUSTAIN_PROMOTE_LEVEL = 0.6
+
+# ── BIG DROP (RC rec 5: manual extend/escalate; dashboard/APC/POST) ───
+BIGDROP_DEBOUNCE_S = 2.0       # wall-clock debounce on the operator button
+BIGDROP_EXTEND_BARS = 16       # sustain extension per press (during a drop)
+
+# ── Second wind (RC rec 6: paired drops keep the room hot) ────────────
+SECOND_WIND_BARS = 32          # next planned drop within this = hand to PEAK
+SECOND_WIND_FLOOR_BOOST = 0.1  # cruise-floor lift surfaces apply meanwhile
+
+# ── Re-slam exceptions (RC rec 7, high-tier only) ─────────────────────
+RESLAM_MIN_BARS = 8            # a high-tier slam this far into a sustain
+                               # re-enters IMPACT (escalation +1, blocks reset)
+
+# ── Steady-state variety, Director side (8.4 / RD R2+R4) ──────────────
+LOOK_PEAK_ENTER = 0.70         # groove->peak energy hysteresis (RD R2a);
+LOOK_PEAK_EXIT = 0.58          #   ENERGY_PEAK_THRESHOLD stays the surfaces'
+                               #   own "run hot" knob, untouched
+MOMENT_FALLBACK_BARS = 8       # groove/peak bars without a moment/fill before
+                               # the Director injects call_response/room_wave

@@ -50,6 +50,16 @@ Commands (type + Enter; every prompt defaults to the SAFE answer):
     show            print set vs actually-sent channel values
     q / quit        all-zero frames, then exit
 
+v4 bench-verify session (CHOREOGRAPHY 8.5 / RB — run all five, then 'tags'):
+    circle          find the CIRCLE pattern byte in the geo group (M5/M10)
+    drawtest        walk the CH16 gradual-draw bands (M6 write-on)
+    extent          ROTATION EXTENT TEST: measure how far a rotated pattern
+                    reaches below its CH14 centre -> the extent-rule table
+    yfliptest       CH12 jump-cut cleanliness (M11)
+    whiptest        M2 beam-whip smoothness (CH13 stepped ~5 bytes/frame)
+    tags            print the LASER_PATTERN_TAGS / LASER_EXTENT_RULE paste
+                    block for config.py
+
 BEFORE YOU ARM: aim both units at a wall or ceiling ABOVE head height, clear the
 room downrange, remove mirrors/glass from the beam path, and wear the glasses.
 The show's safety band exists so cues cannot point output at people — this tool
@@ -97,6 +107,11 @@ class LaserBench:
         self.streaming = True
         self._stop = threading.Event()
         self._finished = False
+        # v4 bench-verify results (CHOREOGRAPHY 8.5): seeded from config so a
+        # partial session refines rather than resets; 'tags' prints the
+        # paste block.
+        self.tags = dict(getattr(cfg, "LASER_PATTERN_TAGS", {}) or {})
+        self.extent_rows = None                    # measured (dev_hi, hs) rows
 
         for las in self.lasers:
             las.reset_defaults()                   # all 16 channels 0 = dark
@@ -288,6 +303,18 @@ class LaserBench:
             self.y_calibrate()
         elif cmd in ("loss", "losstest"):
             self.loss_test()
+        elif cmd == "circle":
+            self.circle_tag()
+        elif cmd == "drawtest":
+            self.draw_test()
+        elif cmd == "extent":
+            self.extent_test()
+        elif cmd == "yfliptest":
+            self.yflip_test()
+        elif cmd == "whiptest":
+            self.whip_test()
+        elif cmd == "tags":
+            self.print_tags()
         elif cmd == "show":
             self._show()
         else:
@@ -423,6 +450,308 @@ class LaserBench:
         for las in self.lasers:
             las.set_y_raw(v)
         time.sleep(0.15)                          # let a few frames go out
+
+    # ══════════════════════════════════════════════════════════════════
+    # v4 bench-verify session (CHOREOGRAPHY 8.5 / RB) — every result lands
+    # in self.tags / self.extent_rows; 'tags' prints the config paste block.
+    # ══════════════════════════════════════════════════════════════════
+    def _need_armed(self) -> bool:
+        if not self.armed:
+            print("ARM first (type 'arm') - you need to see the output.")
+            return False
+        return True
+
+    def circle_tag(self) -> None:
+        """Find the CIRCLE/ellipse byte in the geo group — the pattern M5's
+        cone bloom and the drop variant ring depend on. Every select on this
+        clone wheel is an unknown; only what YOU see counts."""
+        if not self._need_armed():
+            return
+        sel = _clampi(int(float(self.tags.get("circle_sel", 0.28)) * 255),
+                      0, 255)
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern("geo", sel / 255.0)
+            las.size(0.5)
+            las.pos(0.5, 0.75)
+            las.on(True)
+        print("Sweeping CH5 inside the geo group. Find the CIRCLE (a closed")
+        print("ring/ellipse — NOT the line, NOT a fan).")
+        print("  +[n] / -[n]  nudge (default 4)   =<v>  jump   mark   abort")
+        try:
+            while True:
+                c = _ask("circle (CH5=%d, sel=%.3f) [+n|-n|=v|mark|abort]"
+                         % (sel, sel / 255.0), "abort").lower()
+                if c in ("abort", "a", ""):
+                    print("circle aborted - nothing recorded.")
+                    return
+                if c in ("mark", "m"):
+                    break
+                if c.startswith("="):
+                    sel = _clampi(c[1:], 0, 255)
+                elif c.startswith("+") or c.startswith("-"):
+                    step = _clampi(c[1:], 1, 255) if len(c) > 1 else 4
+                    sel = max(0, min(255, sel + (step if c[0] == "+"
+                                                 else -step)))
+                else:
+                    print("  +n / -n / =v / mark / abort")
+                    continue
+                for las in self.selected:
+                    las.ch[las.PATTERN] = sel
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        # Retag: circle_sel moves, the old geo:<byte> extent tag moves with
+        # it (a circle is rotation-invariant, so it rides the table, not the
+        # interim rotated-statement caps).
+        old = _clampi(int(float(self.tags.get("circle_sel", 0.28)) * 255),
+                      0, 255)
+        self.tags.pop("geo:%d" % old, None)
+        self.tags["circle_sel"] = round(sel / 255.0, 4)
+        self.tags["circle_verified"] = True
+        self.tags["geo:%d" % sel] = ("circle bench-verified - "
+                                     "rotation-invariant, extent-safe")
+        print("tagged circle_sel = %.4f (CH5 byte %d). Run 'tags' for the "
+              "paste block." % (sel / 255.0, sel))
+
+    def draw_test(self) -> None:
+        """CH16 gradual-draw bands on the clone (M6 write-on): the manual
+        claims 2-63 / 64-127 manual drawing and 128-153 auto-grow."""
+        if not self._need_armed():
+            return
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern("geo", float(self.tags.get("circle_sel", 0.28)))
+            las.size(0.5)
+            las.pos(0.5, 0.75)
+            las.on(True)
+        try:
+            for v in (0, 2, 16, 32, 48, 63, 64, 96, 127, 140, 153, 0):
+                for las in self.selected:
+                    las.draw(v)
+                print("  CH16 = %d" % v)
+                time.sleep(0.9)
+        finally:
+            for las in self.lasers:
+                las.draw(0)
+                las.on(False)
+        a = _ask("Did 2-63 reveal the pattern GRADUALLY (partial drawing)? "
+                 "[y/n]", "n")[:1].lower()
+        self.tags["draw_verified"] = a == "y"
+        if a == "y":
+            lo = _clampi(_ask("lowest byte that visibly draws", "2"), 0, 255)
+            hi = _clampi(_ask("highest manual-draw byte", "63"), lo, 255)
+            self.tags["draw_manual_lo"] = lo
+            self.tags["draw_manual_hi"] = hi
+            print("tagged draw band %d-%d, verified." % (lo, hi))
+        else:
+            print("draw NOT verified - the write-on arrival (M6) stays on "
+                  "the manual's 2-63 guess and reads as a plain pop if the "
+                  "clone ignores it.")
+
+    def yflip_test(self) -> None:
+        """CH12 horizontal-flip cleanliness (M11 jump cut): the flip must be
+        an instant mirror with NO intermediate frames."""
+        if not self._need_armed():
+            return
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern("edge", 0.20)
+            las.size(0.5)
+            las.rotate_angle(0.10)
+            las.pos(0.35, 0.70)
+            las.on(True)
+        try:
+            print("Flipping CH12 six times - watch for tearing/travel:")
+            for k in range(6):
+                for las in self.selected:
+                    las.yflip(1.0 if k % 2 == 0 else 0.0)
+                time.sleep(0.7)
+        finally:
+            for las in self.lasers:
+                las.yflip(0.0)
+                las.on(False)
+        a = _ask("Was every flip an INSTANT clean mirror? [y/n]", "n")
+        self.tags["yflip_clean"] = a[:1].lower() == "y"
+        print("tagged yflip_clean = %r" % self.tags["yflip_clean"])
+
+    def whip_test(self) -> None:
+        """M2 beam whip smoothness: CH13 eased across the travel in ~1 beat
+        at 40 fps (~5 bytes/frame). If the eye catches stair-stepping, RB's
+        fallback is to halve the travel to 0.30-0.70."""
+        if not self._need_armed():
+            return
+        lo = float(self.tags.get("whip_x_lo", 0.15))
+        hi = float(self.tags.get("whip_x_hi", 0.85))
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern("edge", 0.20)
+            las.size(0.45)
+            las.pos(lo, 0.70)
+            las.on(True)
+        try:
+            while True:
+                print("whipping %.2f -> %.2f over one beat (0.48 s), 4 reps"
+                      % (lo, hi))
+                for _rep in range(4):
+                    steps = 19                     # ~40 fps over one beat
+                    for i in range(steps + 1):
+                        t = i / steps
+                        e = t * t * (3.0 - 2.0 * t)
+                        for las in self.selected:
+                            las.pos(lo + (hi - lo) * e, 0.70)
+                        time.sleep(0.48 / steps)
+                    time.sleep(0.4)
+                    for las in self.selected:
+                        las.pos(lo, 0.70)
+                    time.sleep(0.3)
+                a = _ask("Smooth sweep, no visible stair-step? [y/n/retry]",
+                         "retry")[:1].lower()
+                if a == "y":
+                    break
+                if a == "n":
+                    if (lo, hi) != (0.30, 0.70):
+                        lo, hi = 0.30, 0.70
+                        print("halving the travel to 0.30-0.70 (RB fallback) "
+                              "- watch again.")
+                        continue
+                    print("still stepping at the halved travel - keeping "
+                          "0.30-0.70; the whip stays legal, just shorter.")
+                    break
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        self.tags["whip_x_lo"], self.tags["whip_x_hi"] = lo, hi
+        print("tagged whip travel %.2f-%.2f" % (lo, hi))
+
+    def extent_test(self) -> None:
+        """ROTATION EXTENT TEST (RB bench list c): how far does a rotated
+        pattern reach BELOW its CH14 centre? For each rotation x size you
+        walk the centre DOWN until the lowest lit point sits exactly at the
+        safe-band floor you marked in ycal; the half-span is centre-height /
+        size, in Y-band units. Produces the LASER_EXTENT_RULE rows. Opens
+        the bands (cal_unlocked) because you cannot measure a ceiling you
+        cannot exceed — output may reach below the show's floor, so clear
+        the room exactly as for ycal."""
+        if not self._need_armed():
+            return
+        ylo = _clampi(getattr(cfg, "LASER_Y_MIN", 70), 0, 127)
+        yhi = _clampi(getattr(cfg, "LASER_Y_MAX", 127), 0, 127)
+        if yhi <= ylo:
+            print("LASER_Y_MIN/MAX degenerate - run ycal first.")
+            return
+        print("This opens the safe bands (like ycal) so oversize rotated")
+        print("patterns can be commanded. The LOWEST LIT POINT may sweep")
+        print("below the show floor while you measure.")
+        if _ask("Room CLEAR downrange, beams on a wall? type YES",
+                "no") != "YES":
+            print("aborted (safe default).")
+            return
+        span = float(yhi - ylo)
+        invert = bool(getattr(cfg, "LASER_Y_INVERT", False))
+        cases = [(0.25, 0.35), (0.25, 0.60), (0.25, 1.00),
+                 (0.50, 0.35), (0.50, 0.60), (0.50, 1.00)]
+        meas: dict = {}
+        for las in self.lasers:
+            las.cal_unlocked = True
+        try:
+            for angle01, size in cases:
+                dev = min(angle01 * 2.0, 2.0 - angle01 * 2.0) \
+                    if angle01 <= 1.0 else 1.0
+                for las in self.selected:
+                    las.reset_defaults()
+                    las.color(FIXED_COLORS["green"], 0)
+                    las.pattern("geo", 0.03)       # the LINE - worst case
+                    las.size(size)
+                    las.rotate_angle(angle01)
+                    las.on(True)
+                cur = yhi if not invert else ylo   # start at the TOP
+                self._set_y_raw_sel(cur)
+                print("")
+                print("angle %.2f (dev %.2f) size %.2f: walk the CENTRE down"
+                      % (angle01, dev, size))
+                print("until the LOWEST lit point touches the ycal floor.")
+                print("  +n/-n nudge  =v jump  mark  skip  abort")
+                res = None
+                while True:
+                    c = _ask("extent (CH14=%d) [+n|-n|=v|mark|skip|abort]"
+                             % cur, "skip").lower()
+                    if c in ("abort", "a"):
+                        print("extent aborted - keeping what was measured.")
+                        return self._extent_finish(meas)
+                    if c in ("skip", "s", ""):
+                        break
+                    if c in ("mark", "m"):
+                        res = cur
+                        break
+                    if c.startswith("="):
+                        cur = _clampi(c[1:], 0, 127)
+                    elif c.startswith("+") or c.startswith("-"):
+                        step = _clampi(c[1:], 1, 127) if len(c) > 1 else 4
+                        cur = max(0, min(127, cur + (step if c[0] == "+"
+                                                     else -step)))
+                    else:
+                        continue
+                    self._set_y_raw_sel(cur)
+                if res is None:
+                    continue
+                yn = (res - ylo) / span
+                if invert:
+                    yn = 1.0 - yn
+                hs = max(0.0, yn) / size           # centre height / size
+                meas.setdefault(round(dev, 2), []).append(hs)
+                print("  -> half-span %.3f of the band at dev %.2f"
+                      % (hs, dev))
+        finally:
+            for las in self.lasers:
+                las.on(False)
+                las.cal_unlocked = False
+                las.reset_defaults()
+            print("extent test finished - bands re-locked, lasers dark.")
+        self._extent_finish(meas)
+
+    def _set_y_raw_sel(self, v: int) -> None:
+        for las in self.selected:
+            las.set_y_raw(v)
+        time.sleep(0.15)
+
+    def _extent_finish(self, meas: dict) -> None:
+        if not meas:
+            print("no extent rows measured.")
+            return
+        rows = [(0.15, 0.05)]                      # near-horizontal keeps the
+        hs45 = max(meas.get(0.5, [0.0]))           # thin-line default
+        hs90 = max(meas.get(1.0, meas.get(0.99, [0.0])))
+        if hs45 > 0.0:
+            rows.append((0.65, round(hs45 * 1.1, 3)))   # +10% margin
+        if hs90 > 0.0:
+            rows.append((1.01, round(hs90 * 1.1, 3)))
+        self.extent_rows = rows
+        print("measured extent rows (with 10%% margin): %r" % (rows,))
+        print("run 'tags' for the config paste block.")
+
+    def print_tags(self) -> None:
+        """The paste block: LASER_PATTERN_TAGS (+ LASER_EXTENT_RULE when the
+        extent session ran). Paste over the TEAM C block in config.py."""
+        print("=" * 60)
+        print("# paste into config.py (TEAM C - LASER MOMENTS block):")
+        print("LASER_PATTERN_TAGS = {")
+        for k in sorted(self.tags, key=str):
+            print("    %r: %r," % (k, self.tags[k]))
+        print("}")
+        if self.extent_rows:
+            print("LASER_EXTENT_RULE = [")
+            for dev_hi, hs in self.extent_rows:
+                print("    (%.2f, %.3f)," % (dev_hi, hs))
+            print("]")
+        else:
+            print("# LASER_EXTENT_RULE: not measured this session - the")
+            print("# conservative table in config.py stays in force.")
+        print("=" * 60)
 
     # ── Guided DMX-loss behaviour test ────────────────────────────────
     def loss_test(self) -> None:

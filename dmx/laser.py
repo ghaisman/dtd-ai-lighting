@@ -43,8 +43,40 @@ The right-hand unit is patched mirror=True: X position and rotation direction
 invert inside the fixture, so a cue writes ONE set of values and the room reads
 symmetric for free.
 
+v4 (CHOREOGRAPHY.md section 8.5; docs/research/RB-laser) adds the LASER
+MOMENTS on top of the v2 statement grammar, which stays the DEFAULT:
+
+  * the EXTENT RULE — a structural size-ceiling-vs-rotation clamp (the CH14
+    band constrains the pattern CENTER, not its extents; a large pattern
+    rotated toward vertical dips below the calibrated floor). Enforced in
+    every setter path AND re-asserted at blit, table in config
+    (LASER_EXTENT_RULE, conservative until the bench extent session lands).
+  * M1 sheet lift (BuildSpin, ceremony >= 2 + conf gate, rides bars_to_drop,
+    aborts by easing y back over one bar — never a snap); M2 beam whip (the
+    room's only sub-second position gesture — one eased pos() sweep over one
+    beat, licensed ONLY while the movers are held: ONE FAST VOICE, read off
+    ctx.heads snap flags, which the DMXShow frame order makes visible to the
+    cue); M3 scissor hero (continuous rotation <= 0.15 licensed for ONE peak
+    phrase in four — section 4's ban is amended exactly that far); M4 triple
+    pop (bars 2 and 1 downbeats, billed through _strobe_grant); M5 cone bloom
+    (the dubstep/dnb sustain voice, replacing the flat fan; size law
+    unchanged); M6 write-on arrivals (CH16 manual band after every 2nd dark
+    gap); M7 cross slam + cone burst (the drop variant ring, keyed on
+    drop_count, LICENSED only when frame.drop_arc is non-empty — drop_arc ''
+    renders byte-identical to v3); M8 converge/diverge sky sweep (groove
+    motion floor); M9 beam stairs (fill bars only); M10 dueling pillars
+    (<= 1/night novelty budget); M11 yflip jump cuts.
+  * the COORDINATION LAW: lasers SUPPORT by default; they LEAD in exactly the
+    four LEAD_SLOTS (sheet lift, scissor hero, pillars, wub sustain); fast
+    gestures + hero leads are metered by the module DUTY ledger against
+    LASER_SUPPORT_DUTY_MAX of the night. Heroes enter AND exit through the
+    1-beat dark gap.
+
 Config keys from the wave-2 block are read through getattr defaults, so this
-module imports cleanly before that block exists.
+module imports cleanly before that block exists. Every v4 field (drop_arc,
+drop_block, drop_fill, drop_escalation, timeline_conf) is read through
+_frame() defaults too: a ShowFrame that predates them renders the v2/v3 show
+bit-for-bit.
 """
 from __future__ import annotations
 
@@ -172,6 +204,183 @@ def _xflip_band(unlocked: bool = False) -> tuple[int, int]:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# EXTENT RULE (CHOREOGRAPHY 8.5 / RB risks) — size ceiling vs rotation
+# ══════════════════════════════════════════════════════════════════════
+# The CH14 clamp holds the pattern CENTER inside the calibrated band, but a
+# large pattern rotated toward vertical extends BELOW its center by roughly
+# half its projected height — under the floor the bench session marked, with
+# CH14 perfectly in band. The v2 cues never rotated tall patterns, so the gap
+# was latent; the v4 moments (pillars, scissor, cone) make it live.
+#
+# Two regimes, both structural (every setter path AND blit):
+#
+#   * VERIFIED / TAGGED patterns (the five field-verified fan/flat/dot
+#     selects — RB finding b — plus anything the bench extent session tags in
+#     LASER_PATTERN_TAGS) obey the proportional table:
+#         y_norm - half_span(dev) * size_norm >= 0   (the band floor)
+#     with half_span rows from config LASER_EXTENT_RULE (dev = deviation from
+#     horizontal, 0 flat .. 1 vertical; a continuous spin is worst-case 1.0 —
+#     it passes vertical every half turn).
+#   * UNMEASURED patterns — every other select on this clone wheel — plus the
+#     LINE (hazardous BY GEOMETRY, whatever the wheel says) take RB's interim
+#     normative caps when rotated past the parked tolerance: size <= 0.35 AND
+#     the pattern is RAISED to y >= 0.55 of the band. Raising is the safe
+#     direction, so the fixture does it rather than refusing the frame.
+#
+# size() records the AUTHORED size and every geometry setter recomputes the
+# cap from it, so setter ORDER can only refine the cap, never latch a stale
+# one; blit() re-derives the whole rule from the output bytes so a raw ch[]
+# poke cannot escape it. The cap never crushes a lit pattern below
+# LASER_EXTENT_MIN_SIZE: a zero-scan dot concentrates power (the "hot beam"
+# the annex bans), so a tiny pattern is the safe floor, not zero.
+_EXTENT_FALLBACK = ((0.15, 0.05), (0.35, 0.25), (0.65, 0.40), (1.01, 0.50))
+_EXTENT_DEV_TOL = 0.12           # parked-angle slack (sky_fan parks at 0.06)
+_EXTENT_INTERIM_SIZE = 0.35      # RB risks: unmeasured rotated statements
+_EXTENT_INTERIM_MIN_Y = 0.55     #   cap at size 0.35 with y >= 0.55
+# Field-verified pattern selects (CH5 bytes), rendered on these units by the
+# v2 cues: geo 0.03 line (7), geo 0.50 (127), geo 0.62 fan (158),
+# edge 0.20 fan (51), dots 0.20 field (51). The LINE is the geometry the
+# extent gap is ABOUT, so it is never fan-exempt.
+_EXTENT_FANLIKE = {"geo": (127, 158), "edge": (51,), "dots": (51,)}
+_EXTENT_LINES = {"geo": (7,)}
+
+
+def _extent_table() -> tuple:
+    """The (dev_hi, half_span) rows, validated: half_span clamped into
+    [0.02, 2.0] so a config typo can weaken the table but never delete it."""
+    rows = _cfg("LASER_EXTENT_RULE", None) or _EXTENT_FALLBACK
+    out = []
+    try:
+        for row in rows:
+            dev_hi = max(0.0, min(1.01, float(row[0])))
+            hs = max(0.02, min(2.0, float(row[1])))
+            out.append((dev_hi, hs))
+    except (TypeError, ValueError, IndexError):
+        out = []
+    out.sort()
+    return tuple(out) if out else _EXTENT_FALLBACK
+
+
+def _rotate_dev(raw) -> float:
+    """Worst-case deviation-from-horizontal (0..1) for a CH10 byte. The
+    0-127 angle band spans 0..180 deg (RB: 0.25 ~= 45 deg); either spin band
+    is worst-case 1.0 because the pattern passes vertical every half turn."""
+    raw = _clampi(raw, 0, 255)
+    if raw >= 128:
+        return 1.0
+    off = ((raw / 127.0) * 180.0) % 180.0
+    return min(off, 180.0 - off) / 90.0
+
+
+def _extent_half_span(dev: float) -> float:
+    for dev_hi, hs in _extent_table():
+        if dev <= dev_hi:
+            return hs
+    return _extent_table()[-1][1]
+
+
+def _group_name(group_byte: int) -> str:
+    b = _clampi(group_byte, 0, 255)
+    if b <= 63:
+        return "geo"
+    if b <= 127:
+        return "edge"
+    if b <= 191:
+        return "dots"
+    return "anim"
+
+
+def _extent_tag_safe(grp: str, sel: int) -> bool:
+    """A bench tag in LASER_PATTERN_TAGS may promote a select from the
+    interim caps to the proportional table (same key/word grammar the sim
+    reads): keys sel / (grp, sel) / 'grp:sel' / 'sel', value carrying
+    flat/fan/dot/safe/measured/ok. The tag routes to the TABLE — it never
+    turns the rule off entirely."""
+    tags = _cfg("LASER_PATTERN_TAGS", None)
+    if not isinstance(tags, dict):
+        return False
+    for key in (sel, (grp, sel), "%s:%d" % (grp, sel), str(sel)):
+        try:
+            v = tags.get(key)
+        except TypeError:
+            v = None
+        if not v:
+            continue
+        if isinstance(v, dict):
+            v = v.get("extent", v.get("tag", v.get("shape", "")))
+        s = str(v).lower()
+        if any(w in s for w in ("flat", "fan", "dot", "safe", "measured",
+                                "ok")):
+            return True
+    return False
+
+
+def _extent_interim(group_byte: int, sel_byte: int) -> bool:
+    """True when this pattern takes RB's interim caps: the LINE always
+    (unless bench-tagged), any anim-group byte, and every select not within
+    +-3 of a field-verified fan/flat/dot byte or a bench tag."""
+    grp = _group_name(group_byte)
+    sel = _clampi(sel_byte, 0, 255)
+    if _extent_tag_safe(grp, sel):
+        return False
+    if grp == "anim":
+        return True
+    if any(abs(sel - v) <= 3 for v in _EXTENT_LINES.get(grp, ())):
+        return True
+    return not any(abs(sel - v) <= 3 for v in _EXTENT_FANLIKE.get(grp, ()))
+
+
+def extent_size_cap(rotate_raw: int, y_raw: int, band: tuple,
+                    invert: bool) -> int:
+    """CH8 SIZE-byte ceiling from the proportional table (verified/tagged
+    patterns). 255 means 'no cap'. y_raw is read against `band` with
+    LASER_Y_INVERT applied, so 0.0 always means the calibrated FLOOR."""
+    lo, hi = int(band[0]), int(band[1])
+    span = max(1, hi - lo)
+    yn = (_clampi(y_raw, lo, hi) - lo) / float(span)
+    if invert:
+        yn = 1.0 - yn
+    hs = _extent_half_span(_rotate_dev(rotate_raw))
+    cap = yn / hs if hs > 0.0 else 1.0
+    if cap >= 1.0:
+        return 255
+    floor_norm = min(0.2, _clip01(_cfg("LASER_EXTENT_MIN_SIZE", 0.08)))
+    return max(int(floor_norm * 255), int(cap * 255))
+
+
+def _extent_y_min_raw(band: tuple, invert: bool) -> int:
+    """The RAW CH14 value that puts the pattern at the interim y floor
+    (0.55 of the band, in UP-normalized terms)."""
+    lo, hi = int(band[0]), int(band[1])
+    span = hi - lo
+    if invert:                    # up = LOW bytes: b <= hi - 0.55*span
+        return int(math.floor(hi - _EXTENT_INTERIM_MIN_Y * span))
+    return int(math.ceil(lo + _EXTENT_INTERIM_MIN_Y * span))
+
+
+def extent_apply(rotate_raw: int, group_byte: int, sel_byte: int,
+                 size_byte: int, y_raw: int, band: tuple,
+                 invert: bool) -> tuple:
+    """The whole rule on raw bytes: returns (size_byte, y_raw) after it.
+    Parked-flat patterns (dev <= tolerance, no spin) pass untouched — a
+    horizontal statement cannot dip below its own center."""
+    rot = _clampi(rotate_raw, 0, 255)
+    dev = _rotate_dev(rot)
+    if dev <= _EXTENT_DEV_TOL and rot < 128:
+        return size_byte, y_raw
+    if _extent_interim(group_byte, sel_byte):
+        size_byte = min(size_byte, int(_EXTENT_INTERIM_SIZE * 255))
+        y_floor = _extent_y_min_raw(band, invert)
+        if invert:
+            y_raw = min(y_raw, y_floor)
+        else:
+            y_raw = max(y_raw, y_floor)
+        return size_byte, y_raw
+    cap = extent_size_cap(rot, y_raw, band, invert)
+    return min(size_byte, cap), y_raw
+
+
+# ══════════════════════════════════════════════════════════════════════
 # Fixture
 # ══════════════════════════════════════════════════════════════════════
 @dataclass
@@ -187,6 +396,11 @@ class ZQ03251Laser:
     cal_unlocked: bool = False    # laser_test.py ONLY — opens the safe bands to
                                   # the hardware manual range so they can be
                                   # measured. Show code must never set this.
+    # The AUTHORED pattern size (0..1) behind the extent rule: geometry
+    # setters recompute CH8 from this, so a cap applied early in a frame
+    # relaxes again once pos() raises the pattern — setter order cannot
+    # latch a stale clamp.
+    _size_req: float = field(default=0.0, repr=False)
 
     # ── Channel indices (0-based within this fixture) ─────────────────
     SWITCH, COLOR, FLOW, GROUP = 0, 1, 2, 3
@@ -208,6 +422,28 @@ class ZQ03251Laser:
         the cue renders, exactly like MovingHead.reset_defaults()."""
         for i in range(len(self.ch)):
             self.ch[i] = 0
+        self._size_req = 0.0
+
+    def _apply_extent(self) -> None:
+        """The EXTENT RULE, setter side (CHOREOGRAPHY 8.5): CH8 recomputed
+        from the AUTHORED size against the current rotation + pattern +
+        height (and, for unmeasured rotated patterns, CH14 raised to the
+        interim floor). Called from every setter that moves any of its
+        inputs; blit() re-asserts the same rule on the way out so raw pokes
+        cannot escape either."""
+        if self.cal_unlocked:
+            # Bench escape hatch, same doctrine as the Y band: laser_test's
+            # 'extent' session must be able to COMMAND the geometry the rule
+            # forbids, or the rule's table can never be measured. Show code
+            # never sets cal_unlocked.
+            self.ch[self.SIZE] = int(_clip01(self._size_req) * 255)
+            return
+        size_b, y_b = extent_apply(
+            self.ch[self.ROTATE], self.ch[self.GROUP], self.ch[self.PATTERN],
+            int(_clip01(self._size_req) * 255), self.ch[self.POS_Y],
+            _y_band(self.cal_unlocked), bool(_cfg("LASER_Y_INVERT", False)))
+        self.ch[self.SIZE] = size_b
+        self.ch[self.POS_Y] = y_b
 
     def set_gate(self, armed: bool, blackout: bool = False,
                  master: float = 1.0) -> None:
@@ -278,14 +514,20 @@ class ZQ03251Laser:
 
     def pattern(self, group: str, sel: float) -> None:
         """CH4 graphics group (geo|edge|dots|anim1|anim2, written at the band
-        centre) + CH5 pattern select as 0..1 across that group."""
+        centre) + CH5 pattern select as 0..1 across that group. The extent
+        rule re-applies: the pattern identity decides which regime (verified
+        table vs the interim caps) the current rotation falls under."""
         lo, hi = GROUP_BANDS.get(str(group).lower(), GROUP_BANDS["geo"])
         self.ch[self.GROUP] = (lo + hi) // 2
         self.ch[self.PATTERN] = int(_clip01(sel) * 255)
+        self._apply_extent()
 
     def size(self, v: float) -> None:
-        """CH8 manual pattern size 0..1 (not a speed field — no cap needed)."""
-        self.ch[self.SIZE] = int(_clip01(v) * 255)
+        """CH8 manual pattern size 0..1 (not a speed field — no speed cap;
+        the EXTENT RULE may lower the written byte against the current
+        rotation + height, and re-relaxes if a later pos() lifts the pattern)."""
+        self._size_req = _clip01(v)
+        self._apply_extent()
 
     def dynamics(self, sel: int = 0, speed: float = 0.0) -> None:
         """CH6 built-in dynamic (0-1 = none) + CH7 its speed, speed-capped."""
@@ -300,6 +542,7 @@ class ZQ03251Laser:
         if self.mirror:
             raw = 127 - raw
         self.ch[self.ROTATE] = raw
+        self._apply_extent()
 
     def rotate_speed(self, v: float, ccw: bool = False) -> None:
         """Continuous spin, 0..1 into CH10's CW (128-191) / CCW (192-255) bands,
@@ -308,6 +551,7 @@ class ZQ03251Laser:
         v = _clip01(v)
         if v <= 0.0:
             self.ch[self.ROTATE] = 0
+            self._apply_extent()
             return
         if self.mirror:
             ccw = not ccw
@@ -315,6 +559,7 @@ class ZQ03251Laser:
         # cap to the OFFSET so the cap can never change direction (see there).
         base = 192 if ccw else 128
         self.ch[self.ROTATE] = _cap_rotate(base + int(v * 63))
+        self._apply_extent()
 
     def xflip(self, v: float) -> None:
         """CH11 flip POSITION only, 0..1 across the allowed band. This channel
@@ -338,6 +583,7 @@ class ZQ03251Laser:
             xr = 127 - xr
         self.ch[self.POS_X] = xr
         self.ch[self.POS_Y] = self._y_raw(y)
+        self._apply_extent()
 
     def _y_raw(self, y: float) -> int:
         y = _clip01(y)
@@ -351,6 +597,7 @@ class ZQ03251Laser:
         (laser_test.py opens it via cal_unlocked to FIND the band)."""
         lo, hi = _y_band(self.cal_unlocked)
         self.ch[self.POS_Y] = _clampi(v, lo, hi)
+        self._apply_extent()
 
     def wave(self, v: float) -> None:
         """CH15 X wave: 0 = none, else the amplitude+speed gears, speed-capped."""
@@ -390,6 +637,15 @@ class ZQ03251Laser:
                 out[i] = _cap_rotate(out[i])
             elif out[i] > cap:
                 out[i] = cap
+        # EXTENT RULE, wire side (CHOREOGRAPHY 8.5): re-derived from the
+        # clamped output bytes, so a raw ch[] poke that skipped the setters
+        # still cannot put a rotated pattern's lowest extent under the floor.
+        # cal_unlocked is the bench's measuring hatch, exactly like the band.
+        if not self.cal_unlocked:
+            out[self.SIZE], out[self.POS_Y] = extent_apply(
+                out[self.ROTATE], out[self.GROUP], out[self.PATTERN],
+                out[self.SIZE], out[self.POS_Y], (ylo, yhi),
+                bool(_cfg("LASER_Y_INVERT", False)))
         start = self.addr - 1
         end = min(start + len(out), len(buf))     # a bad patch address must not
         if start < 0 or end <= start:             # grow the universe buffer and
@@ -465,6 +721,210 @@ def _knobs(name: str) -> dict:
 
 def _ctx_knobs(ctx) -> dict:
     return _knobs(str(_frame(ctx, "profile", "default") or "default"))
+
+
+def _iframe(ctx, attr: str, default: int) -> int:
+    """Integer ShowFrame field without the `or` trap (0 is a real value)."""
+    try:
+        return int(_frame(ctx, attr, default))
+    except (TypeError, ValueError):
+        return default
+
+
+# ── Bench pattern tags (config LASER_PATTERN_TAGS; laser_test.py refines) ──
+def _tag(name: str, default):
+    tags = _cfg("LASER_PATTERN_TAGS", None)
+    if isinstance(tags, dict) and name in tags:
+        return tags[name]
+    return default
+
+
+def _tag_f(name: str, default: float) -> float:
+    try:
+        return float(_tag(name, default))
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def _circle_sel() -> float:
+    """CH5 select (0..1 in the geo group) for the circle/cone pattern —
+    a clone-wheel BENCH UNKNOWN; the guess ships, the bench 'circle'
+    command replaces it. Wrong is ugly, never unsafe (still a geo select)."""
+    return _clip01(_tag_f("circle_sel", 0.28))
+
+
+# ══════════════════════════════════════════════════════════════════════
+# Coordination law (CHOREOGRAPHY 8.5 / RB): support by default, lead in
+# exactly four places, one fast voice, duty + novelty budgets
+# ══════════════════════════════════════════════════════════════════════
+# The ONLY four places the lasers may LEAD; everything else supports.
+LEAD_SLOTS = ("sheet_lift", "scissor_hero", "pillars", "wub_sustain")
+
+
+class _LaserDuty:
+    """The night's coordination-law ledger. Cues MARK (a fast gesture, a lead
+    slot) during render; render_cue() COMMITS one frame's marks with the
+    frame's dt, so metering rides the one chokepoint DMXShow already uses.
+    Module-level on purpose: the night is one night however many cue
+    instances render it. Enforcement is at gesture LAUNCH (allow_gesture) and
+    hero activation (novelty_ok/spend) — never mid-gesture, so nothing is
+    ever cut halfway, and a neutral frame is billed nothing. The v2/v3 cues
+    mark nothing, so with no v4 gesture running this ledger observes and
+    changes nothing."""
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self.t0 = -1.0
+        self.last = -1.0
+        self.lit_s = 0.0            # any-emission seconds (observability)
+        self.gesture_s = 0.0        # whips / stairs / pops
+        self.lead_s = 0.0           # hero-lead seconds
+        self.leads_seen: set = set()
+        self.events: dict = {}      # novelty budgets: name -> [t, ...]
+        self._gesture = False
+        self._lead = ""
+
+    # ── marks (cues, during render) ───────────────────────────────────
+    def mark_gesture(self) -> None:
+        self._gesture = True
+
+    def mark_lead(self, name: str) -> None:
+        self._lead = str(name)
+        if self._lead:
+            self.leads_seen.add(self._lead)
+
+    # ── commit (render_cue, once per frame) ───────────────────────────
+    def commit(self, now: float, dt: float, lit: bool) -> None:
+        if self.t0 < 0.0 or now < self.t0:
+            self.t0 = now
+        self.last = max(self.last, now)
+        if lit:
+            self.lit_s += dt
+        if self._gesture:
+            self.gesture_s += dt
+        if self._lead:
+            self.lead_s += dt
+        self._gesture, self._lead = False, ""
+
+    # ── the limiter ───────────────────────────────────────────────────
+    def elapsed(self) -> float:
+        return max(0.0, self.last - self.t0)
+
+    def gesture_duty(self) -> float:
+        el = self.elapsed()
+        return (self.gesture_s + self.lead_s) / el if el > 0.0 else 0.0
+
+    def allow_gesture(self, now: float) -> bool:
+        """May a NEW fast gesture start now? <= LASER_SUPPORT_DUTY_MAX of the
+        elapsed night; the first two minutes are grace (nothing to meter)."""
+        try:
+            cap = float(_cfg("LASER_SUPPORT_DUTY_MAX", 0.30))
+        except (TypeError, ValueError):
+            cap = 0.30
+        if self.elapsed() < 120.0:
+            return True
+        return self.gesture_duty() <= cap
+
+    def novelty_ok(self, name: str, now: float, limit: int,
+                   window_s: float) -> bool:
+        ts = [t for t in self.events.get(name, ())
+              if 0.0 <= now - t < float(window_s)]
+        self.events[name] = ts
+        return len(ts) < int(limit)
+
+    def spend(self, name: str, now: float) -> None:
+        self.events.setdefault(name, []).append(float(now))
+
+    def last_event(self, name: str):
+        ts = self.events.get(name)
+        return ts[-1] if ts else None
+
+
+DUTY = _LaserDuty()
+
+
+# One-fast-voice watcher: last commanded pose per head, so a LICENSED fast
+# lit mover move (a peak/impact rake — no snap flag, just speed) also counts
+# as "the movers are talking". Keyed on id(head); heads are long-lived in
+# DMXShow, and stale test probes are pruned by age.
+_MOVER_WATCH: dict = {}
+_MOVER_FAST_ARC_PER_S = 0.55     # above the groove tier = a fast voice
+
+
+def _head_pt_arc(h):
+    """(pan, tilt) in calibrated-arc fractions for either fixture model —
+    or the duck-typed floats a test double carries. None = unreadable."""
+    try:
+        ch = getattr(h, "ch", None)
+        if isinstance(ch, list) and hasattr(h, "_read16") \
+                and hasattr(h, "_pan_ch"):
+            pspan = max(1e-6, abs(float(_cfg("MH_PAN_MAX", 1.0))
+                                  - float(_cfg("MH_PAN_MIN", 0.0)))) * 65535.0
+            tspan = max(1e-6, abs(float(_cfg("MH_TILT_MAX", 1.0))
+                                  - float(_cfg("MH_TILT_MIN", 0.0)))) * 65535.0
+            return (h._read16(h._pan_ch()) / pspan,
+                    h._read16(h._tilt_ch()) / tspan)
+        if isinstance(ch, list) and hasattr(h, "PAN") and hasattr(h, "TILT") \
+                and isinstance(getattr(h, "PAN"), int):
+            pspan = max(1e-6, abs(float(_cfg("MID_PAN_MAX", 1.0))
+                                  - float(_cfg("MID_PAN_MIN", 0.0)))) * 255.0
+            tspan = max(1e-6, abs(float(_cfg("MID_TILT_MAX", 1.0))
+                                  - float(_cfg("MID_TILT_MIN", 0.0)))) * 255.0
+            return ch[h.PAN] / pspan, ch[h.TILT] / tspan
+        return float(getattr(h, "pan", 0.5)), float(getattr(h, "tilt", 0.5))
+    except Exception:  # noqa: BLE001 — a watcher must never fault a frame
+        return None
+
+
+def _head_dim01(h) -> float:
+    try:
+        ch = getattr(h, "ch", None)
+        if isinstance(ch, list) and hasattr(h, "DIMMER"):
+            return ch[h.DIMMER] / 255.0
+        return float(getattr(h, "dim", 0.0))
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _movers_held(ctx) -> bool:
+    """ONE FAST VOICE: True when the movers are NOT the fast voice right
+    now — no head snapped THIS frame (DMXShow renders the mover look before
+    the laser cue, and finalize() clears `snap` only after both, so the flag
+    is visible right here) and no LIT head is being commanded past the
+    groove-tier rate (a licensed 8.1 rake is exactly the fast voice a whip
+    must yield to, and it carries no snap flag). A laser-only context has no
+    heads and reads held."""
+    heads = getattr(ctx, "heads", None) or []
+    now = _now(ctx)
+    held = True
+    for h in heads:
+        if getattr(h, "snap", False):
+            held = False
+        pt = _head_pt_arc(h)
+        if pt is None:
+            continue
+        key = id(h)
+        prev = _MOVER_WATCH.get(key)
+        if prev is not None and prev[2] == now:
+            if prev[3]:
+                held = False
+            continue                       # same frame: reuse the verdict
+        fast = False
+        if prev is not None:
+            dt = now - prev[2]
+            if 1e-4 < dt <= 0.25:
+                rate = max(abs(pt[0] - prev[0]), abs(pt[1] - prev[1])) / dt
+                fast = rate > _MOVER_FAST_ARC_PER_S and _head_dim01(h) > 0.05
+        _MOVER_WATCH[key] = (pt[0], pt[1], now, fast)
+        if fast:
+            held = False
+    if len(_MOVER_WATCH) > 64:             # prune dead test probes
+        stale = [k for k, v in _MOVER_WATCH.items() if abs(now - v[2]) > 5.0]
+        for k in stale:
+            _MOVER_WATCH.pop(k, None)
+    return held
 
 
 def palette_laser(ctx) -> tuple[int, int]:
@@ -627,6 +1087,126 @@ class LaserCue:
         self._sb_grant_bar = _bar_index(ctx)
         return hz
 
+    # ── M2 BEAM WHIP (CHOREOGRAPHY 8.5) — the room's ONLY sub-second
+    # position gesture; the lasers own it because their galvos have no slew
+    # limit. One eased pos() sweep over exactly one beat, then one beat of
+    # darkness (the gap that makes the resumed statement an arrival). ──────
+    _whip_t0 = -1e9
+    _whip_phrase = -1
+    # M9 beam-stairs state (fills only; shared so beat_step and drop_burst
+    # step the same ladder math).
+    _stair_k = 0
+    _stair_t = -1e9
+    _stair_half = True
+    # M6 write-on arrival state.
+    _draw_until = -1e9
+    _stmt_n = 0
+    # M11 yflip jump-cut state.
+    _yf = False
+
+    def _whip_start(self, ctx) -> bool:
+        """Launch the whip IF the coordination law allows it right now:
+        ONE FAST VOICE (no mover snapped this frame), the duty budget has
+        room, and no whip is already in flight. Returns True on launch."""
+        now = _now(ctx)
+        if now - self._whip_t0 < 2.0 * _beat_s(ctx):
+            return False
+        if not _movers_held(ctx):
+            return False
+        if not DUTY.allow_gesture(now):
+            return False
+        self._whip_t0 = now
+        return True
+
+    def _whip_render(self, ctx) -> bool:
+        """Render the whip if one is in flight; True when it owned the frame.
+        Phase 1 (one beat): the eased CH13 sweep, mirrored so L/R whip toward
+        each other and cross at center on the half-beat. Phase 2 (one beat):
+        dark — the exit gap. A mover snap landing mid-sweep yields the frame
+        the ONE-FAST-VOICE way: the whip cuts straight to its dark beat."""
+        now = _now(ctx)
+        beat = _beat_s(ctx)
+        age = now - self._whip_t0
+        if not 0.0 <= age < 2.0 * beat:
+            return False
+        if age < beat and not _movers_held(ctx):
+            self._whip_t0 = now - beat          # jump to the dark phase
+            age = beat
+        DUTY.mark_gesture()
+        if age >= beat:
+            for las in _lasers(ctx):
+                las.on(False)
+            return True
+        t = age / beat
+        e = t * t * (3.0 - 2.0 * t)             # eased, felt not switched
+        lo = _clip01(_tag_f("whip_x_lo", 0.15))
+        hi = _clip01(_tag_f("whip_x_hi", 0.85))
+        color, _flow = palette_laser(ctx)
+        for las in _lasers(ctx):
+            las.color(color, 0)
+            las.pattern("edge", 0.20)
+            las.size(self._size_fx(0.45))
+            las.rotate_angle(0.06)
+            las.pos(lo + (hi - lo) * e, 0.70)
+            las.wave(0.0)
+            las.on(not self._ov_dark)
+        return True
+
+    def _stairs_render(self, ctx, now: float) -> None:
+        """M9 BEAM STAIRS — the honest chase approximation, fills only: the
+        whole fan JUMPS through 8 X positions over one bar (a step per
+        half-beat), mirror making L/R converge. Callers gate deployment
+        (fill bars, movers holding); this only renders the ladder."""
+        DUTY.mark_gesture()
+        beat = _beat_s(ctx)
+        if self.accent_due(now, getattr(ctx, "show", None), LASER_BEAT_LEAD_S):
+            self._stair_k += 1
+            self._stair_t = now
+            self._stair_half = False
+        elif not self._stair_half and now - self._stair_t >= 0.5 * beat:
+            self._stair_k += 1
+            self._stair_half = True
+        x = 0.2 + 0.6 * ((self._stair_k % 8) / 7.0)
+        color, _flow = palette_laser(ctx)
+        for las in _lasers(ctx):
+            las.color(color, 0)
+            las.pattern("edge", 0.20)
+            las.size(self._size_fx(0.45))
+            las.rotate_angle(0.06)
+            las.pos(x, 0.70)
+            las.wave(0.0)
+            las.on(not self._ov_dark)
+
+    def _writeon_arm(self, ctx, dark_until: float) -> None:
+        """M6 WRITE-ON: every SECOND statement change re-arrives by drawing
+        itself into the air (CH16 manual band over 2 beats) instead of
+        popping — alternating keeps it special. Call at the statement
+        change, alongside the 1-beat dark gap."""
+        self._stmt_n += 1
+        if self._stmt_n % 2 == 1:
+            self._draw_until = dark_until + 2.0 * _beat_s(ctx)
+        else:
+            self._draw_until = -1e9
+
+    def _draw_byte(self, ctx, now: float) -> int:
+        """Current CH16 byte for the write-on: eased through the manual band
+        (config-tagged, default 2-63), 0 (= full pattern) outside it."""
+        if now >= self._draw_until:
+            return 0
+        lo = _clampi(_tag("draw_manual_lo", 2), 0, 255)
+        hi = _clampi(_tag("draw_manual_hi", 63), lo, 255)
+        span = 2.0 * _beat_s(ctx)
+        t = _clip01(1.0 - (self._draw_until - now) / span)
+        e = t * t * (3.0 - 2.0 * t)
+        return lo + int(e * (hi - lo))
+
+    def _yflip_flip(self) -> None:
+        """M11 YFLIP JUMP CUT: instant L/R mirror of the held pattern — an
+        editorial cut costing zero motion and zero budget. Gated on the
+        bench tag so an unclean clone flip stays parked."""
+        if bool(_tag("yflip_clean", True)):
+            self._yf = not self._yf
+
     def render(self, ctx) -> None:
         raise NotImplementedError
 
@@ -756,6 +1336,8 @@ class AmbientLines(LaserCue):
         super().enter(ctx)
         self._stmt = 0
         self._dark_until = -1.0
+        self._stmt_n = 0
+        self._draw_until = -1e9
 
     def render(self, ctx):
         now = _now(ctx)
@@ -765,6 +1347,9 @@ class AmbientLines(LaserCue):
             # is what turns the re-light into an arrival (CHOREOGRAPHY 4).
             self._stmt = (self._stmt + 1) % len(self.SIZES)
             self._dark_until = now + _beat_s(ctx)
+            # M6: every 2nd re-light DRAWS itself in over 2 beats (CH16
+            # manual band) instead of popping — alternated so it stays special.
+            self._writeon_arm(ctx, self._dark_until)
         energy = _clip01(_frame(ctx, "energy", 0.35))
         color, flow = palette_laser(ctx)
         for las in _lasers(ctx):
@@ -776,6 +1361,7 @@ class AmbientLines(LaserCue):
             las.rotate_angle(0.0)
             las.pos(0.35, 0.60)                 # mirrored -> one line each side
             las.wave(0.08 + 0.07 * energy)      # 0.08-0.15: liquid sky
+            las.draw(self._draw_byte(ctx, now))
             las.on(now >= self._dark_until and not self._ov_dark)
 
 
@@ -794,6 +1380,8 @@ class SkyFan(LaserCue):
         super().enter(ctx)
         self._wide = False
         self._dark_until = -1.0
+        self._stmt_n = 0
+        self._draw_until = -1e9
 
     def render(self, ctx):
         now = _now(ctx)
@@ -802,6 +1390,7 @@ class SkyFan(LaserCue):
             # Phrase turnaround: 1-beat dark gap, re-light on the other preset.
             self._wide = not self._wide
             self._dark_until = now + _beat_s(ctx)
+            self._writeon_arm(ctx, self._dark_until)   # M6, every 2nd change
         energy = _clip01(_frame(ctx, "energy", 0.4))
         pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         color, flow = palette_laser(ctx)
@@ -816,6 +1405,7 @@ class SkyFan(LaserCue):
             las.rotate_angle(0.06)              # PARKED; mirror -> L/R oppose
             las.pos(0.5, 0.55 + 0.13 * pp)      # 0.55 -> 0.68 across 8 bars
             las.wave(0.0)
+            las.draw(self._draw_byte(ctx, now))
             las.on(now >= self._dark_until and not self._ov_dark)
 
 
@@ -831,6 +1421,8 @@ class BeatStep(LaserCue):
     _pop_t = -1e9
     _seen_bar = None
     _acc_n = 0                    # accents seen (halftime pop divider)
+    _bs_stairs_on = False         # M9 latch: stairs own the whole fill bar
+    _bs_gap_until = -1e9          # the base look's re-arrival gap after them
 
     def enter(self, ctx):
         super().enter(ctx)
@@ -838,9 +1430,70 @@ class BeatStep(LaserCue):
         self._pop_t = -1e9
         self._seen_bar = None      # adopted on the first render (the halftime
         self._acc_n = 0            # divider is only knowable with a frame)
+        self._whip_t0 = -1e9
+        self._whip_phrase = -1
+        self._yf = False
+        self._bs_stairs_on = False
+        self._bs_gap_until = -1e9
 
     def render(self, ctx):
+        self._overlay(ctx)
+        now = _now(ctx)
+        if self._whip_render(ctx):              # a whip in flight owns the frame
+            # The pop clock keeps ticking THROUGH the whip: the sweep is this
+            # beat's acknowledgment, but the accent chain (and the halftime
+            # divider's parity) must not skip the two beats the whip owns —
+            # the resumed look decays from the real beat, and the scheduled
+            # accent fires on every grid beat (test_sync holds this to 100%).
+            if self.accent_due(now, getattr(ctx, "show", None),
+                               LASER_BEAT_LEAD_S):
+                self._acc_n += 1
+                if (not bool(_ctx_knobs(ctx).get("halftime", False))
+                        or self._acc_n % 2 == 0):
+                    self._pop_t = now
+            return
+        # M11 YFLIP JUMP CUT: every 2 phrases the held pattern mirrors L/R —
+        # an instant editorial cut, zero motion, zero budget.
+        if self._phrase_edge(ctx) and self._seen_phrase % 2 == 0:
+            self._yflip_flip()
+        pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
+        ph = int(_frame(ctx, "phrase_count", 0))
+        peak = str(_frame(ctx, "look", "") or "") == "peak"
+        # M2 BEAM WHIP: the last beat of every 2nd peak phrase — ONLY while
+        # the movers are held (ONE FAST VOICE; _whip_start reads their snap
+        # flags off ctx.heads) and only inside the duty budget.
+        if (peak and ph % 2 == 1 and pp > 1.0 - 1.0 / 32.0
+                and ph != self._whip_phrase and self._whip_start(ctx)):
+            self._whip_phrase = ph
+            self._whip_render(ctx)
+            return
+        # M9 BEAM STAIRS: the fill bar before the turnaround of every 2nd
+        # phrase, halftime genres only ("double-time acknowledgment"),
+        # entered only while the movers hold. Ownership LATCHES for the
+        # bar: if the movers turn fast mid-fill, the stairs yield by going
+        # DARK — never by flipping the statement while lit (ONE FAST
+        # VOICE) — and the base look re-arrives through a 1-beat gap.
+        stairs_window = (peak and pp > 0.875 and ph % 2 == 0
+                         and bool(_ctx_knobs(ctx).get("halftime", False)))
+        if stairs_window:
+            if (not self._bs_stairs_on and _movers_held(ctx)
+                    and DUTY.allow_gesture(now)):
+                self._bs_stairs_on = True
+            if self._bs_stairs_on:
+                if _movers_held(ctx):
+                    self._stairs_render(ctx, now)
+                else:
+                    DUTY.mark_gesture()
+                    for las in _lasers(ctx):
+                        las.on(False)
+                return
+        elif self._bs_stairs_on:
+            self._bs_stairs_on = False
+            self._bs_gap_until = now + _beat_s(ctx)
         self._render(ctx, 1.0)
+        if now < self._bs_gap_until:
+            for las in _lasers(ctx):
+                las.on(False)
 
     def _render(self, ctx, gain: float) -> None:
         """gain lets drop_burst reuse this look while it decays with drop_env."""
@@ -890,6 +1543,7 @@ class BeatStep(LaserCue):
             las.rotate_angle(self._i / self.STEPS)
             las.pos(0.5, 0.55 + 0.25 * energy)
             las.wave(0.0)
+            las.yflip(1.0 if self._yf else 0.0)   # M11 (0 = the v2 byte)
             if g <= 0.05 or self._ov_dark:
                 las.on(False)
             elif pp > 0.875:
@@ -908,22 +1562,112 @@ class BuildSpin(LaserCue):
     band only. At the very top the room takes one breath — the gasp — and
     goes dark for the beat before the slam."""
     name, label = "build_spin", "Build Spin"
+    # M1 sheet-lift state (CHOREOGRAPHY 8.5 / RB rank 1).
+    _sheet_on = False
+    _sheet_abort = False
+    _sheet_y = 1.0
+    # M4 triple-pop state.
+    _pop_seen = -1
+    _pop_until = -1e9
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._sheet_on = False
+        self._sheet_abort = False
+        self._sheet_y = 1.0
+        self._pop_seen = -1
+        self._pop_until = -1e9
 
     def render(self, ctx):
+        now = _now(ctx)
         b = _clip01(_frame(ctx, "build_intensity", 0.0))
         pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
         color, _flow = palette_laser(ctx)
         self._overlay(ctx)
-        # CEREMONY LAYER STRIP (SONGBRAIN 5.3, R4 rank 1 at -8 bars): inside
-        # a full ceremony the laser is the SECOND layer stripped — one parked
-        # static statement, no spin ramp, no wave, while the movers and the
-        # ceiling carry the rise. The Director owns the gates; publishing
-        # nothing (bars_to_drop < 0) leaves this branch cold = v2.
         try:
             btd = float(_frame(ctx, "bars_to_drop", -1.0))
         except (TypeError, ValueError):
             btd = -1.0
-        strip = (int(_frame(ctx, "drop_ceremony", 0) or 0) >= 3
+        cer = _iframe(ctx, "drop_ceremony", 0)
+        try:
+            conf = float(_frame(ctx, "timeline_conf", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            conf = 0.0
+        beat = _beat_s(ctx)
+        bar_s = 4.0 * beat
+
+        # ── M4 TRIPLE POP (ceremony >= 1): at bars_to_drop 2 and 1, on the
+        # downbeat, a 0.5 s CH1 gate burst at 6 Hz on the held statement —
+        # the echo of the movers' dimmer blinks, on the same accent schedule
+        # (LASER_BEAT_LEAD_S), billed through _strobe_grant. SUPPORT, never
+        # a replacement. bars_to_drop < 0 (no timeline) leaves it cold.
+        if cer >= 1 and 0.0 < btd <= 2.05:
+            if (self.accent_due(now, getattr(ctx, "show", None),
+                                LASER_BEAT_LEAD_S)
+                    and _iframe(ctx, "beat_in_bar", 0) == 0):
+                barno = int(math.ceil(btd - 1e-9))
+                if barno in (1, 2) and barno != self._pop_seen:
+                    self._pop_seen = barno
+                    self._pop_until = now + 0.5
+        pop_hz = 0.0
+        if now < self._pop_until:
+            pop_hz = self._strobe_grant(ctx, 6.0)
+            if pop_hz > 0.0:
+                DUTY.mark_gesture()
+
+        # ── M1 SHEET LIFT (the signature v4 word, ceremony >= 2 + conf
+        # gate): ONE flat horizontal sheet over the room, DESCENDING as the
+        # build compresses — 8 bars at ceremony 2, 16 at ceremony 3, ridden
+        # directly off bars_to_drop. LASERS LEAD; RB prices it <= 2/hour.
+        # The abort is designed before the entrance: gates failing mid-sheet
+        # EASE y back to 1.0 over one bar, monotonic, never a snap; a
+        # bars_to_drop that was never trusted never engages it at all.
+        span = 16.0 if cer >= 3 else 8.0
+        sheet_ok = (cer >= 2 and 0.0 <= btd <= span
+                    and conf >= float(_cfg("LASER_SHEET_MIN_CONF", 0.75)))
+        if sheet_ok and not self._sheet_on and not self._sheet_abort:
+            per_hr = max(0, int(_cfg("LASER_SHEET_PER_HOUR", 2)))
+            if DUTY.novelty_ok("sheet_lift", now, per_hr, 3600.0):
+                DUTY.spend("sheet_lift", now)
+                self._sheet_on = True
+                self._sheet_y = 1.0
+        if self._sheet_on and not sheet_ok:
+            self._sheet_abort = True
+        if self._sheet_on and self._sheet_abort:
+            self._sheet_y = min(1.0, self._sheet_y + _dt(ctx) / bar_s)
+            if self._sheet_y >= 0.999:
+                self._sheet_on = False          # released — back to v2 below
+                self._sheet_abort = False
+        if self._sheet_on:
+            DUTY.mark_lead("sheet_lift")
+            if not self._sheet_abort:
+                p = _clip01((span - btd) / span)
+                p = p * p * (3.0 - 2.0 * p)     # eased descent 1.00 -> 0.25
+                target = 1.0 - 0.75 * p
+                if target < self._sheet_y:      # monotone down; rate-bounded
+                    self._sheet_y = max(target,
+                                        self._sheet_y - _dt(ctx) / bar_s)
+            for las in _lasers(ctx):
+                las.color(color, 0)             # palette fixed, no flow
+                las.pattern("geo", 0.03)        # the flat line — the sheet
+                las.size(self._size_fx(0.90))
+                las.rotate_angle(0.0)           # horizontal, by definition
+                las.pos(0.5, self._sheet_y)
+                las.wave(0.10)                  # liquid-sky shimmer
+                if pop_hz > 0.0:
+                    las.strobe(pop_hz, now)
+                else:
+                    las.on(not self._ov_dark)
+            return
+
+        # CEREMONY LAYER STRIP (SONGBRAIN 5.3, R4 rank 1 at -8 bars): inside
+        # a full ceremony the laser is the SECOND layer stripped — one parked
+        # static statement, no spin ramp, no wave, while the movers and the
+        # ceiling carry the rise. The Director owns the gates; publishing
+        # nothing (bars_to_drop < 0) leaves this branch cold = v2. Since v4
+        # this is the fallback for ceremonies the SHEET may not take (conf
+        # below the M1 gate, or the sheet budget spent).
+        strip = (cer >= 3
                  and 0.0 <= btd <= float(getattr(cfg, "CEREMONY_STRIP2_BARS",
                                                  8.0)))
         if strip:
@@ -934,7 +1678,10 @@ class BuildSpin(LaserCue):
                 las.rotate_angle(0.06)          # PARKED — stillness is a look
                 las.pos(0.5, 0.62)
                 las.wave(0.0)
-                las.on(not self._ov_dark)
+                if pop_hz > 0.0:
+                    las.strobe(pop_hz, now)
+                else:
+                    las.on(not self._ov_dark)
             return
         # The gasp: "dark on the FINAL beat before the drop" is not knowable —
         # the drop has not happened yet — so the proxy is: the build is
@@ -959,7 +1706,10 @@ class BuildSpin(LaserCue):
             # The wave joins in the final quarter of the build, growing from
             # nothing so its onset is felt rather than switched.
             las.wave(0.40 * (b - 0.75) / 0.25 if b > 0.75 else 0.0)
-            las.on(not gasp and not self._ov_dark)
+            if pop_hz > 0.0 and not gasp:       # M4 rides the held statement
+                las.strobe(pop_hz, now)
+            else:
+                las.on(not gasp and not self._ov_dark)
 
 
 class DropBurst(LaserCue):
@@ -983,6 +1733,13 @@ class DropBurst(LaserCue):
     _hit_t = -1e9
     _last_phase = "none"
     _wub_seen_t = -1e9            # last time frame.wub was live (see sustain)
+    # v4 drop-arc state (CHOREOGRAPHY 8.3/8.5). All of it is licensed by
+    # frame.drop_arc being non-empty; the frozen default '' renders the
+    # v2/v3 drop byte-identically.
+    _blk_seen = -1                # last drop_block (SWITCH arrival detector)
+    _blk_dark_until = -1e9
+    _bar_seen = None              # sustain bar turnarounds (whip schedule)
+    _stairs_on = False            # M9 latch: stairs own the whole fill bar
 
     def enter(self, ctx):
         super().enter(ctx)
@@ -991,6 +1748,38 @@ class DropBurst(LaserCue):
         self._hit_beat = int(_frame(ctx, "beat_count", 0))
         self._hit_t = -1e9
         self._last_phase = "none"
+        self._blk_seen = -1
+        self._blk_dark_until = -1e9
+        self._bar_seen = None
+        self._stairs_on = False
+        self._whip_t0 = -1e9
+        self._yf = False
+
+    @staticmethod
+    def _arc_letter(ctx) -> str:
+        """frame.drop_arc normalized to a letter: the Director publishes the
+        word ids (chase|strobe|canopy|wub|soft); plans and tests may say
+        A..E. '' = no arc = the v3 drop, byte-identical."""
+        s = str(_frame(ctx, "drop_arc", "") or "").strip().lower()
+        if not s:
+            return ""
+        words = {"chase": "a", "strobe": "b", "canopy": "c", "depth": "c",
+                 "wub": "d", "soft": "e"}
+        return words.get(s.split("_", 1)[0], s[:1])
+
+    def _variant(self, ctx) -> int:
+        """The DROP VARIANT RING (M7/M5): 0 = the v2 white wall, 1 = CROSS
+        SLAM (x 0.75 — both fans cross over the dancefloor, the laser analog
+        of the movers' crossing canopy), 2 = CONE BLOOM burst. Cycled per
+        drop_count within the song so repeated drops never replay; arc D
+        (WUB) always takes the cone. LICENSED only while the Director
+        publishes a drop arc: drop_arc '' is the v2 wall, byte-identical."""
+        arc = self._arc_letter(ctx)
+        if not arc:
+            return 0
+        if arc == "d":
+            return 2
+        return max(0, _iframe(ctx, "drop_count", 1) - 1) % 3
 
     def render(self, ctx):
         if getattr(self, "_step", None) is None:     # never entered — be safe
@@ -1002,11 +1791,20 @@ class DropBurst(LaserCue):
         self._overlay(ctx)
         k = _ctx_knobs(ctx)
         soft = bool(k.get("soft_drop", False))
-        if phase in ("hit", "burst") and self._last_phase not in ("hit", "burst"):
+        prev_phase = self._last_phase
+        if phase in ("hit", "burst") and prev_phase not in ("hit", "burst"):
             # The hit lands: remember WHEN in both authorities, so "the first
             # bar" survives a grid that stops being trusted mid-drop.
             self._hit_beat = int(_frame(ctx, "beat_count", 0))
             self._hit_t = now
+        if phase != prev_phase and "sustain" in (phase, prev_phase):
+            # ONE FAST VOICE (8.5): the plateau seam changes the laser's
+            # pattern statement (fan <-> cone <-> the tail's beat_step look)
+            # at the exact instant the movers re-pose for it. The statement
+            # change therefore happens behind a 1-beat CH1 gap — the channel
+            # STATE (pattern, size law) still updates on the seam frame, so
+            # the wub follower never skips a beat; only the emission waits.
+            self._blk_dark_until = now + _beat_s(ctx)
         self._last_phase = phase
         if phase in ("hit", "burst") and soft:
             # SOFT DROP (SONGBRAIN 5.3, house_melodic): an ambient statement
@@ -1025,12 +1823,17 @@ class DropBurst(LaserCue):
                 las.on(not self._ov_dark)
             return
         if phase == "hit":
+            # M7 CROSS SLAM: variant 1 crosses both fans over the dancefloor
+            # center (mirror does the crossing); everything else about the
+            # wall is IDENTICAL — and variant 0 (drop_arc '') is bit-for-bit
+            # the v2 hit.
+            x_hit = 0.75 if self._variant(ctx) == 1 else 0.5
             for las in _lasers(ctx):
                 las.color(self.WHITE, 0)
                 las.pattern("geo", 0.62)        # the wide fan
                 las.size(1.0)
                 las.rotate_angle(0.5)
-                las.pos(0.5, 0.85)
+                las.pos(x_hit, 0.85)
                 las.wave(1.0)                   # max SAFE wave — speed-capped
                 las.on(True)                    # steady: the wall, not a flicker
         elif phase == "burst":
@@ -1044,16 +1847,26 @@ class DropBurst(LaserCue):
             # Profile cap + per-song budget, once per frame ('cap locally
             # regardless'); the fixture's own caps still sit underneath.
             hz = self._strobe_grant(ctx, self.STROBE_HZ) if first_bar else 0.0
+            cone_burst = self._variant(ctx) == 2      # M5 as burst variant
             for las in _lasers(ctx):
                 # SEG8_COLOR = 153: CH2 8-segment band centre (146-161), on a
                 # fast flow held inside CH3's FORWARD band.
                 las.color(SEG8_COLOR, _flow_forward(0.90))
-                las.pattern("geo", 0.62)        # same fan — GEO, never anim
-                las.size(0.80 + 0.20 * env)
-                # Opposing rotation (mirror flips direction): <= 0.6, the only
-                # place the 0.30 continuous-rotation ceiling is lifted.
-                las.rotate_speed(min(0.60, 0.40 + 0.20 * env))
-                las.pos(0.5, 0.80)
+                if cone_burst:
+                    # Twin volumetric cones over the booth — the second-drop
+                    # variant (and arc D's voice). Grinding slow spin, never
+                    # the 0.6 opposition.
+                    las.pattern("geo", _circle_sel())
+                    las.size(0.80 + 0.20 * env)
+                    las.rotate_speed(0.10)
+                    las.pos(0.5, 0.75)
+                else:
+                    las.pattern("geo", 0.62)    # same fan — GEO, never anim
+                    las.size(0.80 + 0.20 * env)
+                    # Opposing rotation (mirror flips direction): <= 0.6, the
+                    # only place the 0.30 continuous ceiling is lifted.
+                    las.rotate_speed(min(0.60, 0.40 + 0.20 * env))
+                    las.pos(0.5, 0.80)
                 las.wave(0.0)
                 if first_bar and hz > 0.0:
                     las.strobe(hz, now)
@@ -1067,6 +1880,16 @@ class DropBurst(LaserCue):
             # dimmers and the ceiling; a steady palette statement otherwise.
             # Rotation back under the 0.30 ceiling; the strobe budget belongs
             # to the burst, so none is spent here.
+            #
+            # v4: on the halftime genres the flat fan becomes M5's CONE
+            # BLOOM — twin breathing volumetric cones, the sustain voice the
+            # lasers LEAD (the wub slot of the coordination law). The size
+            # law is UNCHANGED (0.35 + 0.60*wub following / 0.55 + 0.25*env
+            # otherwise), so the room's three surfaces still breathe as one.
+            # The RC block clock (drop_block / drop_fill / bar turnarounds)
+            # adds whips, stairs and SWITCH arrivals — every one of them
+            # licensed by drop_arc != '' and therefore cold on a frame that
+            # predates the arc machinery.
             wub = _clip01(_frame(ctx, "wub", 0.0))
             # Latched like the movers': the follower rides through the wub's
             # own zero crossings; a Director that stops publishing (0.0
@@ -1077,14 +1900,83 @@ class DropBurst(LaserCue):
                       and (now - self._wub_seen_t) < 1.0)
             color, flow = palette_laser(ctx)
             size = (0.35 + 0.60 * wub) if follow else (0.55 + 0.25 * env)
+            arc = self._arc_letter(ctx)
+            beat = _beat_s(ctx)
+            try:
+                fill = float(_frame(ctx, "drop_fill", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                fill = 0.0
+            if arc:
+                # SWITCH arrival (8.3): a new block = one beat of darkness,
+                # then the statement re-arrives yflip'd — an editorial cut,
+                # not a new look.
+                blk = _iframe(ctx, "drop_block", -1)
+                if blk >= 0 and blk != self._blk_seen:
+                    if self._blk_seen >= 0:
+                        self._blk_dark_until = now + beat
+                        self._yflip_flip()
+                    self._blk_seen = blk
+                # M2 whips on the bar turnaround (each bar once escalation
+                # raises the density, every 2nd bar before that) — never in
+                # a fill bar, and only while the movers hold the plateau
+                # (_whip_start reads their snap flags AND their lit motion:
+                # a CHASE arc's licensed rakes are the fast voice, so the
+                # whip yields to them by never launching).
+                bar = _bar_index(ctx)
+                if bar != self._bar_seen:
+                    if self._bar_seen is not None and fill <= 0.0:
+                        everyn = 1 if _iframe(ctx, "drop_escalation", 0) >= 1 \
+                            else 2
+                        if bar % everyn == 0:
+                            self._whip_start(ctx)
+                    self._bar_seen = bar
+                if self._whip_render(ctx):
+                    return
+                # M9 BEAM STAIRS own the FILL bar (drop_fill runs 0 -> 1
+                # through the last bar of each block), movers holding at
+                # entry. Ownership LATCHES for the bar: if the movers turn
+                # fast mid-fill (the deck's own fill business), the stairs
+                # yield by going DARK on those frames — never by flipping
+                # the statement while lit, which would be two fast voices.
+                # The exit back to the cone re-arrives through a 1-beat gap.
+                if fill > 0.0:
+                    if (not self._stairs_on and _movers_held(ctx)
+                            and DUTY.allow_gesture(now)):
+                        self._stairs_on = True
+                    if self._stairs_on:
+                        if _movers_held(ctx):
+                            self._stairs_render(ctx, now)
+                        else:
+                            DUTY.mark_gesture()
+                            for las in _lasers(ctx):
+                                las.on(False)
+                        return
+                elif self._stairs_on:
+                    self._stairs_on = False
+                    self._blk_dark_until = max(self._blk_dark_until,
+                                               now + beat)
+            cone = (bool(k.get("wub_follow", False))
+                    or bool(k.get("halftime", False)))
+            if follow:
+                DUTY.mark_lead("wub_sustain")   # the 4th licensed lead slot
             for las in _lasers(ctx):
-                las.color(color, flow)
-                las.pattern("geo", 0.62)
-                las.size(self._size_fx(_clip01(size)))
-                las.rotate_speed(0.18)
-                las.pos(0.5, 0.75)
+                if cone:
+                    # M5 CONE BLOOM: SEG2 statement colour on a slow forward
+                    # flow, grinding spin far under the 0.30 ceiling.
+                    las.color(SEG2_COLOR, _flow_forward(0.06))
+                    las.pattern("geo", _circle_sel())
+                    las.size(self._size_fx(_clip01(size)))
+                    las.rotate_speed(0.10)
+                    las.pos(0.5, 0.75)
+                else:
+                    las.color(color, flow)
+                    las.pattern("geo", 0.62)
+                    las.size(self._size_fx(_clip01(size)))
+                    las.rotate_speed(0.18)
+                    las.pos(0.5, 0.75)
                 las.wave(0.0)
-                las.on(not self._ov_dark)
+                las.yflip(1.0 if self._yf else 0.0)
+                las.on(now >= self._blk_dark_until and not self._ov_dark)
         else:
             # tail (and the quiet frames either side): keep the beat alive,
             # shrinking with the envelope. env 0.0 renders dark.
@@ -1095,6 +1987,10 @@ class DropBurst(LaserCue):
             # floors its size on drop_env, so the two agree across the seam.
             gain = (0.45 + 0.55 * env) if phase == "tail" else env
             self._step._render(ctx, gain)
+            if now < self._blk_dark_until:
+                # The sustain->tail seam's own arrival gap (see above).
+                for las in _lasers(ctx):
+                    las.on(False)
 
 
 class BreakdownDots(LaserCue):
@@ -1147,13 +2043,197 @@ class BreakdownDots(LaserCue):
         return self._x_from + (self.X_OFFSETS[self._xi] - self._x_from) * t
 
 
+class ConvergeDiverge(LaserCue):
+    """M8 (CHOREOGRAPHY 8.5): the groove-idle MOTION FLOOR — both fans slowly
+    converge to center and part again, one full breath over 8 bars (the x is
+    mirrored, so one triangle wave reads as approach/retreat for free).
+    Attacks 'too static between drops' at zero novelty cost: SUPPORT voice,
+    palette colour, no spin, no strobe. The Director's groove ring alternates
+    it with sky_fan; entering lands behind the usual 1-beat dark gap."""
+    name, label = "converge_diverge", "Converge / Diverge"
+    _dark_until = -1.0
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._dark_until = _now(ctx) + _beat_s(ctx)   # an arrival, as always
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        beat = _beat_s(ctx)
+        period = 32.0 * beat                    # 8 bars out and back
+        ph = (now % period) / period
+        tri = 2.0 * ph if ph < 0.5 else 2.0 * (1.0 - ph)
+        color, flow = palette_laser(ctx)
+        for las in _lasers(ctx):
+            las.color(color, min(flow, 12))     # liquid crawl at most
+            las.pattern("edge", 0.20)
+            las.size(self._size_fx(0.55))
+            las.rotate_angle(0.06)              # parked; mirror opposes
+            las.pos(0.35 + 0.30 * tri, 0.62)    # 0.35 -> 0.65 -> 0.35
+            las.wave(0.0)
+            las.on(now >= self._dark_until and not self._ov_dark)
+
+
+class ScissorPhrase(LaserCue):
+    """M3 (CHOREOGRAPHY 8.5): the between-drops wow — counter-rotating blades
+    (the mirror flips spin direction, so one rotate_speed write crosses the
+    pair by construction). THE HERO LICENSE: section 4's continuous-rotation
+    ban is amended exactly this far — continuous <= 0.15 for ONE designated
+    peak phrase in every LASER_HERO_PHRASE_EVERY (phrase_count % N == N-1),
+    parked everywhere else. 0.12 also keeps the counter-rotating pair
+    speed-symmetric (the CCW band clamps at offset ~0.44). Hero phrases
+    enter through the 1-beat dark gap and EXIT with an M2 whip into the
+    next downbeat; outside the hero slot this renders a parked support fan,
+    so pinning the cue all night is legal and quiet."""
+    name, label = "scissor", "Scissor Phrase"
+    _dark_until = -1.0
+    _was_hero = False
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._dark_until = _now(ctx) + _beat_s(ctx)
+        self._was_hero = False
+        self._whip_t0 = -1e9
+        self._whip_phrase = -1
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        if self._whip_render(ctx):              # the exit whip owns its frames
+            return
+        every = max(2, int(_cfg("LASER_HERO_PHRASE_EVERY", 4)))
+        ph = int(_frame(ctx, "phrase_count", 0))
+        hero = (ph % every) == (every - 1)
+        edge = self._phrase_edge(ctx)
+        if edge or hero != self._was_hero:
+            # arrivals BOTH ways: the blades enter through darkness and the
+            # resumed support statement re-arrives through darkness too.
+            self._dark_until = now + _beat_s(ctx)
+        self._was_hero = hero
+        pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
+        if (hero and pp > 1.0 - 1.0 / 32.0 and ph != self._whip_phrase
+                and self._whip_start(ctx)):
+            self._whip_phrase = ph              # M2 exit into the downbeat
+            self._whip_render(ctx)
+            return
+        color, flow = palette_laser(ctx)
+        if hero:
+            DUTY.mark_lead("scissor_hero")
+        for las in _lasers(ctx):
+            if hero:
+                las.color(color, 0)             # single palette colour, held
+                las.pattern("edge", 0.20)
+                las.size(self._size_fx(0.60))
+                las.rotate_speed(0.12)          # the amended license: <= 0.15
+                las.pos(0.5, 0.65)
+                las.wave(0.0)
+            else:
+                las.color(color, flow)          # parked support fan (sky_fan
+                las.pattern("edge", 0.20)       # family) — stillness is a look
+                las.size(self._size_fx(0.52))
+                las.rotate_angle(0.06)
+                las.pos(0.5, 0.62)
+                las.wave(0.0)
+            las.on(now >= self._dark_until and not self._ov_dark)
+
+
+class DuelingPillars(LaserCue):
+    """M10 (CHOREOGRAPHY 8.5): the once-a-night breakdown hero — two lines
+    rotated to ~45 deg (the mirror gives the opposing blade), an X of
+    pillars rising over 4 bars while everything else in the room holds its
+    breath. Novelty-priced <= LASER_PILLARS_PER_NIGHT through the DUTY
+    ledger; size 0.35 with the EXTENT RULE structurally underneath (a
+    rotated line must never dip below the Y floor). Self-expiring after 8
+    bars; enters AND exits through the 1-beat dark gap; when the budget is
+    already spent it renders the breakdown starfield instead, so the cue is
+    always safe to select."""
+    name, label = "pillars", "Dueling Pillars"
+    HERO_BARS = 8.0
+    _hero = False
+    _t0 = -1e9
+    _dark_until = -1.0
+    _exited = False
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        now = _now(ctx)
+        limit = max(0, int(_cfg("LASER_PILLARS_PER_NIGHT", 1)))
+        window = float(_cfg("LASER_NIGHT_S", 21600.0))
+        last = DUTY.last_event("pillars")
+        if last is not None and 0.0 <= now - last <= 30.0:
+            # Re-selected MID-MOMENT (a look flap, a Director re-cast): we
+            # REJOIN the running hero on its original clock instead of
+            # burning a second night slot — or worse, cutting the
+            # once-a-night gesture to the fallback halfway through.
+            self._hero = True
+            self._t0 = last
+        else:
+            self._hero = limit > 0 and DUTY.novelty_ok("pillars", now,
+                                                       limit, window)
+            self._t0 = now
+            if self._hero:
+                DUTY.spend("pillars", now)      # the night budget, at arming
+        self._dark_until = now + _beat_s(ctx)   # the entrance gap
+        self._exited = False
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        beat = _beat_s(ctx)
+        bar = 4.0 * beat
+        hero_live = self._hero and (now - self._t0) < self.HERO_BARS * bar
+        if self._hero and not hero_live and not self._exited:
+            self._exited = True
+            self._dark_until = now + beat       # the exit gap
+        color, flow = palette_laser(ctx)
+        if hero_live:
+            DUTY.mark_lead("pillars")
+            p = _clip01((now - self._t0) / (4.0 * bar))
+            p = p * p * (3.0 - 2.0 * p)         # eased 4-bar rise
+            for las in _lasers(ctx):
+                las.color(color, 0)
+                las.pattern("geo", 0.03)        # the line -> the pillar
+                las.size(self._size_fx(0.35))   # RB's rotated-statement cap
+                las.rotate_angle(0.25)          # ~45 deg; mirror gives -45
+                # RB's recipe rises 0.40 -> 0.75; the interim extent floor
+                # (unmeasured rotated LINE: y >= 0.55) squeezes the rise to
+                # 0.55 -> 0.75 until the bench extent table lands. The
+                # fixture would clamp it anyway — authoring inside the rule
+                # keeps the gesture the one we meant.
+                las.pos(0.30, 0.55 + 0.20 * p)
+                las.wave(0.06)
+                las.on(now >= self._dark_until and not self._ov_dark)
+        else:
+            # Budget spent or hero expired: distant stars keep the breakdown.
+            for las in _lasers(ctx):
+                las.color(color, min(flow, 16))
+                las.pattern("dots", 0.20)
+                las.size(self._size_fx(0.18))
+                las.rotate_angle(0.0)
+                las.pos(0.45, 0.50)
+                las.wave(0.0)
+                las.on(now >= self._dark_until and not self._ov_dark)
+
+
 def render_cue(cue, ctx) -> bool:
     """Run a cue under invariant 1's exception rule: if it raises, this frame is
     DARK rather than whatever half-written state it left behind. DMXShow should
-    call this instead of cue.render() directly."""
+    call this instead of cue.render() directly.
+
+    Also the coordination law's metering point (CHOREOGRAPHY 8.5): the frame's
+    duty marks are committed here with the frame's dt, so the DUTY ledger sees
+    exactly the frames the wire saw — no cue has to remember to bill itself.
+    The mover-motion watcher is warmed here EVERY frame (the movers rendered
+    just before us), so a gesture launch always judges "are the movers the
+    fast voice?" against the previous frame, never against stale history."""
+    ok = True
+    try:
+        _movers_held(ctx)                    # warm the one-fast-voice watcher
+    except Exception:  # noqa: BLE001
+        pass
     try:
         cue.render(ctx)
-        return True
     except Exception as e:  # noqa: BLE001
         log.exception("laser cue render error: %s", e)
         for las in _lasers(ctx):
@@ -1161,15 +2241,22 @@ def render_cue(cue, ctx) -> bool:
                 las.on(False)
             except Exception:  # noqa: BLE001
                 pass
-        return False
+        ok = False
+    try:
+        lit = any(las.ch[las.SWITCH] > 0 for las in _lasers(ctx))
+        DUTY.commit(_now(ctx), _dt(ctx), lit)
+    except Exception:  # noqa: BLE001 — metering must never darken a frame
+        pass
+    return ok
 
 
 # Registry — order defines the dashboard / cue-list ordering.
 LASER_CUES: dict = {
     c.name: c for c in (
-        Off, AmbientLines, SkyFan, BeatStep,
-        BuildSpin, DropBurst, BreakdownDots,
+        Off, AmbientLines, SkyFan, ConvergeDiverge, BeatStep,
+        ScissorPhrase, BuildSpin, DropBurst, BreakdownDots, DuelingPillars,
     )
 }
-CUE_ORDER = ["off", "ambient_lines", "sky_fan", "beat_step",
-             "build_spin", "drop_burst", "breakdown_dots"]
+CUE_ORDER = ["off", "ambient_lines", "sky_fan", "converge_diverge",
+             "beat_step", "scissor", "build_spin", "drop_burst",
+             "breakdown_dots", "pillars"]

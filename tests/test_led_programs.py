@@ -22,6 +22,21 @@ asserts the R6 gates:
   8. ceremony consumption (trench dim, convergence fill, unison blinks) and
      Director-less operation
   9. 200 ms crossfades on program switches, hard cut into shockwave
+
+v4 (CHOREOGRAPHY 8.3/8.4, annexes RC + RD, Team D):
+
+ 10. arc-aware shockwave — per-arc RIDE/FILL behaviour (A direction per
+     block, B frozen wall + fill strobe, C depth chase, D wub plateau +
+     per-block texture, E soft blooms/no strobe), plus the full
+     program x drop_arc x block matrix: renders without exception, stays in
+     the palette hull, and drop_arc=='' is byte-identical to the v3 sustain
+ 11. strobe licence — strobe_wall (and shockwave's B fill) truly STROBES
+     only in STROBE-arc fill bars, through the budgeted gate; a spent
+     strobe_budget_left silences it; the 10 Hz house rule holds throughout
+ 12. RD steady-state variety — texture floors (embers frame-delta >= 1.0 in
+     deep per the annex; breathe/afterglow_embers floors) and fill parity
+     (phrase-turnaround blip on every steady program, withheld during a
+     drop tail per CHOREOGRAPHY 7.7)
 """
 from __future__ import annotations
 
@@ -151,6 +166,40 @@ def make_frame(now, led_program="breathe", palette="dusk", profile="default",
 STATE = AudioState()
 STATE.sample_smth = 140.0
 STATE.energy_low, STATE.energy_mid, STATE.energy_high = 120.0, 110.0, 140.0
+
+
+def sustain_frame(now, arc="", block=0, fill=0.0, wub=0.5, esc=0,
+                  budget=-1.0, led_program="shockwave", profile="default",
+                  palette="dusk", env=0.75, loud=0.7, **extra):
+    """A frame inside a sustained drop carrying the v4 arc block clock
+    (CHOREOGRAPHY 8.3): drop_phase='sustain' at the profile plateau, with
+    drop_arc/drop_block/drop_fill/drop_escalation/wub as given. The drop is
+    30 s old so the gate clock (drop age) is well past hit+burst."""
+    fr = make_frame(now, led_program=led_program, palette=palette,
+                    profile=profile, loud=loud, drop_t=0.0)
+    fr.drop_count = 1
+    fr.last_drop_t = T0 - 30.0
+    fr.drop_phase = "sustain"
+    fr.drop_env = env
+    fr.drop_arc = arc
+    fr.drop_block = block
+    fr.drop_bar = block * 8.0 + 4.0
+    fr.drop_section_bars = 32.0
+    fr.drop_fill = fill
+    fr.drop_escalation = esc
+    fr.wub = wub
+    fr.strobe_budget_left = budget
+    for k, v in extra.items():
+        setattr(fr, k, v)
+    return fr
+
+
+def mean_frame_delta(frames):
+    """Mean absolute per-pixel-channel change between consecutive frames —
+    the RD audit's 'frame-delta of 255' metric (captured at 40 fps there,
+    measured at 40 fps here for parity)."""
+    a = np.array([f.astype(np.float32) for f in frames])
+    return float(np.mean(np.abs(np.diff(a, axis=0))))
 
 
 def run_show(n_frames, fps, frame_fn):
@@ -515,6 +564,223 @@ def main() -> int:
     first = wa.frames[i_sw]
     g.check(int(first.min()) >= 150,
             "cut into shockwave hit was blended (min=%d)" % int(first.min()))
+    ok &= g.report()
+
+    # ── group 10: arc-aware shockwave (8.3 LED-side) ───────────────────
+    g = Group(10, "drop arcs: shockwave per arc x block + full matrix")
+    ARCS = ["", "A", "B", "C", "D", "E"]
+
+    # A — CHASE: fast depth waves, direction flips per block (the SWITCH's
+    # one dimension). Fresh program => crest phase starts at 0, so the first
+    # crossing is fully inside the run.
+    for block, first, last in ((0, 0, N_STRIPS - 1), (1, N_STRIPS - 1, 0)):
+        wled, _h, ts = run_show(70, 72, lambda now, _b=block: sustain_frame(
+            now, arc="A", block=_b))
+        tp = crest_first_peak_times(wled.frames, ts)
+        g.check(tp[first] < tp[last] - 0.15,
+                "arc A block %d: crest ran %s (row%d %.3f !< row%d %.3f)"
+                % (block, "booth->back" if block else "back->booth",
+                   first, tp[first], last, tp[last]))
+
+    # B — STROBE ride: the frozen wall. No chopping outside the fill; the
+    # per-block row grouping is the switch-up's one dimension.
+    rowprof = {}
+    for block in (0, 1):
+        wled, _h, ts = run_show(int(2.0 * 72), 72,
+                                lambda now, _b=block: sustain_frame(
+                                    now, arc="B", block=_b))
+        e = max_edges_per_second(wled.frames, ts, 72)
+        g.check(e <= 4, "arc B block %d RIDE chopped: %d edges/s" % (block, e))
+        mean = np.mean([f.astype(np.float32).mean() for f in wled.frames])
+        g.check(mean >= 15.0,
+                "arc B block %d RIDE wall too dim (mean %.1f)" % (block, mean))
+        rm = wled.frames[30].astype(np.float32).mean(axis=(1, 2))
+        rowprof[block] = rm / max(1.0, rm.max())
+    g.check(float(np.abs(rowprof[0] - rowprof[1]).max()) >= 0.15,
+            "arc B blocks 0/1 share one row grouping - no switch-up")
+
+    # C — CANOPY/DEPTH: the per-bar chase runs booth -> back.
+    wled, _h, ts = run_show(int(BAR_S * 72), 72,
+                            lambda now: sustain_frame(now, arc="C", block=0))
+    tp = crest_first_peak_times(wled.frames, ts)
+    g.check(tp[0] < tp[N_STRIPS - 1] - 0.15,
+            "arc C: depth chase not booth-first (%.3f !< %.3f)"
+            % (tp[0], tp[N_STRIPS - 1]))
+
+    # D — WUB: brightness plateau rides frame.wub; texture rotates per block;
+    # never a gate strobe.
+    means = {}
+    for w8 in (0.15, 0.9):
+        wled, _h, ts = run_show(72, 72, lambda now, _w=w8: sustain_frame(
+            now, arc="D", block=0, wub=_w))
+        means[w8] = np.mean([f.astype(np.float32).mean() for f in wled.frames])
+        e = max_edges_per_second(wled.frames, ts, 72)
+        g.check(e <= 4, "arc D (wub %.2f) chopped: %d edges/s" % (w8, e))
+    g.check(means[0.9] >= 1.25 * means[0.15],
+            "arc D plateau ignores wub (%.1f vs %.1f)"
+            % (means[0.9], means[0.15]))
+    prof_d = {}
+    for block in range(4):
+        wled, _h, _ts = run_show(20, 72, lambda now, _b=block: sustain_frame(
+            now, arc="D", block=_b, wub=0.9))
+        rm = wled.frames[10].astype(np.float32).mean(axis=(1, 2))
+        prof_d[block] = rm / max(1.0, rm.max())
+    g.check(float(np.abs(prof_d[1] - prof_d[0]).max()) >= 0.12,
+            "arc D block 1 texture == block 0 (no rotation)")
+    g.check(prof_d[2][0] > 1.15 * prof_d[2][N_STRIPS - 1],
+            "arc D block 2 texture is not booth-weighted")
+    mid = 0.5 * (prof_d[3][N_STRIPS // 2 - 1] + prof_d[3][N_STRIPS // 2])
+    edge = 0.5 * (prof_d[3][0] + prof_d[3][N_STRIPS - 1])
+    g.check(mid > 1.15 * edge, "arc D block 3 texture is not centre-ridged")
+
+    # E — SOFT: bloom waves move, nothing strobes, nothing goes white.
+    wled, _h, ts = run_show(int(2.0 * 72), 72,
+                            lambda now: sustain_frame(now, arc="E", block=1))
+    e = max_edges_per_second(wled.frames, ts, 72)
+    g.check(e <= 4, "arc E chopped: %d edges/s" % e)
+    r_a = int(np.argmax(wled.frames[int(0.5 * 72)]
+                        .astype(np.float32).mean(axis=(1, 2))))
+    r_b = int(np.argmax(wled.frames[int(1.8 * 72)]
+                        .astype(np.float32).mean(axis=(1, 2))))
+    g.check(r_a != r_b, "arc E bloom froze (crest row %d at both samples)" % r_a)
+    g.check(not any(bool((f.min(axis=2) >= 250).any()) for f in wled.frames),
+            "arc E painted pure white (soft arc licenses none)")
+
+    # identity: drop_arc=='' in sustain is byte-identical to a frame without
+    # any v4 fields at all (the v2/v3 fallback identity, LED-side).
+    def plain_sustain(now):
+        fr = make_frame(now, led_program="shockwave", drop_t=0.0)
+        fr.drop_count, fr.last_drop_t = 1, T0 - 30.0
+        fr.drop_phase, fr.drop_env = "sustain", 0.75
+        return fr
+    wa, _h, _ts = run_show(90, 72, lambda now: sustain_frame(now, arc=""))
+    wb, _h, _ts = run_show(90, 72, plain_sustain)
+    g.check(all(np.array_equal(a, b) for a, b in zip(wa.frames, wb.frames)),
+            "drop_arc=='' sustain is NOT byte-identical to the v3 frame")
+
+    # the full matrix: every program x arc x block renders, in-hull.
+    for pi, prog in enumerate(TEN):
+        for ai, arc in enumerate(ARCS):
+            for block in range(4):
+                pal = PALETTE_ORDER[(pi + ai + block) % len(PALETTE_ORDER)]
+                fill = 0.7 if block % 2 else 0.0
+                try:
+                    wled, _h, _ts = run_show(
+                        40, 72, lambda now, _p=prog, _a=arc, _b=block,
+                        _pal=pal, _f=fill: sustain_frame(
+                            now, arc=_a, block=_b, fill=_f, esc=_b % 3,
+                            led_program=_p, palette=_pal))
+                except Exception as ex:  # noqa: BLE001
+                    g.check(False, "%s/arc %r/block %d raised: %r"
+                            % (prog, arc, block, ex))
+                    continue
+                v = max(hull_violation(f, facets_by_pal[pal])
+                        for f in wled.frames[::8])
+                g.check(v <= 3.0, "%s/arc %r/block %d outside hull by %.1f"
+                        % (prog, arc, block, v))
+    ok &= g.report("%d matrix runs" % (len(TEN) * len(ARCS) * 4))
+
+    # ── group 11: strobe licence — STROBE-arc fills only, budget-metered ─
+    g = Group(11, "strobe_wall fires ONLY in STROBE-arc fills, in budget")
+    for arc in ARCS:
+        for fill in (0.0, 0.6):
+            for budget in (-1.0, 0.0):
+                wled, _h, ts = run_show(
+                    int(2.0 * 72), 72,
+                    lambda now, _a=arc, _f=fill, _b=budget: sustain_frame(
+                        now, arc=_a, fill=_f, budget=_b,
+                        led_program="strobe_wall", profile="edm"))
+                e = max_edges_per_second(wled.frames, ts, 72)
+                licensed = (arc == "B" and fill > 0.0 and budget != 0.0)
+                if licensed:
+                    g.check(6 <= e <= 10,
+                            "strobe_wall B-fill: %d edges/s (want 6..10)" % e)
+                else:
+                    g.check(e <= 4,
+                            "strobe_wall arc %r fill %.1f budget %.0f STROBED "
+                            "(%d edges/s) outside its licence"
+                            % (arc, fill, budget, e))
+                g.check(min(int(f.max()) for f in wled.frames) >= 2,
+                        "strobe_wall arc %r fill %.1f: black frame" % (arc, fill))
+    # Director-side spellings normalise: 'strobe' and 'b' license the same.
+    for spelling in ("strobe", "b"):
+        wled, _h, ts = run_show(
+            int(2.0 * 72), 72, lambda now, _s=spelling: sustain_frame(
+                now, arc=_s, fill=0.6, led_program="strobe_wall",
+                profile="edm"))
+        e = max_edges_per_second(wled.frames, ts, 72)
+        g.check(6 <= e <= 10,
+                "arc id %r did not normalise to STROBE (%d edges/s)"
+                % (spelling, e))
+    # shockwave carries the same licence in its B fill — and only there.
+    cases = [("B", 0.6, -1.0, True), ("B", 0.0, -1.0, False),
+             ("B", 0.6, 0.0, False), ("A", 0.6, -1.0, False),
+             ("C", 0.6, -1.0, False), ("D", 0.6, -1.0, False),
+             ("E", 0.6, -1.0, False)]
+    for arc, fill, budget, want in cases:
+        wled, _h, ts = run_show(
+            int(2.0 * 72), 72, lambda now, _a=arc, _f=fill, _b=budget:
+            sustain_frame(now, arc=_a, fill=_f, budget=_b))
+        e = max_edges_per_second(wled.frames, ts, 72)
+        if want:
+            g.check(6 <= e <= 10,
+                    "shockwave B-fill: %d edges/s (want 6..10)" % e)
+        else:
+            g.check(e <= 5, "shockwave arc %r fill %.1f budget %.0f strobed "
+                    "(%d edges/s)" % (arc, fill, budget, e))
+    ok &= g.report()
+
+    # ── group 12: RD variety — texture floors + fill parity ────────────
+    g = Group(12, "RD texture floors (embers >= 1.0) + phrase-fill parity")
+    # Frame-delta floors, measured at the audit's own 40 fps cadence. The
+    # embers >= 1.0 target is RD R8's number; breathe/afterglow floors are
+    # Team D's declared choices (the annex names no figure for them).
+    for prog, kw, floor_want in (
+            ("embers", dict(loud=0.5, energy=0.4), 1.0),
+            ("breathe", dict(loud=0.5, energy=0.3), 0.05),
+            ("afterglow_embers", dict(loud=0.6, drop_t=T0 - 20.0), 0.25)):
+        wled, _h, _ts = run_show(int(8.0 * 40), 40,
+                                 lambda now, _p=prog, _k=kw: make_frame(
+                                     now, led_program=_p, **_k))
+        delta = mean_frame_delta(wled.frames)
+        g.check(delta >= floor_want,
+                "%s frame-delta %.3f < %.2f floor (RD texture target)"
+                % (prog, delta, floor_want))
+
+    # Fill parity: a phrase turnaround must produce a visible blip on every
+    # steady program (control-diff against the identical run without the
+    # turnaround, so program randomness cancels exactly).
+    flip_t = T0 + 1.0
+
+    def parity_runs(prog, drop_t):
+        def with_flip(now):
+            fr = make_frame(now, led_program=prog, drop_t=drop_t)
+            fr.phrase_count = 1 if now >= flip_t else 0
+            return fr
+        wa, _h, tsa = run_show(int(2.2 * 72), 72, with_flip)
+        wb, _h, _ts = run_show(int(2.2 * 72), 72, lambda now: make_frame(
+            now, led_program=prog, drop_t=drop_t))
+        extra = 0.0
+        for a, b, t in zip(wa.frames, wb.frames, tsa):
+            if flip_t <= t < flip_t + BEAT_S + 0.05:
+                extra += float(np.clip(a.astype(np.float32)
+                                       - b.astype(np.float32), 0, None).sum())
+        return extra
+
+    steady = ["breathe", "embers", "depth_wave", "row_tide", "beat_bloom",
+              "starfield", "strobe_wall"]
+    for prog in steady:
+        extra = parity_runs(prog, 0.0)
+        g.check(extra >= 2000.0,
+                "%s: no phrase-turnaround blip (extra %.0f)" % (prog, extra))
+    # afterglow_embers blips once the tail is spent...
+    extra = parity_runs("afterglow_embers", T0 - 20.0)
+    g.check(extra >= 2000.0,
+            "afterglow_embers (env 0): no turnaround blip (extra %.0f)" % extra)
+    # ...and stays silent during the tail (7.7 afterglow discipline).
+    extra = parity_runs("afterglow_embers", T0 - 3.0)
+    g.check(extra <= 50.0,
+            "afterglow_embers blipped DURING the tail (extra %.0f)" % extra)
     ok &= g.report()
 
     print("\n%s — test_led_programs" % ("ALL GREEN" if ok else "FAILURES"))

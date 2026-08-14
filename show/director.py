@@ -37,6 +37,7 @@ import logging
 import math
 import threading
 import time
+import zlib
 from dataclasses import dataclass, replace
 
 import config as cfg
@@ -142,6 +143,7 @@ class _SongModel:
                  "drops", "sections", "moments", "budgets",
                  "grid_conf", "octave_conf", "grid_disputed",
                  "beats_per_bar", "bar0_beat",
+                 "cast", "opening_look", "cast_seed",
                  "_at", "_ab")
 
     def __init__(self, song_id: str, songbrain: dict | None,
@@ -215,6 +217,12 @@ class _SongModel:
         # drops: the show plan is the authority; a songbrain-only artifact
         # still yields ceremony levels from its confidence tiers (no plan =
         # no planned gasp — the gasp is a level-3 plan decision).
+        # the analyzer's own confidence tiers, for plans that predate the
+        # v4 compiler carrying them (the re-slam licence reads the tier)
+        sb_tier = {}
+        for d in (sb.get("drops") or []):
+            if isinstance(d, dict) and isinstance(d.get("beat"), int):
+                sb_tier[int(d["beat"])] = str(d.get("confidence", ""))
         drops = []
         for d in (sp.get("drops") or []):
             if isinstance(d, dict) and isinstance(d.get("beat"), int):
@@ -223,14 +231,39 @@ class _SongModel:
                     "ceremony": int(d.get("ceremony", 0)),
                     "gasp": bool(d.get("gasp_planned", False)),
                     "reveal": str(d.get("reveal", "unison_pop")),
+                    # v4 arc plan (CHOREOGRAPHY 8.3; RC rec 3). escalation -1
+                    # = unplanned: the Director's session ladder decides.
+                    "arc": str(d.get("arc", "")),
+                    "escalation": int(_f(d.get("escalation"), -1.0)),
+                    "finale": bool(d.get("finale", False)),
+                    "tier": str(d.get("confidence", "")
+                                or sb_tier.get(int(d["beat"]), "")),
                 })
         if not drops:
             for d in (sb.get("drops") or []):
                 if isinstance(d, dict) and isinstance(d.get("beat"), int):
                     lvl = _TIERS.get(str(d.get("confidence", "low")), 0)
                     drops.append({"beat": int(d["beat"]), "ceremony": lvl,
-                                  "gasp": False, "reveal": "unison_pop"})
+                                  "gasp": False, "reveal": "unison_pop",
+                                  "arc": "", "escalation": -1,
+                                  "finale": False,
+                                  "tier": str(d.get("confidence", "low"))})
         self.drops = sorted(drops, key=lambda d: d["beat"])
+
+        # ── v4 casting (CHOREOGRAPHY 8.4 / RD R5): the plan's per-song cast
+        # and opening look, WIRED at last (confirmed dead code before: plan.py
+        # wrote them, nothing read them, so every song ran identical rings).
+        c = sp.get("cast") if isinstance(sp.get("cast"), dict) else {}
+        self.cast = {}
+        for k in ("mover_programs", "laser_cues", "led_programs"):
+            v = c.get(k)
+            self.cast[k] = (tuple(str(x) for x in v)
+                            if isinstance(v, (list, tuple)) else ())
+        self.opening_look = str(sp.get("opening_look") or "")
+        # Seed for the per-song ring-order rotation (RD R5): content-keyed so
+        # the same track always wears the same order, and adjacent songs
+        # differ by construction.
+        self.cast_seed = zlib.crc32(str(song_id).encode("utf-8", "ignore"))
 
         sections = []
         for s in (sp.get("sections") or []):
@@ -390,18 +423,27 @@ LOOKS: dict[str, Look] = {
         # single most obvious way for lights to look un-musical.
         Look("deep", "Deep", ("breakdown_drift",), ("breakdown_dots",),
              leds=("embers",), immediate=True),
+        # v4 ring decoupling (CHOREOGRAPHY 8.4 / RD R6): mover 2 / led 3 /
+        # laser 5 phrases — prime cadences so the three surfaces stop
+        # stepping in lock-step (measured: identical repeat-gap lists, one
+        # variety axis instead of three; full room-state repeat period goes
+        # from ~93 s to > 20 min at 124 BPM).
         Look("groove", "Groove",
              ("line_wave", "crossover", "phrase_fan"), ("ambient_lines", "sky_fan"),
              leds=("depth_wave", "row_tide", "starfield"),
-             mover_phrases=2, laser_phrases=4, led_phrases=2, palette_phrases=4),
+             mover_phrases=2, laser_phrases=5, led_phrases=3, palette_phrases=4),
         # peak: line_wave here is the same program run hot (it reads `energy`).
         # peak rotates the palette on the same cadence as groove: a set that
         # keeps crossing the energy threshold must not be a set that never
         # changes colour (see _enter_look — the rotation mark survives look
         # changes now, and holding here would still stall it in every hot set).
-        Look("peak", "Peak", ("center_bloom", "line_wave"), ("beat_step",),
+        # v4 (RD R6): peak's laser gains a 2-cue ring so it rotates at all
+        # (beat_step NEVER rotated before); sky_fan is the held-fan alternate.
+        Look("peak", "Peak", ("center_bloom", "line_wave"),
+             ("beat_step", "sky_fan"),
              leds=("beat_bloom", "depth_wave"),
-             mover_phrases=2, led_phrases=2, palette_phrases=4),
+             mover_phrases=2, laser_phrases=5, led_phrases=3,
+             palette_phrases=4),
         Look("lift", "Lift", ("build_rise",), ("build_spin",),
              leds=("charge",), immediate=True),
         Look("impact", "Impact", ("drop_slam",), ("drop_burst",),
@@ -454,6 +496,20 @@ class ShowFrame:
                                 #   drop_sustain_level > 0 (dnb/dubstep/house
                                 #   bloom) — a dnb drop is a 16-32 bar SECTION
     drop_env: float = 0.0       # 1.0 at hit -> 0.0 at end of tail
+    # ── v4 drop-arc block clock (CHOREOGRAPHY 8.3; RC rec 1). Frozen
+    # defaults: with drop_arc == '' every consumer renders exactly the
+    # v2/v3 sustain — the identity gate extends verbatim. ──
+    drop_bar: float = -1.0      # bars since the slam (-1 = no arc running)
+    drop_section_bars: float = -1.0  # known drop-section length in bars
+                                #   (-1 = open-ended under the loudness-hold)
+    drop_block: int = -1        # 0-based 8-bar cell index (bar 0 = IMPACT;
+                                #   a block change is the SWITCH arrival)
+    drop_fill: float = 0.0      # 0->1 through the LAST bar of each block
+                                #   (the FILL: double-time acknowledgment,
+                                #   may spend strobe budget), else 0
+    drop_arc: str = ""          # arc id: chase|strobe|canopy|wub|soft
+    drop_escalation: int = 0    # 0..2 per RC rec 3; 3 = the last drop's
+                                #   "everything" final cell
     # ── SongBrain timeline (SONGBRAIN 3; defaults = "no song locked") ──
     song_id: str | None = None  # stable content-hash key of the locked song
     song_title: str = ""
@@ -769,6 +825,54 @@ class Director(threading.Thread):
         self._env_sustain_end_age: float | None = None
         self._env_collapse_since = 0.0
 
+        # ── v4 drop arcs + steady-state variety (CHOREOGRAPHY 8.3/8.4;
+        # RC + RD annexes). Config through getattr with contract defaults —
+        # the TEAM A block in config.py is optional, and DROP_ARCS_ENABLED
+        # False (or an empty profile arc_cycle) keeps drop_arc == '' with
+        # every arc field at its frozen default: the v3 machine exactly.
+        self._arc_enabled = bool(getattr(cfg, "DROP_ARCS_ENABLED", True))
+        self._arc_block_bars = max(1, int(getattr(cfg, "DROP_ARC_BLOCK_BARS", 8)))
+        self._sustain_hold_loud = float(getattr(cfg, "SUSTAIN_HOLD_LOUD", 0.45))
+        self._sustain_hold_grace = float(getattr(cfg, "SUSTAIN_HOLD_GRACE_S", 1.5))
+        self._sustain_max_bars = float(getattr(cfg, "SUSTAIN_MAX_BARS", 48))
+        self._promote_loud = float(getattr(cfg, "SUSTAIN_PROMOTE_LOUD", 0.55))
+        self._promote_level = _clip01(float(getattr(cfg, "SUSTAIN_PROMOTE_LEVEL", 0.6)))
+        self._bigdrop_debounce = float(getattr(cfg, "BIGDROP_DEBOUNCE_S", 2.0))
+        self._bigdrop_extend_bars = float(getattr(cfg, "BIGDROP_EXTEND_BARS", 16))
+        self._second_wind_bars = float(getattr(cfg, "SECOND_WIND_BARS", 32))
+        self._peak_enter = float(getattr(cfg, "LOOK_PEAK_ENTER", 0.70))
+        self._peak_exit = float(getattr(cfg, "LOOK_PEAK_EXIT", 0.58))
+        self._reslam_min_bars = float(getattr(cfg, "RESLAM_MIN_BARS", 8))
+        self._fallback_beats = 4.0 * float(getattr(cfg, "MOMENT_FALLBACK_BARS", 8))
+
+        # arc state (thread-owned; the block clock inside burst+sustain)
+        self._arc_id = ""              # active arc ('' = layer inert)
+        self._arc_escalation = 0
+        self._arc_finale = False       # last planned drop: "everything" cell
+        self._arc_beats = 0.0          # beats since the slam (grid-integrated)
+        self._arc_wall_period = 0.5    # latched beat period: the 8x-bar wall
+        #                                timer when the grid is untrusted
+        self._arc_section_bars = -1.0  # known section length (-1 = open)
+        self._arc_fill = 0.0           # this tick's FILL position 0..1
+        self._arc_last = ""            # session ring: never same arc twice
+        self._arc_drop_n = 0           # unplanned-drop escalation ladder
+        self._arc_fresh = False        # set by _arc_begin; _update_arc skips
+        #                                one advance so the birth tick is not
+        #                                counted twice (boundary exactness)
+        self._env_hold_since = 0.0     # loudness-hold grace timer (RC rec 4)
+        self._steady_hot = False       # groove<->peak hysteresis state (RD R2a)
+        self._second_wind = False      # RC rec 6: paired drops keep PEAK
+        self._prev_drop_phase = "none"
+        self._cur_drop_phase = "none"  # this tick's phase, for _update_look
+        self._bigdrop_accept_t = -1e9  # debounce anchor (wall-clock gate)
+        self._bigdrop_req_t = 0.0      # pending request (tick thread consumes)
+        self._bigdrop_fire_pending = False
+        self._fallback_mark = None     # pos_beats the fallback clock counts from
+        self._fallback_flip = False    # alternate call_response / room_wave
+        self._ride_ok = None           # dmx registry carries "drop_ride"
+        #                                (resolved lazily once, like the
+        #                                override validators)
+
         # Publish a sane frame before the thread starts so a consumer that
         # polls early never has to handle None.
         spec = LOOKS[self._look]
@@ -986,6 +1090,34 @@ class Director(threading.Thread):
         one envelope still drives the whole room."""
         with self._lock:
             self._manual_drop_t = time.perf_counter()
+
+    def big_drop(self, now: float | None = None) -> dict:
+        """BIG DROP (CHOREOGRAPHY 8.3; RC rec 5) — the operator's escalation
+        button. Called from FastAPI/WS threads; the actual work happens on
+        the next tick (thread-owned state), like every other operator intent.
+
+        During a live envelope: +BIGDROP_EXTEND_BARS of sustain, escalation
+        +1 (clamped), an immediate SWITCH arrival. Outside a drop: the full
+        drop path through the manual-drop machinery (the D-key contract:
+        absorbs ceremonies, full-bright hit, one envelope for the room),
+        escalation starting at 1, arc = next in the session cycle, sustain
+        latched open-ended under the loudness-hold. Debounced 2 s on the
+        wall clock. It never buys strobe the profile refused (the budget
+        clamps escalation) and never arms a gasp (gasp stays ceremony-gated
+        — this path touches none of that machinery)."""
+        if now is None:
+            now = time.perf_counter()
+        with self._lock:
+            if now - self._bigdrop_accept_t < self._bigdrop_debounce:
+                return {"ok": False, "action": "debounced",
+                        "error": "big drop debounced (%.1f s)"
+                                 % self._bigdrop_debounce}
+            self._bigdrop_accept_t = now
+            self._bigdrop_req_t = now
+            phase = self._frame.drop_phase
+        action = "extend" if phase != "none" else "fire"
+        log.warning("BIG DROP requested (%s path)", action)
+        return {"ok": True, "action": action}
 
     # ── SongBrain wiring (SONGBRAIN 3) ────────────────────────────────
     def attach_songlock(self, provider) -> None:
@@ -1268,6 +1400,21 @@ class Director(threading.Thread):
                 self._latch_envelope()
                 if drop_t == manual_t:
                     self._absorb_manual_drop(now)
+                # v4 (CHOREOGRAPHY 8.3): a BIG DROP fired through this path
+                # (RC rec 5) gets an arc immediately — escalation >= 1,
+                # sustain latched open-ended under the loudness-hold. Every
+                # OTHER reactive/manual drop keeps drop_arc == '' (the
+                # v2/v3 fallback identity): its arc arrives with the
+                # heuristic promotion, if the room stays loud enough to
+                # earn one — never at the latch.
+                bigdrop = self._bigdrop_fire_pending and drop_t == manual_t
+                self._bigdrop_fire_pending = False
+                if bigdrop:
+                    self._arc_begin(now, bigdrop=True)
+                    if self._env_slevel <= 0.0:
+                        self._env_slevel = self._promote_level
+                else:
+                    self._arc_reset()
 
         # Grid beat edge, trusted only when the clock is locked — identical to
         # DMXShow._update_triggers so both layers call the same frames beats.
@@ -1478,9 +1625,17 @@ class Director(threading.Thread):
         self._env_hit = float(p.drop_hit_s)
         self._env_burst = float(p.drop_burst_s)
         self._env_slevel = _clip01(float(p.drop_sustain_level))
+        # v4 (8.3 auto-extend): a sustain_locked_only profile (big_room)
+        # holds its plateau only against a KNOWN section end; without one
+        # it keeps the exact v2 envelope and the promotion is its unlocked
+        # path — the unknown-song fallback stays byte-identical to v3.
+        if sustain_end_age is None and bool(getattr(p, "sustain_locked_only",
+                                                    False)):
+            self._env_slevel = 0.0
         self._env_tail = max(0.0, float(p.drop_tail_s))
         self._env_sustain_end_age = sustain_end_age
         self._env_collapse_since = 0.0
+        self._env_hold_since = 0.0
 
     def _drop_envelope(self, now: float) -> tuple[str, float]:
         """One envelope for the entire room, so LEDs / movers / lasers decay
@@ -1510,7 +1665,15 @@ class Director(threading.Thread):
         if self._env_slevel > 0.0:
             s_end = self._env_sustain_end_age
             if s_end is None:
-                s_end = self._env_burst + self._sustain_max_s
+                # Open-ended: with an arc running the cap is 48 BARS at the
+                # latched period (RC rec 4 — covers the corpus p90=32 with
+                # headroom); without one, the v3 SUSTAIN_MAX_S verbatim.
+                if self._arc_id:
+                    s_end = max(self._env_burst,
+                                self._sustain_max_bars * 4.0
+                                * max(0.1, self._arc_wall_period))
+                else:
+                    s_end = self._env_burst + self._sustain_max_s
             s_end = max(s_end, self._env_burst)
             if age < s_end:
                 return "sustain", self._env_slevel
@@ -1527,22 +1690,259 @@ class Director(threading.Thread):
         at the known section end (locked) or energy collapse (unknown)').
         `loud` is the raw-dynamics authority, so a DJ pulling the track out
         ends the plateau within ~a second instead of holding a lit room over
-        silence."""
-        if (self._env_slevel <= 0.0 or self._last_drop_t <= 0.0
-                or self._env_sustain_end_age is not None):
+        silence.
+
+        v4 (CHOREOGRAPHY 8.3 / RC rec 4), gated on a RUNNING ARC so the
+        drop_arc=='' path stays the v3 machine byte for byte:
+          * heuristic PROMOTION — a non-sustain profile still loud
+            (>= SUSTAIN_PROMOTE_LOUD) as its tail ENDS re-enters sustain at
+            SUSTAIN_PROMOTE_LEVEL, open-ended. The single change that stops
+            unknown-song drops from dying at 11 s.
+          * loudness-HOLD — an open-ended sustain persists only while
+            loud >= SUSTAIN_HOLD_LOUD, with a 1.5 s grace; the collapse rule
+            (0.30 / 1.0 s) stays unchanged underneath; the hard cap becomes
+            48 bars (see _drop_envelope). The exit is the graceful RESOLVE
+            (the tail), never a snap — same doctrine as the ceremony abort.
+        """
+        if self._last_drop_t <= 0.0:
             return
         age = now - self._last_drop_t
+        # ── heuristic promotion, at the tail's last 10% ────────────────
+        # The arc STARTS here on the unlocked path ("re-enter sustain at
+        # 0.6 with the arc running"): before this instant a reactive drop
+        # published nothing, which is the v2/v3 fallback identity. A
+        # profile with no arc cycle (tech_house, or the kill switch) never
+        # promotes — its 1-bar accent grammar stands.
+        if (not self._arc_id and self._env_slevel <= 0.0
+                and self._env_tail > 0.0
+                and self._loud >= self._promote_loud
+                and self._pick_arc()):
+            tail_end = self._env_burst + self._env_tail
+            if tail_end - 0.1 * self._env_tail <= age < tail_end:
+                self._env_slevel = self._promote_level
+                self._env_sustain_end_age = None
+                self._env_collapse_since = 0.0
+                self._env_hold_since = 0.0
+                self._arc_begin(now)     # beats measured from the slam
+                log.info("Sustain promoted at tail end (loud %.2f, arc %s)",
+                         self._loud, self._arc_id)
+        if (self._env_slevel <= 0.0
+                or self._env_sustain_end_age is not None):
+            return
         if age < self._env_burst:
             return
-        if age >= self._env_burst + self._sustain_max_s:
+        cap = (self._sustain_max_bars * 4.0 * max(0.1, self._arc_wall_period)
+               if self._arc_id else self._env_burst + self._sustain_max_s)
+        if age >= cap:
             return                       # the hard cap already ends it
+        ended = False
         if self._loud < self._sustain_collapse:
             if self._env_collapse_since <= 0.0:
                 self._env_collapse_since = now
             elif now - self._env_collapse_since >= self._sustain_collapse_s:
-                self._env_sustain_end_age = age
+                ended = True
         else:
             self._env_collapse_since = 0.0
+        if self._arc_id:                 # the loudness-hold (arc path only)
+            if self._loud < self._sustain_hold_loud:
+                if self._env_hold_since <= 0.0:
+                    self._env_hold_since = now
+                elif now - self._env_hold_since >= self._sustain_hold_grace:
+                    ended = True
+            else:
+                self._env_hold_since = 0.0
+        if ended:
+            self._env_sustain_end_age = age
+
+    # ══════════════════════════════════════════════════════════════════
+    # v4 DROP ARCS (CHOREOGRAPHY 8.3; RC recs 1-7). The arc layer is a
+    # SEQUENCER over existing vocabulary: the Director publishes the block
+    # clock; the surfaces render it. With no arc every field below keeps
+    # its frozen default and nothing else in this file behaves differently.
+    # ══════════════════════════════════════════════════════════════════
+    _ARC_IDS = ("chase", "strobe", "canopy", "wub", "soft")
+
+    def _pick_arc(self, want: str = "") -> str:
+        """The arc for a drop: the plan's word when it gave one, else the
+        next entry of the profile's vibe-default cycle, never repeating the
+        session's previous arc (RC rec 3)."""
+        if not self._arc_enabled:
+            return ""
+        if want in self._ARC_IDS:
+            return want
+        cycle = tuple(getattr(self._profile, "arc_cycle", ()) or ())
+        if not cycle:
+            return ""
+        try:
+            i = (cycle.index(self._arc_last) + 1) % len(cycle)
+        except ValueError:
+            i = 0
+        arc = cycle[i]
+        if arc == self._arc_last and len(cycle) > 1:
+            arc = cycle[(i + 1) % len(cycle)]
+        return arc
+
+    def _arc_reset(self) -> None:
+        """Back to the inert layer: every published field at its frozen
+        default. The session memory (_arc_last, the escalation ladder)
+        survives — variety is a session property, inertness a frame one."""
+        self._arc_id = ""
+        self._arc_escalation = 0
+        self._arc_finale = False
+        self._arc_beats = 0.0
+        self._arc_fill = 0.0
+        self._arc_section_bars = -1.0
+
+    def _section_bars_now(self) -> float:
+        if self._env_sustain_end_age is None:
+            return -1.0
+        return self._env_sustain_end_age / (4.0 * max(0.1,
+                                                      self._arc_wall_period))
+
+    def _arc_begin(self, now: float, planned=None, *, bigdrop: bool = False,
+                   reslam: bool = False) -> None:
+        """Assign (arc, escalation) for the drop that just latched its
+        envelope. `planned` is the plan's drop dict on a scheduled slam;
+        None = reactive / manual / BIG DROP (vibe defaults, session ladder).
+        reslam (RC rec 7a): keep the arc, escalation +1, block counter
+        reset — a DJ double-drop reads as a bigger second hit."""
+        p = self._tl_period if self._tl_period > 0.05 else 0.5
+        self._arc_wall_period = p
+        self._arc_fresh = True
+        if reslam and self._arc_id:
+            self._arc_escalation = min(self._arc_escalation + 1, 2)
+            self._arc_beats = 0.0
+            self._arc_fill = 0.0
+            self._arc_section_bars = self._section_bars_now()
+            log.info("RE-SLAM: arc %s rides on, escalation %d, blocks reset",
+                     self._arc_id, self._arc_escalation)
+            return
+        want = str(planned.get("arc", "")) if planned else ""
+        arc = self._pick_arc(want)
+        esc = int(planned.get("escalation", -1)) if planned else -1
+        if esc < 0:
+            esc = min(self._arc_drop_n, 2)     # session ladder (unplanned)
+        if bigdrop:
+            esc = max(esc, 1)                  # RC rec 5: start at 1
+        # Runtime clamps (RC rec 3): a depleted strobe budget or a warm-up
+        # room caps the ladder — an escalation can never buy refused strobe.
+        if self._strobe_left == 0.0:
+            esc = min(esc, 1)
+        if self._night_arc < 0.3:
+            esc = min(esc, 1)
+        self._arc_id = arc
+        self._arc_escalation = max(0, min(2, esc)) if arc else 0
+        self._arc_finale = bool(planned.get("finale", False)) if (
+            planned and arc) else False
+        # measure from the true slam instant (a scheduled slam's t0 can sit
+        # a hair before this tick), so bar 0 is bar 0
+        self._arc_beats = max(0.0, (now - self._last_drop_t) / max(0.05, p))
+        self._arc_fill = 0.0
+        self._arc_section_bars = self._section_bars_now()
+        self._env_hold_since = 0.0
+        if not reslam:
+            self._arc_drop_n += 1
+        if arc:
+            self._arc_last = arc
+            log.info("Drop arc -> %s (escalation %d%s, section %s)",
+                     arc, self._arc_escalation,
+                     ", finale" if self._arc_finale else "",
+                     "%.0f bars" % self._arc_section_bars
+                     if self._arc_section_bars >= 0.0 else "open")
+
+    def _update_arc(self, now: float, dt: float, drop_phase: str) -> None:
+        """Advance the 8-bar block clock inside the drop envelope. Boundaries
+        come from the beat grid while it is trusted (the period is refreshed
+        every trusted tick); when trust goes away the LAST trusted period
+        keeps ticking — the 8x-bar wall timer (RC risk: a half-time-wrong
+        grid scattering switch-ups mid-cell reads worse than none; surfaces
+        soften switches to lit glides on !beat_reliable)."""
+        if drop_phase == "none" or self._last_drop_t <= 0.0:
+            if self._arc_id or self._arc_beats > 0.0:
+                self._arc_reset()
+            return
+        if not self._arc_id:
+            return
+        if (self._auth_on or self._beat_reliable) and self._tl_period > 0.05:
+            self._arc_wall_period = self._tl_period
+        # Trench-from-sustain (RC rec 6): when the next ceremony overlaps a
+        # running sustain the blocks STOP SWITCHING — the strip-down IS the
+        # exit ramp, and its abort ease is the single exit for both machines.
+        frozen = self._cer_stage in ("trench", "strip", "converge",
+                                     "blinks", "gasp")
+        if self._arc_fresh:
+            self._arc_fresh = False      # the birth tick already measured
+            #                              its offset from the slam instant
+        elif not frozen:
+            self._arc_beats += dt / max(0.05, self._arc_wall_period)
+        bar_in_block = (self._arc_beats / 4.0) % float(self._arc_block_bars)
+        fill = _clip01(bar_in_block - (self._arc_block_bars - 1.0))
+        self._arc_fill = fill if (drop_phase == "sustain"
+                                  and not frozen) else 0.0
+
+    def _process_bigdrop(self, now: float) -> None:
+        """Consume a pending BIG DROP on the tick thread (RC rec 5)."""
+        with self._lock:
+            req = self._bigdrop_req_t
+            self._bigdrop_req_t = 0.0
+        if req <= 0.0:
+            return
+        phase, _env = self._drop_envelope(now)
+        if phase == "none":
+            # Full drop path: route through the manual-drop machinery so it
+            # inherits the D-key contract (absorbs ceremonies, full-bright
+            # hit, one envelope, analyzer echo handling).
+            with self._lock:
+                self._manual_drop_t = now
+            self._bigdrop_fire_pending = True
+            return
+        # During a live envelope: extend + escalate + immediate SWITCH.
+        bar_s = 4.0 * max(0.1, self._arc_wall_period)
+        age = now - self._last_drop_t
+        if self._env_slevel <= 0.0:
+            self._env_slevel = self._promote_level
+        if self._env_sustain_end_age is not None:
+            self._env_sustain_end_age = (max(self._env_sustain_end_age, age)
+                                         + self._bigdrop_extend_bars * bar_s)
+            if self._arc_section_bars >= 0.0:
+                self._arc_section_bars += self._bigdrop_extend_bars
+        # (already open-ended = nothing to extend: the loudness-hold owns it)
+        self._env_collapse_since = 0.0
+        self._env_hold_since = 0.0
+        if not self._arc_id:
+            arc = self._pick_arc()
+            if arc:
+                self._arc_id = arc
+                self._arc_last = arc
+                self._arc_finale = False
+                self._arc_beats = max(0.0, age / max(0.05,
+                                                     self._arc_wall_period))
+                self._arc_escalation = 0
+        self._arc_escalation = min(self._arc_escalation + 1, 2)
+        if phase in ("sustain", "tail"):
+            blk = float(self._arc_block_bars) * 4.0
+            self._arc_beats = (math.floor(self._arc_beats / blk) + 1.0) * blk
+        log.warning("BIG DROP: +%d bars, escalation %d, arc %s (%s)",
+                    int(self._bigdrop_extend_bars), self._arc_escalation,
+                    self._arc_id or "-", phase)
+
+    def _update_second_wind(self, drop_phase: str) -> None:
+        """RC rec 6: when an envelope ends with another planned drop within
+        32 bars, afterglow hands to PEAK (palette held, surfaces lift the
+        cruise floor) instead of sinking to groove."""
+        if drop_phase != "none":
+            self._second_wind = False
+        elif self._prev_drop_phase != "none":
+            # the envelope ended THIS tick: is a paired drop close?
+            self._second_wind = (self._model is not None
+                                 and self._tl_conf > 0.0
+                                 and 0.0 <= self._tl_bars_to_drop
+                                 <= self._second_wind_bars)
+        elif self._second_wind and not (
+                self._model is not None and self._tl_conf > 0.0
+                and 0.0 <= self._tl_bars_to_drop <= self._second_wind_bars):
+            self._second_wind = False      # the drop went away (or fired)
+        self._prev_drop_phase = drop_phase
 
     def _desired_look(self, state, silent: bool, drop_phase: str,
                       energy: float) -> str:
@@ -1571,9 +1971,22 @@ class Director(threading.Thread):
             return "deep"
         if drop_phase == "tail":
             return "afterglow"
+        # v4 (RD R2a): the groove<->peak seam gets HYSTERESIS — enter peak at
+        # >= 0.70, exit at <= 0.58 — instead of the single 0.65 threshold
+        # that flapped the steady family on every energy wobble (measured:
+        # median mover run 4.4-9.8 s, 48-66% of runs under 8 s).
+        if energy >= self._peak_enter:
+            self._steady_hot = True
+        elif energy <= self._peak_exit:
+            self._steady_hot = False
         if self._tl_look in ("groove", "peak"):
-            return self._tl_look
-        return "peak" if energy >= self._peak_energy else "groove"
+            want = self._tl_look
+        else:
+            want = "peak" if self._steady_hot else "groove"
+        # v4 (RC rec 6): second wind — paired drops never sink to groove.
+        if want == "groove" and self._second_wind:
+            want = "peak"
+        return want
 
     def _update_look(self, want: str, phrase_edge: bool, now: float) -> None:
         if self._look_since > now:
@@ -1617,6 +2030,17 @@ class Director(threading.Thread):
         if self._look == "impact" and want == "afterglow":
             immediate = self._beat_edge or not self._beat_reliable
             struct_exit = False          # the envelope owns this seam (dev 16)
+        # v4 (RD R1 / CHOREOGRAPHY 8.3): burst -> sustain exits impact
+        # DETERMINISTICALLY, on the next trusted beat — the same seam
+        # treatment as deviation 16, bypassing _section_gate so sustain
+        # choreography is never plan-map luck (measured: a 145 s dubstep
+        # sustain held in impact because the plan's next boundary sat in the
+        # gate's dead zone, while house escaped by accident). The ceremony /
+        # gasp / abort machinery is untouched — this is only the look seam.
+        if (self._look == "impact" and want == "peak"
+                and self._cur_drop_phase == "sustain"):
+            immediate = self._beat_edge or not self._beat_reliable
+            struct_exit = False
         if immediate:
             self._enter_look(want, now)
             return
@@ -1639,6 +2063,14 @@ class Director(threading.Thread):
             return
         if (now - self._look_since) < self._look_min_s:
             return                       # hysteresis: the current look holds
+        # v4 (RD R2b): a steady-family swap (groove <-> peak) additionally
+        # holds for ONE FULL PHRASE — a look change that lasts 2 s reads as
+        # a glitch and burns ring novelty for nothing.
+        if want in ("groove", "peak") and self._look in ("groove", "peak"):
+            phrase_s = (4.0 * self._phrase_bars
+                        * max(0.1, min(1.0, self._tl_period)))
+            if (now - self._look_since) < phrase_s:
+                return
         if sect is not None:
             if sect:
                 self._enter_look(want, now)
@@ -1688,6 +2120,9 @@ class Director(threading.Thread):
                  self._look, name, self._energy, self._phrase_count)
         self._look = name
         self._look_since = now
+        # v4 (RD R4): the moment-fallback clock counts bars WITHIN the
+        # steady look; a look change re-arms it from here.
+        self._fallback_mark = None
         # NOTE: the palette rotation mark is deliberately NOT reset here. It
         # used to be, "so a look never inherits a half-elapsed window" — but
         # rotation needs 4 consecutive phrases (~62 s) inside a rotating look,
@@ -1703,6 +2138,8 @@ class Director(threading.Thread):
         if forced is not None:
             self._palette = forced
             return
+        if self._second_wind:
+            return       # RC rec 6: palette HELD between paired drops
         every = LOOKS[self._look].palette_phrases
         if every > 0 and (self._phrase_count - self._palette_phrase_mark) >= every:
             self._rotate_palette()
@@ -1882,12 +2319,32 @@ class Director(threading.Thread):
         if self._cer_stage not in ("", "abort"):
             self._abort_ceremony(now, "song changed")
         # A sustain plateau latched for the PREVIOUS song's section end must
-        # not run on under the new one: end it now (the tail starts here).
+        # not run on under the new one. v4 (RC rec 7b): with an ARC running,
+        # the song switch is a SWITCH ARRIVAL, not a tail-out — the blend
+        # keeps riding, handed to the loudness-hold (which ends it within
+        # ~1.5 s of the DJ actually pulling the energy). Without an arc the
+        # v3 behaviour holds verbatim: the tail starts here.
         if self._env_sustain_end_age is not None and self._last_drop_t > 0.0:
             age = now - self._last_drop_t
             if age < self._env_sustain_end_age:
-                self._env_sustain_end_age = max(self._env_burst, age)
+                if self._arc_id:
+                    self._env_sustain_end_age = None
+                    self._env_collapse_since = 0.0
+                    self._env_hold_since = 0.0
+                    self._arc_section_bars = -1.0
+                    blk = float(self._arc_block_bars) * 4.0
+                    self._arc_beats = (math.floor(self._arc_beats / blk)
+                                       + 1.0) * blk
+                    log.info("Song switch mid-sustain: SWITCH arrival, "
+                             "plateau rides on under the loudness-hold")
+                else:
+                    self._env_sustain_end_age = max(self._env_burst, age)
         self._model = model
+        # per-song v4 state: the unplanned-arc escalation ladder and the
+        # moment-fallback clock restart with the song (RC rec 3 / RD R4)
+        self._arc_drop_n = 0
+        self._fallback_mark = None
+        self._fallback_flip = False
         self._consumed_drops = set()
         self._moments_done = set()
         self._outro_rotated = set()
@@ -1920,6 +2377,16 @@ class Director(threading.Thread):
         self._palette_pool = tuple(pool)
         self._apply_palette(model.palette.get("primary"),
                             alternates=(model.palette.get("secondary"), *fam))
+        # v4 casting (RD R5): the plan's opening look, applied only near the
+        # song's START (a mid-song relock must not yank the room) and only
+        # within the steady family — structural looks stay the machine's.
+        try:
+            pos0 = model.beats_at(float(view.pos_s)) if view.pos_s >= 0 else 1e9
+        except Exception:  # noqa: BLE001 - artifacts are third-party JSON
+            pos0 = 1e9
+        if (model.opening_look in ("groove", "peak") and pos0 <= 32.0
+                and self._look in ("idle", "groove", "peak")):
+            self._enter_look(model.opening_look, now)
         self._prev_song_id = sid
         log.info("Song locked: %s (profile %s, %d drops, %d sections)",
                  model.title, model.profile, len(model.drops),
@@ -1976,11 +2443,14 @@ class Director(threading.Thread):
         self._drop_suppress_t1 = 0.0
         self._room_dim = 1.0            # the hit is FULL — snap bright
 
-    def _fire_slam(self, now: float, model, drop, period: float) -> None:
+    def _fire_slam(self, now: float, model, drop, period: float,
+                   reslam: bool = False) -> None:
         """The scheduled slam instant arrived: t=0 of the room's one drop
         envelope is set AT that instant (SONGBRAIN 1.7/3), making the hit
         acoustically exact instead of 3-10 s late. The v2 impact language
-        renders it unchanged from here."""
+        renders it unchanged from here. `reslam` (RC rec 7a): a high-tier
+        slam >= 8 bars into a sustain re-enters IMPACT with the same arc,
+        escalation +1 and the block counter reset."""
         t0 = self._cer_slam_t if self._cer_slam_t > 0.0 else now
         gasped = self._cer_gasp_on          # captured before the reset below
         self._last_drop_t = t0
@@ -1994,6 +2464,7 @@ class Director(threading.Thread):
             if end_beat is not None:
                 sustain_end_age = max(0.0, (end_beat - drop["beat"]) * period)
         self._latch_envelope(sustain_end_age)
+        self._arc_begin(now, planned=drop, reslam=reslam)
         # Reveal-variant cycling (variety ring): a repeated identical drop
         # wears a different reveal until all four have been seen. Published
         # to no surface yet — S5's wave consumes it; the ring keeps session
@@ -2156,6 +2627,23 @@ class Director(threading.Thread):
 
         # the slam
         if self._cer_slam_t > 0.0 and now >= self._cer_slam_t:
+            # v4 (RC rec 7 / RD R2c): a plan drop firing while the previous
+            # envelope is still speaking. HIGH tier >= 8 bars into a sustain
+            # = a licensed RE-SLAM (impact re-entry, escalation +1, blocks
+            # reset — a DJ double-drop reads as a bigger second hit). Every
+            # other mid-envelope re-fire becomes a 1-bar re-hit ACCENT: full
+            # impact re-entry over a live plateau was exactly the churn RD
+            # measured. Analyzer echoes keep their existing suppression.
+            ph, env = self._drop_envelope(now)
+            if env > 0.3 and ph in ("hit", "burst", "sustain"):
+                bars_in = ((now - self._last_drop_t)
+                           / (4.0 * max(0.1, period)))
+                if (ph == "sustain" and bars_in >= self._reslam_min_bars
+                        and str(drop.get("tier", "")) == "high"):
+                    self._fire_slam(now, model, drop, period, reslam=True)
+                else:
+                    self._rehit(now, drop, period)
+                return -1.0, 0, 1.0
             self._fire_slam(now, model, drop, period)
             return -1.0, 0, 1.0
 
@@ -2179,6 +2667,19 @@ class Director(threading.Thread):
             if stage == "gasp":
                 dim_target = 0.0
         return bars, published, dim_target
+
+    def _rehit(self, now: float, drop, period: float) -> None:
+        """RD R2c: a plan drop re-firing into a live envelope becomes a
+        1-bar RE-HIT accent (surfaces: snap + white pop on `moment ==
+        "re_hit"`), never a full impact re-entry. Any armed ceremony exits
+        through the single abort ease — the one exit both machines share
+        (RC rec 6) — and the drop is consumed so it cannot re-schedule."""
+        self._consumed_drops.add(drop["beat"])
+        self._abort_ceremony(now, "re-hit accent (envelope still live)")
+        self._moment = "re_hit"
+        self._moment_t0 = now
+        self._moment_until = now + 4.0 * max(0.1, period)
+        log.info("Plan drop at beat %d -> 1-bar re-hit accent", drop["beat"])
 
     def _budget_gasp_max(self) -> int:
         m = self._model
@@ -2252,6 +2753,30 @@ class Director(threading.Thread):
             self._moments_done.add(key)
             if pos_beats - m["beat"] <= 2.0 and not ceremony_busy:
                 self._fire_moment(m["name"], now, m["bars"], period, pos_beats)
+
+        # v4 moment fallback (CHOREOGRAPHY 8.4 / RD R4): 8 bars of groove or
+        # peak with no moment fired earns an injected call_response /
+        # room_wave, priced by the novelty budget — measured moments fired
+        # per song were 1-4 against plans placing up to 9, with unison_hit
+        # and spotlight at ZERO. _fire_moment's own spacing + afterglow
+        # discipline still gate it, so a drop tail is never talked over.
+        if self._fallback_mark is None:
+            self._fallback_mark = pos_beats
+        if (self._look in ("groove", "peak") and not self._moment
+                and not ceremony_busy
+                and pos_beats - max(self._last_moment_beat,
+                                    self._fallback_mark)
+                >= self._fallback_beats
+                and self._drop_envelope(now)[0] == "none"
+                and self._budget.ok("moment_fallback", 6, 600.0,
+                                    now, self._night_arc)):
+            name = "room_wave" if self._fallback_flip else "call_response"
+            self._fallback_flip = not self._fallback_flip
+            self._fire_moment(name, now, 2 if name == "room_wave" else 1,
+                              period, pos_beats)
+            if self._moment == name:
+                self._budget.spend("moment_fallback", now)
+                self._fallback_mark = pos_beats
 
         # breakdown pre-dim (1 bar early) + outro palette pre-rotation
         predim = 1.0
@@ -2464,7 +2989,21 @@ class Director(threading.Thread):
             return
         licensed = (
             drop_phase in ("hit", "burst")
-            or (drop_phase == "sustain" and bool(self._profile.halftime))
+            # the v3 halftime plateau strobe belongs to _render_sustain,
+            # which only runs on the drop_arc=='' identity path; with an
+            # arc live the Drop Kit replaces it and spends in FILLS only
+            or (drop_phase == "sustain" and bool(self._profile.halftime)
+                and not self._arc_id)
+            # v4 (CHOREOGRAPHY 8.3): the Drop Kit's licensed strobe window
+            # is the FILL bar of arcs A/B/D (escalation 0 withholds to the
+            # final half-bar); E never strobes and C's fill is the apron
+            # wash. Billed as exactly that union so the whole-arc total
+            # stays inside the room budget (RC risk 1) WITHOUT the meter
+            # starving the fills it exists to price.
+            or (drop_phase == "sustain"
+                and self._arc_id in ("chase", "strobe", "wub")
+                and self._arc_fill > (0.5 if self._arc_escalation == 0
+                                      else 0.0))
             or (self._look == "lift" and self._beat_reliable
                 and float(state.build_intensity) > 0.6
                 and 0 <= self._bar_in_phrase
@@ -2476,9 +3015,48 @@ class Director(threading.Thread):
         reserve = 4.0 * max(0.1, min(1.0, self._tl_period))   # one bar
         self._strobe_left = max(0.0, budget - self._strobe_used - reserve)
 
+    def _cast_ring(self, items: tuple, kind: str) -> tuple:
+        """v4 casting (RD R5): a look's rotation ring INTERSECTED with the
+        locked song's cast, in a seed-rotated order — per-song variety with
+        zero new state. Falls back to the full ring when the intersection is
+        smaller than 2 (a structural look's one-program ring, a stale cast),
+        and is a no-op unlocked — the v2/v3 rings verbatim."""
+        if (self._model is None or self._tl_conf <= 0.0 or not items):
+            return items
+        cast = self._model.cast.get(kind) or ()
+        if not cast:
+            return items
+        inter = tuple(x for x in items if x in cast)
+        if len(inter) < 2:
+            return items
+        off = self._model.cast_seed % len(inter)
+        return inter[off:] + inter[:off]
+
+    def _ride_available(self) -> bool:
+        """Does the mover registry carry the Drop Kit voice? Resolved once,
+        lazily (dmx is a wave-2 module — same doctrine as _mover_names)."""
+        if self._ride_ok is None:
+            try:
+                from dmx.mover_programs import MOVER_PROGRAMS
+                self._ride_ok = "drop_ride" in MOVER_PROGRAMS
+            except Exception:  # noqa: BLE001 - older tree = no ride voice
+                self._ride_ok = False
+        return self._ride_ok
+
     def _publish(self, state, now: float, energy: float, loud: float,
                  silent: bool, drop_phase: str, drop_env: float) -> None:
         spec = LOOKS[self._look]
+        # v4 arc fields (frozen defaults whenever no arc runs)
+        if self._arc_id:
+            arc_bar = self._arc_beats / 4.0
+            arc_block = int(arc_bar // self._arc_block_bars)
+            arc_esc = self._arc_escalation
+            if (self._arc_finale and self._arc_section_bars > 0.0
+                    and arc_bar >= self._arc_section_bars
+                    - self._arc_block_bars):
+                arc_esc = 3          # the last drop's "everything" cell
+        else:
+            arc_bar, arc_block, arc_esc = -1.0, -1, 0
         with self._lock:
             self._frame = ShowFrame(
                 t=now,
@@ -2503,6 +3081,13 @@ class Director(threading.Thread):
                 last_drop_t=self._last_drop_t,
                 drop_phase=drop_phase,
                 drop_env=drop_env,
+                drop_bar=arc_bar,
+                drop_section_bars=(self._arc_section_bars
+                                   if self._arc_id else -1.0),
+                drop_block=arc_block,
+                drop_fill=(self._arc_fill if self._arc_id else 0.0),
+                drop_arc=self._arc_id,
+                drop_escalation=arc_esc,
                 song_id=(self._model.song_id
                          if (self._model is not None and self._tl_conf > 0.0)
                          else None),
@@ -2522,14 +3107,29 @@ class Director(threading.Thread):
                 wub=float(getattr(state, "wub", 0.0) or 0.0),
                 strobe_budget_left=self._strobe_left,
                 room_dim=self._room_dim,
-                led_program=_ring(getattr(spec, "leds", ()) or (),
-                                  int(getattr(spec, "led_phrases", 0) or 0),
-                                  self._phrase_count, "breathe"),
+                led_program=_ring(
+                    self._cast_ring(getattr(spec, "leds", ()) or (),
+                                    "led_programs"),
+                    int(getattr(spec, "led_phrases", 0) or 0),
+                    self._phrase_count, "breathe"),
                 look=self._look,
                 look_since=self._look_since,
                 palette=self._palette,
-                mover_program=spec.mover_at(self._phrase_count),
-                laser_cue=spec.laser_at(self._phrase_count),
+                # v4 casting (RD R5): rings intersect the locked song's cast.
+                # During an ARC sustain the Director casts the Drop Kit
+                # voice itself (RD R1: "drop_ride cast for sustain") — the
+                # look exits impact deterministically, but the movers keep
+                # riding the arc sequencer instead of the peak ring.
+                mover_program=(
+                    "drop_ride"
+                    if (self._arc_id and drop_phase == "sustain"
+                        and self._ride_available())
+                    else _ring(
+                        self._cast_ring(spec.movers, "mover_programs"),
+                        spec.mover_phrases, self._phrase_count, "drift")),
+                laser_cue=_ring(
+                    self._cast_ring(spec.lasers, "laser_cues"),
+                    spec.laser_phrases, self._phrase_count, "off"),
                 mode=self._mode,
                 mover_override=self._mover_override,
                 laser_override=self._laser_override,
@@ -2548,6 +3148,9 @@ class Director(threading.Thread):
         # phrase clock, the ceremony and every accent consumer must all be
         # counting the same beats within a tick.
         self._update_beat_authority(state, now, dt)
+        # BIG DROP intents are consumed before the drop-edge scan so a
+        # "fire" press latches its envelope on THIS tick (RC rec 5).
+        self._process_bigdrop(now)
         phrase_edge = self._update_triggers(state, now)
         energy = self._update_energy(state, dt)
         loud = self._update_loud(state, dt)
@@ -2557,7 +3160,12 @@ class Director(threading.Thread):
         self._update_timeline(state, now, dt)
         self._update_sustain(now)
         drop_phase, drop_env = self._drop_envelope(now)
+        self._cur_drop_phase = drop_phase
+        # the arc block clock rides the envelope it was latched with, and
+        # must settle before the strobe budget bills its FILL windows
+        self._update_arc(now, dt, drop_phase)
         self._update_strobe_budget(state, now, dt, drop_phase)
+        self._update_second_wind(drop_phase)
         want = self._desired_look(state, silent, drop_phase, energy)
         self._update_look(want, phrase_edge, now)
         self._update_palette()

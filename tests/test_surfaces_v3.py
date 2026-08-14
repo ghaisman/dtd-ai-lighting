@@ -134,7 +134,10 @@ def frame(now: float, **kw) -> SimpleNamespace:
              mode="auto", laser_armed=True, grand_master=1.0, blackout=False,
              profile="default", timeline_conf=0.0, bars_to_drop=-1.0,
              drop_ceremony=0, moment="", moment_t0=0.0, wub=0.0,
-             strobe_budget_left=-1.0, song_id="songA")
+             strobe_budget_left=-1.0, song_id="songA",
+             # v4 (CHOREOGRAPHY 8) frozen defaults — inert unless overridden
+             drop_bar=-1.0, drop_section_bars=-1.0, drop_block=-1,
+             drop_fill=0.0, drop_arc="", drop_escalation=0)
     d.update(kw)
     return SimpleNamespace(**d)
 
@@ -579,6 +582,315 @@ def group_7_budget(g: Group) -> None:
             "default profile got budget-limited - v2 behaviour forked")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4 groups (CHOREOGRAPHY.md section 8; annexes RA / RC / RD)
+# ══════════════════════════════════════════════════════════════════════
+def _track_motion(prog, ctx: Ctx, seconds: float, frame_fn,
+                  settle: float = 0.2):
+    """Drive a program and yield (t, per-head (rate_arc_per_s, lit, snap))
+    rows measured on the COMMANDED FakeHead values, pre-'finalize' — the
+    same discipline as sim group 8. Clears head.snap per frame."""
+    prev = {}
+    for t, _ in run(prog, ctx, seconds, frame_fn):
+        rows = []
+        for h in ctx.heads:
+            p = prev.get(h.name)
+            rate = (max(abs(h.pan - p[0]), abs(h.tilt - p[1])) / DT
+                    if p is not None else 0.0)
+            rows.append((h, rate, h.dim > 0.05 and not h.snap, h.snap))
+            prev[h.name] = (h.pan, h.tilt)
+            h.snap = False
+        if t >= settle:
+            yield t, rows
+
+
+def group_8_license(g: Group) -> None:
+    """8.1 — the three-tier motion license: groove programs never author
+    past 0.5 arc/s lit; the CHASE arc's rake authors 0.9-1.15 arc/s lit
+    frames that are NEVER in slew-clamp territory; licensed frames carry
+    exactly ONE motion family."""
+    # (a) groove ceiling unchanged: line_wave steady, look=groove.
+    prog = MOVER_PROGRAMS["line_wave"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    worst = 0.0
+    for t, rows in _track_motion(prog, ctx, 12.0,
+                                 lambda now, t: frame(now)):
+        for _h, rate, lit, _snap in rows:
+            if lit:
+                worst = max(worst, rate)
+    g.check(worst <= 0.5 + 1e-6,
+            "groove program authored %.3f arc/s lit (ceiling 0.5)" % worst)
+
+    # (b) impact tier: drop_ride CHASE arc, rake block — lit frames reach
+    # the 0.9-1.15 band and NEVER exceed 1.15 (so the 1.4 clamp is never
+    # the thing shaping them).
+    prog = MOVER_PROGRAMS["drop_ride"]()
+    ctx = Ctx(8)
+    prog.enter(ctx)
+    fams = set()
+    fast_lit = 0
+    worst = 0.0
+
+    def arc_frame(now, t):
+        return frame(now, profile="big_room", look="impact",
+                     drop_phase="sustain", drop_env=0.8, last_drop_t=BASE_T,
+                     drop_arc="A", drop_block=2, drop_bar=18.0 + t / 2.0,
+                     drop_fill=0.0, drop_escalation=1)
+    for t, rows in _track_motion(prog, ctx, 8.0, arc_frame, settle=0.5):
+        fams.add(prog._fam_granted)
+        for _h, rate, lit, _snap in rows:
+            if lit:
+                worst = max(worst, rate)
+                if rate > 0.55:
+                    fast_lit += 1
+    g.check(fast_lit > 100,
+            "CHASE rake never exceeded the groove rate lit (%d fast frames)"
+            % fast_lit)
+    g.check(0.9 <= worst <= 1.15 + 1e-6,
+            "CHASE rake peak lit rate %.3f arc/s - want inside [0.9, 1.15] "
+            "(above = slew-clip territory, below = license unused)" % worst)
+    g.check(fams == {"rake"},
+            "licensed frames did not share one family: %r" % fams)
+
+    # (c) coherence law directly: one family per frame, travel floor binds.
+    p2 = MOVER_PROGRAMS["drift"]()
+    p2._tier_max = 2
+    p2._fam_granted = ""
+    p2._fam_seen = set()
+    g.check(p2._lic(2, "famA") == 2, "ceiling-2 grant refused")
+    g.check(p2._lic(2, "famB") == 0,
+            "a SECOND family got licensed in the same frame")
+    g.check(p2._lic(2, "famA", travel=0.1) == 0,
+            "travel < 0.3 arc got licensed (fast wiggle is the banned "
+            "signature)")
+    p2._tier_max = 0
+    p2._fam_granted = ""
+    g.check(p2._lic(2, "famA") == 0, "groove frame granted a fast tier")
+
+
+def group_9_ride(g: Group) -> None:
+    """RD R1 — the sustain ride: >= 90% of frames keep at least one head
+    moving (>= 0.01 arc/s) across a full 32-bar CHASE arc, blocks and
+    fills included."""
+    prog = MOVER_PROGRAMS["drop_ride"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    bar_s = 4.0 * BEAT_S
+
+    def arc_frame(now, t):
+        bar = t / bar_s
+        bib = bar % 8.0
+        return frame(now, profile="big_room", look="impact",
+                     drop_phase="sustain", drop_env=0.8, last_drop_t=BASE_T,
+                     drop_arc="A", drop_block=int(bar // 8.0),
+                     drop_bar=bar, drop_fill=max(0.0, bib - 7.0),
+                     drop_escalation=1)
+    total = moving = 0
+    for t, rows in _track_motion(prog, ctx, 32.0 * bar_s, arc_frame,
+                                 settle=0.5):
+        total += 1
+        if any(rate >= 0.01 for _h, rate, _lit, _snap in rows):
+            moving += 1
+    g.check(total > 1000, "ride run too short (%d frames)" % total)
+    frac = moving / max(1, total)
+    g.check(frac >= 0.90,
+            "sustain ride any-head-moving %.1f%% (target >= 90%%)"
+            % (100.0 * frac))
+
+
+def group_10_arc_budget(g: Group) -> None:
+    """8.7 — strobe seconds across a FULL 32-bar arc stay inside the
+    profile budget, and the fill bars are the only strobe windows."""
+    bar_s = 4.0 * BEAT_S
+
+    def run_arc(profile: str, esc: int = 2) -> tuple:
+        prog = MOVER_PROGRAMS["drop_ride"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+
+        def arc_frame(now, t):
+            bar = t / bar_s
+            bib = bar % 8.0
+            return frame(now, profile=profile, look="impact",
+                         drop_phase="sustain", drop_env=0.8,
+                         last_drop_t=BASE_T, drop_arc="B",
+                         drop_block=int(bar // 8.0), drop_bar=bar,
+                         drop_fill=max(0.0, bib - 7.0), drop_escalation=esc)
+        strobe_s = 0.0
+        off_fill = 0
+        for t, _ in run(prog, ctx, 32.0 * bar_s, arc_frame):
+            hot = any(h.strobe > 0.0 for h in ctx.heads)
+            for h in ctx.heads:
+                h.snap = False
+            if hot:
+                strobe_s += DT
+                if (t / bar_s) % 8.0 < 7.0:
+                    off_fill += 1
+        return strobe_s, off_fill
+
+    spent, off_fill = run_arc("dubstep_bass")     # 10 s budget
+    g.check(spent > 2.0, "STROBE arc never strobed (%.1f s)" % spent)
+    g.check(spent <= 10.0 + 2 * DT,
+            "dubstep arc spent %.2f s of a 10 s budget" % spent)
+    g.check(off_fill == 0,
+            "%d strobe frames landed OUTSIDE fill bars" % off_fill)
+    spent, _ = run_arc("dnb")                     # 6 s budget < fill demand
+    g.check(spent <= 6.0 + 2 * DT,
+            "dnb arc spent %.2f s of a 6 s budget - the local meter is not "
+            "binding" % spent)
+    # E never strobes, escalation or not.
+    prog = MOVER_PROGRAMS["drop_ride"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+
+    def soft_frame(now, t):
+        bar = t / bar_s
+        return frame(now, profile="house_melodic", look="impact",
+                     drop_phase="sustain", drop_env=0.8, last_drop_t=BASE_T,
+                     drop_arc="E", drop_block=int(bar // 8.0), drop_bar=bar,
+                     drop_fill=max(0.0, bar % 8.0 - 7.0), drop_escalation=2)
+    hot = 0
+    for t, _ in run(prog, ctx, 16.0 * bar_s, soft_frame):
+        hot += sum(1 for h in ctx.heads if h.strobe > 0.0)
+        for h in ctx.heads:
+            h.snap = False
+    g.check(hot == 0, "SOFT arc strobed on %d head-frames" % hot)
+
+
+def group_11_apron(g: Group) -> None:
+    """8.6 — APRON: unavailable (the shipped default) renders no in-zone
+    frame anywhere; the fixture clamp enforces the caps structurally."""
+    import dmx.mover_programs as mp
+    from dmx.fixtures import MovingHead, apron_available
+
+    # (a) shipped config: unavailable, and the CANOPY arc + crowd dip
+    # never author a tilt below the crowd band.
+    g.check(not apron_available(), "APRON is AVAILABLE in shipped config")
+    bar_s = 4.0 * BEAT_S
+    prog = MOVER_PROGRAMS["drop_ride"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+
+    def c_frame(now, t):
+        bar = t / bar_s
+        return frame(now, profile="big_room", look="impact",
+                     drop_phase="sustain", drop_env=0.8, last_drop_t=BASE_T,
+                     drop_arc="C", drop_block=int(bar // 8.0), drop_bar=bar,
+                     drop_fill=max(0.0, bar % 8.0 - 7.0), drop_escalation=2)
+    low = 0
+    for t, _ in run(prog, ctx, 16.0 * bar_s, c_frame):
+        low += sum(1 for h in ctx.heads if h.tilt < mp.TILT_FLOOR - 1e-6)
+        for h in ctx.heads:
+            h.snap = False
+    g.check(low == 0,
+            "CANOPY arc authored %d below-band tilt frames while APRON is "
+            "unavailable" % low)
+
+    # (b) fixture clamp: with a zone recorded, flag OFF lifts the wire out
+    # of the zone; flag ON caps dim/strobe/prism and auto-lifts on dwell.
+    saved = {k: getattr(cfg, k, None) for k in
+             ("MH_APRON_AVAILABLE", "MH_APRON_PAN_LO", "MH_APRON_PAN_HI",
+              "MH_APRON_TILT_LO", "MH_APRON_TILT_HI", "MH_APRON_DWELL_S")}
+    try:
+        cfg.MH_APRON_PAN_LO, cfg.MH_APRON_PAN_HI = 0.40, 0.60
+        cfg.MH_APRON_TILT_LO, cfg.MH_APRON_TILT_HI = 0.05, 0.15
+        cfg.MH_APRON_DWELL_S = 0.5
+
+        def in_zone(head) -> bool:
+            tf = head._read16(head._tilt_ch()) / 65535.0
+            pf = head._read16(head._pan_ch()) / 65535.0
+            return 0.40 <= pf <= 0.60 and 0.05 <= tf <= 0.15
+
+        def command(head):
+            head.set_pan_raw(0.5)
+            head.set_tilt_raw(0.10)
+            head.set_dimmer(1.0)
+            head.set_strobe(0.5)
+            head.set_prism(True, rotate=0.5)
+            head.snap = True
+
+        cfg.MH_APRON_AVAILABLE = False
+        h = MovingHead(name="t", universe=0, addr=1, zone="booth")
+        for _ in range(10):
+            command(h)
+            h.finalize(DT)
+        g.check(not in_zone(h),
+                "flag OFF but the wire sat inside the down-tilt zone")
+
+        cfg.MH_APRON_AVAILABLE = True
+        h = MovingHead(name="t2", universe=0, addr=1, zone="booth")
+        command(h)
+        h.finalize(DT)
+        g.check(in_zone(h), "flag ON refused a legal in-zone frame")
+        g.check(h.ch[h.DIMMER] <= int(0.4 * 255) + 1,
+                "in-zone dimmer %d exceeds the 0.4 structural cap"
+                % h.ch[h.DIMMER])
+        g.check(h.ch[h.STROBE] == 0, "in-zone strobe byte nonzero")
+        g.check(h.ch[h.PRISM] == 0, "in-zone prism byte nonzero")
+        lifted = False
+        for i in range(60):                       # 1.5 s >> 0.5 s dwell
+            command(h)
+            h.finalize(DT)
+            if not in_zone(h):
+                lifted = True
+        g.check(lifted, "dwell auto-lift never fired past MH_APRON_DWELL_S")
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                if hasattr(cfg, k):
+                    delattr(cfg, k)
+            else:
+                setattr(cfg, k, v)
+
+
+def group_12_dark_move(g: Group) -> None:
+    """8.2 — the catalog obeys the dark-move rule: across EVERY gesture
+    block, any over-ceiling reposition happens dark or snapping; popcorn
+    and volleys (the teleport moves) actually produce such snaps."""
+    prog0 = MOVER_PROGRAMS["drop_ride"]()
+    names = list(prog0.GESTURE_ORDER)
+    g.check("rotor" not in names, "rank 18 rotor shipped before MID cal")
+    teleports = {"popcorn": 0, "volley": 0}
+    for name in names:
+        prog = MOVER_PROGRAMS["drop_ride"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        prev = {}
+        bad = 0
+        snaps = 0
+        for i in range(int(4.0 / DT)):
+            t = i * DT
+            ctx.now = BASE_T + t
+            ctx.dt = DT
+            ctx.show = frame(ctx.now, look="peak")
+            prog.gesture_demo(ctx, name)
+            for h in ctx.heads:
+                p = prev.get(h.name)
+                if p is not None and t > 0.2:
+                    rate = max(abs(h.pan - p[0]), abs(h.tilt - p[1])) / DT
+                    if rate > 1.15 + 1e-6:
+                        if h.snap or h.dim <= 0.05:
+                            snaps += 1
+                        else:
+                            bad += 1
+                    elif rate > 0.5 + 1e-6 and h.dim > 0.05 and not h.snap:
+                        # faster than groove while lit: must be licensed
+                        if prog._fam_granted == "":
+                            bad += 1
+                prev[h.name] = (h.pan, h.tilt)
+                h.snap = False
+        g.check(bad == 0,
+                "gesture %r broke the dark-move/license rule on %d "
+                "head-frames" % (name, bad))
+        if name in teleports:
+            teleports[name] = snaps
+    g.check(teleports["popcorn"] > 0,
+            "popcorn never teleported (no dark snaps seen)")
+    g.check(teleports["volley"] > 0,
+            "volleys never leapfrogged (no dark snaps seen)")
+
+
 def main() -> int:
     groups = [
         (1, "profile modulation: dnb halftime clocks", group_1_halftime),
@@ -588,6 +900,11 @@ def main() -> int:
         (5, "the gasp: all surfaces dark, same beat", group_5_gasp),
         (6, "ceremony: trench strip + convergence", group_6_ceremony),
         (7, "strobe budget metered per song", group_7_budget),
+        (8, "v4 motion license: tiers + coherence", group_8_license),
+        (9, "v4 sustain ride: >=90% any-head-moving", group_9_ride),
+        (10, "v4 arc strobe seconds <= profile budget", group_10_arc_budget),
+        (11, "v4 APRON: unavailable = no in-zone frames", group_11_apron),
+        (12, "v4 catalog: dark-move compliance", group_12_dark_move),
     ]
     ok = True
     for num, title, fn in groups:
