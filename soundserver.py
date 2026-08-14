@@ -2457,8 +2457,14 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if mtype == "momentary":
             if not hasattr(director, "momentary"):
                 return None
+            # `press` disambiguates the operator's press edge from the 5 Hz
+            # keepalive (BUSKING §1.3): a keepalive that races the dead-man
+            # re-establishes the hold but must never re-fire BIG DROP or
+            # re-arm the gasp. Absent (legacy client) = None = old behaviour.
+            press = data.get("press")
             r = director.momentary(data.get("name"), bool(data.get("on", False)),
-                                   source=source)
+                                   source=source,
+                                   press=None if press is None else bool(press))
             if r.get("bigdrop") == "fire":
                 # The r1 DROP pad took the full drop path: the analyzer's LED
                 # overlay and the Director's room envelope fire together, the
@@ -2744,15 +2750,21 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                     f"unknown LED program {program!r}")
 
     @app.post("/show/flash/{name}/{state}")
-    async def show_flash(name: str, state: str):
+    async def show_flash(name: str, state: str, press: str | None = None):
         """Momentary carrier hold/release — the REST twin of the WS
         `momentary` command, and the keepalive too: a client without a
         socket re-POSTs /1 at BUSK_KEEPALIVE_HZ while the button is down and
-        the Director's dead-man releases it the moment those stop."""
+        the Director's dead-man releases it the moment those stop.
+
+        `?press=1` marks the operator's press edge, `?press=0` a keepalive
+        (which may re-establish a dead-manned hold but never re-fires the
+        press actions); absent = legacy client = press-on-fresh."""
         if director is None:
             return no_director()
-        r = dispatch_command({"type": "momentary", "name": name,
-                              "on": _flag(state)}, source="rest")
+        cmd = {"type": "momentary", "name": name, "on": _flag(state)}
+        if press is not None:
+            cmd["press"] = _flag(press)
+        r = dispatch_command(cmd, source="rest")
         if r is None:
             return show_reply(False, "momentary layer unavailable")
         reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))

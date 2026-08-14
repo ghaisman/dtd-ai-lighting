@@ -578,6 +578,13 @@ class _Frame:
     drop_ceremony: int = 0         # 0..3 — how much ceremony this drop earned
     moment: str = ""               # one-shot overlay name ("" = none)
     moment_t0: float = 0.0         # the room-shared start instant
+    moment_until: float = 0.0      # the Director's moment clock (absolute end
+                                   #   instant; 0 = unpublished -> derive from
+                                   #   the bpm table). The DURATION AUTHORITY:
+                                   #   frame.bpm can sit an octave off the
+                                   #   reconciled _tl_period, and a private
+                                   #   bpm-derived timer then expires a hero
+                                   #   freeze bars early.
     wub: float = 0.0               # 40-120 Hz envelope follower (0..1)
     strobe_left: float = -1.0      # Director-published strobe seconds left
     song_id: str = ""              # per-song identity (budget reset edge)
@@ -592,6 +599,10 @@ class _Frame:
     drop_fill: float = 0.0         # 0→1 through the LAST bar of each block
     drop_arc: str = ""             # arc id "A".."E" ("" = no Drop Kit)
     drop_escalation: int = 0       # 0..2 — per-drop escalation from the plan
+    # ── v4 busk fields (BUSKING §1.9). Frozen defaults = the layer inert:
+    # rates and speeds untouched, exactly the pre-busk render.
+    strobe_rate: float = 1.0       # operator scale on AUTHORED strobe rates
+    motion_scale: float = 1.0      # operator speed multiplier (0.25..2.0)
 
 
 def _beat_s(f: _Frame) -> float:
@@ -670,6 +681,8 @@ class _MoverProgram(Scene):
         self._m_name = ""              # active moment ("" = none)
         self._m_age = 0.0
         self._m_beat = 0.5
+        self._busk_speed = 1.0         # busk SPEED (frame.motion_scale),
+        #                                folded into _mscale; 1.0 = inert
         # ── v4 state (CHOREOGRAPHY 8) — all inert until context grants ──
         self._tier_max = 0             # this frame's license ceiling
         self._fam_granted = ""         # the ONE licensed motion family/frame
@@ -740,6 +753,7 @@ class _MoverProgram(Scene):
             drop_ceremony=int(g(show, "drop_ceremony", 0) or 0),
             moment=str(g(show, "moment", "") or ""),
             moment_t0=float(g(show, "moment_t0", 0.0) or 0.0),
+            moment_until=float(g(show, "moment_until", 0.0) or 0.0),
             wub=_clip01(float(g(show, "wub", 0.0) or 0.0)),
             strobe_left=float(g(show, "strobe_budget_left", -1.0)
                               if g(show, "strobe_budget_left", None) is not None
@@ -756,6 +770,12 @@ class _MoverProgram(Scene):
             drop_fill=_clip01(float(g(show, "drop_fill", 0.0) or 0.0)),
             drop_arc=str(g(show, "drop_arc", "") or ""),
             drop_escalation=int(g(show, "drop_escalation", 0) or 0),
+            strobe_rate=max(0.0, float(g(show, "strobe_rate", 1.0)
+                                       if g(show, "strobe_rate", None)
+                                       is not None else 1.0)),
+            motion_scale=float(g(show, "motion_scale", 1.0)
+                               if g(show, "motion_scale", None) is not None
+                               else 1.0),
         )
 
     def _fallback(self, ctx) -> _Frame:
@@ -834,6 +854,9 @@ class _MoverProgram(Scene):
         Director publishes nothing, so v2 renders untouched."""
         f = self._read_show(ctx)
         self._knobs = _profile_knobs(f.profile)
+        # busk SPEED (§1.9): clamped to the documented band here as well as
+        # in the Director, so a hand-built frame cannot race the rig.
+        self._busk_speed = min(2.0, max(0.25, float(f.motion_scale or 1.0)))
         hit = self.accent_due(_now(ctx), f, MOVER_BEAT_LEAD_S)
         self._accent = hit
         if hit:
@@ -890,12 +913,17 @@ class _MoverProgram(Scene):
         """motion_scale, clamped so a bad profile can neither freeze nor race
         the rig. It scales AUTHORED glide rates only — the _aim governor still
         owns the 0.5 arc/s lit ceiling regardless, so nothing here can push a
-        lit move past it."""
+        lit move past it.
+
+        v4 (BUSKING §1.9): the operator's SPEED fader multiplies the
+        profile's value — same clamps, same authored-rates-only scope, and
+        1.0 (the frozen default) is the profile behaviour bit-exact."""
         try:
             ms = float(self._knobs.get("motion_scale", 1.0))
         except (TypeError, ValueError):
             ms = 1.0
-        return min(1.5, max(0.25, ms))
+        ms = min(1.5, max(0.25, ms))
+        return min(3.0, max(0.1, ms * self._busk_speed))
 
     def _mbars(self, bars: float) -> float:
         """Bars-per-cycle for a POSITION layer, stretched by motion_scale
@@ -943,6 +971,12 @@ class _MoverProgram(Scene):
         un-cap a genre look. The structural fixture caps (STROBE_MAX, the
         10 Hz house rule) stay underneath and always win. Neutral (default
         profile, nothing published) returns the rate untouched = v2."""
+        if rate <= 0.0:
+            return 0.0
+        # v4 (BUSKING §1.9): the operator's STROBE-RATE fader scales every
+        # AUTHORED rate on its way in; the caps below are untouched by it
+        # and still always win. 1.0 (frozen default) = bit-exact.
+        rate *= max(0.0, float(f.strobe_rate))
         if rate <= 0.0:
             return 0.0
         per = float(getattr(cfg, "MOVER_STROBE_HZ_PER_RATE", 20.0))
@@ -1017,12 +1051,21 @@ class _MoverProgram(Scene):
     # hero slot — it lasts one full phrase, so its window is PHRASE_BARS.
     _MOMENT_BARS = {"room_wave": 2.0, "unison_hit": 0.25, "spotlight": 2.0,
                     "call_response": 1.0, "heartbeat": 2.0,
-                    "laser_statement": 0.5,
+                    "laser_statement": 0.5, "re_hit": 1.0,
                     "scissor_hero": float(getattr(cfg, "PHRASE_BARS", 8))}
 
     def _moment_sync(self, ctx, f: _Frame) -> None:
         """Parse frame.moment against the room-shared t0. Every moment self-
-        expires here even if the Director forgets to clear the field."""
+        expires here even if the Director forgets to clear the field.
+
+        Duration authority (v4.1): frame.moment_until — the Director's own
+        moment clock, built from the octave-reconciled _tl_period — when it
+        is published; the local bpm table is only the fallback for frames
+        that do not carry it. frame.bpm can legitimately sit an octave off
+        the reconciled grid (a locked song whose artifact grid failed
+        _grid_vouches with a double-time live lock), and a private
+        bpm-derived timer then unfreezes the scissor hero's supporting cast
+        4+ bars before the blades stop leading."""
         self._m_name = ""
         self._gasp = False
         name = f.moment
@@ -1035,7 +1078,11 @@ class _MoverProgram(Scene):
             # its clock — dark from moment_t0 for exactly one beat.
             self._gasp = 0.0 <= age < beat
             return
-        dur = 4.0 * beat * self._MOMENT_BARS.get(name, 0.0)
+        until = float(f.moment_until or 0.0)
+        if f.moment_t0 > 0.0 and until > f.moment_t0:
+            dur = until - f.moment_t0     # the moment clock: the authority
+        else:
+            dur = 4.0 * beat * self._MOMENT_BARS.get(name, 0.0)
         if dur <= 0.0 or age < 0.0 or age >= dur:
             return                        # unknown or expired: neutral
         self._m_name = name
@@ -1093,6 +1140,16 @@ class _MoverProgram(Scene):
                 dim *= 0.35 + 0.65 * math.exp(-4.0 * ph)
             elif m == "laser_statement":
                 dim *= 0.55               # everyone holds; the laser arrives
+            elif m == "re_hit":
+                # RD R2c: the 1-bar re-hit ACCENT — a plan drop that re-fired
+                # into a live envelope. Snap + white pop on the first beat
+                # (the promised accent), then the bar decays back to the
+                # program's own level; never a full impact re-entry.
+                if a < b:
+                    dim, white = 1.0, True
+                else:
+                    dim = max(dim, _clip01(1.0 - (a - b) / max(1e-6,
+                                                               bar - b)))
             elif m == "scissor_hero":
                 # RB M3 hero slot: the movers are SUPPORTING CAST — frozen
                 # on WALL at 0.15 while the blades own the room for one

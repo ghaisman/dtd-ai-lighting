@@ -47,6 +47,7 @@ DEF_LED_HZ = 20.0
 DEF_FADER_MIN_MS = 100.0        # == the dashboard's MASTER_MIN_MS
 DEF_RESCAN_S = 2.0
 DEF_ARM_CONFIRM_MS = 3000.0
+DEF_KEEPALIVE_HZ = 5.0          # == config.BUSK_KEEPALIVE_HZ (BUSKING §1.3)
 PENDING_MS = 900.0              # == the dashboard's REJECT_MS echo window
 
 
@@ -77,6 +78,8 @@ class ApcBridge:
         self.fader_min_ms = _cfgf(cfg, "APC_FADER_MIN_MS", DEF_FADER_MIN_MS)
         self.arm_confirm_s = _cfgf(cfg, "APC_ARM_CONFIRM_MS",
                                    DEF_ARM_CONFIRM_MS) / 1000.0
+        self.keepalive_s = 1.0 / max(0.5, _cfgf(cfg, "BUSK_KEEPALIVE_HZ",
+                                                DEF_KEEPALIVE_HZ))
         self.leds = LedSurface(port_out,
                               led_hz=_cfgf(cfg, "APC_LED_HZ", DEF_LED_HZ))
 
@@ -85,6 +88,7 @@ class ApcBridge:
         self.shift = False
         self._next_probe = 0.0
         self._held: Dict[int, M.PadSpec] = {}          # note -> spec at PRESS
+        self._ka_next = 0.0             # next keepalive re-ping instant
         self._pending: Dict[str, Tuple[float, M.PadSpec]] = {}
         self._arm_until = 0.0
         self._fader_last: Dict[int, float] = {}
@@ -185,6 +189,7 @@ class ApcBridge:
             for msg in self.i.drain():                  # drain ALL, per tick
                 self._on_midi(list(msg), now)
             self._expire(now)
+            self._keepalive(now)
             self._flush_faders(now)
             if self.leds.due(now):
                 if self._vanished():
@@ -235,10 +240,16 @@ class ApcBridge:
         if not M.available(spec, caps):
             return                                      # phase-1 gate: inert
         if spec.kind == "momentary":
+            if not self._held:
+                # First hold down: the re-ping cadence starts one interval
+                # from NOW (the press below IS this instant's ping).
+                self._ka_next = now + self.keepalive_s
             self._held[note] = spec
         else:
             self._pending[spec.name] = (now + PENDING_MS / 1000.0, spec)
         for c in spec.commands(True, shift=self.shift):
+            if spec.kind == "momentary":
+                c["press"] = True       # the EDGE: keepalives say False
             self._dispatch(c, cap=spec.cap)
 
     def _release(self, note: int, now: float) -> None:
@@ -356,6 +367,26 @@ class ApcBridge:
         self._fader_last[cc] = now
         for c in spec.command(round(float(val) / 127.0, 4)):
             self._dispatch(c, cap=spec.cap)
+
+    # ── momentary keepalive (BUSKING §1.3) ────────────────────────────
+    def _keepalive(self, now: float) -> None:
+        """Re-ping every held momentary at BUSK_KEEPALIVE_HZ. The keepalive
+        is the MECHANISM, not an optimisation: the Director's dead-man
+        (BUSK_DEADMAN_MS) releases any hold whose pings stop, so a bridge
+        that never re-pinged had every hardware hold released 500 ms into
+        the press while the pad LED kept promising it was live. `press` is
+        False on the wire so a ping that races the dead-man re-establishes
+        the carrier without re-firing the press-edge actions (BIG DROP,
+        the gasp arm)."""
+        if not self._held or now < self._ka_next:
+            return
+        self._ka_next = now + self.keepalive_s
+        for note in sorted(self._held):
+            spec = self._held[note]
+            for c in spec.commands(True):
+                if c.get("type") == "momentary":
+                    c["press"] = False
+                    self._dispatch(c, cap=spec.cap)
 
     # ── housekeeping ──────────────────────────────────────────────────
     def _expire(self, now: float) -> None:

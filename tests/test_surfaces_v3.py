@@ -835,6 +835,45 @@ def group_11_apron(g: Group) -> None:
             if not in_zone(h):
                 lifted = True
         g.check(lifted, "dwell auto-lift never fired past MH_APRON_DWELL_S")
+
+        # v4 review closure: the auto-lift leaves via the SHALLOW
+        # (crowd-safe) edge — with the shipped calibration (TILT_INVERT
+        # True, MIN < MAX) that is the LOW raw edge — glides inside the
+        # frame slew budget instead of snapping, and the structural caps
+        # (dim 0.4 / strobe 0 / prism 0) hold on EVERY in-zone wire frame,
+        # the lift glide included, even against a program that re-commands
+        # the pose (and full dim/strobe/prism) every single frame.
+        h3 = MovingHead(name="t3", universe=0, addr=1, zone="booth")
+        wire = []
+        for i in range(80):                       # 2 s: dwell + glide + park
+            command(h3)
+            h3.finalize(DT)
+            tf = h3._read16(h3._tilt_ch()) / 65535.0
+            wire.append((tf, h3.ch[h3.DIMMER], h3.ch[h3.STROBE],
+                         h3.ch[h3.PRISM]))
+        tilts = [t for t, _d, _s, _p in wire]
+        g.check(min(tilts) < 0.05 - 1e-6,
+                "the dwell lift never crossed the SHALLOW edge (min tilt "
+                "%.4f) - it parked or left via the deep side" % min(tilts))
+        g.check(max(tilts) <= 0.10 + 1e-4,
+                "the dwell lift moved the beam DEEPER than the wash aim "
+                "(max tilt %.4f > 0.10) - 'nearest edge' picked the deep "
+                "boundary" % max(tilts))
+        in_zone_rows = [(d, s, p) for t, d, s, p in wire
+                        if 0.05 <= t <= 0.15]
+        cap = int(0.4 * 255) + 1
+        g.check(in_zone_rows and all(d <= cap and s == 0 and p == 0
+                                     for d, s, p in in_zone_rows),
+                "the structural caps let go on an in-zone frame (the lift "
+                "used to skip the cap block)")
+        slew = (DT * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4))
+                * abs(cfg.MH_TILT_MAX - cfg.MH_TILT_MIN) * 65535.0) + 2.0
+        jumps = [abs(tilts[i] - tilts[i - 1]) * 65535.0
+                 for i in range(1, len(tilts))]
+        g.check(max(jumps) <= slew,
+                "the dwell lift snapped %.0f raw units against a %.0f "
+                "budget - it must glide like everything else"
+                % (max(jumps), slew))
     finally:
         for k, v in saved.items():
             if v is None:
@@ -1142,6 +1181,105 @@ def group_14_scissor_hero(g: Group) -> None:
             "the hero owned every phrase - pricing/cadence is not binding")
 
 
+def group_15_rehit_moment_clock(g: Group) -> None:
+    """v4 review closures:
+    (a) RD R2c — the re-hit ACCENT renders: movers pop white on the first
+        beat and decay across the bar, the laser answers with a size pop,
+        the triangle carries the white flash; it expires with its bar.
+    (b) moment-clock authority — frame.moment_until (the Director's own
+        octave-reconciled clock) outranks the surface's private bpm-derived
+        duration table; without it the bpm table is still the fallback.
+        This is the scissor-hero early-unfreeze regression: a double-time
+        live bpm halved the mover-side window while the blades kept
+        leading."""
+    # (a) movers: drift idles dim, so the pop is unambiguous (group 4's rule)
+    prog = MOVER_PROGRAMS["drift"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    m_t0 = BASE_T + 1.0
+    hit_dims, after_dims = [], []
+    for t, _ in run(prog, ctx, 4.0,
+                    lambda now, t: frame(now, moment="re_hit",
+                                         moment_t0=m_t0)):
+        age = (BASE_T + t) - m_t0
+        dim = max(h.dim for h in ctx.heads)
+        if 0.0 <= age < BEAT_S * 0.9:
+            hit_dims.append(dim)
+        elif age > 4.5 * BEAT_S:           # past the 1-bar accent window
+            after_dims.append(dim)
+    g.check(hit_dims and min(hit_dims) >= 0.99,
+            "re_hit did not pop the movers on its first beat (min %.2f) - "
+            "the RD R2c accent renders as nothing again"
+            % (min(hit_dims) if hit_dims else -1.0))
+    g.check(after_dims and max(after_dims) < 0.5,
+            "re_hit never expired (max dim %.2f after its bar)"
+            % (max(after_dims) if after_dims else -1.0))
+
+    # (a) laser: the overlay answers with a size pop for the first beat
+    cue = LASER_CUES["sky_fan"]()
+    las = make_laser()
+    lctx = Ctx(0, lasers=[las])
+    lctx.show = frame(BASE_T)
+    cue.enter(lctx)
+    sizes = {}
+    for i in range(int(3.0 / DT)):
+        t = i * DT
+        lctx.now = BASE_T + t
+        lctx.show = frame(lctx.now, moment="re_hit", moment_t0=m_t0)
+        cue.render(lctx)
+        age = (BASE_T + t) - m_t0
+        if 0.05 <= age < BEAT_S * 0.9:
+            sizes.setdefault("in", []).append(cue._ov_size)
+        elif age > 1.5 * BEAT_S:
+            sizes.setdefault("out", []).append(cue._ov_size)
+    g.check(sizes.get("in") and min(sizes["in"]) > 1.0,
+            "the laser overlay ignored re_hit (no size pop)")
+    g.check(sizes.get("out") and max(sizes["out"]) == 1.0,
+            "the laser re_hit pop never expired")
+
+    # (a) triangle: white pop inside the first beat
+    class StubWLED:
+        def set_pixels(self, buf): pass                     # noqa: E704
+        def set_all_segments_solid(self, cols): pass        # noqa: E704
+        def set_power(self, on): pass                       # noqa: E704
+    import time as _time
+    tri = TriangleRenderer(StubWLED(), cfg)
+    now = _time.perf_counter()
+    fr = frame(BASE_T, moment="re_hit", moment_t0=now)   # age 0 -> inside
+    fr.bpm = BPM
+    tri.update(audio(), frame=fr)
+    g.check(int(tri._buf[0].min(initial=255, axis=None)) >= 200,
+            "triangle did not carry the re_hit white pop")
+
+    # (b) moment_until outranks the bpm table: a double-time frame bpm
+    # halves the table window, but the Director's clock holds the freeze.
+    beat_fast = 60.0 / 200.0                 # what a 240 bpm frame clamps to
+    table_dur = 4.0 * beat_fast * float(getattr(cfg, "PHRASE_BARS", 8))
+    until = m_t0 + 2.0 * table_dur           # the Director's real window
+    probe_age = table_dur + 2.0              # dead under the table, live
+    #                                          under the moment clock
+    prog = MOVER_PROGRAMS["line_wave"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    ctx.now = BASE_T + probe_age
+    ctx.dt = DT
+    ctx.show = frame(ctx.now, bpm=240.0, moment="scissor_hero",
+                     moment_t0=m_t0, moment_until=until, look="peak",
+                     energy=0.85)
+    f = prog._read_show(ctx)
+    prog._moment_sync(ctx, f)
+    g.check(prog._m_name == "scissor_hero",
+            "frame.moment_until did not hold the hero freeze past the "
+            "bpm-table window (the movers unfreeze while the blades lead)")
+    # ... and WITHOUT moment_until the bpm table still self-expires it
+    ctx.show = frame(ctx.now, bpm=240.0, moment="scissor_hero",
+                     moment_t0=m_t0, look="peak", energy=0.85)
+    f = prog._read_show(ctx)
+    prog._moment_sync(ctx, f)
+    g.check(prog._m_name == "",
+            "the bpm-table fallback stopped self-expiring moments")
+
+
 def main() -> int:
     groups = [
         (1, "profile modulation: dnb halftime clocks", group_1_halftime),
@@ -1160,6 +1298,8 @@ def main() -> int:
          group_13_new_programs),
         (14, "v4.1 scissor hero: cast dimming + Director slot",
          group_14_scissor_hero),
+        (15, "v4 re-hit accent renders + moment-clock authority",
+         group_15_rehit_moment_clock),
     ]
     ok = True
     for num, title, fn in groups:

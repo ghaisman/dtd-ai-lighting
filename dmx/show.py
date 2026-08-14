@@ -63,9 +63,11 @@ from collections import deque
 
 import config as cfg
 from .artnet import ArtNetLink
-from .fixtures import load_moving_heads, universes_used, zones_of
+from .fixtures import _clip01, load_moving_heads, universes_used, zones_of
 from .laser import LASER_CUES, load_lasers, render_cue
-from .mover_programs import MOVER_PROGRAMS
+from .mover_programs import (MOVER_PROGRAMS, STROBE_MAX, _apron_prog,
+                             _crown, _cross, _fan, _fan_tight, _focus, _pos,
+                             _sky, _wall)
 from .scenes import SCENES, DropStrobe
 
 log = logging.getLogger("dmxshow")
@@ -89,6 +91,14 @@ _NEVER_OVERLAID = ("blackout",)
 
 def _overlayable(name) -> bool:
     return str(name) not in _NEVER_OVERLAID
+
+
+# v4 BUSKING §1.7: the r2 pose vocabulary, program-space (i, n) -> (pan,
+# tilt) — the movers' own pose table, so a pinned WALL is the same WALL the
+# programs speak. APRON is resolved separately (raw calibrated zone).
+_BUSK_POSES = {"wall": _wall, "fan": _fan, "fan_tight": _fan_tight,
+               "cross": _cross, "crown": _crown, "focus": _focus,
+               "sky": _sky}
 
 
 class ShowContext:
@@ -529,6 +539,107 @@ class DMXShow(threading.Thread):
         except Exception:  # noqa: BLE001
             pass
 
+    # ── v4 BUSKING render half (§1.3 momentaries, §1.7 pose) ──────────
+    def _apron_aim(self, n: int):
+        """(aim_fn, booth_only) for the calibrated apron wash, or (None,
+        False) while the zone is uncalibrated/disabled — the same refusal
+        the Director's own setters make, re-checked at render time so a
+        mid-set config edit can never aim an unrecorded zone. Booth heads
+        only: the middle line has no apron clamp in its fixture model."""
+        z = _apron_prog()
+        if z is None:
+            return None, False
+        plo, phi, tv = z
+        return (lambda i: (plo + _pos(i, n) * (phi - plo), tv)), True
+
+    def _busk_overlay(self, frame, now: float) -> None:
+        """The busk layer's renderer: held r1 momentaries (STROBE, BLINDER,
+        SWEEP-L/R, CANOPY, APRON) and the pinned r2 pose, applied over the
+        running program's output and under finalize() — so the slew clamp,
+        the apron enforcement, the per-surface dims and the master all
+        still bind. BLACKOUT/GASP ride room_dim upstream and the DROP pad
+        fired on its press; neither renders here.
+
+        Inert by construction with nothing held and no pose pinned (the
+        frozen ShowFrame defaults), which is what keeps the wave-1 identity
+        gates byte-exact.
+
+        Strobe-class holds (STROBE, BLINDER) obey frame.strobe_budget_left,
+        the same soft stop the auto strobes get from _strobe_grant — the
+        Director bills their held seconds into that budget, and a hold that
+        outlived the budget renders nothing (never a strobe the meter is
+        not counting)."""
+        if frame is None:
+            return
+        held = tuple(getattr(frame, "busk_hold", ()) or ())
+        pose = str(getattr(frame, "pose", "") or "")
+        if not held and not pose:
+            return
+        heads = self.heads
+        n = max(1, len(heads))
+        try:
+            left = float(getattr(frame, "strobe_budget_left", -1.0))
+        except (TypeError, ValueError):
+            left = -1.0
+        budget_ok = not (0.0 <= left < 1e-3)
+        try:
+            srate = float(getattr(frame, "strobe_rate", 1.0))
+        except (TypeError, ValueError):
+            srate = 1.0
+        # ── intensity gestures (hold-only, dead-man upstream) ─────────
+        if "blinder" in held and budget_ok:
+            for h in heads:
+                h.set_dimmer(1.0)          # all-white at the master's mercy
+                h.set_color("white")
+                h.set_strobe(0.0)
+                h.set_prism(False)
+        elif "strobe" in held and budget_ok:
+            # SPEED/STROBE-RATE (§1.9) scales the AUTHORED rate; STROBE_MAX
+            # and the fixtures' own curves stay the caps, as everywhere.
+            rate = min(STROBE_MAX, STROBE_MAX * max(0.0, srate))
+            if rate > 0.0:
+                for h in heads:
+                    h.set_strobe(rate)
+                    if h.ch[h.DIMMER] < 178:
+                        h.set_dimmer(0.7)  # a strobe on a dark head is no
+                        #                    gesture; master still scales it
+        # ── position gestures: a held sweep/canopy/apron outranks the
+        # pinned pose; the pose outranks the program's own aim. finalize()
+        # turns every jump into a glide at the structural slew rate.
+        aim, booth_only = None, False
+        if "canopy" in held:
+            aim = lambda i: _sky(i, n)                       # noqa: E731
+        elif "sweep_l" in held or "sweep_r" in held:
+            try:
+                bpm = float(getattr(frame, "bpm", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                bpm = 0.0
+            beat_s = (60.0 / min(200.0, max(60.0, bpm))
+                      if (bool(getattr(frame, "beat_reliable", False))
+                          and bpm > 0.0) else 0.5)
+            # one crossing per bar, ping-pong (a sawtooth would fight the
+            # slew clamp on the flyback); L is R mirrored.
+            ph = (now / (4.0 * beat_s)) % 1.0
+            tri = 2.0 * ph if ph < 0.5 else 2.0 - 2.0 * ph
+            pan = tri if "sweep_r" in held else 1.0 - tri
+            aim = lambda i, _p=pan: (_p, 0.55)               # noqa: E731
+        elif "apron" in held:
+            aim, booth_only = self._apron_aim(n)
+        if aim is None and pose:
+            if pose == "apron":
+                aim, booth_only = self._apron_aim(n)
+            else:
+                fn = _BUSK_POSES.get(pose)
+                if fn is not None:
+                    aim = lambda i, _f=fn: _f(i, n)          # noqa: E731
+        if aim is not None:
+            for i, h in enumerate(heads):
+                if booth_only and not hasattr(h, "PAN_FINE"):
+                    continue
+                p, t = aim(i)
+                h.set_pan(p)
+                h.set_tilt(t)
+
     def _render_frame(self, state, frame, now: float) -> None:
         """The frame body. run() owns only the clock; everything that decides
         what goes on the wire lives here, so the sim can drive the REAL frame
@@ -540,6 +651,15 @@ class DMXShow(threading.Thread):
         master = float(frame.grand_master) if frame is not None else 1.0
         blackout = bool(frame.blackout) if frame is not None else False
         armed = bool(frame.laser_armed) if frame is not None else False
+        # v4 BUSKING §1.8: the per-surface dims fold into the SAME paths the
+        # grand master rides — multiplicative, so panic (blackout) and the
+        # master both still win outright, and 1.0 (the frozen default) is
+        # byte-identical to the pre-busk show. _clip01 is the fixtures' own
+        # NaN-safe clamp: a poisoned dim costs brightness, never a raise.
+        dim_movers = (_clip01(float(getattr(frame, "dim_movers", 1.0)))
+                      if frame is not None else 1.0)
+        dim_lasers = (_clip01(float(getattr(frame, "dim_lasers", 1.0)))
+                      if frame is not None else 1.0)
 
         # ── Pick this frame's looks ──────────────────────────────────────
         with self._lock:
@@ -566,8 +686,11 @@ class DMXShow(threading.Thread):
         for las in self.lasers:
             las.reset_defaults()
             # MANDATORY every frame: this is what derives armed/emit_ok,
-            # and a fixture that never sees it can never emit.
-            las.set_gate(armed, blackout, master)
+            # and a fixture that never sees it can never emit. The LASERS
+            # dim rides the same scalar the master does: a laser has no
+            # dimmer, so below the emission threshold the beams gate OFF —
+            # exactly how the grand master has always taken them out.
+            las.set_gate(armed, blackout, master * dim_lasers)
 
         render_exc = None
         try:
@@ -595,9 +718,16 @@ class DMXShow(threading.Thread):
         if cue is not None:
             render_cue(cue, self._ctx)   # a raising cue renders DARK
 
+        # v4 BUSKING §1.3/§1.7 render half: the held momentaries and the
+        # pinned pose, layered OVER whatever the program/scene just wrote and
+        # UNDER finalize() — so the slew clamp, the apron enforcement and the
+        # master fold all still bind on everything the operator asks for.
+        self._busk_overlay(frame, now)
+
         # ── Output ───────────────────────────────────────────────────────
         for h in self.heads:
-            h.finalize(self._ctx.dt, master=master, blackout=blackout)
+            h.finalize(self._ctx.dt, master=master * dim_movers,
+                       blackout=blackout)
             h.blit(self._buffers)
         for las in self.lasers:
             las.blit(self._buffers)      # final safety gate lives in here

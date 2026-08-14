@@ -586,6 +586,14 @@ class ShowFrame:
                                 #   <=1 beat gasp) — surfaces key on both
     moment: str = ""            # one-shot moment name ("" = none)
     moment_t0: float = 0.0      # perf_counter when the moment started
+    moment_until: float = 0.0   # the Director's own moment clock: absolute
+                                #   perf_counter end of the moment (0 = not
+                                #   published; consumers derive a bpm-table
+                                #   fallback). This is the DURATION AUTHORITY:
+                                #   a surface's private bpm-derived timer can
+                                #   disagree with the octave-reconciled
+                                #   _tl_period by 2x (the scissor-hero freeze
+                                #   expired 4+ bars early on exactly that).
     profile: str = "default"    # show.profiles key (locked vibe, else guess)
     night_arc: float = 0.5      # slow warm-up/peak/wind-down meta scalar
     wub: float = 0.0            # 40-120 Hz envelope follower (analyzer)
@@ -1372,12 +1380,19 @@ class Director(threading.Thread):
 
     # ── Momentaries (BUSKING §1.3) ────────────────────────────────────
     def momentary(self, name, on, now: float | None = None,
-                  source: str = "") -> dict:
+                  source: str = "", press: bool | None = None) -> dict:
         """Hold a momentary carrier, or release it. `on=True` is BOTH the
         press and the keepalive: clients ping at BUSK_KEEPALIVE_HZ while
         the pad is down and the dead-man releases anything that stops
         pinging (BUSK_DEADMAN_MS). That is the mechanism — the client's
         own pointerup/note-off is defence in depth, not the guarantee.
+
+        `press` disambiguates the two on the wire: True = the operator's
+        physical press (edge actions may fire), False = a keepalive (NEVER
+        an edge, even if the dead-man raced the ping and dropped the hold
+        — the ping silently re-establishes it instead of re-firing BIG
+        DROP or re-arming the gasp), None = a legacy client that does not
+        mark its pings (the old fresh-is-a-press behaviour stands).
 
         Never latchable: there is no code path that leaves a carrier held
         without a live keepalive, which is the whole safety argument for
@@ -1413,17 +1428,27 @@ class Director(threading.Thread):
                                            "the ceiling", name=key, on=False)
         with self._lock:
             fresh = key not in self._held
+            # A hold the dead-man popped while the finger never left the pad
+            # comes back through its next keepalive — but a keepalive is not
+            # a press: re-establishing the CARRIER is safe (blackout goes
+            # dark again), re-firing the press-edge ACTIONS is not (a second
+            # BIG DROP / a second gasp the operator never asked for).
+            edge = fresh and press is not False
             entry = self._held.get(key) or {"t0": now, "source": str(source)}
             entry["ping"] = now
             if fresh:
                 entry["t0"] = now
                 entry["source"] = str(source)
             self._held[key] = entry
-            if key == "gasp" and fresh:
+            if key == "gasp" and edge:
                 # Armed here, FIRED on the next beat (see _update_busk): a
                 # dark beat that lands off the grid reads as a fault.
                 self._busk_gasp_arm = now
-        if fresh:
+        if fresh and not edge:
+            log.info("Momentary %s re-established by keepalive (the "
+                     "dead-man raced the ping); press actions suppressed",
+                     key)
+        if edge:
             log.info("Momentary %s held (%s)", key, source or "operator")
             if key == "drop":
                 # The r1 DROP pad is the BIG DROP under the hold grammar:
@@ -3931,6 +3956,7 @@ class Director(threading.Thread):
                 drop_ceremony=self._tl_level,
                 moment=self._moment,
                 moment_t0=self._moment_t0,
+                moment_until=(self._moment_until if self._moment else 0.0),
                 profile=self._profile.name,
                 night_arc=self._night_arc,
                 wub=float(getattr(state, "wub", 0.0) or 0.0),

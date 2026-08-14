@@ -4502,6 +4502,123 @@ def group_16_laser_moments(g: Group) -> None:
     lz._MOVER_WATCH.clear()
 
 
+def group_17_busk_render(g: Group) -> None:
+    """v4 BUSKING render half (review closure): the published busk fields
+    REACH THE WIRE. Per-surface dims fold into finalize()/set_gate exactly
+    like the grand master (§1.8), the pinned r2 pose aims the heads
+    (§1.7), held STROBE/BLINDER render and obey the room strobe budget +
+    the STROBE-RATE scale (§1.3/§1.9) — and the frozen busk defaults are
+    byte-identical to a show with the overlay disabled."""
+    dmx_show.ArtNetLink = FakeLink
+
+    def mk(**kw):
+        base = dict(mode="auto", blackout=False, grand_master=1.0,
+                    laser_armed=True, mover_program="drift",
+                    laser_cue="sky_fan", beat_reliable=True, bpm=BPM,
+                    energy=0.7, loud=0.7, palette=palettes.DEFAULT_PALETTE)
+        base.update(kw)
+        return ShowFrame(**base)
+
+    def run_frames(frame, seconds=1.5, t0=200000.0, kill_overlay=False):
+        shared = StubShared(audio(t0, phase=0.25))
+        show = DMXShow(shared, director=StubDirector(frame))
+        if kill_overlay:
+            show._busk_overlay = lambda *_a, **_k: None
+        n = int(seconds / DT)
+        for i in range(n):
+            now = t0 + i * DT
+            shared.state = audio(now, phase=((i * DT) / BEAT_S) % 1.0)
+            show._frame(shared.state, frame, now)
+        return show
+
+    def las_switch(show):
+        """CH1 per laser per sent frame — the emission fact on the wire."""
+        out = []
+        for universe, data in show._link.sent:
+            for las in show.lasers:
+                if las.universe == universe:
+                    out.append(data[las.addr - 1 + SWITCH])
+        return out
+
+    # (a) harness sanity: with busk defaults the rig is lit and emitting
+    base = run_frames(mk())
+    base_dim = sum(head_bytes(base._buffers, h)[h.DIMMER]
+                   for h in base.heads)
+    g.check(base_dim > 0, "busk-default baseline rendered dark (harness)")
+    g.check(any(v != 0 for v in las_switch(base)),
+            "busk-default baseline never emitted (harness)")
+
+    # (a') identity: the busk defaults ARE the overlay disabled, byte-exact
+    plain = run_frames(mk(), kill_overlay=True)
+    g.check(base._link.sent == plain._link.sent,
+            "the busk overlay is not inert at the frozen defaults - the "
+            "wave-1 identity is broken")
+
+    # (b) §1.8 MOVERS/LASERS dims reach the wire (the review's dead faders)
+    show = run_frames(mk(dim_movers=0.0))
+    g.check(all(head_bytes(show._buffers, h)[h.DIMMER] == 0
+                for h in show.heads),
+            "dim_movers=0 left a head lit - the MOVERS fader still does "
+            "not reach finalize()")
+    g.check(any(v != 0 for v in las_switch(show)),
+            "dim_movers=0 gated the LASERS too (dims are per-surface)")
+    show = run_frames(mk(dim_lasers=0.0))
+    g.check(all(v == 0 for v in las_switch(show)),
+            "dim_lasers=0 left CH1 up - the LASERS fader still does not "
+            "reach set_gate()")
+    g.check(sum(head_bytes(show._buffers, h)[h.DIMMER]
+                for h in show.heads) > 0,
+            "dim_lasers=0 darkened the movers (dims are per-surface)")
+    show = run_frames(mk(dim_movers=0.5))
+    half_dim = sum(head_bytes(show._buffers, h)[h.DIMMER]
+                   for h in show.heads)
+    g.check(0 < half_dim <= base_dim,
+            "dim_movers=0.5 did not scale the head dimmers (%d vs %d)"
+            % (half_dim, base_dim))
+
+    # (c) §1.7 the pinned pose aims the heads under the program's intensity
+    show = run_frames(mk(pose="wall"), seconds=3.0)
+    from dmx.mover_programs import _wall
+    n_heads = len(show.heads)
+    for i, h in enumerate(show.heads):
+        wp, wt = _wall(i, n_heads)
+        exp = type(h)(name="x", universe=h.universe, addr=h.addr,
+                      zone=h.zone)
+        exp.set_pan(wp)
+        exp.set_tilt(wt)
+        want = wire_pt(list(exp.ch), exp)
+        got = wire_pt(head_bytes(show._buffers, h), h)
+        tol = 3 if not is_mid(h) else 2
+        g.check(abs(got[0] - want[0]) <= tol and abs(got[1] - want[1]) <= tol,
+                "pose=wall did not aim %s (wire %r want %r) - the POSE row "
+                "still reaches no renderer" % (h.name, got, want))
+
+    # (d) §1.3 held STROBE renders, obeys the budget and the RATE scale
+    show = run_frames(mk(busk_hold=("strobe",)))
+    g.check(all(head_bytes(show._buffers, h)[h.STROBE] > 0
+                for h in show.heads),
+            "a held STROBE renders nothing - the r1 pad is still dead")
+    show = run_frames(mk(busk_hold=("strobe",), strobe_budget_left=0.0))
+    g.check(all(head_bytes(show._buffers, h)[h.STROBE] == 0
+                for h in show.heads),
+            "a held STROBE ignored an exhausted room budget (it must stop "
+            "exactly where the auto strobes stop)")
+    show = run_frames(mk(busk_hold=("strobe",), strobe_rate=0.0))
+    g.check(all(head_bytes(show._buffers, h)[h.STROBE] == 0
+                for h in show.heads),
+            "STROBE-RATE 0 did not zero the held strobe (§1.9)")
+
+    # (e) BLINDER: all-white at full, still under the master/panic gates
+    show = run_frames(mk(busk_hold=("blinder",)))
+    g.check(all(head_bytes(show._buffers, h)[h.DIMMER] == 255
+                for h in show.heads),
+            "a held BLINDER did not drive every head to full")
+    show = run_frames(mk(busk_hold=("blinder",), blackout=True))
+    g.check(all(head_bytes(show._buffers, h)[h.DIMMER] == 0
+                for h in show.heads),
+            "BLINDER out-shouted PANIC - blackout must win outright")
+
+
 def run_suite(frames_per_combo: int) -> tuple:
     """Groups 1-8 against whatever patch cfg.DMX_MOVING_HEADS currently
     holds. Returns (groups, timeline_frames, sweep_frames)."""
@@ -4618,6 +4735,16 @@ def main() -> int:
     g16.check(not errors, "production code logged %d error(s) during group "
                           "16; first: %s"
                           % (len(errors), errors[0] if errors else ""))
+    g17 = Group(17, "v4 busk render half: dims/pose/holds reach the wire "
+                    "(BUSKING §1.3/1.7/1.8/1.9)")
+    try:
+        group_17_busk_render(g17)
+    except Exception as e:                                    # noqa: BLE001
+        g17.check(False, "group 17 raised %r" % e)
+    errors = SINK.drain()
+    g17.check(not errors, "production code logged %d error(s) during group "
+                          "17; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
 
     # Group 12 deliberately INJECTS faults, so it runs last and drains the
     # error sink itself — its expected output is exactly the errors every
@@ -4638,6 +4765,7 @@ def main() -> int:
     ok = g14.report("12-head patch") and ok
     ok = g15.report("patch-independent") and ok
     ok = g16.report("patch-independent") and ok
+    ok = g17.report("12-head patch") and ok
     ok = g12.report("patch-independent") and ok
     print("")
     print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "

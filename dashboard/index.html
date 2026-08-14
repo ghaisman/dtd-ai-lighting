@@ -3833,12 +3833,20 @@
     const hz = (b && Number(b.keepalive_hz) > 0) ? Number(b.keepalive_hz) : 5;
     return Math.max(50, Math.round(1000 / hz));
   }
-  function momTransmit(name, on, quiet) {
+  // `press` marks the operator's press EDGE; keepalives send press:false so
+  // a ping that races the server dead-man re-establishes the hold without
+  // re-firing the press actions (BIG DROP, the gasp arm).
+  function momTransmit(name, on, quiet, press) {
     if (ws && ws.readyState === 1) {
-      try { ws.send(JSON.stringify({ type: "momentary", name, on: !!on })); return; }
+      try {
+        ws.send(JSON.stringify({ type: "momentary", name, on: !!on,
+                                 press: !!press }));
+        return;
+      }
       catch (_) { /* fall through to REST */ }
     }
-    const path = "/show/flash/" + encodeURIComponent(name) + "/" + (on ? "1" : "0");
+    const path = "/show/flash/" + encodeURIComponent(name) + "/" + (on ? "1" : "0")
+      + (on ? ("?press=" + (press ? "1" : "0")) : "");
     if (quiet) fetch(path, { method: "POST" }).catch(() => {});
     else showRest(path);
   }
@@ -3846,14 +3854,14 @@
     if (kaTimer !== null) return;
     kaTimer = setInterval(() => {
       if (!heldLocal.size) { clearInterval(kaTimer); kaTimer = null; return; }
-      heldLocal.forEach(n => momTransmit(n, true, true));
+      heldLocal.forEach(n => momTransmit(n, true, true, false));
     }, keepaliveMs());
   }
   function momPress(name) {
     if (heldLocal.has(name)) return;
     heldLocal.add(name);
-    momTransmit(name, true, false);
-    ensureKeepalive();
+    momTransmit(name, true, false, true);   // the press edge
+    ensureKeepalive();                      // pings send press:false
     paintBusk();
   }
   function momRelease(name) {

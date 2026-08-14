@@ -298,6 +298,10 @@ class TriangleRenderer(Effect):
         elif moment == "unison_hit" and 0.0 <= age < beat:
             strip += np.array(self._accent_rgb(frame),
                               dtype=np.float32) * 0.8
+        elif moment == "re_hit" and 0.0 <= age < beat:
+            # RD R2c: the 1-bar re-hit accent — the WHITE pop the whole
+            # room shares on the accent's first beat, decaying across it.
+            strip += 255.0 * (1.0 - age / beat)
         elif moment == "spotlight" and 0.0 <= age < 2.0 * bar:
             strip *= 0.2                          # the room dips for the voice
         elif moment == "heartbeat" and 0.0 <= age < 2.0 * bar:

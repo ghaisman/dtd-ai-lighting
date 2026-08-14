@@ -306,12 +306,21 @@ class MovingHead:
         """The down-tilt zone's structural caps (CHOREOGRAPHY 8.6).
 
         With no calibrated zone this is a no-op. Inside the zone: while the
-        feature is unavailable, or once the dwell budget (~2 bars) is spent,
-        the tilt is LIFTED to the nearest band edge — no in-zone frame ever
-        reaches the wire; while available and within dwell, the in-zone caps
-        bind: dimmer <= MH_APRON_DIM_MAX, strobe 0, prism off. The dwell
-        meter decays while the command is out of zone, so re-entry needs
-        roughly the same clear time it spent dipped (no flicker-dipping)."""
+        feature is unavailable the tilt is LIFTED at once to the SHALLOW
+        (crowd-safe) band edge — no in-zone frame ever reaches the wire;
+        once the dwell budget (~2 bars) is spent the lift GLIDES to that
+        same shallow edge inside the frame slew budget. "Shallow" is
+        derived from the tilt calibration (invert + arc direction), never
+        "nearest": with the shipped inversion the nearest edge past
+        mid-zone was the zone's DEEP edge, so the old auto-lift aimed the
+        beam further DOWN than the wash it was ending. The in-zone caps —
+        dimmer <= MH_APRON_DIM_MAX, strobe 0, prism off — bind on EVERY
+        in-zone wire frame, expired or not: dwell expiry may end the wash,
+        it may never hand an in-zone beam its full dimmer/strobe back. The
+        dwell meter decays while the command is out of zone, so re-entry
+        needs roughly the same clear time it spent dipped (and a program
+        that keeps commanding the pose parks capped at the boundary, not
+        lit inside the zone)."""
         z = apron_zone()
         if z is None:
             return tilt
@@ -321,19 +330,42 @@ class MovingHead:
             self._apron_dwell = max(0.0, self._apron_dwell - dt)
             return tilt
         dwell_max = max(0.1, float(_cfg("MH_APRON_DWELL_S", 3.9)))
-        if not apron_available() or self._apron_dwell >= dwell_max:
+        lifting = (not apron_available()) or self._apron_dwell >= dwell_max
+        if lifting:
             lo_edge = int(z[2] * 65535.0) - 1
             hi_edge = int(z[3] * 65535.0) + 1
-            if lo_edge < 0:
-                tilt = min(65535, hi_edge)
-            elif hi_edge > 65535:
-                tilt = lo_edge
+            # Which raw direction is UP: set_tilt maps program-up onto
+            # MH_TILT_MIN when inverted, onto MH_TILT_MAX otherwise.
+            up_is_low = bool(cfg.MH_TILT_INVERT) == \
+                (float(cfg.MH_TILT_MIN) <= float(cfg.MH_TILT_MAX))
+            target = lo_edge if up_is_low else hi_edge
+            if not (0 <= target <= 65535):
+                # The zone touches the mechanical stop on the shallow side:
+                # the only way out is the other edge.
+                target = hi_edge if up_is_low else lo_edge
+            target = max(0, min(65535, int(target)))
+            if not apron_available():
+                # Feature OFF: the zone must never carry a frame at all —
+                # the immediate lift is the stricter guarantee (this aim
+                # was unreachable through set_tilt in the first place).
+                tilt = target
             else:
-                tilt = lo_edge if (tilt - lo_edge) <= (hi_edge - tilt) \
-                    else hi_edge
+                # Dwell expiry mid-performance: leave at the SLEW rate the
+                # rest of the rig moves at — the clamp upstream exists so
+                # that no path, this one included, snaps the gearbox. The
+                # glide continues from the WIRE's own slew memory, not from
+                # this frame's command: a program that keeps re-snapping
+                # the pose would otherwise reset the lift every frame and
+                # the head would never leave the zone.
+                cur = tilt if self._last_tilt is None else self._last_tilt
+                budget = (dt * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4))
+                          * self._arc_raw(cfg.MH_TILT_MIN, cfg.MH_TILT_MAX))
+                tilt = _toward(cur, target, max(1.0, budget))
             self._write16_raw(tilt_ch, tilt)
-            return tilt
-        self._apron_dwell += dt
+        else:
+            self._apron_dwell += dt
+        # The structural caps bind on every in-zone wire frame — INCLUDING
+        # the frames of the lift glide itself.
         cap = int(_clip01(float(_cfg("MH_APRON_DIM_MAX", 0.4))) * 255)
         if self.ch[self.DIMMER] > cap:
             self.ch[self.DIMMER] = cap

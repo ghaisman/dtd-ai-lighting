@@ -1044,6 +1044,11 @@ class LaserCue:
         elif name == "unison_hit":
             if 0.0 <= age < beat:
                 self._ov_size = 1.12
+        elif name == "re_hit":
+            # RD R2c: the 1-bar re-hit accent — the beams answer the heads'
+            # white pop by re-arriving a size bigger for the first beat.
+            if 0.0 <= age < beat:
+                self._ov_size = 1.15
 
     def _size_fx(self, v: float) -> float:
         """Overlay-scaled pattern size — bit-identical when neutral."""
@@ -1056,6 +1061,14 @@ class LaserCue:
         profile's own budget — 'cap locally regardless'. The structural caps
         (LASER_STROBE_MAX_HZ, the 10 Hz house rule) stay inside the fixture
         and always win. Neutral = the rate untouched = v2."""
+        if hz <= 0.0:
+            return 0.0
+        # v4 (BUSKING §1.9): the operator's STROBE-RATE scales the AUTHORED
+        # rate on its way in; every cap below is untouched and still wins.
+        try:
+            hz *= max(0.0, float(_frame(ctx, "strobe_rate", 1.0)))
+        except (TypeError, ValueError):
+            pass
         if hz <= 0.0:
             return 0.0
         k = _ctx_knobs(ctx)

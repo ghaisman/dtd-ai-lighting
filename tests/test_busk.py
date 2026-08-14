@@ -1026,6 +1026,99 @@ def group_9_ws(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# 10 — press vs keepalive: the dead-man race must not re-fire press edges
+# ══════════════════════════════════════════════════════════════════════
+def group_10_press_semantics(g: Group) -> None:
+    """v4 review closure: `press` disambiguates the operator's press EDGE
+    from the 5 Hz keepalive. A keepalive that races the dead-man (the hold
+    was popped while the finger never left the pad) re-establishes the
+    carrier — but NEVER re-fires the press-edge actions (BIG DROP, the
+    gasp arm). Unmarked commands (legacy clients) keep the old
+    fresh-is-a-press behaviour. Also: the frame publishes moment_until,
+    the Director's own moment clock, which the surfaces now honour over
+    their private bpm-derived tables."""
+    rig = make_rig()
+    d = rig["director"]
+    t0 = 7000.0
+
+    # a marked PRESS arms the gasp edge
+    d.momentary("gasp", True, now=t0, source="ws:1", press=True)
+    g.check(d._busk_gasp_arm == t0, "a marked press did not arm the gasp")
+    d.momentary("gasp", False, now=t0)
+    g.check(d._busk_gasp_arm == 0.0, "release did not disarm the gasp")
+
+    # a KEEPALIVE landing after the dead-man popped the hold: the carrier
+    # comes back, the edge does not
+    d.momentary("gasp", True, now=t0 + 1.0, source="ws:1", press=False)
+    g.check(d.held_momentaries() == ["gasp"],
+            "a keepalive did not re-establish the dead-manned carrier")
+    g.check(d._busk_gasp_arm == 0.0,
+            "A KEEPALIVE ARMED THE GASP - the dead-man race re-fires the "
+            "press edge (a second room-dark the operator never asked for)")
+    d.momentary("gasp", False, now=t0 + 1.0)
+
+    # unmarked (legacy client): fresh is still a press, as it always was
+    d.momentary("gasp", True, now=t0 + 2.0, source="ws:1")
+    g.check(d._busk_gasp_arm == t0 + 2.0,
+            "an unmarked legacy press lost its edge action")
+    d.momentary("gasp", False, now=t0 + 2.0)
+
+    # DROP: the whole scenario against the real dead-man, counting the
+    # actual big_drop invocations
+    rig2 = make_rig()
+    d2 = rig2["director"]
+    drive(rig2, t0, 2.0)
+    calls = []
+    orig_bigdrop = d2.big_drop
+
+    def spy_bigdrop(now=None):
+        calls.append(now)
+        return orig_bigdrop(now)
+    d2.big_drop = spy_bigdrop
+    now1 = t0 + 2.0                       # the drive's own clock domain
+    r = d2.momentary("drop", True, now=now1, source="ws:1", press=True)
+    g.check(r.get("ok") and len(calls) == 1,
+            "the marked DROP press did not fire BIG DROP exactly once: %r"
+            % (calls,))
+    # no keepalives arrive: the dead-man pops the hold
+    d2._update_busk(now1 + 0.6, DT)
+    g.check(d2.held_momentaries() == [],
+            "the dead-man did not pop the unpinged DROP hold")
+    # the next keepalive (pad still physically down, PAST the 2 s BIG DROP
+    # debounce — a press here genuinely would fire) must not re-fire
+    r = d2.momentary("drop", True, now=now1 + 2.5, source="ws:1",
+                     press=False)
+    g.check(r.get("ok") and d2.held_momentaries() == ["drop"],
+            "the keepalive did not re-establish the DROP hold")
+    g.check(len(calls) == 1,
+            "A KEEPALIVE RE-FIRED BIG DROP (%d calls) - +16 bars and an "
+            "escalation step from a ping the operator never meant as a "
+            "press" % len(calls))
+    d2.big_drop = orig_bigdrop
+    d2.momentary("drop", False, now=now1 + 2.6)
+
+    # the REST twin carries the flag too (?press=0 = keepalive)
+    rig3 = make_rig()
+    r = rest_call(rig3["app"], "/show/flash/{name}/{state}", "gasp", "1", "0")
+    g.check(r.get("ok") and rig3["director"].held_momentaries() == ["gasp"]
+            and rig3["director"]._busk_gasp_arm == 0.0,
+            "REST ?press=0 did not reach the Director as a keepalive: %r" % r)
+    rig3["director"].release_momentaries(None, why="test")
+
+    # the frame publishes the Director's own moment clock
+    rig4 = make_rig()
+    d4 = rig4["director"]
+    drive(rig4, 7200.0, 2.0)
+    rig4["dispatch"]({"type": "moment", "name": "room_wave"})
+    drive(rig4, 7200.0, 1.0, start=7202.0)
+    f = d4.snapshot()
+    g.check(f.moment == "room_wave" and f.moment_until > f.moment_t0 > 0.0,
+            "the frame does not publish moment_until (the duration "
+            "authority the mover surface honours): %r"
+            % ((f.moment, f.moment_t0, f.moment_until),))
+
+
+# ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     t_start = time.perf_counter()
     groups = [
@@ -1047,6 +1140,8 @@ def main() -> int:
          group_8_strobe_budget),
         (Group(9, "WS loop: drain-all per tick + release on close"),
          group_9_ws),
+        (Group(10, "press vs keepalive: no edge re-fire after the dead-man"),
+         group_10_press_semantics),
     ]
     ok = True
     for g, fn in groups:

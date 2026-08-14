@@ -371,7 +371,8 @@ def group_5_dispatch(g: Group) -> None:
     r.tick()
     r.note_off(M.pad_note(0, 0))
     r.tick()
-    g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True},
+    g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True,
+                        "press": True},
                        {"type": "momentary", "name": "strobe", "on": False}],
             "0x80 note-off did not release: %r" % (r.cmds,))
     # ... and so does note-on velocity 0
@@ -459,7 +460,8 @@ def group_7_banks(g: Group) -> None:
     r.tick()
     r.note_off(M.pad_note(0, 0))
     r.tick()
-    g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True},
+    g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True,
+                        "press": True},
                        {"type": "momentary", "name": "strobe", "on": False}],
             "bank switch corrupted the held release: %r" % (r.cmds,))
 
@@ -632,7 +634,8 @@ def group_10_gating(g: Group) -> None:
     r2.cmds.clear()
     r2.press(n)
     r2.tick()
-    g.check(r2.cmds == [{"type": "momentary", "name": "strobe", "on": True}],
+    g.check(r2.cmds == [{"type": "momentary", "name": "strobe", "on": True,
+                         "press": True}],
             "a published capability did not arm its pad: %r" % (r2.cmds,))
     # reserved holes stay dead even with every capability published
     r3 = Rig(caps=FULL_CAPS)
@@ -892,6 +895,58 @@ def group_14_parity(g: Group) -> None:
                 % (sorted(fader_surfaces), busk_vocab["dim"]))
 
 
+def group_15_keepalive(g: Group) -> None:
+    """v4 review closure: the bridge re-pings every held momentary at
+    BUSK_KEEPALIVE_HZ. The keepalive is the momentary MECHANISM (BUSKING
+    §1.3): the Director's 500 ms dead-man releases anything that stops
+    pinging, so a bridge that never re-pinged had every hardware hold
+    released mid-press while the pad LED kept promising HELD. Presses are
+    marked press=True, keepalives press=False (never an edge re-fire)."""
+    r = Rig()
+    r.connect()
+    r.cmds.clear()
+    n = M.pad_note(0, 0)                    # r1 STROBE
+    r.press(n)
+    r.tick()
+    g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True,
+                        "press": True}],
+            "the press edge is not marked press=True: %r" % (r.cmds,))
+
+    # one second of hold at the 60 Hz tick: ~5 keepalives, all press=False
+    r.cmds.clear()
+    for _ in range(60):
+        r.tick(1.0 / 60.0)
+    kas = [c for c in r.cmds if c.get("type") == "momentary"]
+    g.check(len(kas) == len(r.cmds),
+            "the hold dispatched non-momentary commands: %r" % (r.cmds,))
+    g.check(3 <= len(kas) <= 8,
+            "KEEPALIVE CADENCE WRONG: %d pings over 1 s of hold (the "
+            "Director's dead-man releases after 500 ms without one — 0 "
+            "pings means every hardware hold dies mid-press)" % len(kas))
+    g.check(all(c.get("name") == "strobe" and c.get("on") is True
+                and c.get("press") is False for c in kas),
+            "keepalives must be on=True press=False: %r" % (kas[:3],))
+
+    # two holds ping together; release stops that pad's pings
+    n2 = M.pad_note(0, 6)                   # r1 CANOPY
+    r.press(n2)
+    r.tick()
+    r.cmds.clear()
+    for _ in range(30):
+        r.tick(1.0 / 30.0)                  # 1 s
+    names = {c.get("name") for c in r.cmds if c.get("type") == "momentary"}
+    g.check(names == {"strobe", "canopy"},
+            "both held pads must keep pinging: %r" % (names,))
+    r.note_off(n)
+    r.note_off(n2)
+    r.tick()
+    r.cmds.clear()
+    for _ in range(30):
+        r.tick(1.0 / 30.0)
+    g.check(r.cmds == [],
+            "keepalives kept flowing after the release: %r" % (r.cmds,))
+
+
 def main() -> int:
     groups = [
         (1, "pad geometry + FROZEN map (PANIC unbound)", group_1_map),
@@ -912,6 +967,8 @@ def main() -> int:
          group_13_registries),
         (14, "frozen map names real things, nothing unreachable",
          group_14_parity),
+        (15, "momentary keepalive: held pads re-ping at 5 Hz",
+         group_15_keepalive),
     ]
     ok = True
     for num, title, fn in groups:
