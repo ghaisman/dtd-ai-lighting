@@ -81,6 +81,49 @@ LOUD_EMA_S = 0.25
 STRUCTURAL_LOOKS = ("deep", "lift", "impact", "afterglow")
 STRUCT_EXIT_MIN_S = 1.5
 
+# ══════════════════════════════════════════════════════════════════════
+# v4 BUSKING vocabulary (BUSKING.md §1; RF-buskui.md's 8x8 map is FROZEN).
+# These names are the wire contract shared by the browser BUSK grid, the
+# APC bridge and every /show/* adapter — they may gain entries, never move.
+# ══════════════════════════════════════════════════════════════════════
+
+# r1 FLASH row + the right-rail holds. HOLD-ONLY, every one of them: the
+# whole point of the momentary layer is that a strobe or a blackout cannot
+# be LEFT on, by anyone, ever (BUSKING §3).
+MOMENTARY_NAMES = ("strobe", "blinder", "gasp", "blackout",
+                   "sweep_l", "sweep_r", "canopy", "apron", "drop")
+# Metered exactly like an auto strobe: these spend the room's published
+# strobe budget while held, so the surfaces' own _strobe_grant (which reads
+# strobe_budget_left) stops them at the same place it stops the show's.
+STROBE_CLASS_MOMENTS = ("strobe", "blinder")
+# Aliases the surfaces may send (pad labels, hyphens, the dashboard's words).
+_MOMENTARY_ALIASES = {"black": "blackout", "blk": "blackout", "stb": "strobe",
+                      "blnd": "blinder", "swpl": "sweep_l", "swpr": "sweep_r",
+                      "sweepl": "sweep_l", "sweepr": "sweep_r",
+                      "cnpy": "canopy", "bigdrop": "drop", "big_drop": "drop"}
+
+# r2 POSE/ZONE. The mover pose vocabulary (dmx.mover_programs §"POSE
+# VOCABULARY") plus the v4 apron down-tilt zone, which is REFUSED until the
+# calibrator has recorded one (CHOREOGRAPHY 8.6: it ships unavailable).
+POSE_NAMES = ("wall", "fan", "fan_tight", "cross", "crown", "focus", "sky",
+              "apron")
+_POSE_ALIASES = {"tght": "fan_tight", "tight": "fan_tight", "fantight":
+                 "fan_tight", "cros": "cross", "crwn": "crown",
+                 "focs": "focus", "dtilt": "apron", "down_tilt": "apron",
+                 "apron_wash": "apron"}
+
+# r7 MOMENTS: the §7.6 room vocabulary plus RB's laser moments. A name a
+# surface does not know renders NEUTRAL there (every _moment_sync self-
+# expires an unknown name), so the row is safe to publish in full before
+# the laser voices land.
+MOMENT_BARS = {"room_wave": 2, "unison_hit": 1, "spotlight": 2,
+               "call_response": 1, "heartbeat": 2, "laser_statement": 1,
+               "beam_whip": 1, "triple_pop": 1, "scissor_arm": 2,
+               "sheet_drop": 2, "pillars": 4, "laser_dark": 1}
+
+# /show/dim/{surface}/{v}
+DIM_SURFACES = ("movers", "lasers", "ceiling")
+
 
 def _clip01(v: float) -> float:
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else v
@@ -564,6 +607,25 @@ class ShowFrame:
                                 #   master ratcheted the room down every time
                                 #   the fader was touched mid-ceremony.
     blackout: bool = False      # panic latch
+    # ── v4 busk override layer (BUSKING.md §1). Frozen defaults ARE the
+    # wave-1 show: with nothing held, no pose pinned and every level at 1.0
+    # this block is inert and every consumer renders exactly as before. The
+    # dark carriers (blackout-hold, the gasp) do their work through the
+    # fields the whole room already obeys — room_dim/grand_master and the
+    # moment vocabulary — so they are live on today's surfaces; the gesture
+    # carriers below are published state the surfaces render as they land.
+    led_override: str | None = None   # operator-pinned LED program (None=auto)
+    pose: str = ""              # held pose under the running program's
+                                #   intensity ("" = the program's own)
+    busk_hold: tuple = ()       # momentary carriers held RIGHT NOW, sorted.
+                                #   Never latchable: the dead-man clears it.
+    dim_movers: float = 1.0     # per-surface dims, multiplicative UNDER the
+    dim_lasers: float = 1.0     #   grand master (panic still wins outright)
+    dim_ceiling: float = 1.0
+    strobe_rate: float = 1.0    # scales AUTHORED strobe rates, never the
+                                #   structural caps (10 Hz house rule stands)
+    motion_scale: float = 1.0   # speed multiplier 0.25..2.0; the lit-motion
+                                #   ceilings are untouched by it
 
 
 # ── Lazy registry lookups (wave-2 modules) ────────────────────────────
@@ -594,6 +656,19 @@ def _laser_names() -> set:
         return set(LASER_CUES)
     except Exception:  # noqa: BLE001 - wave-2 module
         log.debug("dmx.laser unavailable for override validation")
+        return set()
+
+
+def _led_names() -> set:
+    """Valid LED-ceiling program names (SONGBRAIN 4 registry). Same lazy
+    doctrine as the two above: the ceiling host is an optional layer, and an
+    unavailable registry accepts the name unvalidated rather than refusing
+    the operator."""
+    try:
+        from effects.programs import LED_PROGRAMS
+        return set(LED_PROGRAMS)
+    except Exception:  # noqa: BLE001 - optional layer
+        log.debug("effects.programs unavailable for override validation")
         return set()
 
 
@@ -873,6 +948,47 @@ class Director(threading.Thread):
         #                                (resolved lazily once, like the
         #                                override validators)
 
+        # ── v4 BUSK override layer (BUSKING §1). Operator state, guarded by
+        # _lock and read LIVE by busk_state()/snapshot_live — a pad's LED and
+        # the browser's pad must never disagree with each other or lag the
+        # press that lit them (RE risk 5: split brain).
+        self._busk_on = bool(getattr(cfg, "BUSK_ENABLED", True))
+        self._deadman_s = max(0.05, float(
+            getattr(cfg, "BUSK_DEADMAN_MS", 500)) / 1000.0)
+        self._keepalive_hz = float(getattr(cfg, "BUSK_KEEPALIVE_HZ", 5.0))
+        self._gasp_beats = max(0.25, float(getattr(cfg, "BUSK_GASP_BEATS", 1.0)))
+        self._gasp_gap_s = max(0.0, float(getattr(cfg, "BUSK_GASP_MIN_GAP_S",
+                                                  1.5)))
+        self._dim_lo = _clip01(float(getattr(cfg, "BUSK_DIM_MIN", 0.0)))
+        self._dim_hi = _clip01(float(getattr(cfg, "BUSK_DIM_MAX", 1.0)))
+        self._srate_lo = max(0.0, float(getattr(cfg, "BUSK_STROBE_RATE_MIN", 0.0)))
+        self._srate_hi = max(self._srate_lo,
+                             float(getattr(cfg, "BUSK_STROBE_RATE_MAX", 1.0)))
+        self._speed_lo = max(0.01, float(getattr(cfg, "BUSK_SPEED_MIN", 0.25)))
+        self._speed_hi = max(self._speed_lo,
+                             float(getattr(cfg, "BUSK_SPEED_MAX", 2.0)))
+        self._moment_quant_beats = max(0.0, float(
+            getattr(cfg, "BUSK_MOMENT_QUANT_BEATS", 1.0)))
+        self._seq_arcs = {int(k): str(v) for k, v in
+                          (getattr(cfg, "BUSK_DROP_SEQ_ARCS", {}) or {}).items()}
+        # name -> {"t0": press, "ping": last keepalive, "source": who}
+        self._held: dict = {}
+        self._pose = ""
+        self._dims = {"movers": 1.0, "lasers": 1.0, "ceiling": 1.0}
+        self._strobe_rate = 1.0
+        self._motion_scale = 1.0
+        self._led_override: str | None = None
+        self._busk_room = 1.0          # this tick's dark-carrier room factor
+        self._busk_gasp_arm = 0.0      # a press waiting for its beat (0 = none)
+        self._busk_gasp_t0 = 0.0       # last gasp fired (the re-arm gate)
+        self._busk_seq = 0             # last drop sequence fired (pad truth)
+        self._busk_drop_req: list = [] # (seq, arc) pending on the tick thread
+        self._busk_fire_pending = False
+        self._arc_want = ""            # arc the NEXT latch must use ('' = cycle)
+        self._busk_moment_q: tuple | None = None   # (name, bars) awaiting its
+        #                                            quantization boundary
+        self._apron_ok = None          # dmx.fixtures.apron_available(), lazy
+
         # Publish a sane frame before the thread starts so a consumer that
         # polls early never has to handle None.
         spec = LOOKS[self._look]
@@ -919,6 +1035,12 @@ class Director(threading.Thread):
             forced_look = self._forced_look
             forced_pal = self._forced_palette
             arc = self._night_arc_override
+            # The busk layer is operator state too: a pad's own echo must
+            # show the press, or every held momentary reads as REJECTED on
+            # the WS-down path (and the APC's LED lights a tick late).
+            held = tuple(sorted(self._held))
+            room_dim = _clip01(f.room_dim
+                               * (0.0 if "blackout" in held else 1.0))
             return replace(
                 f,
                 mode=self._mode,
@@ -926,11 +1048,21 @@ class Director(threading.Thread):
                 laser_override=self._laser_override,
                 laser_armed=self._laser_armed,
                 operator_master=self._grand_master,
-                grand_master=_clip01(self._grand_master * f.room_dim),
+                grand_master=_clip01(self._grand_master * room_dim),
+                room_dim=room_dim,
                 blackout=self._blackout,
                 look=forced_look if forced_look is not None else f.look,
                 palette=forced_pal if forced_pal is not None else f.palette,
                 night_arc=arc if arc is not None else f.night_arc,
+                led_override=self._led_override,
+                led_program=self._led_override or f.led_program,
+                pose=self._pose,
+                busk_hold=held,
+                dim_movers=self._dims["movers"],
+                dim_lasers=self._dims["lasers"],
+                dim_ceiling=self._dims["ceiling"],
+                strobe_rate=self._strobe_rate,
+                motion_scale=self._motion_scale,
             )
 
     def has_songlock(self) -> bool:
@@ -1152,6 +1284,365 @@ class Director(threading.Thread):
         self._night_arc_override = level
         log.info("Night arc -> %.2f (operator)", level)
         return True
+
+    # ══════════════════════════════════════════════════════════════════
+    # v4 BUSK override layer (BUSKING.md §1) — the operator's manual show.
+    #
+    # Doctrine (BUSKING §3): busking is an OVERRIDE LAYER over this
+    # Director through the SAME authority path the dashboard uses. Every
+    # method below is called from soundserver's dispatch_command and from
+    # nowhere else, so the browser, the REST adapters and the APC bridge
+    # are one authority with one published truth (busk_state) — the split
+    # brain RE risk 5 warns about is structurally impossible.
+    #
+    # Nothing here can violate a safety gate: momentaries are hold-only
+    # with a server-side dead-man, strobe-class holds spend the same
+    # budget auto does, the APRON refuses while the zone is uncalibrated,
+    # PANIC is not reachable from this layer at all, and every dark
+    # carrier rides room_dim — the mechanism panic outranks by
+    # construction.
+    # ══════════════════════════════════════════════════════════════════
+    @staticmethod
+    def _norm(name) -> str:
+        return str(name or "").strip().lower().replace("-", "_")
+
+    def _apron_available(self) -> bool:
+        """Is the down-tilt zone calibrated AND enabled? Resolved lazily
+        once (dmx is an optional layer here, same doctrine as
+        _mover_names). False keeps every APRON gesture refused, which is
+        exactly how CHOREOGRAPHY 8.6 ships it."""
+        if self._apron_ok is None:
+            try:
+                from dmx.fixtures import apron_available
+                self._apron_ok = bool(apron_available())
+            except Exception:  # noqa: BLE001 - no DMX layer = no apron
+                self._apron_ok = False
+        return bool(self._apron_ok)
+
+    def _busk_reply(self, ok: bool, error: str = "", **extra) -> dict:
+        r = {"ok": bool(ok), "error": str(error), "busk": self.busk_state()}
+        r.update(extra)
+        return r
+
+    # ── Momentaries (BUSKING §1.3) ────────────────────────────────────
+    def momentary(self, name, on, now: float | None = None,
+                  source: str = "") -> dict:
+        """Hold a momentary carrier, or release it. `on=True` is BOTH the
+        press and the keepalive: clients ping at BUSK_KEEPALIVE_HZ while
+        the pad is down and the dead-man releases anything that stops
+        pinging (BUSK_DEADMAN_MS). That is the mechanism — the client's
+        own pointerup/note-off is defence in depth, not the guarantee.
+
+        Never latchable: there is no code path that leaves a carrier held
+        without a live keepalive, which is the whole safety argument for
+        exposing a strobe and a blackout to a pad at all."""
+        if now is None:
+            now = time.perf_counter()
+        key = self._norm(name)
+        key = _MOMENTARY_ALIASES.get(key, key)
+        if not self._busk_on:
+            return self._busk_reply(False, "busking disabled", name=key)
+        if key not in MOMENTARY_NAMES:
+            return self._busk_reply(False, "unknown momentary %r" % name,
+                                    name=key)
+        if not on:
+            with self._lock:
+                gone = self._held.pop(key, None)
+                if key == "gasp":
+                    self._busk_gasp_arm = 0.0
+            if gone is not None:
+                log.info("Momentary %s released (%s)", key,
+                         gone.get("source") or "operator")
+            return self._busk_reply(True, name=key, on=False)
+        # ── press / keepalive ─────────────────────────────────────────
+        if key == "apron" and not self._apron_available():
+            return self._busk_reply(False, "apron zone uncalibrated/disabled",
+                                    name=key, on=False)
+        if key == "gasp" and self._active_effect == "wled_builtin":
+            # The same R4 gate the ceremony gasp obeys: panic and the grand
+            # master cannot black out WLED's own effect engine, so a
+            # room-wide dark gesture would leave the largest surface
+            # dancing. A missing gesture, never a wrong one.
+            return self._busk_reply(False, "gasp refused: wled_builtin owns "
+                                           "the ceiling", name=key, on=False)
+        with self._lock:
+            fresh = key not in self._held
+            entry = self._held.get(key) or {"t0": now, "source": str(source)}
+            entry["ping"] = now
+            if fresh:
+                entry["t0"] = now
+                entry["source"] = str(source)
+            self._held[key] = entry
+            if key == "gasp" and fresh:
+                # Armed here, FIRED on the next beat (see _update_busk): a
+                # dark beat that lands off the grid reads as a fault.
+                self._busk_gasp_arm = now
+        if fresh:
+            log.info("Momentary %s held (%s)", key, source or "operator")
+            if key == "drop":
+                # The r1 DROP pad is the BIG DROP under the hold grammar:
+                # it fires once on the press and can never latch.
+                r = self.big_drop(now)
+                return self._busk_reply(bool(r.get("ok")),
+                                        str(r.get("error", "")), name=key,
+                                        on=True, bigdrop=r.get("action", ""))
+        return self._busk_reply(True, name=key, on=True)
+
+    def release_momentaries(self, source: str | None = None,
+                            why: str = "") -> list:
+        """Release held carriers — all of them, or only one source's.
+
+        Called on WS close and on APC unplug (BUSKING §3: a disconnect
+        releases immediately, without waiting out the dead-man). Passing
+        the disconnecting surface's own source releases what IT held, so a
+        dashboard tab dying does not drop the strobe the APC is holding;
+        source=None is the unconditional "everything off" the panic-adjacent
+        paths want."""
+        with self._lock:
+            if source is None:
+                names = sorted(self._held)
+                self._held.clear()
+            else:
+                names = sorted(k for k, e in self._held.items()
+                               if e.get("source") == source)
+                for k in names:
+                    self._held.pop(k, None)
+            if "gasp" in names:
+                self._busk_gasp_arm = 0.0
+        if names:
+            log.warning("Momentaries released (%s): %s",
+                        why or source or "all", ", ".join(names))
+        return names
+
+    def held_momentaries(self) -> list:
+        with self._lock:
+            return sorted(self._held)
+
+    # ── Held pose (BUSKING §1.7) ──────────────────────────────────────
+    def set_pose(self, name: str | None) -> bool:
+        """Pin a pose under the running program's intensity. None/'auto'
+        hands the aim back to the program. APRON is refused while the zone
+        is uncalibrated — the same refusal the momentary makes."""
+        if not self._busk_on:
+            return False
+        if name is None:
+            with self._lock:
+                self._pose = ""
+            log.info("Pose -> auto")
+            return True
+        key = self._norm(name)
+        key = _POSE_ALIASES.get(key, key)
+        if key not in POSE_NAMES:
+            log.warning("Director: unknown pose %r", name)
+            return False
+        if key == "apron" and not self._apron_available():
+            log.warning("POSE APRON REFUSED: zone uncalibrated/disabled")
+            return False
+        with self._lock:
+            self._pose = key
+        log.info("Pose pinned -> %s", key)
+        return True
+
+    # ── Per-surface dims + levels (BUSKING §1.8/1.9) ──────────────────
+    def set_dim(self, surface: str, v) -> bool:
+        """Per-surface dim, 0..1. MULTIPLICATIVE under the grand master and
+        the ceremony's room_dim — never a second master — so panic still
+        wins outright and a ceremony still owns the room."""
+        if not self._busk_on:
+            return False
+        key = self._norm(surface)
+        if key not in DIM_SURFACES:
+            log.warning("Director: unknown dim surface %r", surface)
+            return False
+        try:
+            level = float(v)
+        except (TypeError, ValueError):
+            log.warning("Director: bad dim value %r", v)
+            return False
+        level = min(self._dim_hi, max(self._dim_lo, level))
+        with self._lock:
+            self._dims[key] = level
+        log.info("Dim %s -> %.2f", key, level)
+        return True
+
+    def set_strobe_rate(self, v) -> bool:
+        """Scale AUTHORED strobe rates (BUSKING §1.9). It cannot raise a
+        cap: the profile's Hz ceiling, the room's strobe budget and the
+        structural 10 Hz house rule all sit underneath and always win."""
+        if not self._busk_on:
+            return False
+        try:
+            level = float(v)
+        except (TypeError, ValueError):
+            log.warning("Director: bad strobe rate %r", v)
+            return False
+        level = min(self._srate_hi, max(self._srate_lo, level))
+        with self._lock:
+            self._strobe_rate = level
+        log.info("Strobe rate -> %.2f", level)
+        return True
+
+    def set_speed(self, v) -> bool:
+        """motion_scale multiplier, clamped to the documented 0.25-2.0 band.
+        The lit-motion ceilings (CHOREOGRAPHY 8.1) are NOT scaled by it —
+        this speeds up authored cadences, it does not buy arc/s."""
+        if not self._busk_on:
+            return False
+        try:
+            level = float(v)
+        except (TypeError, ValueError):
+            log.warning("Director: bad speed %r", v)
+            return False
+        level = min(self._speed_hi, max(self._speed_lo, level))
+        with self._lock:
+            self._motion_scale = level
+        log.info("Speed -> %.2fx", level)
+        return True
+
+    # ── LED ceiling override (BUSKING §1.5) ───────────────────────────
+    def set_led_override(self, program: str | None) -> bool:
+        """Pin the ceiling's program, exactly the mover/laser grammar:
+        None = auto (the look's own ring), a name = held until cleared."""
+        if program is None:
+            with self._lock:
+                self._led_override = None
+            log.info("LED override -> auto")
+            return True
+        name = self._norm(program)
+        known = _led_names()
+        if known and name not in known:
+            log.warning("Director: unknown LED program %r", program)
+            return False
+        if not known:
+            log.warning("Director: LED registry unavailable; accepting %r "
+                        "unvalidated", name)
+        with self._lock:
+            self._led_override = name
+        log.info("LED override -> %s", name)
+        return True
+
+    # ── Manual moments (BUSKING §1.6) ─────────────────────────────────
+    def busk_moment(self, name: str, now: float | None = None) -> dict:
+        """Queue a one-shot from the room vocabulary. Quantized to the next
+        beat boundary (BUSK_MOMENT_QUANT_BEATS) so a hand-fired moment still
+        lands ON something musical, and refused during a live drop envelope —
+        afterglow discipline (CHOREOGRAPHY 7.7) is house grammar, not an auto-
+        mode convenience.
+
+        Names the surfaces do not know yet (RB's laser moments) are accepted
+        and published: every _moment_sync treats an unknown name as neutral
+        and self-expires it, so the row is safe to wire before the voices
+        land."""
+        if now is None:
+            now = time.perf_counter()
+        if not self._busk_on:
+            return self._busk_reply(False, "busking disabled", name=name)
+        key = self._norm(name)
+        if key not in MOMENT_BARS:
+            return self._busk_reply(False, "unknown moment %r" % name,
+                                    name=key)
+        if self._drop_envelope(now)[0] != "none":
+            return self._busk_reply(False, "afterglow: no new gestures during "
+                                           "a drop", name=key)
+        with self._lock:
+            self._busk_moment_q = (key, int(MOMENT_BARS[key]), now)
+        return self._busk_reply(True, name=key, queued=True)
+
+    # ── Drop sequences (BUSKING §1.4) ─────────────────────────────────
+    def busk_drop(self, seq, now: float | None = None) -> dict:
+        """/show/drop/{1..8} and `manual_drop {seq}`.
+
+        seq 1  = the default arc path (the profile's own arc cycle)
+        seq 2-5 = the CHOREOGRAPHY 8.3 arcs, per BUSK_DROP_SEQ_ARCS
+        seq 6  = BIG DROP (the alias — same debounce, same escalation)
+        seq 7-8 = reserved, refused until authored (dark pads)
+
+        Fired outside a drop = the full drop path carrying that arc; fired
+        during a live envelope = a SWITCH to that arc at the next block
+        boundary. The reply's `action` tells the caller which happened, so
+        the LED overlay only fires on a real drop."""
+        if now is None:
+            now = time.perf_counter()
+        if not self._busk_on:
+            return self._busk_reply(False, "busking disabled", seq=0)
+        try:
+            n = int(seq)
+        except (TypeError, ValueError):
+            return self._busk_reply(False, "bad drop sequence %r" % seq, seq=0)
+        if n == 6:
+            r = self.big_drop(now)
+            if r.get("ok"):
+                with self._lock:
+                    self._busk_seq = 6
+            return self._busk_reply(bool(r.get("ok")), str(r.get("error", "")),
+                                    seq=6, action=str(r.get("action", "")))
+        if n < 1 or n > 8 or (n >= 7):
+            return self._busk_reply(False, "drop sequence %r unauthored" % seq,
+                                    seq=0, action="dark")
+        arc = self._seq_arcs.get(n, "")
+        if arc and arc not in self._ARC_IDS:
+            return self._busk_reply(False, "drop sequence %d maps to unknown "
+                                           "arc %r" % (n, arc), seq=0)
+        with self._lock:
+            self._busk_seq = n
+            self._busk_drop_req.append((n, arc, now))
+            phase = self._frame.drop_phase
+        action = "switch" if phase != "none" else "fire"
+        log.warning("BUSK DROP seq %d (%s path, arc %s)", n, action,
+                    arc or "cycle")
+        return self._busk_reply(True, seq=n, action=action)
+
+    # ── The published busk block (BUSKING §1.10) ──────────────────────
+    def busk_state(self) -> dict:
+        """The single LED/pad truth for BOTH surfaces: what is running per
+        RF row, what is LATCHED (an operator pin, drawn dashed/blinking),
+        what is HELD right now, and the levels. Read live under the lock —
+        the published frame is up to one tick stale, and a pad that lights
+        a tick after the finger left it reads as a broken surface.
+
+        Built BEFORE any of it is wired to hardware, on purpose (BUSKING
+        §1.10): two surfaces rendering from two local states is the exact
+        bug the mover_active/mover_program split already fixed once."""
+        with self._lock:
+            f = self._frame
+            held = sorted(self._held)
+            pose = self._pose
+            dims = dict(self._dims)
+            srate, speed = self._strobe_rate, self._motion_scale
+            led_ov = self._led_override
+            mover_ov, laser_ov = self._mover_override, self._laser_override
+            look_ov, pal_ov = self._forced_look, self._forced_palette
+            seq = self._busk_seq
+            enabled = self._busk_on
+        pins = {"mover": mover_ov, "laser": laser_ov, "led": led_ov,
+                "palette": pal_ov, "look": look_ov, "pose": pose or None}
+        return {
+            "enabled": enabled,
+            # active per row (RF r1..r8, bottom to top), by NAME — both
+            # surfaces light a pad by matching its own name against these.
+            "active": {
+                "pose": pose,                        # r2 POSE/ZONE
+                "palette": f.palette,                # r3 PALETTE
+                "led": led_ov or f.led_program,      # r4 LED PROGRAM
+                "laser": laser_ov or f.laser_cue,    # r5 LASER CUE
+                "mover": mover_ov or f.mover_program,  # r6 MOVER PROGRAM
+                "moment": f.moment,                  # r7 MOMENTS
+                "drop_seq": ("seq%d" % seq) if seq else "",   # r8 DROP SEQ
+            },
+            # the operator's PINS, by name: drawn dashed (browser) / blinking
+            # (APC). Auto-chosen names live in `active` and are drawn solid.
+            "latched": [v for v in pins.values() if v],
+            "pins": pins,
+            "held": held,                            # r1 FLASH (hold-only)
+            "pending": [],                           # server never guesses
+            "dim": dims,
+            "strobe_rate": round(float(srate), 4),
+            "speed": round(float(speed), 4),
+            "drop_seq": seq,
+            "deadman_ms": int(round(self._deadman_s * 1000.0)),
+            "keepalive_hz": round(float(self._keepalive_hz), 3),
+            "apron": self._apron_available(),
+        }
 
     # ── Frame loop ────────────────────────────────────────────────────
     def _grid_vouches(self, model) -> bool:
@@ -1408,9 +1899,15 @@ class Director(threading.Thread):
                 # heuristic promotion, if the room stays loud enough to
                 # earn one — never at the latch.
                 bigdrop = self._bigdrop_fire_pending and drop_t == manual_t
+                # A busk drop sequence takes the same path with the SEQUENCE's
+                # arc instead of the escalation (BUSKING 1.4: "fired outside a
+                # drop = full drop path with that arc"); the ladder stays the
+                # session's, so a pad is a variant, not a bigger hammer.
+                busk = self._busk_fire_pending and drop_t == manual_t
                 self._bigdrop_fire_pending = False
-                if bigdrop:
-                    self._arc_begin(now, bigdrop=True)
+                self._busk_fire_pending = False
+                if bigdrop or busk:
+                    self._arc_begin(now, bigdrop=bigdrop)
                     if self._env_slevel <= 0.0:
                         self._env_slevel = self._promote_level
                 else:
@@ -1817,7 +2314,11 @@ class Director(threading.Thread):
             log.info("RE-SLAM: arc %s rides on, escalation %d, blocks reset",
                      self._arc_id, self._arc_escalation)
             return
-        want = str(planned.get("arc", "")) if planned else ""
+        # A busk drop sequence names its arc for exactly one latch (BUSKING
+        # 1.4); everything else falls through to the plan's word or the
+        # profile's cycle, unchanged.
+        want = str(planned.get("arc", "")) if planned else self._arc_want
+        self._arc_want = ""
         arc = self._pick_arc(want)
         esc = int(planned.get("escalation", -1)) if planned else -1
         if esc < 0:
@@ -1925,6 +2426,130 @@ class Director(threading.Thread):
         log.warning("BIG DROP: +%d bars, escalation %d, arc %s (%s)",
                     int(self._bigdrop_extend_bars), self._arc_escalation,
                     self._arc_id or "-", phase)
+
+    # ══════════════════════════════════════════════════════════════════
+    # BUSK layer, tick side (BUSKING §1.3/1.4/1.6). Inert with nothing
+    # held: _busk_room stays 1.0 and every published busk field keeps its
+    # frozen default, so a Director nobody is busking is the wave-1 one.
+    # ══════════════════════════════════════════════════════════════════
+    def _beat_period(self) -> float:
+        """Seconds per beat for the busk layer's own quantization, with the
+        same musical stand-in the surfaces use when the grid is unsure."""
+        if self._beat_bpm > 20.0:
+            return 60.0 / self._beat_bpm
+        return self._tl_period if self._tl_period > 0.05 else 0.5
+
+    def _fire_busk_moment(self, name: str, bars: int, now: float,
+                          period: float) -> None:
+        """The operator's own one-shot. It bypasses the novelty SPACING (the
+        operator is the novelty budget) but not the afterglow discipline the
+        caller re-checks, and it self-expires like every other moment."""
+        self._moment = name
+        self._moment_t0 = now
+        self._moment_until = now + max(1, int(bars)) * 4.0 * max(0.1, period)
+        if self._tl_pos_beats >= 0.0:
+            self._last_moment_beat = self._tl_pos_beats
+        log.info("BUSK moment: %s (%d bar%s)", name, bars,
+                 "s" if bars != 1 else "")
+
+    def _process_busk_drop(self, now: float) -> None:
+        """Consume pending drop-sequence presses on the tick thread.
+
+        Outside an envelope the press routes through the manual-drop
+        machinery (the D-key contract: absorbs ceremonies, full-bright hit,
+        ONE envelope for the room) carrying the sequence's arc. Inside one it
+        is a SWITCH: the arc changes and the block clock jumps to the next
+        boundary, which is the arrival every surface already renders."""
+        with self._lock:
+            reqs, self._busk_drop_req = self._busk_drop_req, []
+        for seq, arc, _t in reqs:
+            phase, _env = self._drop_envelope(now)
+            if phase == "none":
+                with self._lock:
+                    self._manual_drop_t = now
+                self._arc_want = arc
+                self._busk_fire_pending = True
+                continue
+            want = self._pick_arc(arc)
+            if want and want != self._arc_id:
+                if not self._arc_id:
+                    # No arc was running (a v3 reactive drop): adopt one from
+                    # the slam instant so the block clock stays honest.
+                    self._arc_beats = max(0.0, (now - self._last_drop_t)
+                                          / max(0.05, self._arc_wall_period))
+                    self._arc_escalation = 0
+                    self._arc_finale = False
+                self._arc_id = want
+                self._arc_last = want
+            if self._arc_id and phase in ("sustain", "tail"):
+                blk = float(self._arc_block_bars) * 4.0
+                self._arc_beats = (math.floor(self._arc_beats / blk)
+                                   + 1.0) * blk
+                self._arc_fill = 0.0
+            log.warning("BUSK DROP seq %d: SWITCH to arc %s (%s)", seq,
+                        self._arc_id or "-", phase)
+
+    def _update_busk(self, now: float, dt: float) -> None:
+        """The dead-man, the beat-quantized gasp, the queued moment and this
+        tick's dark-carrier room factor."""
+        expired = []
+        with self._lock:
+            for name, e in list(self._held.items()):
+                if now - float(e.get("ping", 0.0)) > self._deadman_s:
+                    self._held.pop(name, None)
+                    expired.append(name)
+            if "gasp" in expired:
+                self._busk_gasp_arm = 0.0
+            held = set(self._held)
+            gasp_arm = self._busk_gasp_arm
+            queued = self._busk_moment_q
+        if expired:
+            log.warning("Momentary dead-man released %s (no keepalive for "
+                        "%.0f ms)", ", ".join(sorted(expired)),
+                        self._deadman_s * 1000.0)
+
+        period = self._beat_period()
+        # ── GASP-safe: ONE beat of dark, quantized to the grid. A dark beat
+        # that lands between beats reads as a fault, not a gesture — so the
+        # press ARMS and the beat FIRES. With no trusted grid there is no
+        # boundary to wait for and it fires at once; either way it waits at
+        # most one beat. One press = one gasp (the re-arm gate), so a pad
+        # leant on cannot machine-gun the room.
+        if gasp_arm > 0.0 and now - self._busk_gasp_t0 >= self._gasp_gap_s:
+            edge = self._beat_edge and self._last_beat_t > 0.0
+            if edge or not self._beat_reliable or now - gasp_arm >= period:
+                t0 = self._last_beat_t if edge else now
+                with self._lock:
+                    self._busk_gasp_arm = 0.0
+                self._busk_gasp_t0 = t0
+                self._moment = "gasp"
+                self._moment_t0 = t0
+                self._moment_until = t0 + self._gasp_beats * period
+                log.info("BUSK GASP: dark for %.0f ms (%s)",
+                         self._gasp_beats * period * 1000.0,
+                         "on the beat" if edge else "unquantized: no grid")
+
+        # ── queued moment: fires on the next beat boundary (or at once with
+        # no grid), and is dropped if a drop envelope opened meanwhile.
+        if queued is not None:
+            name, bars, t_req = queued
+            if self._drop_envelope(now)[0] != "none":
+                with self._lock:
+                    self._busk_moment_q = None
+                log.info("BUSK moment %s dropped: a drop envelope opened", name)
+            elif (self._beat_edge or not self._beat_reliable
+                  or now - t_req >= self._moment_quant_beats * period):
+                with self._lock:
+                    self._busk_moment_q = None
+                self._fire_busk_moment(name, bars, now, period)
+
+        # ── dark carriers. room_dim is the room's ONE dimming authority —
+        # panic outranks it, every surface already obeys it, and nothing new
+        # had to learn a thing (BUSKING §1.3: reuse, do not invent).
+        gasp_dark = (self._moment == "gasp" and self._busk_gasp_t0 > 0.0
+                     and 0.0 <= now - self._busk_gasp_t0
+                     < self._gasp_beats * period)
+        self._busk_room = 0.0 if ("blackout" in held or gasp_dark) else 1.0
 
     def _update_second_wind(self, drop_phase: str) -> None:
         """RC rec 6: when an envelope ends with another planned drop within
@@ -3009,11 +3634,22 @@ class Director(threading.Thread):
                 and 0 <= self._bar_in_phrase
                 and self._bar_in_phrase + 1 >= self._phrase_bars)
             or (self._tl_level >= 1
-                and 0.0 <= self._tl_bars_to_drop <= 0.5))
+                and 0.0 <= self._tl_bars_to_drop <= 0.5)
+            # v4 busking (BUSKING §3): a strobe-class momentary spends the
+            # same budget auto does. Billed here, in the same union, so the
+            # surfaces' own _strobe_grant — which lowers every wanted rate
+            # against frame.strobe_budget_left — stops a held pad at exactly
+            # the place it stops the show. The busk layer buys no exemption.
+            or bool(self._strobe_class_held()))
         if licensed:
             self._strobe_used += dt
         reserve = 4.0 * max(0.1, min(1.0, self._tl_period))   # one bar
         self._strobe_left = max(0.0, budget - self._strobe_used - reserve)
+
+    def _strobe_class_held(self) -> tuple:
+        """Held momentaries that spend strobe budget (STROBE, BLINDER)."""
+        with self._lock:
+            return tuple(n for n in STROBE_CLASS_MOMENTS if n in self._held)
 
     def _cast_ring(self, items: tuple, kind: str) -> tuple:
         """v4 casting (RD R5): a look's rotation ring INTERSECTED with the
@@ -3057,7 +3693,18 @@ class Director(threading.Thread):
                 arc_esc = 3          # the last drop's "everything" cell
         else:
             arc_bar, arc_block, arc_esc = -1.0, -1, 0
+        # v4 busk layer: the auto cast, then the operator's pin over it. The
+        # dark carriers fold into room_dim — the same scalar the ceremony
+        # uses, which the grand master already carries to every surface —
+        # so BLACKOUT-hold and the GASP are live on today's rig without a
+        # single new renderer.
+        led_auto = _ring(
+            self._cast_ring(getattr(spec, "leds", ()) or (), "led_programs"),
+            int(getattr(spec, "led_phrases", 0) or 0),
+            self._phrase_count, "breathe")
         with self._lock:
+            room_dim = _clip01(self._room_dim * self._busk_room)
+            led_pub = self._led_override or led_auto
             self._frame = ShowFrame(
                 t=now,
                 beat_count=self._beat_count,
@@ -3106,12 +3753,9 @@ class Director(threading.Thread):
                 night_arc=self._night_arc,
                 wub=float(getattr(state, "wub", 0.0) or 0.0),
                 strobe_budget_left=self._strobe_left,
-                room_dim=self._room_dim,
-                led_program=_ring(
-                    self._cast_ring(getattr(spec, "leds", ()) or (),
-                                    "led_programs"),
-                    int(getattr(spec, "led_phrases", 0) or 0),
-                    self._phrase_count, "breathe"),
+                room_dim=room_dim,
+                led_program=led_pub,
+                led_override=self._led_override,
                 look=self._look,
                 look_since=self._look_since,
                 palette=self._palette,
@@ -3134,13 +3778,21 @@ class Director(threading.Thread):
                 mover_override=self._mover_override,
                 laser_override=self._laser_override,
                 laser_armed=self._laser_armed,
-                # room_dim IS the trench/gasp: folding it here means every
-                # surface that already obeys the master obeys the ceremony.
-                # 1.0 outside ceremonies, so this is the plain operator value
-                # whenever the timeline layer is inert (v2 identity).
-                grand_master=_clip01(self._grand_master * self._room_dim),
+                # room_dim IS the trench/gasp (and now the busk layer's dark
+                # carriers): folding it here means every surface that already
+                # obeys the master obeys them too. 1.0 outside ceremonies with
+                # nothing held, so this is the plain operator value whenever
+                # both layers are inert (v2 identity).
+                grand_master=_clip01(self._grand_master * room_dim),
                 operator_master=self._grand_master,
                 blackout=self._blackout,
+                pose=self._pose,
+                busk_hold=tuple(sorted(self._held)),
+                dim_movers=self._dims["movers"],
+                dim_lasers=self._dims["lasers"],
+                dim_ceiling=self._dims["ceiling"],
+                strobe_rate=self._strobe_rate,
+                motion_scale=self._motion_scale,
             )
 
     def _tick(self, state, now: float, dt: float) -> None:
@@ -3149,8 +3801,10 @@ class Director(threading.Thread):
         # counting the same beats within a tick.
         self._update_beat_authority(state, now, dt)
         # BIG DROP intents are consumed before the drop-edge scan so a
-        # "fire" press latches its envelope on THIS tick (RC rec 5).
+        # "fire" press latches its envelope on THIS tick (RC rec 5). Busk
+        # drop sequences ride the same rule for the same reason.
         self._process_bigdrop(now)
+        self._process_busk_drop(now)
         phrase_edge = self._update_triggers(state, now)
         energy = self._update_energy(state, dt)
         loud = self._update_loud(state, dt)
@@ -3158,6 +3812,10 @@ class Director(threading.Thread):
         # The SongBrain layer runs BEFORE the envelope so a slam it fires on
         # schedule shapes THIS tick's drop_phase, not the next one.
         self._update_timeline(state, now, dt)
+        # The busk layer runs AFTER the timeline (its gasp and its moment are
+        # the operator's word over the plan's) and BEFORE the envelope, so a
+        # dark carrier held this tick is dark in THIS tick's frame.
+        self._update_busk(now, dt)
         self._update_sustain(now)
         drop_phase, drop_env = self._drop_envelope(now)
         self._cur_drop_phase = drop_phase

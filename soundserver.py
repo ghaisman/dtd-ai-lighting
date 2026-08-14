@@ -74,6 +74,18 @@ V2_STRUCT = struct.Struct("<6s2Bff BB 16B 2B ff")
 assert V2_STRUCT.size == 44, f"packet size {V2_STRUCT.size} != 44"
 
 
+def _clip_gain(v, default: float = 1.0) -> float:
+    """0..1 gain from anything a frame field could hold. A bad value must
+    never darken (or blow up) the room: it falls back to unity."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    if f != f:                      # NaN
+        return default
+    return 0.0 if f < 0.0 else 1.0 if f > 1.0 else f
+
+
 def build_v2_packet(state: AudioState) -> bytes:
     bands = state.fft_bands
     if bands.shape[0] != 16:
@@ -1579,16 +1591,20 @@ class EffectRunner(threading.Thread):
         log.info("Booth triangle dim -> %.2f", dim)
         return dim
 
-    def _apply_output_gain(self, master: float, blackout: bool) -> None:
+    def _apply_output_gain(self, master: float, blackout: bool,
+                           ceiling: float = 1.0) -> None:
         """Publish this frame's grand master + panic latch to both LED devices.
 
-        The ceiling gets the room's master unchanged. The triangle gets it
-        multiplied by the operator's dim — one surface quieter, same master,
-        same panic. Applying it here (rather than inside TriangleRenderer)
-        keeps it on the single gate every triangle pixel already passes
-        through, so no future renderer path can forget it.
+        The ceiling gets the room's master times its own busk dim (v4
+        BUSKING §1.8: per-surface dims are MULTIPLICATIVE under the master,
+        never a second one — panic still zeroes everything, and 1.0 is the
+        v3 behaviour byte for byte). The triangle gets the master times the
+        operator's triangle dim — one surface quieter, same master, same
+        panic. Applying both here (rather than inside the renderers) keeps
+        them on the single gate every pixel already passes through, so no
+        future renderer path can forget one.
         """
-        self.wled.set_output_gain(master, blackout)
+        self.wled.set_output_gain(master * _clip_gain(ceiling), blackout)
         if self._triangle is None:
             return
         try:
@@ -1716,7 +1732,9 @@ class EffectRunner(threading.Thread):
                      if self.director is not None else None)
             master = float(frame.grand_master) if frame is not None else 1.0
             blackout = bool(frame.blackout) if frame is not None else False
-            self._apply_output_gain(master, blackout)
+            ceil_dim = (float(getattr(frame, "dim_ceiling", 1.0))
+                        if frame is not None else 1.0)
+            self._apply_output_gain(master, blackout, ceil_dim)
             # ── Predictive beat scheduling ───────────────────────────────
             # If the next grid beat lands within a lead of our render, flag it
             # NOW — the packet arrives at the ESP32 right as the beat hits,
@@ -2034,6 +2052,81 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             }
         except Exception as e:
             log.error("Show registries unavailable for /status: %s", e)
+        # v4 busking (BUSKING §1): the busk surfaces build their 8x8 grid
+        # from these once at load and FEATURE-DETECT from them — a pad whose
+        # registry entry is missing renders dark and inert rather than
+        # dispatching into a server that cannot answer (RE R6 phase-1
+        # gating). Static for the life of the process, like the four above.
+        try:
+            from effects.programs import LED_PROGRAM_ORDER
+            show_lists["led_programs"] = list(LED_PROGRAM_ORDER)
+        except Exception as e:  # noqa: BLE001 - optional ceiling layer
+            log.warning("LED program registry unavailable: %s", e)
+            show_lists["led_programs"] = []
+        try:
+            from show.director import (DIM_SURFACES, MOMENT_BARS,
+                                       MOMENTARY_NAMES, POSE_NAMES)
+            show_lists["poses"] = list(POSE_NAMES)
+            show_lists["momentaries"] = list(MOMENTARY_NAMES)
+            show_lists["moments"] = list(MOMENT_BARS)
+            show_lists["dim_surfaces"] = list(DIM_SURFACES)
+        except Exception as e:  # noqa: BLE001 - pre-busk Director
+            log.warning("Busk vocabulary unavailable: %s", e)
+        try:
+            show_lists["drop_seqs"] = {
+                str(k): str(v) for k, v in
+                sorted((getattr(cfg, "BUSK_DROP_SEQ_ARCS", {}) or {}).items())}
+        except Exception:  # noqa: BLE001
+            show_lists["drop_seqs"] = {}
+        show_lists["apron_available"] = bool(
+            director.busk_state().get("apron", False)
+            if hasattr(director, "busk_state") else False)
+        # The SRC track button cycles this list; the dashboard already knows
+        # the sources, the APC has to be told what they are.
+        show_lists["audio_sources"] = ["system", "mic"]   # AudioCapture.set_source
+
+    # ── The APC bridge handle (TEAM B ships apc.bridge; we construct it in
+    # the lifespan below). A one-slot list because the closures below are
+    # written before it exists and must never capture a stale None.
+    apc_bridge: list = [None]
+
+    def busk_block() -> dict:
+        """The `busk` block of show_state(): the SINGLE LED/pad truth both
+        surfaces render from (BUSKING §1.10).
+
+        The Director owns the show half (what is active, what is pinned,
+        what is held, the levels); the APC bridge owns the surface half
+        (its bank, whether MIDI is actually connected). Building it in one
+        place is the whole point — a browser grid and a hardware grid
+        rendering from two local states is exactly the split brain RE risk 5
+        describes, and the mover_active/mover_program split already had to
+        fix once."""
+        if director is None or not hasattr(director, "busk_state"):
+            return {"enabled": False, "active": {}, "latched": [], "held": [],
+                    "pending": [], "bank": 0, "midi_connected": False}
+        try:
+            b = director.busk_state()
+        except Exception as e:  # noqa: BLE001 - a busk block must not 500
+            log.debug("busk_state failed: %s", e)
+            return {"enabled": False, "active": {}, "latched": [], "held": [],
+                    "pending": [], "bank": 0, "midi_connected": False}
+        bridge = apc_bridge[0]
+        view = {}
+        if bridge is not None:
+            try:
+                view = bridge.view() or {}
+            except Exception:  # noqa: BLE001 - a dead bridge is not a dead page
+                view = {}
+        b["bank"] = int(view.get("bank", 0) or 0)
+        b["midi_connected"] = bool(view.get("midi_connected", False))
+        b["arm_pending"] = bool(view.get("arm_pending", False))
+        # The bridge's own held set is the SURFACE's belief; the Director's is
+        # the truth. They agree by construction (both move through
+        # dispatch_command), and the union is what a pad should light on.
+        for name in view.get("held", ()) or ():
+            if name not in b["held"]:
+                b["held"].append(str(name))
+        return b
 
     def show_state(live: bool = False) -> Optional[dict]:
         """Live show scalars — cheap enough for the 30 Hz WS loop (no numpy,
@@ -2051,6 +2144,7 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         f = (director.snapshot_live()
              if live and hasattr(director, "snapshot_live")
              else director.snapshot())
+        busk = busk_block()
         return {
             "look": f.look,
             "palette": f.palette,
@@ -2098,6 +2192,36 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             # §5.2: "no strip means no song brain").
             "songlock": (bool(director.has_songlock())
                          if hasattr(director, "has_songlock") else True),
+            # ── v4 ceiling cast (SONGBRAIN 4 / BUSKING §1.5). led_program is
+            # what the Director WANTS (auto's wish or the operator's pin);
+            # led_active is what the ceiling is actually rendering, which is
+            # None whenever another effect owns it — the same wish/wire split
+            # mover_program/mover_active already draws for the movers.
+            "led_program": str(getattr(f, "led_program", "breathe")),
+            "led_override": getattr(f, "led_override", None),
+            "led_active": (str(getattr(f, "led_program", "breathe"))
+                           if runner.current_name() == "show" else None),
+            # The arc the drop is riding ("" = none): the busk surfaces gate
+            # their BIG DROP pad on it, the dashboard names the sustain.
+            "drop_arc": str(getattr(f, "drop_arc", "")),
+            # ── v4 busk override layer (BUSKING §1.7/1.8/1.9) ────────────
+            "pose": str(getattr(f, "pose", "")),
+            # pose_active / pose_override are the same field today (a pose is
+            # only ever an operator pin — auto never sets one), published as
+            # both so the pad grammar reads it exactly like mover/laser.
+            "pose_active": str(getattr(f, "pose", "")),
+            "pose_override": (str(getattr(f, "pose", "")) or None),
+            # The remaining pins the pad grammar draws dashed. mover/laser
+            # already had theirs; palette and look were REST/WS-only until
+            # BUSK put them on a pad (SHOW.md §3 — reversed by design).
+            "palette_override": busk.get("pins", {}).get("palette"),
+            "look_override": busk.get("pins", {}).get("look"),
+            "dims": {"movers": round(float(getattr(f, "dim_movers", 1.0)), 4),
+                     "lasers": round(float(getattr(f, "dim_lasers", 1.0)), 4),
+                     "ceiling": round(float(getattr(f, "dim_ceiling", 1.0)), 4)},
+            "strobe_rate": round(float(getattr(f, "strobe_rate", 1.0)), 4),
+            "speed": round(float(getattr(f, "motion_scale", 1.0)), 4),
+            "busk": busk,
             # The tracker's OWN state word, not a threshold on timeline_conf.
             # Under LOCK_MODE="sticky" a coasting lock publishes a confidence
             # floored at LOCK_HOLD_CONF_FLOOR, so confidence alone can no
@@ -2139,13 +2263,314 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
     def no_director() -> dict:
         return {"ok": False, "error": "show director not running", "show": None}
 
+    def bridge_state() -> Optional[dict]:
+        """What the APC bridge renders its LEDs from: the SAME published
+        state the browser gets, plus the static registries (its capability
+        gating needs to know which endpoints exist) and the handful of
+        non-show scalars its track row cycles. It never reads the Director.
+
+        Deliberately the full block rather than the lean 30 Hz WS one: this
+        is an in-process call at APC_LED_HZ, so four static lists cost
+        nothing here, while sending them 30 times a second down a socket is
+        the bandwidth the WS payload has always refused."""
+        s = show_full()
+        if s is None:
+            return None
+        return {
+            "show": s,
+            "effect": runner.current_name(),
+            "audio_source": capture.source,
+            "triangle_available": triangle_wled is not None,
+            "triangle_on": runner.triangle_enabled(),
+            "triangle_dim": round(float(runner.triangle_dim()), 4),
+        }
+
+    # ══════════════════════════════════════════════════════════════════
+    # dispatch_command — THE authority path (BUSKING doctrine, RE R6 #1)
+    # ══════════════════════════════════════════════════════════════════
+    def dispatch_command(data: dict, source: str = "") -> Optional[dict]:
+        """One function, every surface. The browser WS, the /show/* REST
+        adapters and the APC bridge all turn their gesture into one of these
+        command dicts and hand it here; nothing else may touch the Director.
+        That is what makes two mirrored surfaces possible at all — one
+        authority, one published state, no third opinion.
+
+        Returns {"ok": bool, "error": str, ...} for every command it knows,
+        and None for one it does not: a surface can then tell "the server
+        refused me" from "this server is older than my pad map" and light
+        the pad dark instead of dispatching into a void (RE phase-1 gating).
+
+        `source` tags the caller ("ws:<id>", "rest", "apc"). It does two
+        jobs, both safety: momentaries are released per source when that
+        surface disconnects, and PANIC is refused outright from the APC —
+        the binding does not exist in the bridge's map, and this is the
+        second lock on the same door (BUSKING §3)."""
+        if not isinstance(data, dict):
+            return None
+        mtype = str(data.get("type", "") or "")
+
+        def _ok(**extra) -> dict:
+            r = {"ok": True, "error": ""}
+            r.update(extra)
+            return r
+
+        def _err(msg: str, **extra) -> dict:
+            r = {"ok": False, "error": str(msg)}
+            r.update(extra)
+            return r
+
+        def _no_dir() -> dict:
+            return _err("show director not running")
+
+        # ── layers that run with or without a Director ────────────────
+        if mtype == "set_effect":
+            name = str(data.get("name", ""))
+            ok = runner.set_effect(name)
+            return (_ok(effect=runner.current_name()) if ok
+                    else _err("unknown effect %r" % name,
+                              effect=runner.current_name()))
+        if mtype == "tap_beat":
+            analyzer.register_tap()
+            return _ok()
+        if mtype == "pad":
+            try:
+                analyzer.register_pad(int(data.get("id", -1)))
+            except (TypeError, ValueError):
+                return _err("bad pad id %r" % data.get("id"))
+            return _ok()
+        if mtype == "toggle_mode":
+            return _ok(effect=runner.toggle_mode())
+        if mtype == "dmx_scene":
+            if dmx_show is None:
+                return _err("DMX disabled")
+            name = str(data.get("name", ""))
+            ok = dmx_show.set_scene(name)
+            return (_ok(dmx_scene=dmx_show.current_scene()) if ok
+                    else _err("unknown scene %r" % name,
+                              dmx_scene=dmx_show.current_scene()))
+        if mtype == "set_audio_source":
+            src = str(data.get("source", ""))
+            ok = capture.set_source(src)
+            return (_ok(audio_source=capture.source) if ok
+                    else _err("unknown audio source %r" % src,
+                              audio_source=capture.source))
+        if mtype == "set_triangle":
+            r = runner.set_triangle_enabled(bool(data.get("enabled", True)))
+            return (_ok(triangle_on=runner.triangle_enabled()) if r is not None
+                    else _err("no triangle configured",
+                              triangle_on=runner.triangle_enabled()))
+        if mtype == "set_triangle_dim":
+            r = runner.set_triangle_dim(data.get("v", 1.0))
+            return (_ok(triangle_dim=runner.triangle_dim()) if r is not None
+                    else _err("no triangle configured",
+                              triangle_dim=runner.triangle_dim()))
+        if mtype == "relock":
+            if songlock is None:
+                return _err("songlock not running")
+            return _ok() if songlock.relock() else _err("songlock not running")
+        if mtype == "manual_drop" and data.get("seq") in (None, "", 0):
+            # The v1 contract: no sequence = the D key, unchanged.
+            analyzer.register_manual_drop()
+            runner.trigger_drop()
+            if director is not None:
+                director.register_manual_drop()
+            return _ok()
+
+        # ── everything below needs the show layer ────────────────────
+        if director is None:
+            return _no_dir()
+
+        if mtype == "set_dmx_mode":
+            mode = str(data.get("mode", "")).lower()
+            return (_ok() if director.set_mode(mode)
+                    else _err("unknown mode %r (auto|manual)" % mode))
+        if mtype == "set_mover_override":
+            scene = _auto_name(data.get("scene"))
+            return (_ok() if director.set_mover_override(scene)
+                    else _err("unknown mover scene/program %r"
+                              % data.get("scene")))
+        if mtype == "set_laser_override":
+            cue = _auto_name(data.get("cue"))
+            return (_ok() if director.set_laser_override(cue)
+                    else _err("unknown laser cue %r" % data.get("cue")))
+        if mtype == "set_led_override":
+            if not hasattr(director, "set_led_override"):
+                return None
+            prog = _auto_name(data.get("program", data.get("name")))
+            return (_ok() if director.set_led_override(prog)
+                    else _err("unknown LED program %r"
+                              % data.get("program", data.get("name"))))
+        if mtype == "arm_lasers":
+            director.arm_lasers(bool(data.get("armed", False)))
+            return _ok()
+        if mtype == "set_master":
+            director.set_master(data.get("v", 1.0))
+            return _ok()
+        if mtype == "panic":
+            if source == "apc":
+                # RE + BUSKING §3: PANIC has NO APC binding. The bridge's map
+                # does not carry one; this is the second lock on that door.
+                log.warning("PANIC refused from the APC surface (no binding)")
+                return _err("PANIC is not bound on this surface")
+            director.panic()
+            return _ok()
+        if mtype == "resume":
+            director.resume()
+            return _ok()
+        if mtype == "force_look":
+            look = _auto_name(data.get("look", data.get("name")))
+            return (_ok() if director.force_look(look)
+                    else _err("unknown look %r" % data.get("look")))
+        if mtype == "force_palette":
+            name = _auto_name(data.get("name", data.get("palette")))
+            return (_ok() if director.force_palette(name)
+                    else _err("unknown palette %r" % data.get("name")))
+        if mtype == "set_arc":
+            ok = director.set_night_arc(_auto_name(data.get("v")))
+            return (_ok() if ok
+                    else _err("bad night arc %r (0..1 or 'auto')"
+                              % data.get("v")))
+        if mtype == "bigdrop":
+            if not hasattr(director, "big_drop"):
+                return None
+            r = director.big_drop()
+            if r.get("ok") and r.get("action") == "fire":
+                analyzer.register_manual_drop()
+                runner.trigger_drop()
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "bigdrop": str(r.get("action", ""))}
+
+        # ── v4 busk layer (BUSKING §1.3-1.9) ─────────────────────────
+        if mtype in ("manual_drop", "drop"):
+            if not hasattr(director, "busk_drop"):
+                return None
+            r = director.busk_drop(data.get("seq", 1))
+            if r.get("ok") and r.get("action") == "fire":
+                # Same rule as BIG DROP: the analyzer's LED overlay and the
+                # Director's room envelope fire together, or the ceiling
+                # argues with the movers about when the drop was.
+                analyzer.register_manual_drop()
+                runner.trigger_drop()
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "seq": int(r.get("seq", 0)),
+                    "action": str(r.get("action", ""))}
+        if mtype == "momentary":
+            if not hasattr(director, "momentary"):
+                return None
+            r = director.momentary(data.get("name"), bool(data.get("on", False)),
+                                   source=source)
+            if r.get("bigdrop") == "fire":
+                # The r1 DROP pad took the full drop path: the analyzer's LED
+                # overlay and the Director's room envelope fire together, the
+                # same rule /manual_drop and /show/bigdrop already follow.
+                analyzer.register_manual_drop()
+                runner.trigger_drop()
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "name": str(r.get("name", "")), "on": bool(r.get("on",
+                                                                    False)),
+                    "held": list(r.get("busk", {}).get("held", []))}
+        if mtype in ("release_momentaries", "momentary_release_all"):
+            if not hasattr(director, "release_momentaries"):
+                return None
+            # A surface saying "I am going away": release what IT held. No
+            # source = the unconditional everything-off.
+            who = data.get("source", source if data.get("mine") else None)
+            names = director.release_momentaries(who or None,
+                                                 why=str(data.get("why", ""))
+                                                 or "requested")
+            return _ok(released=names)
+        if mtype == "moment":
+            if not hasattr(director, "busk_moment"):
+                return None
+            r = director.busk_moment(str(data.get("name", "")))
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "name": str(r.get("name", ""))}
+        if mtype == "set_pose":
+            if not hasattr(director, "set_pose"):
+                return None
+            pose = _auto_name(data.get("pose", data.get("name")))
+            return (_ok() if director.set_pose(pose)
+                    else _err("unknown or unavailable pose %r"
+                              % data.get("pose", data.get("name"))))
+        if mtype == "set_dim":
+            if not hasattr(director, "set_dim"):
+                return None
+            surface = str(data.get("surface", ""))
+            return (_ok() if director.set_dim(surface, data.get("v", 1.0))
+                    else _err("bad dim %r/%r" % (surface, data.get("v"))))
+        if mtype == "set_strobe_rate":
+            if not hasattr(director, "set_strobe_rate"):
+                return None
+            return (_ok() if director.set_strobe_rate(data.get("v", 1.0))
+                    else _err("bad strobe rate %r" % data.get("v")))
+        if mtype == "set_speed":
+            if not hasattr(director, "set_speed"):
+                return None
+            return (_ok() if director.set_speed(data.get("v", 1.0))
+                    else _err("bad speed %r" % data.get("v")))
+        return None
+
+    # ── APC bridge (BUSKING §1.11; TEAM B ships apc.bridge) ───────────
+    def start_apc_bridge() -> None:
+        """Construct and start the bridge from the one signature Team B
+        ships, and fail SOFT in every direction: APC_ENABLED off, no apc
+        package, no python-rtmidi, no device, a device another process
+        already holds, or a constructor that raises — each one logs a line
+        and leaves the show exactly as it was. A MIDI surface is a
+        convenience; the show is not allowed to depend on one."""
+        if not bool(getattr(cfg, "APC_ENABLED", True)):
+            log.info("APC bridge disabled (APC_ENABLED = False).")
+            return
+        if director is None:
+            log.info("APC bridge not started: no Director to drive.")
+            return
+        try:
+            from apc.bridge import ApcBridgeThread
+        except Exception as e:  # noqa: BLE001 - optional package
+            log.info("APC bridge unavailable (%s); show unchanged.", e)
+            return
+        try:
+            th = ApcBridgeThread(
+                # The bridge's own commands are tagged at the seam, so the
+                # Director can release ITS momentaries on unplug and refuse
+                # the one thing this surface may never do.
+                dispatch=lambda c: dispatch_command(c, source="apc"),
+                state=bridge_state, cfg=cfg)
+            th.start()
+        except Exception as e:  # noqa: BLE001 - a MIDI toy is not the show
+            log.warning("APC bridge failed to start (%s); show unchanged.", e)
+            return
+        apc_bridge[0] = th
+        log.info("APC bridge constructed and started.")
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         log.info("Dashboard server up.")
-        yield
-        log.info("Dashboard server shutting down.")
+        start_apc_bridge()
+        try:
+            yield
+        finally:
+            th = apc_bridge[0]
+            if th is not None:
+                try:
+                    th.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+            # Nothing may be left held over a server that is going away.
+            if director is not None and hasattr(director, "release_momentaries"):
+                director.release_momentaries(None, why="server shutdown")
+            log.info("Dashboard server shutting down.")
 
     app = FastAPI(lifespan=lifespan)
+    # Test/embedding seam: the suites drive these directly instead of
+    # standing up a socket (tests/test_busk.py), and they are the same
+    # objects every adapter above uses — there is no second implementation
+    # to drift.
+    app.state.dispatch_command = dispatch_command
+    app.state.show_state = show_state
+    app.state.busk_block = busk_block
+    app.state.bridge_state = bridge_state
+    app.state.apc_bridge = apc_bridge
 
     @app.get("/")
     async def index():
@@ -2179,44 +2604,54 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "show": show_full(),
         }
 
+    # ══════════════════════════════════════════════════════════════════
+    # REST adapters. Every one of them is a THIN shell over
+    # dispatch_command: the semantics live there, once, so a REST click and
+    # a WS message and an APC pad cannot drift apart. The reply SHAPES are
+    # unchanged from v3 (show_reply carries the live resulting state) —
+    # the dashboard's echo reconciliation reads them verbatim.
+    # ══════════════════════════════════════════════════════════════════
+    def rest(cmd: dict, error: str = "") -> dict:
+        """Dispatch + the standard /show/* reply. An unknown command (None)
+        is a server that predates the caller's surface, reported as such."""
+        r = dispatch_command(cmd, source="rest")
+        if r is None:
+            return show_reply(False, error or "unsupported command %r"
+                              % cmd.get("type"))
+        return show_reply(bool(r.get("ok")), str(r.get("error", "")) or error)
+
     @app.post("/manual_drop")
     async def manual_drop():
-        analyzer.register_manual_drop()
-        runner.trigger_drop()
-        # Mirror it into the Director so ONE drop envelope drives the movers,
+        # Mirrors into the Director so ONE drop envelope drives the movers,
         # the lasers and the LEDs instead of the LED overlay running alone.
-        if director is not None:
-            director.register_manual_drop()
-        return {"ok": True}
+        r = dispatch_command({"type": "manual_drop"}, source="rest")
+        return {"ok": bool(r and r.get("ok"))}
 
     # ── Show director (SHOW_ARCHITECTURE section 6) ──────────────────────
     @app.post("/show/mode/{mode}")
     async def show_mode(mode: str):
         if director is None:
             return no_director()
-        ok = director.set_mode(str(mode).lower())
-        return show_reply(ok, f"unknown mode {mode!r} (auto|manual)")
+        return rest({"type": "set_dmx_mode", "mode": str(mode).lower()},
+                    f"unknown mode {mode!r} (auto|manual)")
 
     @app.post("/show/arm/{state}")
     async def show_arm(state: str):
         if director is None:
             return no_director()
-        director.arm_lasers(_flag(state))
-        return show_reply(True)
+        return rest({"type": "arm_lasers", "armed": _flag(state)})
 
     @app.post("/show/panic")
     async def show_panic():
         if director is None:
             return no_director()
-        director.panic()
-        return show_reply(True)
+        return rest({"type": "panic"})
 
     @app.post("/show/resume")
     async def show_resume():
         if director is None:
             return no_director()
-        director.resume()
-        return show_reply(True)
+        return rest({"type": "resume"})
 
     @app.post("/show/master/{v}")
     async def show_master(v: str):
@@ -2226,8 +2661,7 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             level = float(v)
         except (TypeError, ValueError):
             return show_reply(False, f"bad master value {v!r}")
-        director.set_master(level)
-        return show_reply(True)
+        return rest({"type": "set_master", "v": level})
 
     @app.post("/show/arc/{v}")
     async def show_arc(v: str):
@@ -2235,8 +2669,8 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         wall-clock schedule (TEAM S3, SONGBRAIN 3)."""
         if director is None:
             return no_director()
-        ok = director.set_night_arc(_auto_name(v))
-        return show_reply(ok, f"bad night arc {v!r} (0..1 or 'auto')")
+        return rest({"type": "set_arc", "v": v},
+                    f"bad night arc {v!r} (0..1 or 'auto')")
 
     @app.post("/show/bigdrop")
     async def show_bigdrop():
@@ -2249,12 +2683,9 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         profile refused and never arms a gasp."""
         if director is None or not hasattr(director, "big_drop"):
             return no_director()
-        r = director.big_drop()
-        if r.get("ok") and r.get("action") == "fire":
-            analyzer.register_manual_drop()
-            runner.trigger_drop()
+        r = dispatch_command({"type": "bigdrop"}, source="rest") or {}
         reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
-        reply["bigdrop"] = str(r.get("action", ""))
+        reply["bigdrop"] = str(r.get("bigdrop", ""))
         return reply
 
     @app.post("/show/relock")
@@ -2267,58 +2698,147 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if songlock is None:
             return {"ok": False, "error": "songlock not running",
                     "show": show_state(live=True)}
-        ok = songlock.relock()
-        return show_reply(ok, "songlock not running")
+        return rest({"type": "relock"}, "songlock not running")
 
     @app.post("/show/look/{name}")
     async def show_look(name: str):
         if director is None:
             return no_director()
-        ok = director.force_look(_auto_name(name))
-        return show_reply(ok, f"unknown look {name!r}")
+        return rest({"type": "force_look", "look": name},
+                    f"unknown look {name!r}")
 
     @app.post("/show/palette/{name}")
     async def show_palette(name: str):
         if director is None:
             return no_director()
-        ok = director.force_palette(_auto_name(name))
-        return show_reply(ok, f"unknown palette {name!r}")
+        return rest({"type": "force_palette", "name": name},
+                    f"unknown palette {name!r}")
 
     @app.post("/show/mover/{scene}")
     async def show_mover(scene: str):
         if director is None:
             return no_director()
-        ok = director.set_mover_override(_auto_name(scene))
-        return show_reply(ok, f"unknown mover scene/program {scene!r}")
+        return rest({"type": "set_mover_override", "scene": scene},
+                    f"unknown mover scene/program {scene!r}")
 
     @app.post("/show/laser/{cue}")
     async def show_laser(cue: str):
         if director is None:
             return no_director()
-        ok = director.set_laser_override(_auto_name(cue))
-        return show_reply(ok, f"unknown laser cue {cue!r}")
+        return rest({"type": "set_laser_override", "cue": cue},
+                    f"unknown laser cue {cue!r}")
+
+    # ══════════════════════════════════════════════════════════════════
+    # v4 BUSK endpoints (BUSKING §1.3-1.9). Same shell, same authority
+    # path, same reply shape — every one of them is the exact twin of a WS
+    # command, which is what lets a WS-down tablet keep busking over plain
+    # HTTP and the two surfaces stay identical.
+    # ══════════════════════════════════════════════════════════════════
+    @app.post("/show/led/{program}")
+    async def show_led(program: str):
+        """LED ceiling override: a program name pins it, 'auto' hands the
+        ceiling back to the look's own ring (mover/laser grammar verbatim)."""
+        if director is None:
+            return no_director()
+        return rest({"type": "set_led_override", "program": program},
+                    f"unknown LED program {program!r}")
+
+    @app.post("/show/flash/{name}/{state}")
+    async def show_flash(name: str, state: str):
+        """Momentary carrier hold/release — the REST twin of the WS
+        `momentary` command, and the keepalive too: a client without a
+        socket re-POSTs /1 at BUSK_KEEPALIVE_HZ while the button is down and
+        the Director's dead-man releases it the moment those stop."""
+        if director is None:
+            return no_director()
+        r = dispatch_command({"type": "momentary", "name": name,
+                              "on": _flag(state)}, source="rest")
+        if r is None:
+            return show_reply(False, "momentary layer unavailable")
+        reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
+        reply["held"] = list(r.get("held", []))
+        return reply
+
+    @app.post("/show/drop/{seq}")
+    async def show_drop(seq: str):
+        """Drop sequences 1-8 (BUSKING §1.4). The reply's `action` says what
+        the press did: fire (a full drop path), switch (an arc change inside
+        a live envelope), extend (the BIG DROP alias) or dark (unauthored)."""
+        if director is None:
+            return no_director()
+        r = dispatch_command({"type": "drop", "seq": seq}, source="rest")
+        if r is None:
+            return show_reply(False, "drop sequences unavailable")
+        reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
+        reply["seq"] = int(r.get("seq", 0))
+        reply["action"] = str(r.get("action", ""))
+        return reply
+
+    @app.post("/show/moment/{name}")
+    async def show_moment(name: str):
+        """One-shot from the room vocabulary, quantized to the next beat and
+        refused during a drop tail (afterglow discipline)."""
+        if director is None:
+            return no_director()
+        return rest({"type": "moment", "name": name},
+                    f"unknown moment {name!r}")
+
+    @app.post("/show/pose/{name}")
+    async def show_pose(name: str):
+        """Held pose under the running program's intensity; 'auto' clears."""
+        if director is None:
+            return no_director()
+        return rest({"type": "set_pose", "pose": name},
+                    f"unknown or unavailable pose {name!r}")
+
+    @app.post("/show/dim/{surface}/{v}")
+    async def show_dim(surface: str, v: str):
+        """Per-surface dim (movers|lasers|ceiling), 0..1. Multiplicative
+        under the grand master — panic still wins."""
+        if director is None:
+            return no_director()
+        return rest({"type": "set_dim", "surface": surface, "v": v},
+                    f"bad dim {surface!r}/{v!r}")
+
+    @app.post("/show/strobe_rate/{v}")
+    async def show_strobe_rate(v: str):
+        if director is None:
+            return no_director()
+        return rest({"type": "set_strobe_rate", "v": v},
+                    f"bad strobe rate {v!r}")
+
+    @app.post("/show/speed/{v}")
+    async def show_speed(v: str):
+        if director is None:
+            return no_director()
+        return rest({"type": "set_speed", "v": v}, f"bad speed {v!r}")
 
     @app.post("/dmx_scene/{name}")
     async def dmx_scene(name: str):
+        r = dispatch_command({"type": "dmx_scene", "name": name},
+                             source="rest") or {}
         if dmx_show is None:
             return {"ok": False, "error": "DMX disabled"}
-        return {"ok": dmx_show.set_scene(name), "dmx_scene": dmx_show.current_scene()}
+        return {"ok": bool(r.get("ok")), "dmx_scene": dmx_show.current_scene()}
 
     @app.post("/effect/{name}")
     async def set_effect(name: str):
-        ok = runner.set_effect(name)
-        return {"ok": ok, "effect": runner.current_name()}
+        r = dispatch_command({"type": "set_effect", "name": name},
+                             source="rest") or {}
+        return {"ok": bool(r.get("ok")), "effect": runner.current_name()}
 
     @app.post("/audio_source/{source}")
     async def set_audio_source(source: str):
-        ok = capture.set_source(source)
-        return {"ok": ok, "audio_source": capture.source}
+        r = dispatch_command({"type": "set_audio_source", "source": source},
+                             source="rest") or {}
+        return {"ok": bool(r.get("ok")), "audio_source": capture.source}
 
     @app.post("/triangle/{state}")
     async def set_triangle(state: str):
-        on = state.lower() in ("on", "1", "true", "enable", "enabled")
-        result = runner.set_triangle_enabled(on)
-        return {"ok": result is not None, "triangle_on": runner.triangle_enabled()}
+        r = dispatch_command({"type": "set_triangle", "enabled": _flag(state)},
+                             source="rest") or {}
+        return {"ok": bool(r.get("ok")),
+                "triangle_on": runner.triangle_enabled()}
 
     @app.post("/show/triangle_dim/{v}")
     async def set_triangle_dim(v: str):
@@ -2332,16 +2852,29 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         except (TypeError, ValueError):
             return {"ok": False, "error": f"bad triangle dim {v!r}",
                     "triangle_dim": runner.triangle_dim()}
-        result = runner.set_triangle_dim(level)
-        return {"ok": result is not None,
-                "error": "" if result is not None else "no triangle configured",
+        r = dispatch_command({"type": "set_triangle_dim", "v": level},
+                             source="rest") or {}
+        return {"ok": bool(r.get("ok")),
+                "error": str(r.get("error", "")),
                 "triangle_dim": runner.triangle_dim()}
+
+    # A busking burst is a two-handed pad roll: eight commands can land
+    # inside one 33 ms frame. Draining ONE per frame queued them ~33 ms
+    # apart, which at gig tempo reads as a broken surface (RF risk). This is
+    # the ceiling on one frame's drain — high enough that no human burst
+    # reaches it, low enough that a runaway client cannot starve the sender.
+    WS_DRAIN_MAX = 64
 
     @app.websocket("/ws")
     async def ws_stream(ws: WebSocket):
         await ws.accept()
         loop = asyncio.get_running_loop()
         q: asyncio.Queue = asyncio.Queue(maxsize=4)
+        # This connection's identity, for the momentary layer: when it goes
+        # away, whatever IT held is released at once (BUSKING §3) — without
+        # touching what another surface is holding, and without waiting out
+        # the dead-man that would have caught it anyway.
+        src = "ws:%d" % id(ws)
 
         # Bridge thread-side state updates into this asyncio queue.
         def push(state: AudioState):
@@ -2353,6 +2886,29 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         # We don't add `push` to the listeners list (listeners are asyncio
         # queues), so poll snapshot at DASHBOARD_WS_FPS instead.
         period = 1.0 / cfg.DASHBOARD_WS_FPS
+
+        # ── Inbound: ONE reader task feeding a local queue ─────────────
+        # The old loop read exactly one message per frame (a wait_for on
+        # receive_text doubled as the pacer), so a burst queued up at ~33 ms
+        # per command. A dedicated reader takes them the instant they land
+        # and the frame body drains the whole queue, which is what makes a
+        # two-handed pad roll arrive as a chord instead of an arpeggio.
+        inbox: asyncio.Queue = asyncio.Queue(maxsize=256)
+
+        async def reader() -> None:
+            while True:
+                msg = await ws.receive_text()
+                if inbox.full():
+                    # A flood must cost the OLDEST commands, never the
+                    # newest: the last thing the operator did is the thing
+                    # that matters, and the socket must not block.
+                    try:
+                        inbox.get_nowait()
+                    except asyncio.QueueEmpty:
+                        pass
+                inbox.put_nowait(msg)
+
+        rx = asyncio.create_task(reader())
         try:
             while True:
                 s = shared.snapshot()
@@ -2408,73 +2964,36 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                 }
                 await ws.send_text(json.dumps(payload))
                 # Allow command messages to interleave.
-                try:
-                    msg = await asyncio.wait_for(ws.receive_text(), timeout=period)
+                # Pace the frame, then take EVERYTHING that arrived during
+                # it — the drain is bounded only by WS_DRAIN_MAX, so a burst
+                # lands inside one frame instead of one command per frame.
+                await asyncio.sleep(period)
+                if rx.done():
+                    # The reader is the disconnect detector now.
+                    exc = rx.exception()
+                    if exc is not None:
+                        raise exc
+                    raise WebSocketDisconnect(1000)
+                for _ in range(WS_DRAIN_MAX):
+                    try:
+                        msg = inbox.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
                     try:
                         data = json.loads(msg)
-                        mtype = data.get("type")
-                        if mtype == "set_effect":
-                            runner.set_effect(str(data.get("name", "")))
-                        elif mtype == "tap_beat":
-                            analyzer.register_tap()
-                        elif mtype == "pad":
-                            analyzer.register_pad(int(data.get("id", -1)))
-                        elif mtype == "manual_drop":
-                            analyzer.register_manual_drop()
-                            runner.trigger_drop()
-                            if director is not None:
-                                director.register_manual_drop()
-                        # ── Show director commands (section 6) ──────────
-                        # Fire-and-forget like every other WS command: a
-                        # rejected name is logged by the Director and shows up
-                        # as "unchanged" in the very next status frame (33 ms).
-                        elif mtype == "set_dmx_mode" and director is not None:
-                            director.set_mode(str(data.get("mode", "")).lower())
-                        elif mtype == "set_mover_override" and director is not None:
-                            director.set_mover_override(_auto_name(data.get("scene")))
-                        elif mtype == "set_laser_override" and director is not None:
-                            director.set_laser_override(_auto_name(data.get("cue")))
-                        elif mtype == "arm_lasers" and director is not None:
-                            director.arm_lasers(bool(data.get("armed", False)))
-                        elif mtype == "set_master" and director is not None:
-                            director.set_master(data.get("v", 1.0))
-                        elif mtype == "panic" and director is not None:
-                            director.panic()
-                        elif mtype == "resume" and director is not None:
-                            director.resume()
-                        elif mtype == "force_look" and director is not None:
-                            director.force_look(_auto_name(data.get("look")))
-                        elif mtype == "force_palette" and director is not None:
-                            director.force_palette(_auto_name(data.get("name")))
-                        elif (mtype == "bigdrop" and director is not None
-                                and hasattr(director, "big_drop")):
-                            # Fire-and-forget like every other WS command;
-                            # the debounce verdict shows up in the next
-                            # status frame. The "fire" path mirrors
-                            # /manual_drop so all surfaces hit together.
-                            r = director.big_drop()
-                            if r.get("ok") and r.get("action") == "fire":
-                                analyzer.register_manual_drop()
-                                runner.trigger_drop()
-                        elif mtype == "relock" and songlock is not None:
-                            songlock.relock()
-                        elif mtype == "toggle_mode":
-                            runner.toggle_mode()
-                        elif mtype == "dmx_scene" and dmx_show is not None:
-                            dmx_show.set_scene(str(data.get("name", "")))
-                        elif mtype == "set_audio_source":
-                            capture.set_source(str(data.get("source", "")))
-                        elif mtype == "set_triangle":
-                            runner.set_triangle_enabled(bool(data.get("enabled", True)))
-                        elif mtype == "set_triangle_dim":
-                            # Fire-and-forget like every other WS command; the
-                            # clamped value comes back in the next status frame
-                            # (33 ms), which is what the fader reconciles to.
-                            runner.set_triangle_dim(data.get("v", 1.0))
-                    except (json.JSONDecodeError, AttributeError):
-                        pass
-                except asyncio.TimeoutError:
-                    pass
+                    except (json.JSONDecodeError, TypeError, ValueError):
+                        continue
+                    if not isinstance(data, dict):
+                        continue
+                    # Commands stay fire-and-forget: the verdict rides the
+                    # next status frame, which is what the dashboard's echo
+                    # reconciliation has always read.
+                    try:
+                        dispatch_command(data, source=src)
+                    except Exception as e:  # noqa: BLE001 - one bad command
+                        #                     must never drop the socket
+                        log.debug("WS command %r failed: %s",
+                                  data.get("type"), e)
         except WebSocketDisconnect:
             return
         except Exception as e:
@@ -2483,6 +3002,17 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                 await ws.close()
             except Exception:
                 pass
+        finally:
+            rx.cancel()
+            # THE disconnect release (BUSKING §3). A hold whose release was
+            # lost — tab discarded, tablet asleep, Wi-Fi gone mid-strobe —
+            # is exactly the failure the momentary layer exists to make
+            # impossible, and the dead-man is the other half of this pair.
+            if director is not None and hasattr(director, "release_momentaries"):
+                try:
+                    director.release_momentaries(src, why="ws disconnect")
+                except Exception as e:  # noqa: BLE001
+                    log.debug("momentary release on WS close failed: %s", e)
 
     return app
 

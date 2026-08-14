@@ -1101,3 +1101,74 @@ LOOK_PEAK_EXIT = 0.58          #   ENERGY_PEAK_THRESHOLD stays the surfaces'
                                #   own "run hot" knob, untouched
 MOMENT_FALLBACK_BARS = 8       # groove/peak bars without a moment/fill before
                                # the Director injects call_response/room_wave
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM A — v4 BUSKING CORE (BUSKING.md section 1; annexes
+# docs/research/RE-apc-mk2.md + RF-buskui.md). The manual override layer:
+# momentaries with a server-side dead-man, drop sequences, poses,
+# per-surface dims and the published `busk` block both surfaces render
+# from. Every key is read through getattr with the same default, so an
+# older config still loads; BUSK_ENABLED = False refuses every busk
+# command and keeps every busk ShowFrame field at its frozen default —
+# the v4-wave-1 Director exactly.
+# ══════════════════════════════════════════════════════════════════════
+
+BUSK_ENABLED = True            # False = the whole override layer refuses
+
+# ── Momentaries (BUSKING 1.3 / 3): hold-only, never latchable ─────────
+# The dead-man is the SAFETY mechanism, not the client's release: a lost
+# pointerup, a discarded tab, a slept tablet or an unplugged APC must not
+# leave a strobe on the rig. Clients ping at BUSK_KEEPALIVE_HZ while held;
+# the Director releases anything not re-pinged inside the window.
+BUSK_DEADMAN_MS = 500          # auto-release after the last keepalive
+BUSK_KEEPALIVE_HZ = 5.0        # documented client ping rate (surfaces read it)
+BUSK_GASP_BEATS = 1.0          # GASP-safe: beat-quantized, exactly one beat
+BUSK_GASP_MIN_GAP_S = 1.5      # no second gasp inside this (one press = one
+                               # gasp; a held pad can never machine-gun the room)
+
+# ── Manual moments (BUSKING 1.6) ──────────────────────────────────────
+# A hand-fired one-shot is quantized to the next boundary so it still lands
+# ON something musical. In BEATS: 1 = the next beat (the default — a busk
+# pad that waited up to eight bars would not be a busking control), 4 = the
+# next bar, 0 = fire immediately. The PLAN's moments stay phrase-placed by
+# the compiler, untouched by this knob.
+BUSK_MOMENT_QUANT_BEATS = 1.0
+
+# ── Levels (BUSKING 1.8/1.9) ──────────────────────────────────────────
+BUSK_DIM_MIN = 0.0             # per-surface dims: multiplicative under the
+BUSK_DIM_MAX = 1.0             # grand master, panic still wins
+BUSK_STROBE_RATE_MIN = 0.0     # scales AUTHORED gesture rates only; the
+BUSK_STROBE_RATE_MAX = 1.0     # structural 10 Hz / fixture caps stay underneath
+BUSK_SPEED_MIN = 0.25          # motion_scale multiplier band (RF: 0.25-2.0);
+BUSK_SPEED_MAX = 2.0           # lit-motion ceilings are untouched by it
+
+# ── Drop sequences (BUSKING 1.4; CHOREOGRAPHY 8.3 arcs) ───────────────
+# Pad -> arc. seq 1 = the default arc path (the profile's own cycle), 6 =
+# BIG DROP alias, 7-8 stay unauthored (dark pads). The 8x8 semantic map is
+# FROZEN (RE risk: pads may light up later, never move), so a future arc
+# lands on 7/8 here rather than moving anything.
+BUSK_DROP_SEQ_ARCS = {2: "chase", 3: "strobe", 4: "canopy", 5: "wub"}
+
+# ── Pad banks (RF: the scene column = pages A-H) ──────────────────────
+BUSK_BANKS = 8
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM B — APC mini mk2 BRIDGE (BUSKING.md §1.11, annex docs/research/
+# RE-apc-mk2.md, normative). Read by the apc/ package and nothing else;
+# soundserver constructs the thread fail-soft, so a missing module, a
+# missing rtmidi, a device held by another process or no device at all
+# leaves the show unchanged. APC_ENABLED = False never even attempts it.
+# ══════════════════════════════════════════════════════════════════════
+APC_ENABLED = True             # False = no MIDI thread at all (show unchanged)
+APC_PORT_NAME = "APC mini mk2"  # SUBSTRING match: RtMidi appends the port index
+                               # ("APC mini mk2 0"), and the device's second
+                               # endpoint (MIDIIN2/MIDIOUT2) is always excluded
+APC_TICK_HZ = 60               # bridge loop: drain-all + fader flush per tick
+APC_LED_HZ = 20                # LED render cadence (shadow-diffed writes)
+APC_FADER_MIN_MS = 100         # == the dashboard's MASTER_MIN_MS; MIDI has no
+                               # release event, so the final value idle-flushes
+APC_RESCAN_S = 2.0             # hot-plug probe while disconnected (WinMM has
+                               # no callbacks; get_ports() re-queries fresh)
+APC_ARM_CONFIRM_MS = 3000      # ARM two-step window IN THE BRIDGE: the Director
+                               # arms instantly, so the surface owns the
+                               # interlock (BUSKING §3 — every surface, always)
