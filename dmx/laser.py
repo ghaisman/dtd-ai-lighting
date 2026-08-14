@@ -2104,7 +2104,14 @@ class ScissorPhrase(LaserCue):
             return
         every = max(2, int(_cfg("LASER_HERO_PHRASE_EVERY", 4)))
         ph = int(_frame(ctx, "phrase_count", 0))
-        hero = (ph % every) == (every - 1)
+        # Hero authority is the Director's cast (the scissor_hero moment —
+        # which may land on a CARRIED phrase, not just %N==N-1, since a
+        # designation consumed by a drop rolls forward). The arithmetic
+        # window survives only for a manually PINNED cue, where no moment
+        # will ever arrive and the operator still deserves blades.
+        pinned = _frame(ctx, "laser_override", None) == self.name
+        hero = (_frame(ctx, "moment", "") == "scissor_hero"
+                or (pinned and (ph % every) == (every - 1)))
         edge = self._phrase_edge(ctx)
         if edge or hero != self._was_hero:
             # arrivals BOTH ways: the blades enter through darkness and the

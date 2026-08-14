@@ -460,10 +460,13 @@ LOOKS: dict[str, Look] = {
         # LED rings (SONGBRAIN 4): the ceiling's cast per look, rotating on
         # the phrase clock like the mover rings. strobe_wall is deliberately
         # in no auto ring — strobe scarcity is the house grammar; it stays a
-        # manual/berserk language. Mover + laser rings are v2.1, untouched.
+        # manual/berserk language.
         Look("idle", "Idle", ("drift",), ("off",), leds=("breathe",)),
         # breakdown: immediate, because arriving late to a breakdown is the
-        # single most obvious way for lights to look un-musical.
+        # single most obvious way for lights to look un-musical. The
+        # searchlight crossing (RA rank 14) lives INSIDE breakdown_drift;
+        # pillars is NOT a ring member — it is the <=1/night hero the
+        # Director schedules over this ring (RB H3, _update_heroes).
         Look("deep", "Deep", ("breakdown_drift",), ("breakdown_dots",),
              leds=("embers",), immediate=True),
         # v4 ring decoupling (CHOREOGRAPHY 8.4 / RD R6): mover 2 / led 3 /
@@ -471,8 +474,17 @@ LOOKS: dict[str, Look] = {
         # stepping in lock-step (measured: identical repeat-gap lists, one
         # variety axis instead of three; full room-state repeat period goes
         # from ~93 s to > 20 min at 124 BPM).
+        # v4.1 RING RECAST (CHOREOGRAPHY 8.2/8.5; annexes RA rank 6/7/8/12/
+        # 13/17 + RB M8 — the deployment prescriptions): the catalog's
+        # steady-state moves join the rings as standalone programs, and the
+        # groove laser ring gains converge/diverge (the groove motion
+        # floor, alternating with sky_fan). Ring CONTENTS are director
+        # policy — the v2/v3 identity gates bind the drop/timeline
+        # machinery, not the cast list.
         Look("groove", "Groove",
-             ("line_wave", "crossover", "phrase_fan"), ("ambient_lines", "sky_fan"),
+             ("line_wave", "crossover", "phrase_fan",
+              "lazy_ballyhoo", "pod_work", "beam_ladder"),
+             ("ambient_lines", "sky_fan", "converge_diverge"),
              leds=("depth_wave", "row_tide", "starfield"),
              mover_phrases=2, laser_phrases=5, led_phrases=3, palette_phrases=4),
         # peak: line_wave here is the same program run hot (it reads `energy`).
@@ -482,7 +494,13 @@ LOOKS: dict[str, Look] = {
         # changes now, and holding here would still stall it in every hot set).
         # v4 (RD R6): peak's laser gains a 2-cue ring so it rotates at all
         # (beat_step NEVER rotated before); sky_fan is the held-fan alternate.
-        Look("peak", "Peak", ("center_bloom", "line_wave"),
+        # v4.1: the peak mover ring gains the annex's peak voices —
+        # ballyhoo (fast), prism_rake, ping_pong. SCISSOR is deliberately in
+        # no ring: it is the 1-per-4-peak-phrases hero the Director
+        # schedules with the supporting-cast dim (RB M3, _update_heroes).
+        Look("peak", "Peak",
+             ("center_bloom", "line_wave", "ballyhoo",
+              "prism_rake", "ping_pong"),
              ("beat_step", "sky_fan"),
              leds=("beat_bloom", "depth_wave"),
              mover_phrases=2, laser_phrases=5, led_phrases=3,
@@ -947,6 +965,34 @@ class Director(threading.Thread):
         self._ride_ok = None           # dmx registry carries "drop_ride"
         #                                (resolved lazily once, like the
         #                                override validators)
+
+        # ── v4.1 laser HERO scheduling (CHOREOGRAPHY 8.5; RB M3/H2 +
+        # M10/H3). The heroes are deliberately in NO auto ring: the
+        # Director casts them — scissor for one designated peak phrase in
+        # every LASER_HERO_PHRASE_EVERY (novelty-priced, supporting cast
+        # dimmed: movers WALL 0.15 via the scissor_hero moment, ceiling
+        # 40% via the room factor below), pillars over the deep ring
+        # <= 1/night. Locked-only: the hero slots are a planned-show
+        # feature, so the unlocked room stays the v2/v3 reactive show.
+        self._hero_cue = ""            # Director-cast hero cue ("" = ring)
+        self._hero_room = 1.0          # supporting-cast ceiling factor
+        self._hero_phrase = -1         # phrase the scissor hero armed on
+        self._hero_owed_until = -1     # carry-forward deadline (phrase index):
+                                       # a designated hero phrase consumed by a
+                                       # drop/ceremony/trench rolls to the next
+                                       # QUIET peak phrase within one cycle —
+                                       # without this, drop-dense genres starve
+                                       # the hero entirely (wave-3 gate finding:
+                                       # ~1.4/h effective vs the 6/h intent).
+        self._hero_every = max(2, int(getattr(cfg,
+                                              "LASER_HERO_PHRASE_EVERY", 4)))
+        self._scissor_per_hour = max(1, int(getattr(cfg,
+                                                    "SCISSOR_HERO_PER_HOUR",
+                                                    6)))
+        self._scissor_room = _clip01(float(getattr(
+            cfg, "SCISSOR_HERO_CEILING_DIM", 0.4)))
+        self._pillars_arc_min = float(getattr(cfg,
+                                              "PILLARS_MIN_NIGHT_ARC", 0.5))
 
         # ── v4 BUSK override layer (BUSKING §1). Operator state, guarded by
         # _lock and read LIVE by busk_state()/snapshot_live — a pad's LED and
@@ -2983,6 +3029,12 @@ class Director(threading.Thread):
         self._moment = ""
         self._moment_t0 = 0.0
         self._moment_until = 0.0
+        # a hero slot never survives its song (the moment above was its
+        # clock); the night-scoped budgets in _budget do survive.
+        self._hero_cue = ""
+        self._hero_room = 1.0
+        self._hero_phrase = -1
+        self._hero_owed_until = -1
         if sid != self._gasp_song_id:
             self._gasp_song_id = sid
             self._gasp_song_spent = 0
@@ -3387,8 +3439,13 @@ class Director(threading.Thread):
         # discipline still gate it, so a drop tail is never talked over.
         if self._fallback_mark is None:
             self._fallback_mark = pos_beats
+        # v4.1: a designated scissor-hero phrase (8.5) is the LASER's — the
+        # fallback never talks over the slot _update_heroes is about to arm.
+        hero_slot = (self._look == "peak"
+                     and (self._phrase_count % self._hero_every)
+                     == self._hero_every - 1)
         if (self._look in ("groove", "peak") and not self._moment
-                and not ceremony_busy
+                and not ceremony_busy and not hero_slot
                 and pos_beats - max(self._last_moment_beat,
                                     self._fallback_mark)
                 >= self._fallback_beats
@@ -3668,6 +3725,127 @@ class Director(threading.Thread):
         off = self._model.cast_seed % len(inter)
         return inter[off:] + inter[:off]
 
+    def _update_heroes(self, now: float) -> None:
+        """v4.1 hero SCHEDULING (CHOREOGRAPHY 8.5). Runs on the tick thread
+        after the look settles; publishes through _hero_cue (the laser cast
+        override) and _hero_room (the supporting-cast ceiling factor folded
+        into room_dim -> grand_master, which the LED ceiling's output gain
+        and the triangle already obey).
+
+        SCISSOR (RB M3 / hero H2): ONE designated hero phrase in every
+        LASER_HERO_PHRASE_EVERY peak phrases (phrase_count % N == N-1 — the
+        cue derives its hero window from the same arithmetic, so cast and
+        blades agree by construction). Supporting cast: movers freeze on
+        WALL at 0.15 (the scissor_hero moment, dmx.mover_programs._fx),
+        ceiling drops to 40%. Priced by the novelty budget on top of the
+        1-in-4 cadence; never over a ceremony, a live drop envelope, a
+        running moment, or inside trench range of a planned drop — the
+        blades own a QUIET phrase or none at all.
+
+        PILLARS (RB M10 / hero H3): the <= 1/night breakdown hero, cast
+        over the deep ring once the night arc says the room has warmed
+        (the 'deepest breakdown of the night' proxy). The cue's own DUTY
+        ledger enforces the night budget structurally and renders the
+        starfield fallback when spent, so casting it is always safe."""
+        # Same standing as the ceremony machinery: while WLED's built-in
+        # effects own the ceiling the room is not ours to dim — no hero
+        # arms, and a running one ends (locked flips False below).
+        wled = self._active_effect == "wled_builtin"
+        locked = (self._model is not None and self._tl_conf >= 0.7
+                  and not wled)
+        every = self._hero_every
+        hero_ph = (self._phrase_count % every) == (every - 1)
+        # ── expiry: the scissor hero lives exactly its phrase; pillars
+        # lives exactly its deep look. An operator moment replacing
+        # scissor_hero ends the hero too — the busk layer always wins.
+        if self._hero_cue == "scissor":
+            # Duration authority is the moment clock (_moment_until = one
+            # full phrase from ARMING), not the phrase wrap — a hero armed
+            # late in a carried phrase still lives its full length instead
+            # of dying at the boundary 1 tick later (wave-3 follow-up: the
+            # aktive audit measured a 1-tick hero that spent real budget).
+            if (not locked or self._look != "peak"
+                    or self._moment != "scissor_hero"
+                    or self._phrase_count > self._hero_phrase + 1):
+                # Early death = died inside its own ARMING phrase (e.g. the
+                # look flipped out of peak one tick after arming): the grant
+                # bought nothing visible, so re-owe the designation and let
+                # it retry on the next quiet peak phrase within the cycle.
+                # (Phrase-indexed, not wall-clock — the re-arm guard below
+                # blocks same-phrase retries, so this cannot loop.)
+                if self._phrase_count <= self._hero_phrase:
+                    self._hero_owed_until = self._phrase_count + every
+                self._hero_cue = ""
+                self._hero_room = 1.0
+                if self._moment == "scissor_hero":
+                    self._moment = ""
+                    self._moment_until = 0.0
+            else:
+                return
+        elif self._hero_cue == "pillars":
+            if not locked or self._look != "deep":
+                self._hero_cue = ""
+            else:
+                return
+        # ── scissor arming: the designated phrase, or a CARRIED one — a
+        # designation consumed by a drop/ceremony/moment/trench rolls to
+        # the next quiet peak phrase within one cycle. Wave-3 gate finding:
+        # v4 arcs now occupy 50-80% of drop-dense songs, so 'quiet %4==3 or
+        # nothing' starved the hero to ~1.4/h on exactly the music the
+        # room plays; the debt restores the RB M3 cadence without ever
+        # firing over a louder voice.
+        quiet = (self._cer_stage in ("", "abort")
+                 and self._cur_drop_phase == "none"
+                 and not self._moment
+                 and (self._tl_bars_to_drop < 0.0
+                      or self._tl_bars_to_drop > self._trench_bars
+                      + float(getattr(cfg, "PHRASE_BARS", 8))))
+        # Debt accrues whenever a designated phrase passes anywhere the
+        # hero could not live (mid-drop, ceremony, build, breakdown, or a
+        # loud peak) — on drop-dense songs the peak look itself may only
+        # exist BETWEEN envelopes, so requiring look==peak at designation
+        # time re-starves exactly the songs the fix is for. The debt still
+        # expires after one cycle and only ever cashes on a QUIET peak
+        # phrase, so the blades never fire over a louder voice.
+        if locked and hero_ph and not (self._look == "peak" and quiet):
+            self._hero_owed_until = self._phrase_count + every
+        owed = self._phrase_count <= self._hero_owed_until
+        if (locked and self._look == "peak" and (hero_ph or owed)
+                and quiet
+                and self._phrase_count != self._hero_phrase
+                and self._budget.ok("scissor_hero", self._scissor_per_hour,
+                                    3600.0, now, self._night_arc)):
+            self._hero_owed_until = -1
+            self._hero_phrase = self._phrase_count
+            self._budget.spend("scissor_hero", now)
+            self._hero_cue = "scissor"
+            self._hero_room = self._scissor_room
+            period = self._tl_period if self._tl_period > 0.05 else 0.5
+            bars = max(1, int(getattr(cfg, "PHRASE_BARS", 8)))
+            self._moment = "scissor_hero"
+            self._moment_t0 = now
+            self._moment_until = now + bars * 4.0 * period
+            if self._tl_pos_beats >= 0.0:
+                self._last_moment_beat = self._tl_pos_beats
+            log.info("SCISSOR HERO: phrase %d (movers WALL 0.15, "
+                     "ceiling %.0f%%)", self._phrase_count,
+                     100.0 * self._scissor_room)
+            return
+        # ── pillars arming, on entering a deep look worth the slot ──
+        if (locked and self._look == "deep"
+                and self._night_arc >= self._pillars_arc_min
+                and self._cur_drop_phase == "none"
+                and self._cer_stage in ("", "abort")
+                and self._budget.ok("pillars_hero", 1,
+                                    float(getattr(cfg, "LASER_NIGHT_S",
+                                                  21600.0)), now, 0.0)):
+            # night_arc 0.0 on purpose: _allow(1, 0.0) == 1, so the
+            # Director-side price stays exactly <= 1/night regardless of
+            # the declared peak (the cue's DUTY ledger double-binds it).
+            self._budget.spend("pillars_hero", now)
+            self._hero_cue = "pillars"
+            log.info("PILLARS HERO: cast over the deep ring (<=1/night)")
+
     def _ride_available(self) -> bool:
         """Does the mover registry carry the Drop Kit voice? Resolved once,
         lazily (dmx is a wave-2 module — same doctrine as _mover_names)."""
@@ -3703,7 +3881,11 @@ class Director(threading.Thread):
             int(getattr(spec, "led_phrases", 0) or 0),
             self._phrase_count, "breathe")
         with self._lock:
-            room_dim = _clip01(self._room_dim * self._busk_room)
+            # _hero_room is the scissor hero's supporting-cast ceiling
+            # factor (RB M3: ceiling 40%) — 1.0 whenever no hero runs, so
+            # this line is byte-identical outside the hero slot.
+            room_dim = _clip01(self._room_dim * self._busk_room
+                               * self._hero_room)
             led_pub = self._led_override or led_auto
             self._frame = ShowFrame(
                 t=now,
@@ -3771,9 +3953,12 @@ class Director(threading.Thread):
                     else _ring(
                         self._cast_ring(spec.movers, "mover_programs"),
                         spec.mover_phrases, self._phrase_count, "drift")),
-                laser_cue=_ring(
+                # A scheduled HERO (scissor / pillars) overrides the ring
+                # for exactly its slot (8.5) — never the operator's own
+                # laser_override, which still wins downstream in manual.
+                laser_cue=(self._hero_cue or _ring(
                     self._cast_ring(spec.lasers, "laser_cues"),
-                    spec.laser_phrases, self._phrase_count, "off"),
+                    spec.laser_phrases, self._phrase_count, "off")),
                 mode=self._mode,
                 mover_override=self._mover_override,
                 laser_override=self._laser_override,
@@ -3826,6 +4011,8 @@ class Director(threading.Thread):
         self._update_second_wind(drop_phase)
         want = self._desired_look(state, silent, drop_phase, energy)
         self._update_look(want, phrase_edge, now)
+        # hero slots settle after the look does (they read this tick's look)
+        self._update_heroes(now)
         self._update_palette()
         self._publish(state, now, energy, loud, silent, drop_phase, drop_env)
 

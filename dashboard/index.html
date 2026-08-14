@@ -1136,16 +1136,390 @@
        its % readout stays, so the operator level is still legible. */
     .tri-dim input[type="range"] { width: 48px; }
   }
+
+  /* ════════════════════════════════════════════════════════════════════
+     v4 TWO-MODE ARCHITECTURE (BUSKING §2 / RF-buskui — wireframes normative)
+     One page, two modes: [SHOW|BUSK] tab (TAB key, ?mode=busk, localStorage).
+     The SAFETY RAIL renders in BOTH modes and never moves. Everything below
+     is deliberately id-anchored so it outranks the legacy grid rules above
+     without rewriting them (equal-specificity ties were the v3 layout's own
+     trick; ids are this layer's).
+     ════════════════════════════════════════════════════════════════════ */
+  .shell {
+    display: flex; flex-direction: column; gap: 12px;
+    height: 100vh; padding: 14px 18px 10px;
+  }
+  header, .busk-ribbon, .safety-rail, footer { flex: 0 0 auto; }
+  main#modeShow, main#modeBusk { flex: 1 1 auto; min-height: 0; }
+  footer { grid-column: 1 / -1; }
+
+  /* the toast is shell-level now (it must read in BUSK too) — pin it */
+  .show-toast { position: fixed; top: 54px; right: 26px; z-index: 300; }
+
+  /* mode switching is pure visibility — one WS, one state store */
+  .shell[data-mode="show"] main#modeBusk,
+  .shell[data-mode="show"] .busk-ribbon { display: none !important; }
+  .shell[data-mode="busk"] main#modeShow { display: none !important; }
+
+  /* ── [SHOW|BUSK] segmented tab ─────────────────────────────────── */
+  .mode-tabs { display: flex; border: 1px solid var(--phosphor-dim); }
+  .mode-tab {
+    background: #000; border: 0; color: var(--phosphor-dim);
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.24em;
+    padding: 6px 18px; cursor: pointer; text-transform: uppercase;
+    transition: background .12s, color .12s;
+  }
+  .mode-tab + .mode-tab { border-left: 1px solid var(--phosphor-dim); }
+  .mode-tab:hover { background: rgba(45,255,127,0.08); color: var(--phosphor); }
+  .mode-tab.on {
+    background: rgba(45,255,127,0.14); color: var(--phosphor-bright);
+    text-shadow: var(--glow);
+  }
+  .shell[data-mode="busk"] .mode-tab.on[data-uimode="busk"] {
+    background: rgba(255,184,77,0.16); color: #ffd9a0;
+    text-shadow: 0 0 8px rgba(255,184,77,0.7);
+  }
+
+  /* ── SHOW mode layout (monitoring-first) ───────────────────────── */
+  main#modeShow {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    overflow: auto;
+  }
+  main#modeShow .now-strip  { grid-column: 1 / 3; grid-row: 1; }
+  main#modeShow .show-strip { grid-column: 1 / 2; grid-row: 2; }
+  main#modeShow .telemetry  { grid-column: 2 / 3; grid-row: 2; }
+  main#modeShow .drawers    { grid-column: 1 / 3; grid-row: 3; }
+  /* NOW PLAYING hero — 2× the v3 strip; the countdown is the money display */
+  main#modeShow .np-title { font-size: 40px; max-width: 560px; }
+  main#modeShow .np-count .val { font-size: 64px; min-width: 130px; }
+  main#modeShow .np-count { padding: 8px 18px; }
+  main#modeShow .telemetry { display: flex; flex-direction: column; gap: 10px; }
+  main#modeShow .bpm { font-size: 72px; }
+  .fft-strip {
+    flex: 0 0 110px; min-height: 0; position: relative;
+    border-top: 1px dashed var(--phosphor-dim); padding-top: 8px;
+  }
+  .fft-strip canvas { display: block; width: 100%; height: 100%; }
+
+  /* ── Drawers — every demoted control stays ≤2 interactions away ── */
+  .drawers { display: flex; flex-direction: column; gap: 8px; }
+  details.drawer {
+    border: 1px solid var(--phosphor-dim);
+    background: linear-gradient(180deg, rgba(45,255,127,0.02), rgba(45,255,127,0)), #050a07;
+  }
+  details.drawer > summary {
+    cursor: pointer; list-style: none; padding: 8px 14px;
+    font-size: 10px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+    text-transform: uppercase; user-select: none;
+  }
+  details.drawer > summary::-webkit-details-marker { display: none; }
+  details.drawer > summary::before { content: "▸ "; color: var(--phosphor); opacity: 0.6; }
+  details.drawer[open] > summary::before { content: "▾ "; }
+  details.drawer > summary:hover { color: var(--phosphor); }
+  details.drawer > .drawer-body { padding: 4px 14px 12px; max-height: 300px; overflow: auto; }
+  /* fixed positions in the drawers too — auto-fit reflow dies everywhere */
+  #drawerFx .effects-grid { grid-template-columns: repeat(4, 1fr); }
+  #moversPanel .movers-grid { grid-template-columns: repeat(4, 1fr); }
+  .debug-body { display: flex; align-items: flex-start; gap: 28px; }
+  .debug-body .stats { flex: 1; border-top: 0; padding-top: 0; }
+  .debug-body .phase-ring { flex: 0 0 auto; }
+
+  /* ── SAFETY RAIL — both modes, never moves ─────────────────────── */
+  .safety-rail {
+    display: flex; align-items: center; gap: 16px;
+    border: 1px solid var(--phosphor-dim);
+    background: linear-gradient(180deg, rgba(45,255,127,0.03), rgba(45,255,127,0)), #050a07;
+    padding: 8px 14px;
+  }
+  .safety-rail .rail-lbl {
+    font-size: 9px; letter-spacing: 0.26em; color: var(--phosphor-dim);
+    writing-mode: vertical-rl; transform: rotate(180deg); align-self: stretch;
+    text-align: center;
+  }
+  .safety-rail .blackout-banner { margin-top: 0; flex: 1 1 auto; }
+  .safety-rail .panic-btn {
+    margin-left: auto; font-size: 20px; padding: 14px 34px;
+    letter-spacing: 0.3em;
+  }
+  /* no Director: the rail's show controls grey out; PANIC stays clickable
+     (it reports UNCONFIRMED honestly rather than pretending to be dead) */
+  .safety-rail.dead .rail-ctl { opacity: 0.35; pointer-events: none; }
+
+  /* ── BUSK ribbon (NOW-PLAYING glance strip, busk mode only) ─────── */
+  .busk-ribbon {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    border: 1px solid var(--phosphor-dim); background: #050a07;
+    padding: 5px 14px; font-size: 10px; letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .busk-ribbon .rib-lock { color: var(--phosphor-dim); min-width: 70px; }
+  .busk-ribbon .rib-lock.locked { color: var(--phosphor); text-shadow: var(--glow); }
+  .busk-ribbon .rib-lock.hold, .busk-ribbon .rib-lock.coast { color: var(--amber); }
+  .busk-ribbon .rib-title {
+    font-family: var(--crt); font-size: 22px; letter-spacing: 0.03em;
+    color: var(--phosphor-bright); text-transform: none;
+    max-width: 380px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .busk-ribbon .rib-title.none { color: var(--phosphor-dim); }
+  .rib-count { display: flex; align-items: baseline; gap: 7px; }
+  .rib-count b {
+    font-family: var(--crt); font-size: 26px; font-weight: 400; line-height: 1;
+    color: var(--phosphor-bright); font-variant-numeric: tabular-nums;
+  }
+  .rib-count.quiet b, .rib-count.idle b { font-size: 16px; color: var(--phosphor-dim); }
+  .rib-count.near b { color: var(--amber); text-shadow: 0 0 10px rgba(255,184,77,0.8); }
+  .rib-count.imminent b { color: #fff; text-shadow: 0 0 14px rgba(255,51,68,0.95); }
+  .rib-count.imminent { animation: npPulse 0.5s ease-in-out infinite; }
+  .rib-cer { display: flex; align-items: center; gap: 5px; color: var(--phosphor-dim); }
+  .rib-cer i {
+    width: 7px; height: 12px; border: 1px solid var(--phosphor-dim);
+    background: #050a07; display: inline-block;
+  }
+  .rib-cer i.on { background: var(--amber); border-color: var(--amber);
+                  box-shadow: 0 0 8px rgba(255,184,77,0.6); }
+  .rib-meta { margin-left: auto; display: flex; gap: 8px; }
+  .rib-chip {
+    padding: 2px 8px; border: 1px solid var(--phosphor-dim);
+    color: var(--phosphor-dim); font-size: 9px; letter-spacing: 0.14em;
+  }
+  .rib-chip.ok { border-color: var(--phosphor); color: var(--phosphor); }
+  .rib-chip.warn { border-color: var(--amber); color: var(--amber); }
+
+  /* ── BUSK mode layout (control-first) ───────────────────────────── */
+  main#modeBusk {
+    display: grid; grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 12px; overflow: hidden;
+  }
+  .busk-left { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+  .busk-note {
+    border: 1px dashed var(--amber); color: var(--amber);
+    font-size: 10px; letter-spacing: 0.2em; padding: 6px 12px;
+    text-transform: uppercase;
+  }
+
+  /* the 8×8 grid — FIXED positions, ≥56px pads, row colours = APC map */
+  .pad-grid {
+    display: grid; grid-template-columns: 74px repeat(8, minmax(56px, 1fr));
+    gap: 6px; flex: 1 1 auto; align-content: stretch;
+  }
+  .pad-row-lbl {
+    align-self: center; font-size: 9px; letter-spacing: 0.16em;
+    text-align: right; padding-right: 4px; color: var(--phosphor-dim);
+    text-transform: uppercase;
+  }
+  .pad {
+    position: relative; min-height: 56px;
+    background: #000; border: 1px solid var(--pc, var(--phosphor));
+    color: var(--pc, var(--phosphor));
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em;
+    text-transform: uppercase; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 2px; overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    transition: background .1s, box-shadow .1s, opacity .1s;
+  }
+  .pad.rc-red      { --pc: #ff3344; }
+  .pad.rc-violet   { --pc: #b06cff; }
+  .pad.rc-white    { --pc: #e8f0ff; }
+  .pad.rc-phosphor { --pc: #2dff7f; }
+  .pad.rc-cyan     { --pc: #5ce0ff; }
+  .pad.rc-amber    { --pc: #ffb84d; }
+  /* palette pads carry their swatch at 30% under a full-strength border */
+  .pad.swatch {
+    background-image: linear-gradient(rgba(0,0,0,0.72), rgba(0,0,0,0.72)), var(--sw, none);
+    background-size: cover;
+  }
+  /* hold-only pads say so on their face */
+  .pad.mom::before {
+    content: "HOLD"; position: absolute; top: 2px; right: 4px;
+    font-size: 7px; letter-spacing: 0.1em; opacity: 0.55;
+  }
+  /* RE R5's six LED states, precedence held > pending > latch > auto > avail */
+  .pad.st-dark {
+    border-color: #16211b; color: #233029; background: #020503;
+    cursor: default; pointer-events: none;
+  }
+  .pad.st-dark.swatch { background-image: none; }
+  .pad.st-avail { opacity: 0.55; }
+  .pad.st-auto {
+    opacity: 1; border-color: var(--pc);
+    background: rgba(255,255,255,0.05);
+    background: color-mix(in srgb, var(--pc) 16%, #000);
+    box-shadow: 0 0 10px var(--pc), inset 0 0 12px rgba(0,0,0,0.45);
+  }
+  .pad.st-auto.swatch {
+    background-image: linear-gradient(rgba(0,0,0,0.45), rgba(0,0,0,0.45)), var(--sw, none);
+  }
+  .pad.st-latch {
+    opacity: 1; border-style: dashed; border-width: 2px; padding: 1px;
+    border-color: var(--pc);
+    background: rgba(255,255,255,0.05);
+    background: color-mix(in srgb, var(--pc) 16%, #000);
+    box-shadow: 0 0 10px var(--pc);
+  }
+  .pad.st-latch::after {
+    content: "PIN"; position: absolute; top: -1px; right: -1px;
+    font-size: 7px; letter-spacing: 0.08em; padding: 0 3px;
+    background: #050a07; color: var(--pc); border: 1px solid var(--pc);
+  }
+  .pad.st-pending { opacity: 1; border-color: var(--pc);
+                    animation: hardBlink 0.45s steps(2, end) infinite; }
+  @keyframes padPulse {
+    0%, 100% { box-shadow: 0 0 6px var(--pc); }
+    50%      { box-shadow: 0 0 24px var(--pc), inset 0 0 12px var(--pc); }
+  }
+  .pad.st-held {
+    opacity: 1; border-color: var(--pc); color: #fff;
+    background: rgba(255,255,255,0.16);
+    background: color-mix(in srgb, var(--pc) 32%, #000);
+    animation: padPulse 0.5s ease-in-out infinite;
+  }
+  .pad.fire { background: var(--pc); color: #000; box-shadow: 0 0 26px var(--pc); }
+  @media (hover: hover) {
+    .pad:not(.st-dark):hover { opacity: 1; box-shadow: 0 0 8px var(--pc); }
+  }
+
+  /* system row = the APC track buttons */
+  .sys-row {
+    display: grid; grid-template-columns: 74px repeat(8, minmax(56px, 1fr));
+    gap: 6px;
+  }
+  .sys-btn {
+    min-height: 34px; background: #000; border: 1px solid var(--phosphor-dim);
+    color: var(--phosphor); font-family: var(--mono); font-size: 9px;
+    letter-spacing: 0.1em; cursor: pointer; text-transform: uppercase;
+    touch-action: none; user-select: none;
+    transition: background .1s, color .1s, border-color .1s;
+  }
+  .sys-btn:hover { background: rgba(45,255,127,0.08); border-color: var(--phosphor); }
+  .sys-btn.on { background: rgba(45,255,127,0.14); color: var(--phosphor-bright);
+                border-color: var(--phosphor); text-shadow: var(--glow); }
+  .sys-btn.warn { border-color: var(--amber); color: var(--amber);
+                  animation: hardBlink 0.5s steps(2, end) infinite; }
+  .sys-btn.armed { border-color: var(--red); color: #fff;
+                   background: rgba(255,51,68,0.22);
+                   text-shadow: 0 0 8px rgba(255,51,68,0.9); }
+  .sys-btn.dead { opacity: 0.3; pointer-events: none; }
+  .sys-btn.fire { background: rgba(45,255,127,0.3); }
+
+  /* ── BUSK right rail ────────────────────────────────────────────── */
+  .busk-rail { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .bigdrop {
+    flex: 0 0 auto; width: 100%;
+    font-family: var(--crt); font-size: 34px; letter-spacing: 0.1em; line-height: 1;
+    padding: 20px 8px 14px; color: #fff; background: #b00c1a;
+    border: 2px solid #ff6b76; cursor: pointer;
+    text-shadow: 0 0 10px rgba(0,0,0,0.6);
+    box-shadow: 0 0 18px rgba(255,51,68,0.5), inset 0 0 14px rgba(0,0,0,0.5);
+    touch-action: none; user-select: none;
+    transition: transform .05s, box-shadow .12s, background .12s;
+  }
+  .bigdrop:hover { background: var(--red); box-shadow: 0 0 28px rgba(255,51,68,0.9); }
+  .bigdrop:active, .bigdrop.fire { transform: scale(0.97); box-shadow: 0 0 40px var(--red); }
+  .bigdrop.dark { background: #1a0508; border-color: #4a1a1e; color: #7a4a50;
+                  cursor: default; pointer-events: none; box-shadow: none; }
+  .bigdrop .sub {
+    display: block; font-family: var(--mono); font-size: 8px;
+    letter-spacing: 0.2em; margin-top: 6px; color: rgba(255,255,255,0.75);
+  }
+  .hold-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hold-row .pad { min-height: 48px; font-size: 11px; }
+
+  /* tall faders — 44px thumbs (rotated native ranges; the codebase's own
+     pointer grammar, no lib) */
+  .fader-bank {
+    flex: 1 0 auto; display: grid; grid-template-columns: repeat(8, 1fr);
+    gap: 4px; min-height: 210px; padding-top: 4px;
+    border-top: 1px dashed var(--phosphor-dim);
+  }
+  .tf { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+  .tf-lbl { font-size: 8px; letter-spacing: 0.12em; color: var(--phosphor-dim);
+            text-transform: uppercase; }
+  .tf-slot { position: relative; flex: 1 1 auto; width: 100%; min-height: 150px; }
+  .tf-slot input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    position: absolute; top: 50%; left: 50%;
+    width: 150px; height: 40px;
+    transform: translate(-50%, -50%) rotate(-90deg);
+    background: transparent; cursor: ns-resize; touch-action: none;
+  }
+  .tf-slot input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px; background: #000; border: 1px solid var(--phosphor-dim);
+  }
+  .tf-slot input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 40px; margin-top: -17px;
+    background: var(--phosphor); border: 0; box-shadow: 0 0 8px var(--phosphor);
+  }
+  .tf-slot input[type="range"]::-moz-range-track {
+    height: 8px; background: #000; border: 1px solid var(--phosphor-dim);
+  }
+  .tf-slot input[type="range"]::-moz-range-thumb {
+    width: 16px; height: 40px; border: 0; border-radius: 0;
+    background: var(--phosphor); box-shadow: 0 0 8px var(--phosphor);
+  }
+  .tf-val { font-family: var(--crt); font-size: 15px; line-height: 1;
+            color: var(--phosphor); text-shadow: var(--glow); }
+  .tf.dark { opacity: 0.28; }
+  .tf.dark input { pointer-events: none; }
+
+  .busk-small {
+    display: none; border: 1px dashed var(--amber); color: var(--amber);
+    font-size: 10px; letter-spacing: 0.18em; padding: 10px 12px;
+    text-transform: uppercase; line-height: 1.8;
+  }
+
+  /* ── BUSK breakpoints ───────────────────────────────────────────── */
+  /* tablet portrait: grid on top, rail folds below and sticks */
+  @media (max-width: 1023px) {
+    main#modeBusk { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto;
+                    overflow: auto; }
+    .busk-rail { flex-direction: row; flex-wrap: wrap; align-items: stretch;
+                 position: sticky; bottom: 0; z-index: 10; }
+    .bigdrop { width: auto; flex: 1 1 200px; font-size: 26px; }
+    .hold-row { flex: 1 1 240px; }
+    .fader-bank { flex: 1 1 100%; min-height: 170px; border-top: 0; }
+    .tf-slot { min-height: 120px; }
+    .tf-slot input[type="range"] { width: 120px; }
+  }
+  /* phone: an emergency remote, not a busk surface */
+  @media (max-width: 699px) {
+    .busk-left { display: none; }
+    .hold-row, .fader-bank { display: none; }
+    .busk-small { display: block; }
+    .bigdrop { flex: 1 1 100%; font-size: 34px; }
+    .busk-ribbon .rib-title { max-width: 160px; }
+    .safety-rail { flex-wrap: wrap; }
+  }
+  /* SHOW mode narrow collapse (replaces the v3 900px scheme for the new grid) */
+  @media (max-width: 900px) {
+    main#modeShow { grid-template-columns: 1fr; grid-template-rows: none; }
+    main#modeShow .now-strip, main#modeShow .show-strip,
+    main#modeShow .telemetry, main#modeShow .drawers {
+      grid-column: 1; grid-row: auto;
+    }
+    main#modeShow .np-title { font-size: 28px; }
+    main#modeShow .np-count .val { font-size: 40px; }
+  }
 </style>
 </head>
 <body>
 <div class="crt-wrap">
 <div class="beat-flash" id="beatFlash"></div>
-<div class="shell">
+<!-- command feedback toast — shell-level so REJECTED reads in BOTH modes -->
+<div class="show-toast" id="showToast"></div>
+<div class="shell" data-mode="show">
 
   <header>
     <h1>WLED::AUDIO_REACTIVE</h1>
     <span class="id">soundserver/v1 · proto v2 · 50fps</span>
+    <nav class="mode-tabs" id="modeTabs"
+         title="surface mode — SHOW glances, BUSK drives (key: TAB · ?mode=busk bookmarks it)">
+      <button class="mode-tab on" data-uimode="show" id="tabShow">SHOW</button>
+      <button class="mode-tab" data-uimode="busk" id="tabBusk">BUSK</button>
+    </nav>
     <span class="conn">
       <span class="drop-btn" id="dropBtn" title="manual drop — go berserk (key: D)">⚡ DROP</span>
       <span class="src-chip" id="srcChip" title="toggle audio source (key: M) — SYS=loopback, MIC=room input">SRC: SYS</span>
@@ -1162,18 +1536,29 @@
     </span>
   </header>
 
-  <main>
-    <!-- FFT VISUALIZER -->
-    <section class="panel fft">
-      <div class="corner-bl"></div><div class="corner-br"></div>
-      <div class="title" data-tag="[16-BAND]">SPECTRUM</div>
-      <canvas id="fft-canvas"></canvas>
-    </section>
+  <!-- BUSK RIBBON — the between-drops glance strip (busk mode only). A view
+       of the same show block the NOW PLAYING hero reads; no state of its own. -->
+  <div class="busk-ribbon" id="buskRibbon">
+    <span class="rib-lock" id="ribLock">—</span>
+    <span class="rib-title none" id="ribTitle">NO LOCK</span>
+    <span class="rib-count idle" id="ribCount">
+      <span id="ribCountLbl">NEXT</span><b id="ribCountVal">—</b><span id="ribCountUnit"></span>
+    </span>
+    <span class="rib-cer" id="ribCer">CER <i></i><i></i><i></i></span>
+    <span class="rib-meta">
+      <span class="rib-chip" id="ribDeadman"
+            title="server-side dead-man: a held momentary auto-releases this long after the last keepalive (clients ping at the shown rate while held)">DEAD-MAN —</span>
+      <span class="rib-chip" id="ribApc" title="APC mini mk2 bridge — the hardware twin of this grid">APC —</span>
+      <span class="rib-chip" id="ribBank" title="browser pad bank (PAGE cycles A/B — same frozen map as the APC scene buttons)">BANK A</span>
+    </span>
+  </div>
 
-    <!-- TELEMETRY -->
+  <main id="modeShow">
+    <!-- TEMPO + HEALTH (RF SHOW wireframe: spectrum demoted to a strip;
+         stats grid + phase ring + NN probs live in the DEBUG drawer) -->
     <section class="panel telemetry">
       <div class="corner-bl"></div><div class="corner-br"></div>
-      <div class="title" data-tag="[TEMPO]">TELEMETRY</div>
+      <div class="title" data-tag="[TEMPO+HEALTH]">TELEMETRY</div>
 
       <div class="bpm-row">
         <div>
@@ -1182,14 +1567,6 @@
             <span class="bpm-source" id="bpmSrc">CLOCK</span>
           </small>
         </div>
-        <svg class="phase-ring" viewBox="0 0 100 100">
-          <circle class="track" cx="50" cy="50" r="42"></circle>
-          <circle class="fill"  cx="50" cy="50" r="42"
-                  id="phaseArc"
-                  stroke-dasharray="263.9"
-                  stroke-dashoffset="263.9"></circle>
-          <text x="50" y="50" id="phaseText">0.00</text>
-        </svg>
       </div>
 
       <div class="energy">
@@ -1208,15 +1585,6 @@
           <span class="val" id="hiVal">0</span>
           <div class="bar"><i id="hiBar"></i></div>
         </div>
-      </div>
-
-      <div class="stats">
-        <span class="k">PEAK FREQ</span>     <span class="v" id="peakHz">0 Hz</span>
-        <span class="k">MAGNITUDE</span>     <span class="v" id="mag">0</span>
-        <span class="k">SAMPLE RMS</span>    <span class="v" id="smpRaw">0</span>
-        <span class="k">SAMPLE SMTH</span>   <span class="v" id="smpSmth">0</span>
-        <span class="k">AUBIO BPM</span>     <span class="v" id="aubioBpm">---</span>
-        <span class="k">NN K/H/D</span>      <span class="v" id="nnProbs">--/--/--</span>
       </div>
 
       <div class="struct-row">
@@ -1245,13 +1613,10 @@
         </div>
         <canvas id="beat-history" title="last 5 s — green=tempo, orange=kick, cyan=hat, amber=tap"></canvas>
       </div>
-    </section>
 
-    <!-- EFFECT SELECTOR -->
-    <section class="panel effects">
-      <div class="corner-bl"></div><div class="corner-br"></div>
-      <div class="title" data-tag="[SELECT]">EFFECTS</div>
-      <div class="effects-grid" id="efxGrid"></div>
+      <div class="fft-strip" title="16-band spectrum — demoted to a strip: eye candy, not operations">
+        <canvas id="fft-canvas"></canvas>
+      </div>
     </section>
 
     <!-- NOW PLAYING — SongBrain's view of the track (SONGBRAIN §3/§9).
@@ -1319,7 +1684,6 @@
     <section class="panel show-strip" id="showPanel" style="display:none">
       <div class="corner-bl"></div><div class="corner-br"></div>
       <div class="title" data-tag="[CONDUCTOR]">SHOW</div>
-      <div class="show-toast" id="showToast"></div>
 
       <div class="show-top">
         <div class="show-status">
@@ -1344,23 +1708,8 @@
           </span>
         </div>
 
-        <div class="show-ctl">
-          <div class="mode-toggle" id="modeToggle" title="AUTO = the director drives movers + lasers · MANUAL = it stops choosing BOTH layers: movers hold your override (or the manual scene), lasers run your cue override or stay off (key: SHIFT+M)">
-            <button class="mode-seg" data-mode="auto">AUTO</button>
-            <button class="mode-seg" data-mode="manual">MANUAL</button>
-          </div>
-          <div class="master" id="masterWrap" title="grand master — scales every layer (LEDs, triangle, movers); &lt; 5% also kills the lasers">
-            <span class="lbl">MASTER</span>
-            <input type="range" id="masterSlider" min="0" max="100" step="1" value="100" />
-            <span class="val" id="masterVal">100%</span>
-            <span class="cer-badge" id="masterCerBadge"
-                  title="a ceremony is dimming the room (room_dim): the fader reads the EFFECTIVE master, operator level × room_dim. Nothing is broken — it snaps back at the slam.">CEREMONY</span>
-          </div>
-          <button class="arm-switch" id="armBtn" title="laser arm — click, then click again within 3 s to confirm. Disarm is immediate.">
-            <span class="led"></span><span id="armTxt">LASERS DISARMED</span>
-          </button>
-          <button class="panic-btn" id="panicBtn" title="kill all output — blackout latch (key: ESC ESC)">PANIC</button>
-        </div>
+        <!-- AUTO/MANUAL · MASTER · ARM · PANIC moved to the persistent
+             SAFETY RAIL (BUSKING §2) — same ids, same wiring, both modes. -->
       </div>
 
       <div class="show-grids">
@@ -1374,26 +1723,112 @@
         </div>
       </div>
 
-      <div class="blackout-banner" id="blackoutBanner">
-        <span id="blackoutMsg">▮ BLACKOUT — ALL OUTPUT KILLED</span>
-        <button class="resume-btn" id="resumeBtn">RESUME</button>
-        <span class="note" id="blackoutNote">lasers stay disarmed after resume — re-arm by hand</span>
-      </div>
     </section>
 
-    <!-- DMX MOVING-HEAD SCENES (hidden until DMX enabled) -->
-    <section class="panel movers" id="moversPanel" style="display:none">
-      <div class="corner-bl"></div><div class="corner-br"></div>
-      <div class="title" data-tag="[SHIFT+1–8]">MOVERS · <span id="moverScene">—</span></div>
-      <div class="movers-grid" id="moversGrid"></div>
-    </section>
-
-    <footer>
-      <span id="footStat">STATUS: BOOTING…</span>
-      <span id="footDev">DEV: —</span>
-      <span>KEYS: ←/→/SPACE = TAP · D = DROP · V = VARIANT · 1–9 = EFX · SHIFT+1–8 = MOVERS · J = JAM · P = PULSE · A = AUTO · 0 = WLED · M = MIC/SYS · SHIFT+M = SHOW MODE · ESC ESC = PANIC</span>
-    </footer>
+    <!-- DRAWERS — every demoted control stays reachable in ≤2 interactions -->
+    <div class="drawers">
+      <details class="drawer" id="drawerFx">
+        <summary>CEILING FX — LED EFFECTS [KEYS 1–9 · A · 0 …]</summary>
+        <div class="drawer-body">
+          <div class="effects-grid" id="efxGrid"></div>
+        </div>
+      </details>
+      <!-- DMX MOVING-HEAD SCENES (hidden until DMX enabled) -->
+      <details class="drawer" id="moversPanel" style="display:none">
+        <summary>LEGACY SCENES — MOVERS [SHIFT+1–8] · <span id="moverScene">—</span></summary>
+        <div class="drawer-body">
+          <div class="movers-grid" id="moversGrid"></div>
+        </div>
+      </details>
+      <details class="drawer" id="drawerDebug">
+        <summary>DEBUG — ANALYZER INTERNALS</summary>
+        <div class="drawer-body debug-body">
+          <div class="stats">
+            <span class="k">PEAK FREQ</span>     <span class="v" id="peakHz">0 Hz</span>
+            <span class="k">MAGNITUDE</span>     <span class="v" id="mag">0</span>
+            <span class="k">SAMPLE RMS</span>    <span class="v" id="smpRaw">0</span>
+            <span class="k">SAMPLE SMTH</span>   <span class="v" id="smpSmth">0</span>
+            <span class="k">AUBIO BPM</span>     <span class="v" id="aubioBpm">---</span>
+            <span class="k">NN K/H/D</span>      <span class="v" id="nnProbs">--/--/--</span>
+          </div>
+          <svg class="phase-ring" viewBox="0 0 100 100" title="beat phase">
+            <circle class="track" cx="50" cy="50" r="42"></circle>
+            <circle class="fill"  cx="50" cy="50" r="42"
+                    id="phaseArc"
+                    stroke-dasharray="263.9"
+                    stroke-dashoffset="263.9"></circle>
+            <text x="50" y="50" id="phaseText">0.00</text>
+          </svg>
+        </div>
+      </details>
+    </div>
   </main>
+
+  <!-- BUSK MODE — the control surface (RF wireframe; the 8×8 grid IS the
+       APC mini mk2 contract: same rows, same order, same colours, one
+       published busk state lighting both). Built by JS from the frozen map. -->
+  <main id="modeBusk">
+    <section class="panel busk-left">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <div class="title" data-tag="[APC MIRROR · TAP=LATCH · HOLD=FLASH]">BUSK GRID</div>
+      <div class="busk-note" id="buskNote" style="display:none">NO DIRECTOR — GRID OFFLINE</div>
+      <div class="pad-grid" id="padGrid"></div>
+      <div class="sys-row" id="sysRow"></div>
+    </section>
+    <aside class="panel busk-rail">
+      <div class="corner-bl"></div><div class="corner-br"></div>
+      <button class="bigdrop dark" id="bigDropBtn"
+              title="BIG DROP — outside a drop: the full drop path (seq 1; the r8 pads pick arcs 2–5). During a live envelope: +16 bars sustain, escalation +1, immediate SWITCH arrival. Debounced 2 s server-side.">
+        ⚡ BIG DROP<span class="sub" id="bigDropSub">SEQ 1 PATH</span>
+      </button>
+      <div class="hold-row" id="holdRow"></div>
+      <div class="fader-bank" id="faderBank"></div>
+      <div class="busk-small" id="buskSmall">
+        SURFACE TOO SMALL FOR THE GRID —<br/>
+        BIG DROP + PANIC ONLY<br/>
+        (a phone is an emergency remote, not a busk surface)
+      </div>
+    </aside>
+  </main>
+
+  <!-- SAFETY RAIL — persistent, both modes, never moves (BUSKING §2/§3):
+       AUTO/MANUAL · MASTER · ARM 2-step · blackout banner · PANIC biggest,
+       fixed corner. Same ids the v3 SHOW strip carried — one wiring. -->
+  <section class="safety-rail dead" id="safetyRail">
+    <span class="rail-lbl">SAFETY</span>
+    <span class="rail-ctl">
+      <div class="mode-toggle" id="modeToggle" title="AUTO = the director drives movers + lasers · MANUAL = it stops choosing BOTH layers: movers hold your override (or the manual scene), lasers run your cue override or stay off (key: SHIFT+M)">
+        <button class="mode-seg" data-mode="auto">AUTO</button>
+        <button class="mode-seg" data-mode="manual">MANUAL</button>
+      </div>
+    </span>
+    <span class="rail-ctl">
+      <div class="master" id="masterWrap" title="grand master — scales every layer (LEDs, triangle, movers); &lt; 5% also kills the lasers">
+        <span class="lbl">MASTER</span>
+        <input type="range" id="masterSlider" min="0" max="100" step="1" value="100" />
+        <span class="val" id="masterVal">100%</span>
+        <span class="cer-badge" id="masterCerBadge"
+              title="a ceremony is dimming the room (room_dim): the fader reads the EFFECTIVE master, operator level × room_dim. Nothing is broken — it snaps back at the slam.">CEREMONY</span>
+      </div>
+    </span>
+    <span class="rail-ctl">
+      <button class="arm-switch" id="armBtn" title="laser arm — click, then click again within 3 s to confirm. Disarm is immediate.">
+        <span class="led"></span><span id="armTxt">LASERS DISARMED</span>
+      </button>
+    </span>
+    <div class="blackout-banner" id="blackoutBanner">
+      <span id="blackoutMsg">▮ BLACKOUT — ALL OUTPUT KILLED</span>
+      <button class="resume-btn" id="resumeBtn">RESUME</button>
+      <span class="note" id="blackoutNote">lasers stay disarmed after resume — re-arm by hand</span>
+    </div>
+    <button class="panic-btn" id="panicBtn" title="kill all output — blackout latch (key: ESC ESC). Dashboard/keyboard/REST only — PANIC never binds to the APC.">PANIC</button>
+  </section>
+
+  <footer>
+    <span id="footStat">STATUS: BOOTING…</span>
+    <span id="footDev">DEV: —</span>
+    <span>KEYS: TAB = SHOW/BUSK · ←/→/SPACE = TAP · D = DROP · V = VARIANT · 1–9 = EFX · SHIFT+1–8 = MOVERS · J = JAM · P = PULSE · A = AUTO · 0 = WLED · M = MIC/SYS · SHIFT+M = SHOW MODE · ESC ESC = PANIC</span>
+  </footer>
 
 </div>
 </div>
@@ -1862,6 +2297,7 @@
   function applyTriDim(v) {
     if (typeof v !== "number") return;
     const dim = clamp01(v);
+    buskTriEcho(dim);              // the BUSK tall TRI fader reads the same echo
     if (performance.now() < triDimHoldUntil) return;
     const pct = Math.round(dim * 100);
     if (Number(triDimSlider.value) !== pct) triDimSlider.value = pct;
@@ -1908,6 +2344,14 @@
       else { lastEscT = now; showToast("ESC AGAIN = PANIC"); }
       return;
     }
+    // TAB toggles SHOW ↔ BUSK (RF: TAB was unbound; every other binding keeps
+    // its key). Checked before the focus guard so it works from a fader too —
+    // losing focus-cycling costs nothing on a page with no text inputs.
+    if (ev.key === "Tab") {
+      ev.preventDefault();
+      toggleUiMode();
+      return;
+    }
     // Only real text entry swallows the shortcuts. The grand-master fader is
     // the page's only <input> and it keeps focus after a click, so the old
     // blanket INPUT guard killed every binding the moment the operator touched
@@ -1919,7 +2363,8 @@
       || (tag === "INPUT" && t.type !== "range")
       || !!(t && t.isContentEditable);
     if (textEntry) return;
-    const onFader = (t === masterSlider || t === triDimSlider);
+    const onFader = (t === masterSlider || t === triDimSlider
+      || !!(t && t.closest && t.closest(".tf")));
 
     if (TAP_KEYS.has(ev.code)) {
       // ←/→ are the fader's own native step keys. While it genuinely has
@@ -1996,6 +2441,10 @@
       wsDot.classList.remove("ok");
       wledDot.classList.remove("ok");
       footStat.textContent = "STATUS: DISCONNECTED · RETRYING…";
+      // The server releases this socket's momentaries on disconnect (and the
+      // dead-man would catch it anyway) — mirror that locally so no pad keeps
+      // pulsing over a hold the rig no longer has.
+      releaseAllMomentaries(false);
       setTimeout(connect, 1000);
     });
 
@@ -2656,6 +3105,9 @@
     paintRoomDim(s);
     applyNowPlaying(s);
 
+    // v4 busk surface: pads, faders, ribbon — one published state, one paint.
+    paintBusk(s);
+
     reconcileShow(s);
   }
 
@@ -2975,6 +3427,7 @@
     showAvailable = true;
     document.querySelector("main").classList.add("has-show");
     showPanel.style.display = "";
+    railEl.classList.remove("dead");
     const progs = (s.mover_programs && s.mover_programs.length)
       ? s.mover_programs : PROGRAM_ORDER_FALLBACK;
     const cues = (s.laser_cues && s.laser_cues.length)
@@ -3020,6 +3473,11 @@
     // Drop the show-derived pin from the MOVERS bar; /status.dmx_scene (already
     // applied by enableDmxUI above) is the truth again.
     if (dmxScenes.length) setActiveScene(dmxSceneName, null);
+    // The busk surface belongs to the director that answered it: grey the
+    // rail, dark the grid, drop every held momentary (locally — the server
+    // that could release them is the thing that just went away).
+    railEl.classList.add("dead");
+    buskDirectorDown();
   }
 
   function requestShowSync() {
@@ -3056,10 +3514,11 @@
   function releaseFader() {
     if (!faderPointer) return;
     faderPointer = false;
-    // Whichever fader has it: MASTER here, or the booth triangle DIM in the
-    // header (same range-input focus trap, same release).
+    // Whichever fader has it: MASTER here, the booth triangle DIM in the
+    // header, or one of BUSK's tall faders (same range-input focus trap).
     const a = document.activeElement;
-    if (a === masterSlider || a === triDimSlider) a.blur();
+    if (a === masterSlider || a === triDimSlider
+        || (a && a.closest && a.closest(".tf"))) a.blur();
   }
   masterSlider.addEventListener("pointerdown", () => { faderPointer = true; });
   window.addEventListener("pointerup", releaseFader);
@@ -3112,6 +3571,10 @@
     updateDmxChip(s.dmx_health);
     if (s.show) enableShowUI(s.show);
     else disableShowUI();
+    // v4: the /status show block carries the registries (poses, momentaries,
+    // moments, led_programs, drop_seqs, dim_surfaces, apron_available …) that
+    // gate which pads may light — feature detection, never version sniffing.
+    buskStatus(s.show || null);
   }
   function syncStatus() {
     if (statusFetching) return Promise.resolve();
@@ -3131,6 +3594,826 @@
       buildEfxGrid(["show","auto_pilot","beat_flash","freq_bars","cascade","bass_kick","rainbow_rain","dual_pulse","note_fall","build_drop","strobe_drop","drop_wave","build_strobe","jam","stutter_pulse","wled_builtin"]);
     })
     .finally(connect);
+
+  // ════════════════════════════════════════════════════════════════════
+  // v4 BUSK SURFACE (BUSKING §2; RF-buskui wireframes + flash-vs-latch
+  // grammar are normative; apc/mapping.py is the FROZEN 8×8 semantic map
+  // this grid mirrors name-for-name, row-for-row, colour-for-colour —
+  // pads may light up later, they may never move).
+  // ════════════════════════════════════════════════════════════════════
+
+  const shellEl = document.querySelector(".shell");
+  const railEl = document.getElementById("safetyRail");
+  const modeTabs = document.getElementById("modeTabs");
+  const padGridEl = document.getElementById("padGrid");
+  const sysRowEl = document.getElementById("sysRow");
+  const holdRowEl = document.getElementById("holdRow");
+  const faderBankEl = document.getElementById("faderBank");
+  const buskNoteEl = document.getElementById("buskNote");
+  const bigDropBtn = document.getElementById("bigDropBtn");
+  const bigDropSub = document.getElementById("bigDropSub");
+  const ribLock = document.getElementById("ribLock");
+  const ribTitle = document.getElementById("ribTitle");
+  const ribCount = document.getElementById("ribCount");
+  const ribCountLbl = document.getElementById("ribCountLbl");
+  const ribCountVal = document.getElementById("ribCountVal");
+  const ribCountUnit = document.getElementById("ribCountUnit");
+  const ribCerPips = [...document.querySelectorAll("#ribCer i")];
+  const ribDeadman = document.getElementById("ribDeadman");
+  const ribApc = document.getElementById("ribApc");
+  const ribBank = document.getElementById("ribBank");
+
+  // v3 swatches cover the six original palettes; the r3 pads carry the v4
+  // five too (anchors mirrored from show/palettes.py — cosmetic, not
+  // load-bearing; the registry decides which pads may light).
+  Object.assign(PALETTE_SWATCHES, {
+    candy:   ["#ff1880", "#ffa828", "#ffecd6"],
+    aurora:  ["#00af96", "#6e3ccd", "#eb6996"],
+    ember:   ["#bc3e08", "#eb5c54", "#603a48"],
+    toxic:   ["#46dc10", "#b2ff00", "#c418b2"],
+    voltage: ["#0038ff", "#489cff", "#d6eeff"],
+  });
+
+  // ── The frozen map (mirror of apc.mapping PADS/ROW_LABELS/ROW_COLORS;
+  //    row 0 = RF's r1 FLASH at the BOTTOM, row 7 = r8 DROP SEQ on top) ──
+  const BUSK_ROW_LABELS = ["FLASH", "POSE/ZONE", "PALETTE", "LED PRG",
+                           "LASER CUE", "MOVER PRG", "MOMENTS", "DROP SEQ"];
+  const BUSK_ROW_COLORS = ["red", "violet", "white", "phosphor", "cyan",
+                           "amber", "white", "red"];
+  const BUSK_HOLE = { kind: "hole", cap: "never", name: "", label: "·" };
+  const MOM_LBL = { strobe: "STB", blinder: "BLND", gasp: "GASP",
+                    blackout: "BLK", sweep_l: "SWP L", sweep_r: "SWP R",
+                    canopy: "CNPY", drop: "DROP", apron: "APRN" };
+  const POSE_LBL = { wall: "WALL", fan: "FAN", fan_tight: "TGHT",
+                     cross: "CROS", crown: "CRWN", focus: "FOCS",
+                     sky: "SKY", apron: "APRN" };
+
+  function momSpec(n) {
+    return { kind: "momentary", cap: "flash", rowKey: "flash", name: n,
+             label: MOM_LBL[n] || n,
+             title: "HOLD-ONLY momentary '" + n + "' — fires on press, releases "
+               + "on let-go; the server dead-man releases it anyway when the "
+               + "5 Hz keepalives stop. Never latchable." };
+  }
+  function poseSpec(n) {
+    return { kind: "latch", cap: (n === "apron" ? "pose_apron" : "pose"),
+             rowKey: "pose", name: n, label: POSE_LBL[n] || n,
+             latchField: "pose_override",
+             active: ["pose_active", n], latch: ["pose_override", n],
+             title: "pose '" + n + "' — held under the running program's "
+               + "intensity. TAP pins; tap the pinned pad again to clear." };
+  }
+  function palSpec(n) {
+    return { kind: "latch", cap: "palette", rowKey: "palette", name: n,
+             label: n.slice(0, 4).toUpperCase(), swatch: n,
+             latchField: "palette_override",
+             active: ["palette", n], latch: ["palette_override", n],
+             title: "palette '" + n + "' — TAP pins; tap again to clear" };
+  }
+  function ledSpec(n) {
+    return { kind: "latch", cap: "led", rowKey: "led", name: n,
+             label: n.replace(/_/g, " "), latchField: "led_override",
+             active: ["led_active", n], latch: ["led_override", n],
+             title: "LED ceiling program '" + n + "' — TAP pins; tap again to clear" };
+  }
+  function laserSpec(n) {
+    return { kind: "latch", cap: "laser", rowKey: "laser", name: n,
+             label: n.replace(/_/g, " "), latchField: "laser_override",
+             active: ["laser_active", n], latch: ["laser_override", n],
+             title: "laser cue '" + n + "' — TAP pins; tap again to clear" };
+  }
+  function moverSpec(n) {
+    return { kind: "latch", cap: "mover", rowKey: "mover", name: n,
+             label: n.replace(/_/g, " "), latchField: "mover_override",
+             active: ["mover_active", n], latch: ["mover_override", n],
+             title: "mover program '" + n + "' — TAP pins; tap again to clear" };
+  }
+  function autoSpec(rowKey, cap, latchField) {
+    return { kind: "latch", cap, rowKey, name: "auto", label: "AUTO",
+             auto: true, latchField,
+             title: "clear this row's pin — hand it back to the director" };
+  }
+  function momentSpec(n) {
+    return { kind: "oneshot", cap: "moment", rowKey: "moment", name: n,
+             label: n.replace(/_/g, " "), active: ["moment", n],
+             title: "one-shot moment '" + n + "' — beat-quantized server-side, "
+               + "refused during a drop tail (afterglow discipline)" };
+  }
+  function dropSpec(i) {
+    if (i >= 7) return BUSK_HOLE;                    // reserved, unauthored
+    if (i === 6)
+      return { kind: "oneshot", cap: "bigdrop", rowKey: "drop_seq",
+               name: "bigdrop", label: "BIG", seq: 6,
+               title: "BIG DROP alias — same path as the giant button" };
+    return { kind: "oneshot", cap: (i === 1 ? "drop" : "drop_seq"),
+             rowKey: "drop_seq", name: "seq" + i, seq: i, label: "SEQ " + i,
+             title: i === 1
+               ? "drop sequence 1 — the default arc path (the D key's drop)"
+               : "drop sequence " + i + " — a CHOREOGRAPHY §8.3 arc; outside a "
+                 + "drop = full path with that arc, during sustain = SWITCH" };
+  }
+  function fill8(a) { while (a.length < 8) a.push(BUSK_HOLE); return a; }
+
+  const BANK_A = [
+    fill8(["strobe", "blinder", "gasp", "blackout",
+           "sweep_l", "sweep_r", "canopy", "drop"].map(momSpec)),
+    fill8(["wall", "fan", "fan_tight", "cross",
+           "crown", "focus", "sky", "apron"].map(poseSpec)),
+    fill8(["dusk", "ocean", "bloodmoon", "ultra",
+           "mono", "jungle", "candy", "aurora"].map(palSpec)),
+    fill8(["breathe", "embers", "depth_wave", "row_tide", "beat_bloom",
+           "starfield", "charge"].map(ledSpec)
+          .concat([autoSpec("led", "led", "led_override")])),
+    fill8(["off", "ambient_lines", "sky_fan", "beat_step", "build_spin",
+           "drop_burst", "breakdown_dots"].map(laserSpec)
+          .concat([autoSpec("laser", "laser", "laser_override")])),
+    fill8(["drift", "line_wave", "crossover", "phrase_fan", "center_bloom",
+           "build_rise", "drop_slam", "breakdown_drift"].map(moverSpec)),
+    fill8(["room_wave", "unison_hit", "spotlight", "call_response",
+           "heartbeat", "laser_statement"].map(momentSpec)),
+    fill8([1, 2, 3, 4, 5, 6, 7, 8].map(dropSpec)),
+  ];
+  const BANK_B = [
+    fill8(["apron"].map(momSpec)),
+    fill8([]),
+    fill8(["ember", "toxic", "voltage"].map(palSpec)
+          .concat([BUSK_HOLE, BUSK_HOLE, BUSK_HOLE, BUSK_HOLE,
+                   autoSpec("palette", "palette", "palette_override")])),
+    fill8(["shockwave", "afterglow_embers", "strobe_wall"].map(ledSpec)),
+    fill8(["converge_diverge", "scissor", "pillars"].map(laserSpec)),
+    fill8(["drop_ride", "lazy_ballyhoo", "pod_work", "beam_ladder",
+           "ping_pong", "ballyhoo", "prism_rake"].map(moverSpec)
+          .concat([autoSpec("mover", "mover", "mover_override")])),
+    fill8(["beam_whip", "triple_pop", "scissor_arm", "sheet_drop",
+           "pillars", "laser_dark"].map(momentSpec)),
+    fill8([]),
+  ];
+  const BUSK_BANKS = [BANK_A, BANK_B];
+
+  // ── Surface state ──────────────────────────────────────────────────
+  let buskRegs = null;          // /status show block — the registries ride it
+  let lastShowForBusk = null;   // freshest show block (WS frame or REST echo)
+  let lastTriDim = 1;
+  let buskBank = 0;
+  const heldLocal = new Set();  // this surface's own held momentaries
+  const pendingPads = new Map();  // "rowKey:name" -> deadline (900 ms blink)
+  let padEls = [];              // [{el, spec, painted}] — grid + rail holds
+
+  // ── Capability gating (phase-1 doctrine: a pad lights only when the
+  //    endpoint behind it exists; dark pads refuse to dispatch) ────────
+  function inList(list, n) { return Array.isArray(list) && list.indexOf(n) >= 0; }
+  function buskEnabled() {
+    const b = (lastShowForBusk && lastShowForBusk.busk) || null;
+    return !b || b.enabled !== false;
+  }
+  function padAvailable(spec) {
+    if (!spec || spec.kind === "hole" || spec.cap === "never") return false;
+    if (!showAvailable || !buskRegs) return false;
+    const R = buskRegs;
+    switch (spec.cap) {
+      case "flash":      return buskEnabled() && inList(R.momentaries, spec.name);
+      case "pose":       return buskEnabled() && inList(R.poses, spec.name);
+      case "pose_apron": return buskEnabled() && inList(R.poses, "apron")
+                             && !!R.apron_available;
+      case "palette":    return spec.auto ? !!(R.palettes || []).length
+                                          : inList(R.palettes, spec.name);
+      case "led":        return spec.auto ? !!(R.led_programs || []).length
+                                          : inList(R.led_programs, spec.name);
+      case "laser":      return spec.auto ? !!(R.laser_cues || []).length
+                                          : inList(R.laser_cues, spec.name);
+      case "mover":      return spec.auto ? !!(R.mover_programs || []).length
+                                          : inList(R.mover_programs, spec.name);
+      case "moment":     return buskEnabled() && inList(R.moments, spec.name);
+      case "drop":       return true;   // /manual_drop is as old as the rig
+      case "drop_seq":   return buskEnabled()
+                             && !!(R.drop_seqs && R.drop_seqs[String(spec.seq)]);
+      case "bigdrop":    return typeof ((lastShowForBusk || R).drop_arc) === "string";
+    }
+    return false;
+  }
+
+  // ── Pad LED state (RE R5 grammar, precedence exactly apc.mapping's
+  //    pad_led_state: held > pending > latch > auto-running > available) ─
+  function padState(spec) {
+    if (!padAvailable(spec)) return "dark";
+    const s = lastShowForBusk;
+    if (!s) return "dark";
+    const busk = s.busk || {};
+    if (spec.kind === "momentary") {
+      const held = busk.held || [];
+      return (heldLocal.has(spec.name) || held.indexOf(spec.name) >= 0)
+        ? "held" : "avail";
+    }
+    const k = spec.rowKey + ":" + spec.name;
+    if (spec.auto) {
+      if (s[spec.latchField] == null) { pendingPads.delete(k); return "auto"; }
+      if (pendingPads.has(k)) return "pending";
+      return "avail";
+    }
+    if (spec.latch && s[spec.latch[0]] != null
+        && s[spec.latch[0]] === spec.latch[1]) {
+      pendingPads.delete(k);              // the echo confirmed the pin
+      return "latch";
+    }
+    if (pendingPads.has(k)) return "pending";
+    if (spec.kind === "latch" && Array.isArray(busk.latched)
+        && busk.latched.indexOf(spec.name) >= 0) return "latch";
+    if (spec.active && s[spec.active[0]] === spec.active[1]) return "auto";
+    const act = busk.active || {};
+    if (act[spec.rowKey] && act[spec.rowKey] === spec.name) return "auto";
+    return "avail";
+  }
+
+  // ── Momentary engine (BUSKING §1.3): press = on, release = off, 5 Hz
+  //    keepalive while held; the SERVER dead-man is the guarantee, the
+  //    triple client release is defence in depth ───────────────────────
+  let kaTimer = null;
+  function keepaliveMs() {
+    const b = lastShowForBusk && lastShowForBusk.busk;
+    const hz = (b && Number(b.keepalive_hz) > 0) ? Number(b.keepalive_hz) : 5;
+    return Math.max(50, Math.round(1000 / hz));
+  }
+  function momTransmit(name, on, quiet) {
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify({ type: "momentary", name, on: !!on })); return; }
+      catch (_) { /* fall through to REST */ }
+    }
+    const path = "/show/flash/" + encodeURIComponent(name) + "/" + (on ? "1" : "0");
+    if (quiet) fetch(path, { method: "POST" }).catch(() => {});
+    else showRest(path);
+  }
+  function ensureKeepalive() {
+    if (kaTimer !== null) return;
+    kaTimer = setInterval(() => {
+      if (!heldLocal.size) { clearInterval(kaTimer); kaTimer = null; return; }
+      heldLocal.forEach(n => momTransmit(n, true, true));
+    }, keepaliveMs());
+  }
+  function momPress(name) {
+    if (heldLocal.has(name)) return;
+    heldLocal.add(name);
+    momTransmit(name, true, false);
+    ensureKeepalive();
+    paintBusk();
+  }
+  function momRelease(name) {
+    if (!heldLocal.delete(name)) return;
+    momTransmit(name, false, false);
+    paintBusk();
+  }
+  function releaseAllMomentaries(send) {
+    if (kaTimer !== null) { clearInterval(kaTimer); kaTimer = null; }
+    if (!heldLocal.size) return;
+    heldLocal.forEach(n => { if (send) momTransmit(n, false, false); });
+    heldLocal.clear();
+    paintBusk();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseAllMomentaries(true);
+    else if (shellEl.dataset.mode === "busk") acquireWakeLock();
+  });
+  window.addEventListener("pagehide", () => {
+    // Last-gasp release on tab teardown; the WS-close release and the
+    // dead-man both mop up behind this anyway.
+    heldLocal.forEach(n => {
+      try {
+        if (navigator.sendBeacon)
+          navigator.sendBeacon("/show/flash/" + encodeURIComponent(n) + "/0", "");
+      } catch (_) {}
+    });
+  });
+
+  // ── Dispatch (every path lands in the server's dispatch_command) ───
+  function padFire(el) {
+    el.classList.add("fire");
+    setTimeout(() => el.classList.remove("fire"), 260);
+  }
+  function latchSend(spec, name) {
+    const label = spec.rowKey.toUpperCase() + " " + (name || "AUTO");
+    switch (spec.rowKey) {
+      case "mover": setMoverOverride(name); return;
+      case "laser": setLaserOverride(name); return;
+      case "pose":
+        showSend({ type: "set_pose", pose: name || "auto" },
+                 "/show/pose/" + encodeURIComponent(name || "auto"));
+        expectShow(label, s2 => (s2.pose_override || null) === (name || null));
+        return;
+      case "palette":
+        showSend({ type: "force_palette", name: name || "auto" },
+                 "/show/palette/" + encodeURIComponent(name || "auto"));
+        expectShow(label, s2 => {
+          const pin = (typeof s2.palette_override !== "undefined")
+            ? (s2.palette_override || null)
+            : (s2.busk && s2.busk.pins ? (s2.busk.pins.palette || null) : null);
+          return pin === (name || null);
+        });
+        return;
+      case "led":
+        showSend({ type: "set_led_override", program: name || "auto" },
+                 "/show/led/" + encodeURIComponent(name || "auto"));
+        expectShow(label, s2 => (s2.led_override || null) === (name || null));
+        return;
+    }
+  }
+  function fireBigDrop() {
+    showSend({ type: "bigdrop" }, "/show/bigdrop");
+    bigDropBtn.classList.add("fire");
+    flashBeat();
+    setTimeout(() => bigDropBtn.classList.remove("fire"), 300);
+  }
+  function padTap(spec, el) {
+    if (!padAvailable(spec)) return;      // dark pads refuse to dispatch
+    if (spec.kind === "oneshot") {
+      padFire(el);
+      if (spec.rowKey === "moment") {
+        // Beat-quantized server-side — no 900 ms reconcile here: the echo
+        // arrives when the moment actually fires, and an early REJECTED lies.
+        showSend({ type: "moment", name: spec.name },
+                 "/show/moment/" + encodeURIComponent(spec.name));
+      } else if (spec.name === "bigdrop") {
+        fireBigDrop();
+      } else {
+        showSend({ type: "manual_drop", seq: spec.seq },
+                 "/show/drop/" + spec.seq);
+        flashBeat();
+      }
+      return;
+    }
+    // Latch grammar: TAP pins (dashed/PIN); a second TAP on the pinned pad
+    // clears to AUTO — the browser twin of the APC's SHIFT+pad.
+    const s = lastShowForBusk || {};
+    pendingPads.set(spec.rowKey + ":" + spec.name, performance.now() + REJECT_MS);
+    if (spec.auto) latchSend(spec, null);
+    else latchSend(spec, ((s[spec.latchField] || null) === spec.name)
+                           ? null : spec.name);
+    paintBusk();
+  }
+  function wirePad(el, spec) {
+    el.addEventListener("contextmenu", ev => ev.preventDefault());
+    if (spec.kind === "momentary") {
+      el.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        if (!padAvailable(spec)) return;
+        try { el.setPointerCapture(ev.pointerId); } catch (_) {}
+        momPress(spec.name);
+      });
+      const rel = () => momRelease(spec.name);
+      el.addEventListener("pointerup", rel);
+      el.addEventListener("pointercancel", rel);
+      el.addEventListener("lostpointercapture", rel);
+    } else if (spec.kind !== "hole") {
+      el.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        padTap(spec, el);
+      });
+    }
+  }
+
+  // ── Grid + right-rail construction ─────────────────────────────────
+  function buildPadGrid() {
+    padEls = [];
+    padGridEl.innerHTML = "";
+    const bankRows = BUSK_BANKS[buskBank];
+    for (let r = 7; r >= 0; r--) {          // top of the page = r8 DROP SEQ
+      const lbl = document.createElement("div");
+      lbl.className = "pad-row-lbl";
+      lbl.textContent = "r" + (r + 1) + " " + BUSK_ROW_LABELS[r];
+      padGridEl.appendChild(lbl);
+      bankRows[r].forEach(spec => {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.className = "pad rc-" + BUSK_ROW_COLORS[r]
+          + (spec.kind === "momentary" ? " mom" : "")
+          + (spec.swatch ? " swatch" : "") + " st-dark";
+        el.textContent = spec.label || "·";
+        if (spec.title) el.title = spec.title;
+        if (spec.swatch) {
+          const cols = PALETTE_SWATCHES[spec.swatch];
+          if (cols) el.style.setProperty(
+            "--sw", "linear-gradient(135deg, " + cols.join(", ") + ")");
+        }
+        wirePad(el, spec);
+        padEls.push({ el, spec, painted: "dark" });
+        padGridEl.appendChild(el);
+      });
+    }
+    // Right-rail hold twins (RF: STROBE · BLACK · SWEEP L · SWEEP R —
+    // the same momentary names as r1, so both light from the same held set).
+    holdRowEl.innerHTML = "";
+    [["strobe", "STROBE"], ["blackout", "BLACK"],
+     ["sweep_l", "SWEEP L"], ["sweep_r", "SWEEP R"]].forEach(pair => {
+      const spec = momSpec(pair[0]);
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "pad rc-red mom st-dark";
+      el.textContent = pair[1];
+      el.title = spec.title;
+      wirePad(el, spec);
+      padEls.push({ el, spec, painted: "dark" });
+      holdRowEl.appendChild(el);
+    });
+    paintBusk();
+  }
+  function cycleBank() {
+    buskBank = (buskBank + 1) % BUSK_BANKS.length;
+    buildPadGrid();
+  }
+
+  // ── System row (= the APC track buttons: MODE·ARM·TAP·SRC·TRI·RESUME·
+  //    RESEARCH·PAGE — PANIC deliberately absent, it lives on the rail) ─
+  const SYS = [
+    { id: "sysMode", lbl: "MODE", act: () => toggleShowMode(), need: "show" },
+    { id: "sysArm", lbl: "ARM", act: () => armBtn.click(), need: "show" },
+    { id: "sysTap", lbl: "TAP", act: () => sendTap() },
+    { id: "sysSrc", lbl: "SRC", act: () => toggleAudioSource() },
+    { id: "sysTri", lbl: "TRI", act: () => setTriangle(!triangleOn), need: "tri" },
+    { id: "sysResume", lbl: "RESUME", act: () => sendResume(), need: "show" },
+    { id: "sysResearch", lbl: "RESRCH", act: () => requestRelock(), need: "show" },
+    { id: "sysPage", lbl: "PAGE", act: () => cycleBank() },
+  ];
+  function buildSysRow() {
+    sysRowEl.innerHTML = "";
+    const lbl = document.createElement("div");
+    lbl.className = "pad-row-lbl";
+    lbl.textContent = "SYS";
+    sysRowEl.appendChild(lbl);
+    SYS.forEach(d => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "sys-btn";
+      el.id = d.id;
+      el.textContent = d.lbl;
+      el.addEventListener("contextmenu", ev => ev.preventDefault());
+      el.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        if (el.classList.contains("dead")) return;
+        el.classList.add("fire");
+        setTimeout(() => el.classList.remove("fire"), 200);
+        d.act();
+      });
+      d.el = el;
+      sysRowEl.appendChild(el);
+    });
+  }
+  let sysPainted = "";
+  function paintSysRow() {
+    if (!SYS[0].el) return;
+    const s = lastShowForBusk || {};
+    const armed = !!s.laser_armed;
+    const confirming = !armed && performance.now() < armConfirmUntil;
+    const sig = [showAvailable, s.mode, armed, confirming, currentSource,
+                 triangleAvailable, triangleOn, buskBank].join("|");
+    if (sig === sysPainted) return;
+    sysPainted = sig;
+    SYS.forEach(d => {
+      const dead = (d.need === "show" && !showAvailable)
+                || (d.need === "tri" && !triangleAvailable);
+      d.el.classList.toggle("dead", dead);
+    });
+    SYS[0].el.textContent = "MODE·" + ((s.mode || "auto") === "manual" ? "MAN" : "AUTO");
+    SYS[0].el.classList.toggle("on", (s.mode || "auto") === "manual");
+    SYS[1].el.textContent = armed ? "ARMED" : confirming ? "ARM?" : "ARM";
+    SYS[1].el.classList.toggle("armed", armed);
+    SYS[1].el.classList.toggle("warn", confirming);
+    SYS[3].el.textContent = "SRC·" + (currentSource === "mic" ? "MIC" : "SYS");
+    SYS[4].el.textContent = "TRI·" + (triangleOn ? "ON" : "OFF");
+    SYS[4].el.classList.toggle("on", triangleAvailable && triangleOn);
+    SYS[7].el.textContent = "PAGE·" + (buskBank === 0 ? "A" : "B");
+  }
+
+  // ── Tall faders (RF right rail: MASTER·MOV·LAS·CEIL·TRI·STB·SPD·ARC;
+  //    44 px thumbs, same 10 Hz throttle grammar as the grand master) ──
+  function pctFmt(v) { return Math.round(clamp01(v) * 100) + "%"; }
+  const tallFaders = [];
+  function makeTallFader(def) {
+    const wrap = document.createElement("div");
+    wrap.className = "tf dark";
+    wrap.id = "tf_" + def.id;
+    if (def.title) wrap.title = def.title;
+    const lbl = document.createElement("span");
+    lbl.className = "tf-lbl";
+    lbl.textContent = def.label;
+    const slot = document.createElement("div");
+    slot.className = "tf-slot";
+    const input = document.createElement("input");
+    input.type = "range"; input.min = "0"; input.max = "1000"; input.step = "1";
+    input.value = "1000";
+    input.disabled = true;
+    slot.appendChild(input);
+    const val = document.createElement("span");
+    val.className = "tf-val";
+    val.textContent = "—";
+    wrap.appendChild(lbl); wrap.appendChild(slot); wrap.appendChild(val);
+
+    const f = { def, el: wrap, input, holdUntil: 0, lastSent: 0,
+                queued: null, timer: null, painted: null, availPainted: null };
+    const toV = () => def.min + (Number(input.value) / 1000) * (def.max - def.min);
+    const paint = v => {
+      const txt = def.fmt(v);
+      if (txt !== f.painted) { f.painted = txt; val.textContent = txt; }
+    };
+    const throttled = v => {
+      const wait = MASTER_MIN_MS - (performance.now() - f.lastSent);
+      if (wait <= 0) { f.lastSent = performance.now(); f.queued = null; def.send(v); return; }
+      f.queued = v;
+      if (f.timer === null) {
+        f.timer = setTimeout(() => {
+          f.timer = null;
+          if (f.queued !== null) { const q = f.queued; f.queued = null; throttled(q); }
+        }, wait);
+      }
+    };
+    input.addEventListener("input", () => {
+      const v = toV();
+      f.holdUntil = performance.now() + 700;
+      if (def.hold) def.hold();
+      paint(v);
+      throttled(v);
+    });
+    input.addEventListener("change", () => {
+      const v = toV();
+      f.holdUntil = performance.now() + 400;
+      if (def.hold) def.hold();
+      if (f.timer !== null) { clearTimeout(f.timer); f.timer = null; }
+      f.queued = null;
+      f.lastSent = 0;                    // the release value always goes out
+      (def.flushSend || def.send)(v);
+      paint(v);
+      releaseFader();
+    });
+    input.addEventListener("pointerdown", () => { faderPointer = true; });
+    f.echo = v => {
+      if (typeof v !== "number" || isNaN(v)) return;
+      if (performance.now() < f.holdUntil) return;
+      const t = Math.round(((v - def.min) / (def.max - def.min)) * 1000);
+      if (Number(input.value) !== t) input.value = String(t);
+      paint(v);
+    };
+    f.setAvail = ok => {
+      if (ok === f.availPainted) return;
+      f.availPainted = ok;
+      wrap.classList.toggle("dark", !ok);
+      input.disabled = !ok;
+    };
+    return f;
+  }
+  function buildFaderBank() {
+    faderBankEl.innerHTML = "";
+    tallFaders.length = 0;
+    const dimDef = (k, label) => ({
+      id: "dim_" + k, label, min: 0, max: 1, fmt: pctFmt,
+      title: "per-surface dim — " + k
+        + " (multiplicative under the grand master; panic wins)",
+      send: v => {
+        const c = +clamp01(v).toFixed(3);
+        showSend({ type: "set_dim", surface: k, v: c }, "/show/dim/" + k + "/" + c);
+      },
+      read: s => (s && s.dims ? s.dims[k] : undefined),
+      avail: s => !!(s && s.dims && buskRegs && inList(buskRegs.dim_surfaces, k)),
+    });
+    [
+      { id: "master", label: "MST", min: 0, max: 1, fmt: pctFmt,
+        title: "grand master — the rail fader's twin (one operator unit both ways)",
+        hold: () => { masterHoldUntil = performance.now() + 700; },
+        send: v => { const c = clamp01(v); paintMaster(c); sendMaster(c); },
+        flushSend: v => { const c = clamp01(v); paintMaster(c); flushMaster(c); },
+        read: s => (s && typeof s.operator_master === "number")
+          ? s.operator_master : (s ? s.grand_master : undefined),
+        avail: s => !!s && typeof s.grand_master === "number" },
+      dimDef("movers", "MOV"),
+      dimDef("lasers", "LAS"),
+      dimDef("ceiling", "CEIL"),
+      { id: "tri", label: "TRI", min: 0, max: 1, fmt: pctFmt,
+        title: "booth triangle dim — the header mini-fader's twin",
+        hold: () => { triDimHoldUntil = performance.now() + 700; },
+        send: v => { const c = clamp01(v); paintTriDim(c); sendTriDim(c); },
+        flushSend: v => { const c = clamp01(v); paintTriDim(c); flushTriDim(c); },
+        read: () => lastTriDim,
+        avail: () => triangleAvailable },
+      { id: "srate", label: "STB", min: 0, max: 1, fmt: pctFmt,
+        title: "strobe rate — scales AUTHORED gesture rates; the structural "
+          + "10 Hz / fixture caps stay underneath",
+        send: v => {
+          const c = +clamp01(v).toFixed(3);
+          showSend({ type: "set_strobe_rate", v: c }, "/show/strobe_rate/" + c);
+        },
+        read: s => (s ? s.strobe_rate : undefined),
+        avail: s => !!s && typeof s.strobe_rate === "number" },
+      { id: "speed", label: "SPD", min: 0.25, max: 2,
+        fmt: v => "×" + v.toFixed(2),
+        title: "motion speed — motion_scale ×0.25–×2.0 (lit-motion ceilings untouched)",
+        send: v => {
+          const c = +Math.min(2, Math.max(0.25, v)).toFixed(2);
+          showSend({ type: "set_speed", v: c }, "/show/speed/" + c);
+        },
+        read: s => (s ? s.speed : undefined),
+        avail: s => !!s && typeof s.speed === "number" },
+      { id: "arc", label: "ARC", min: 0, max: 1, fmt: pctFmt,
+        title: "night arc — pins the warm-up/peak scalar (the NOW PLAYING "
+          + "dial's right-click hands it back to AUTO)",
+        send: v => {
+          const c = +clamp01(v).toFixed(2);
+          showSend({ type: "set_arc", v: c }, "/show/arc/" + c);
+        },
+        read: s => (s ? s.night_arc : undefined),
+        avail: s => !!s && typeof s.night_arc === "number" },
+    ].forEach(def => {
+      const f = makeTallFader(def);
+      tallFaders.push(f);
+      faderBankEl.appendChild(f.el);
+    });
+  }
+  function paintBuskFaders() {
+    const s = showAvailable ? lastShowForBusk : null;
+    tallFaders.forEach(f => {
+      const ok = !!f.def.avail(s);
+      f.setAvail(ok);
+      if (ok) f.echo(f.def.read(s));
+    });
+  }
+  function buskTriEcho(v) { lastTriDim = clamp01(v); }
+
+  // ── BIG DROP (gated on the published drop_arc field per mapping.py) ─
+  let bigPainted = null;
+  function paintBigDrop() {
+    const s = lastShowForBusk;
+    const ok = !!(showAvailable && s && typeof s.drop_arc === "string");
+    const arc = (ok && s.drop_arc) ? s.drop_arc : "";
+    const sig = (ok ? "1" : "0") + "|" + arc;
+    if (sig === bigPainted) return;
+    bigPainted = sig;
+    bigDropBtn.classList.toggle("dark", !ok);
+    bigDropSub.textContent = arc
+      ? "RIDING '" + arc.toUpperCase() + "' — PRESS = EXTEND/SWITCH"
+      : "SEQ 1 PATH";
+  }
+  bigDropBtn.addEventListener("contextmenu", ev => ev.preventDefault());
+  bigDropBtn.addEventListener("pointerdown", ev => {
+    ev.preventDefault();
+    if (bigDropBtn.classList.contains("dark")) return;
+    fireBigDrop();
+  });
+
+  // ── NOW-PLAYING ribbon (busk mode's glance strip) ──────────────────
+  let ribPainted = "";
+  function paintBuskRibbon() {
+    const s = lastShowForBusk;
+    const busk = (s && s.busk) || {};
+    const has = !!(s && hasSongFields(s));
+    const lock = has ? lockStateOf(s) : "lost";
+    const title = has ? (s.song_title || "").trim() : "";
+    const level = has
+      ? Math.max(0, Math.min(3, Math.round(Number(s.drop_ceremony) || 0))) : 0;
+    const bars = has ? Number(s.bars_to_drop) : -1;
+    let cls, lbl, val, unit;
+    if (has && bars > 0 && level >= 1) {
+      cls = bars <= COUNT_RED_BARS ? "imminent"
+          : bars <= COUNT_AMBER_BARS ? "near" : "armed";
+      lbl = "DROP IN"; val = bars.toFixed(1); unit = "BARS";
+    } else if (has && (s.next_event || "").trim()
+               && Number(s.next_event_beats) >= 0) {
+      cls = "quiet";
+      lbl = (s.next_event || "").trim().replace(/_/g, " ") + " IN";
+      val = (Number(s.next_event_beats) / BEATS_PER_BAR).toFixed(1);
+      unit = "BARS";
+    } else {
+      cls = "idle"; lbl = "NEXT"; val = "—"; unit = "";
+    }
+    const dm = busk.deadman_ms
+      ? busk.deadman_ms + "MS·" + (busk.keepalive_hz || 5) + "HZ" : "—";
+    const apc = !!busk.midi_connected;
+    const sig = [lock, title, cls, lbl, val, unit, level, dm, apc,
+                 buskBank, busk.bank].join("|");
+    if (sig === ribPainted) return;
+    ribPainted = sig;
+    ribLock.textContent = has ? (LOCK_TEXT[lock] || "—") : "—";
+    ribLock.className = "rib-lock " + lock;
+    ribTitle.textContent = title || "NO LOCK";
+    ribTitle.classList.toggle("none", !title);
+    ribCount.className = "rib-count " + cls;
+    ribCountLbl.textContent = lbl;
+    ribCountVal.textContent = val;
+    ribCountUnit.textContent = unit;
+    ribCerPips.forEach((p, i) => p.classList.toggle("on", i < level));
+    ribDeadman.textContent = "DEAD-MAN " + dm;
+    ribDeadman.className = "rib-chip" + (busk.deadman_ms ? " ok" : "");
+    ribApc.textContent = "APC " + (apc ? "●" : "—");
+    ribApc.className = "rib-chip" + (apc ? " ok" : "");
+    ribBank.textContent = "BANK " + (buskBank === 0 ? "A" : "B")
+      + (apc && typeof busk.bank === "number" && busk.bank !== buskBank
+         ? " · APC:" + "ABCDEFGH"[busk.bank] : "");
+  }
+
+  // ── The one paint (called from applyShow at 30 Hz; diffs everything) ─
+  function paintBusk(s) {
+    if (s !== undefined) lastShowForBusk = s || null;
+    const now = performance.now();
+    pendingPads.forEach((until, k) => { if (now > until) pendingPads.delete(k); });
+    if (shellEl.dataset.mode !== "busk") return;   // hidden surface: skip DOM
+    buskNoteEl.style.display = showAvailable ? "none" : "";
+    for (const p of padEls) {
+      const st = padState(p.spec);
+      if (st !== p.painted) {
+        p.painted = st;
+        p.el.classList.remove("st-dark", "st-avail", "st-auto",
+                              "st-latch", "st-pending", "st-held");
+        p.el.classList.add("st-" + st);
+      }
+    }
+    paintBigDrop();
+    paintSysRow();
+    paintBuskFaders();
+    paintBuskRibbon();
+  }
+
+  // ── Status/teardown hooks (called from applyStatus / disableShowUI) ─
+  function buskStatus(showBlock) {
+    buskRegs = showBlock || null;
+    if (showBlock) lastShowForBusk = showBlock;
+    padEls.forEach(p => { p.painted = null; });   // re-gate every pad
+    paintBusk();
+  }
+  function buskDirectorDown() {
+    buskRegs = null;
+    releaseAllMomentaries(false);
+    pendingPads.clear();
+    padEls.forEach(p => { p.painted = null; });
+    paintBusk(null);
+  }
+
+  // ── Mode architecture ([SHOW|BUSK] tab · TAB key · ?mode=busk ·
+  //    localStorage) + screen Wake Lock while BUSK drives ──────────────
+  let wakeLock = null;
+  function acquireWakeLock() {
+    if (!("wakeLock" in navigator)) return;   // plain-HTTP LAN: RF documents it
+    navigator.wakeLock.request("screen")
+      .then(l => { wakeLock = l; })
+      .catch(() => {});
+  }
+  function releaseWakeLock() {
+    if (wakeLock) { try { wakeLock.release(); } catch (_) {} wakeLock = null; }
+  }
+  function setUiMode(m) {
+    const mode = m === "busk" ? "busk" : "show";
+    if (shellEl.dataset.mode === mode) return;
+    shellEl.dataset.mode = mode;
+    try { localStorage.setItem("ui_mode", mode); } catch (_) {}
+    [...modeTabs.querySelectorAll(".mode-tab")].forEach(b =>
+      b.classList.toggle("on", b.dataset.uimode === mode));
+    if (mode === "busk") {
+      acquireWakeLock();
+      padEls.forEach(p => { p.painted = null; });  // hidden paints were skipped
+      paintBusk();
+    } else {
+      releaseWakeLock();
+      // Leaving the surface releases what it held: a pulsing pad nobody can
+      // see is a strobe nobody can stop.
+      releaseAllMomentaries(true);
+    }
+    // The canvases live in SHOW — re-measure whichever mode just appeared.
+    requestAnimationFrame(() => { resizeCanvas(); resizeBeatHistory(); });
+  }
+  function toggleUiMode() {
+    setUiMode(shellEl.dataset.mode === "busk" ? "show" : "busk");
+  }
+  modeTabs.addEventListener("click", ev => {
+    const b = ev.target.closest(".mode-tab");
+    if (b) { b.blur(); setUiMode(b.dataset.uimode); }
+  });
+
+  // ── Drawer state persists (SHOW mode) ──────────────────────────────
+  [...document.querySelectorAll("details.drawer")].forEach(d => {
+    const key = "drawer_" + d.id;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved !== null) d.open = saved === "1";
+    } catch (_) {}
+    d.addEventListener("toggle", () => {
+      try { localStorage.setItem(key, d.open ? "1" : "0"); } catch (_) {}
+    });
+  });
+
+  // ── Boot ───────────────────────────────────────────────────────────
+  buildSysRow();
+  buildPadGrid();
+  buildFaderBank();
+  // Slow tick: catches the states no 30 Hz frame announces (ARM confirm
+  // expiry, no-director sys row, TRI echo with the WS down).
+  setInterval(() => {
+    if (shellEl.dataset.mode !== "busk") return;
+    paintSysRow();
+    paintBuskFaders();
+    paintBigDrop();
+    paintBuskRibbon();
+  }, 400);
+  (function initUiMode() {
+    let m = null;
+    try { m = new URLSearchParams(location.search).get("mode"); } catch (_) {}
+    if (m !== "busk" && m !== "show") {
+      try { m = localStorage.getItem("ui_mode"); } catch (_) {}
+    }
+    if (m === "busk") setUiMode("busk");
+  })();
 
 })();
 </script>

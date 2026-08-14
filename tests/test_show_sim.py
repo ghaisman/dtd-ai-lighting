@@ -4199,8 +4199,13 @@ def group_16_laser_moments(g: Group) -> None:
         MOVER_PROGRAMS.pop("m16_holder", None)
 
     # ── C. HERO DUTY BUDGETS ────────────────────────────────────────────
-    # scissor: continuous rotation ONLY in its 1-in-4 hero phrase, offset
-    # <= the amended 0.15 license, entered through a dark gap.
+    # scissor: continuous rotation ONLY when the Director casts the hero
+    # (frame.moment == "scissor_hero" — which since the carry-forward
+    # amendment may land on a CARRIED phrase, not just %4==3), offset
+    # <= the amended 0.15 license, entered through a dark gap. This sweep
+    # designates phrases 3 and 7 the way the Director does; a second
+    # sweep below proves an uncast, unpinned scissor NEVER spins — the
+    # amendment made the un-herolded case strictly tighter.
     lz.DUTY.reset()
     ppf = 128                                     # frames per phrase here
     spin_phrases = set()
@@ -4214,7 +4219,8 @@ def group_16_laser_moments(g: Group) -> None:
                         pulse_count=int(i * dt / beat_s), look="peak",
                         phrase_count=ph, phrase_pos=k / float(ppf),
                         energy=0.6, palette=palettes.DEFAULT_PALETTE,
-                        laser_armed=True, grand_master=1.0)
+                        laser_armed=True, grand_master=1.0,
+                        moment="scissor_hero" if ph % 4 == 3 else "")
     rows16 = sweep_cue("scissor", 8 * ppf, scissor_frame, "scissor/8phrases")
     for idx, (fr, rawrow, _cue) in enumerate(rows16):
         ph, k = idx // ppf, idx % ppf
@@ -4226,8 +4232,24 @@ def group_16_laser_moments(g: Group) -> None:
                 entry_dark.setdefault(ph, 0)
                 entry_dark[ph] += (1 if raw[0] == 0 else 0)
     g.check(spin_phrases and spin_phrases <= {3, 7},
-            "scissor spun in phrases %r - the hero license is phrase %% 4 == "
-            "3 ONLY" % sorted(spin_phrases))
+            "scissor spun in phrases %r - the hero license is the cast "
+            "scissor_hero moment ONLY" % sorted(spin_phrases))
+    # the stricter half of the carry-forward amendment: no moment, no pin,
+    # no blades — ever, regardless of phrase arithmetic.
+    def scissor_uncast(now, i):
+        ph, k = i // ppf, i % ppf
+        return mk_frame(t=now, bpm=BPM, beat_reliable=True,
+                        beat_count=int(i * dt / beat_s),
+                        pulse_count=int(i * dt / beat_s), look="peak",
+                        phrase_count=ph, phrase_pos=k / float(ppf),
+                        energy=0.6, palette=palettes.DEFAULT_PALETTE,
+                        laser_armed=True, grand_master=1.0)
+    rows16b = sweep_cue("scissor", 4 * ppf, scissor_uncast, "scissor/uncast")
+    uncast_spin = any(raw[ROT] >= 128 for _, rawrow, _cue in rows16b
+                      for raw in rawrow)
+    g.check(not uncast_spin,
+            "uncast unpinned scissor spun - it must park without the "
+            "scissor_hero moment (carry-forward contract)")
     g.check(offsets and max(offsets) <= int(0.15 * 63) + 1,
             "scissor spin offset %r over the amended <= 0.15 license"
             % (max(offsets) if offsets else None))

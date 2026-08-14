@@ -84,7 +84,13 @@ at the frozen defaults:
     shared base (rank 18 rotor deliberately skipped until the MID_*
     calibration session), driven by the Drop Kit, the steady-state
     retrofits (RD R3 texture / R4 fills / R8 breakdown presence) and
-    gesture_demo() for the bench;
+    gesture_demo() for the bench. v4.1 (TEAM R): the annex-prescribed
+    steady-state moves also ship as STANDALONE ring programs (the
+    _CatalogProgram wrappers at the bottom — lazy_ballyhoo, pod_work,
+    beam_ladder, ping_pong, ballyhoo, prism_rake), so the Look rings can
+    cast them directly instead of the catalog living only inside drop
+    arcs; the searchlight crossing (rank 14) stays folded into
+    breakdown_drift's cross-glide;
   * the DROP KIT (8.3): DropSlam._render_arc consumes the Director's
     drop_arc/drop_block/drop_fill/drop_escalation block clock inside the
     sustain — five arc tables (A CHASE, B STROBE, C CANOPY/DEPTH with the
@@ -1007,9 +1013,12 @@ class _MoverProgram(Scene):
             self._flyup = _ease(_clip01(1.0 - btd / max(1e-6, blink)))
 
     # ── v3 moments (R4 rank 3d) — one-shots layered OVER the look ─────
+    # v4 (CHOREOGRAPHY 8.5 / RB M3): "scissor_hero" is the Director's laser
+    # hero slot — it lasts one full phrase, so its window is PHRASE_BARS.
     _MOMENT_BARS = {"room_wave": 2.0, "unison_hit": 0.25, "spotlight": 2.0,
                     "call_response": 1.0, "heartbeat": 2.0,
-                    "laser_statement": 0.5}
+                    "laser_statement": 0.5,
+                    "scissor_hero": float(getattr(cfg, "PHRASE_BARS", 8))}
 
     def _moment_sync(self, ctx, f: _Frame) -> None:
         """Parse frame.moment against the room-shared t0. Every moment self-
@@ -1084,6 +1093,13 @@ class _MoverProgram(Scene):
                 dim *= 0.35 + 0.65 * math.exp(-4.0 * ph)
             elif m == "laser_statement":
                 dim *= 0.55               # everyone holds; the laser arrives
+            elif m == "scissor_hero":
+                # RB M3 hero slot: the movers are SUPPORTING CAST — frozen
+                # on WALL at 0.15 while the blades own the room for one
+                # phrase. Position side in _fx_pose; the ceiling's 40% is
+                # the Director's (folded into room_dim -> grand_master).
+                dim = min(dim, float(getattr(cfg, "SCISSOR_HERO_MOVER_DIM",
+                                             0.15)))
         if self._cblink:
             return 1.0, True              # the -1 bar unison blink, all heads
         return _clip01(dim), white
@@ -1092,6 +1108,10 @@ class _MoverProgram(Scene):
         """Ceremony convergence (and spotlight's centre-pair FOCUS) blended
         over the authored pose, ahead of _aim — the governor keeps the glide
         lit-legal at any distance. Neutral = untouched."""
+        if self._m_name == "scissor_hero":
+            # RB M3: the supporting cast FREEZES on WALL for the hero
+            # phrase — the governor glides there at the lit rate.
+            pan, tilt = _wall(i, n)
         w = self._converge
         if self._m_name == "spotlight" and _pair(i, n) == 0:
             w = 1.0
@@ -3464,13 +3484,180 @@ class BreakdownDrift(_MoverProgram):
             h.set_prism(False)
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4 STANDALONE CATALOG PROGRAMS (CHOREOGRAPHY 8.2/8.4; annex RA — the
+# ring-deployment prescriptions). The 22-move catalog shipped as gesture
+# blocks that only the Drop Kit could reach; these wrappers put the
+# annex-prescribed steady-state moves into the Look rings as first-class
+# programs. Each one WRAPS its g_* block (never a rewrite): the block
+# already walks every house door — _aim's governor, _lic's license tiers,
+# _fx's gasp/trench/moment overlays — so a wrapper adds only the program
+# lifecycle: arc takeover, the ceremony position grammar (convergence /
+# fly-out, which the blocks don't pose through _fx_pose), the scissor-hero
+# WALL freeze, and the per-8-bar fill + phrase-end blink (RD R4 / RA 20).
+# Tier/energy context is ring placement (annex-prescribed): lazy_ballyhoo /
+# pod_work / beam_ladder are groove voices (no license needed by
+# construction); ballyhoo (fast) / prism_rake / ping_pong are peak voices —
+# their blocks self-license through _lic, so a groove frame degrades them
+# to groove-legal rates instead of ever clipping.
+# ══════════════════════════════════════════════════════════════════════
+class _CatalogProgram(_MoverProgram):
+    """Shared wrapper machinery for a catalog gesture run as a look-ring
+    program. Subclasses set _gesture()."""
+    _FILLS = True                  # RD R4 white-runner fill + RA 20 blink
+
+    def _gesture(self, ctx, f: _Frame, front: list, floor: list,
+                 now: float, color: str) -> None:
+        raise NotImplementedError
+
+    def _hold_frame(self, ctx, f: _Frame, front: list, floor: list,
+                    now: float, color: str) -> None:
+        """The ceremony/hero position grammar for wrapped gestures: the
+        blocks author their own aims, so once a position ceremony begins
+        (convergence glide, final-bar fly-out) — or the scissor hero
+        freezes the supporting cast — the wrapper parks the gesture and
+        renders the held FAN through _fx_pose: the same door every v2
+        program walks, so the glide, the peel, the blinks and the WALL
+        freeze read identically whichever program was on deck."""
+        nf, nm = len(front), len(floor)
+        for i, h in enumerate(front):
+            pan, tilt = self._fx_pose(i, nf, *_fan(i, nf))
+            self._aim(ctx, h, pan, tilt)
+            d, fxw = self._fx(0.45, i, nf)
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+        for j, h in enumerate(floor):
+            pan, tilt = self._fx_pose(j, nm, *_fan_tight(j, nm))
+            self._aim(ctx, h, pan, tilt)
+            d, fxw = self._fx(FLOOR_ECHO * 0.45, j, nm, zone="floor")
+            h.set_dimmer(d)
+            h.set_color("white" if fxw else color)
+            h.set_gobo("open")
+            h.set_strobe(0.0)
+            h.set_prism(False)
+
+    def render(self, ctx) -> None:
+        f = self._sync(ctx)
+        if self._arc_takeover(ctx, f):
+            return                      # the Drop Kit owns the sustain (8.3)
+        # Ring placement IS the license context (8.4): a peak-ring voice
+        # driven on a groove frame runs its groove-legal form. The frame's
+        # fill-bar peak grant stays with the in-program fill GESTURES; a
+        # whole cast program never rides it, so the sim's groove ceiling
+        # (0.5 arc/s lit, group 8) holds for every ring member.
+        if f.look not in ("peak", "impact"):
+            self._tier_max = 0
+        front, floor = _lines(ctx)
+        nf, nm = len(front), len(floor)
+        if nf == 0:                     # nothing patched — nothing to conduct
+            return
+        now = _now(ctx)
+        color = _mover_color(f)
+        if (self._converge > 0.0 or self._flyup > 0.0
+                or self._m_name == "scissor_hero"):
+            self._hold_frame(ctx, f, front, floor, now, color)
+            return
+        self._gesture(ctx, f, front, floor, now, color)
+        if not self._FILLS:
+            return
+        # RD R4 / RA rank 20: the per-8-bar white runner + phrase-end
+        # unison blink, an INTENSITY overlay on top of whatever the block
+        # authored — re-walked through _fx so the gasp/trench still win.
+        bf = self._blink_fill(now, f)
+        for i, h in enumerate(front):
+            if bf or self._fill8(f, i, nf, now):
+                d, _w = self._fx(0.95, i, nf)
+                h.set_dimmer(d)
+                h.set_color("white")
+        for j, h in enumerate(floor):
+            if bf or self._fill8(f, j, nm, now, zone="floor"):
+                d, _w = self._fx(FLOOR_ECHO * 0.95, j, nm, zone="floor")
+                h.set_dimmer(d)
+                h.set_color("white")
+
+
+class LazyBallyhoo(_CatalogProgram):
+    """RA rank 8 — THE groove static-fix: 4 of 8 heads on 12-24 s ellipse
+    loops while the rest hold a dim FAN; always breathing, never busy.
+    Deep inside the lit rule — zero license, zero novelty cost. This is
+    the program that replaces whole phrases of held FAN between drops."""
+    name, label = "lazy_ballyhoo", "Lazy Ballyhoo"
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        self.g_ballyhoo(ctx, f, front, floor, now, color, fast=False)
+
+
+class PodWork(_CatalogProgram):
+    """RA rank 13 — the rig becomes four instruments trading bars (hold /
+    lazy-loop / 2-beat sweep / 4-pop chase, rotating every 2 bars), the
+    floor answering half a bar late. The second-biggest between-drops fix
+    after lazy_ballyhoo; a groove voice by construction."""
+    name, label = "pod_work", "Pod Work"
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        self.g_pods(ctx, f, front, floor, now, color)
+
+
+class BeamLadder(_CatalogProgram):
+    """RA rank 12 — stepped tilts forming a diagonal ladder that
+    perpetually climbs, one dark-snapped rung per beat (zero slew cost;
+    halftime-aware), the floor holding the counter-ladder. Builds and
+    restrained grooves; its walker IS the per-beat accent, so the generic
+    fill overlay stays off."""
+    name, label = "beam_ladder", "Beam Ladder"
+    _FILLS = False                 # the walking rung is the fill
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        self.g_ladder(ctx, f, front, floor, now, color)
+
+
+class PingPong(_CatalogProgram):
+    """RA rank 17 — the crossing pendulum: line halves sweep through each
+    other and bounce, floor ponging half a bar late. A PEAK ring voice:
+    under the peak tier it passes once per bar; on a groove frame _lic
+    refuses and the block runs its 2-bar groove-legal form."""
+    name, label = "ping_pong", "Ping-Pong Sweep"
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        self.g_pingpong(ctx, f, front, floor, now, color)
+
+
+class Ballyhoo(_CatalogProgram):
+    """RA rank 7 — the fast audience ballyhoo: every beam looping crowd
+    airspace, phases scattered, periods detuned <= 15%. A spend, never a
+    groove texture (the annex is explicit): it lives in the PEAK ring and
+    drop blocks only. The block asks for the impact tier; a peak frame
+    grants tier 1 (the 0.9 ceiling) and a drop block the full 1.15."""
+    name, label = "ballyhoo", "Ballyhoo"
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        self.g_ballyhoo(ctx, f, front, floor, now, color, fast=True)
+
+
+class PrismRake(_CatalogProgram):
+    """RA rank 6 — 8 heads x multi-facet prism = 24+ apparent beams raking
+    the room at a groove-legal rate: the cheapest 'suddenly twice the rig'
+    move. A PEAK ring voice per the annex (drop sustain blocks / peak
+    grooves). The prism disengages only through the next program's dark
+    snap — the wrapper never kills it lit."""
+    name, label = "prism_rake", "Prism Rake"
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        self.g_prism_rake(ctx, f, front, floor, now, color)
+
+
 # ── Registry — what the Director's look table selects by name ─────────
 MOVER_PROGRAMS = {
     p.name: p for p in (
         Drift, LineWave, Crossover, PhraseFan,
         CenterBloom, BuildRise, DropSlam, DropRide, BreakdownDrift,
+        LazyBallyhoo, PodWork, BeamLadder, PingPong, Ballyhoo, PrismRake,
     )
 }
 PROGRAM_ORDER = ["drift", "line_wave", "crossover", "phrase_fan",
-                 "center_bloom", "build_rise", "drop_slam", "drop_ride",
-                 "breakdown_drift"]
+                 "center_bloom", "lazy_ballyhoo", "pod_work", "beam_ladder",
+                 "ping_pong", "ballyhoo", "prism_rake",
+                 "build_rise", "drop_slam", "drop_ride", "breakdown_drift"]

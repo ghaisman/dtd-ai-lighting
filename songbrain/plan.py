@@ -91,8 +91,11 @@ PROFILE_FALLBACK = {
 }
 
 GROOVE_MOVERS_FALLBACK = ("drift", "line_wave", "crossover", "phrase_fan",
-                          "center_bloom")
-GROOVE_LASERS_FALLBACK = ("ambient_lines", "sky_fan", "beat_step")
+                          "center_bloom", "lazy_ballyhoo", "pod_work",
+                          "beam_ladder", "ping_pong", "ballyhoo",
+                          "prism_rake")
+GROOVE_LASERS_FALLBACK = ("ambient_lines", "sky_fan", "converge_diverge",
+                          "beat_step")
 # R6's ceiling programs (team S4). Cast forward-compatibly and filtered against
 # what actually exists, exactly like the palette names.
 LED_PROGRAMS_FALLBACK = ("breathe", "embers", "depth_wave", "row_tide",
@@ -129,15 +132,20 @@ def _names(module_path: str, attr: str, fallback: tuple) -> list:
 
 def groove_movers() -> list:
     order = _names("dmx.mover_programs", "PROGRAM_ORDER", GROOVE_MOVERS_FALLBACK)
-    # structural programs are driven by the section machine, never cast
+    # structural programs are driven by the section machine, never cast;
+    # drop_ride is the Director's own sustain cast (v4), never the plan's
     return [p for p in order
-            if p not in ("build_rise", "drop_slam", "breakdown_drift")]
+            if p not in ("build_rise", "drop_slam", "drop_ride",
+                         "breakdown_drift")]
 
 
 def groove_lasers() -> list:
     order = _names("dmx.laser", "CUE_ORDER", GROOVE_LASERS_FALLBACK)
+    # the heroes (scissor / pillars) are Director-SCHEDULED slots
+    # (CHOREOGRAPHY 8.5), never plain ring/cast members
     return [c for c in order
-            if c not in ("off", "build_spin", "drop_burst", "breakdown_dots")]
+            if c not in ("off", "build_spin", "drop_burst", "breakdown_dots",
+                         "scissor", "pillars")]
 
 
 def led_programs() -> list:
@@ -176,9 +184,14 @@ def compile_plan(sb: dict) -> dict:
     others = [p for p in fam if p != primary] or [primary]
     secondary = others[rng.randrange(len(others))]
 
+    # v4.1 (RD R5 deployment): the pools cover the FULL registries (the 8.2
+    # catalog programs included) and the cast is wide enough that
+    # ring INTERSECT cast keeps >= 2 members on the recast 5-6 program
+    # rings — per-song casts differ meaningfully instead of collapsing to
+    # the full-ring fallback every song.
     movers = groove_movers()
     rng.shuffle(movers)
-    cast_movers = movers[:3] if len(movers) >= 3 else movers
+    cast_movers = movers[:5] if len(movers) >= 5 else movers
     lasers = groove_lasers()
     rng.shuffle(lasers)
     leds = led_programs()
@@ -336,7 +349,7 @@ def compile_plan(sb: dict) -> dict:
         "opening_look": pp.get("opening", "groove"),
         "cast": {
             "mover_programs": cast_movers,
-            "laser_cues": lasers[:2],
+            "laser_cues": lasers[:3],
             "led_programs": leds[:3],
         },
         "sections": sections,

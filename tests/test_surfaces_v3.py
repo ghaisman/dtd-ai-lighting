@@ -891,6 +891,257 @@ def group_12_dark_move(g: Group) -> None:
             "volleys never leapfrogged (no dark snaps seen)")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4.1 groups (TEAM R — ring recast + hero scheduling; CHOREOGRAPHY 8.2/
+# 8.4/8.5, annexes RA rank 6/7/8/12/13/17 + RB M3/M8/M10 + RD R5)
+# ══════════════════════════════════════════════════════════════════════
+
+# (program, its ring look context, energy, lit tier ceiling in-context)
+_NEW_PROGRAMS = (
+    ("lazy_ballyhoo", "groove", 0.5, 0.5),
+    ("pod_work",      "groove", 0.5, 0.5),
+    ("beam_ladder",   "groove", 0.5, 0.5),
+    ("ping_pong",     "peak",   0.85, 0.9),
+    ("ballyhoo",      "peak",   0.85, 0.9),
+    ("prism_rake",    "peak",   0.85, 0.9),
+)
+
+
+def _drive_program(name: str, look: str, energy: float, frames: int = 400,
+                   n_front: int = 8, n_floor: int = 4):
+    """Render `frames` frames of a registered program in a given look
+    context; returns (rows, ctx) where each row is
+    (t, [(head, rate_arc_per_s, lit, snap, dim), ...])."""
+    prog = MOVER_PROGRAMS[name]()
+    ctx = Ctx(n_front, n_floor)
+    prog.enter(ctx)
+    prev = {}
+    rows = []
+    for i in range(frames):
+        t = i * DT
+        ctx.now = BASE_T + t
+        ctx.dt = DT
+        ctx.show = frame(ctx.now, look=look, energy=energy)
+        prog.render(ctx)
+        row = []
+        for h in ctx.heads:
+            p = prev.get(h.name)
+            rate = (max(abs(h.pan - p[0]), abs(h.tilt - p[1])) / DT
+                    if p is not None else 0.0)
+            row.append((h, rate, h.dim > 0.05 and not h.snap, h.snap, h.dim))
+            prev[h.name] = (h.pan, h.tilt)
+            h.snap = False
+        rows.append((t, row))
+    return rows, prog
+
+
+def group_13_new_programs(g: Group) -> None:
+    """v4.1 — every recast ring program renders 400 frames ALIVE in its
+    own look context (lit, with real position or intensity life), and
+    obeys its tier: lit motion inside the context ceiling there, and
+    inside the groove 0.5 when the same program is driven on a groove
+    frame (ring placement is the license context — a peak voice on a
+    groove frame runs its groove-legal form, never a clipped one)."""
+    for name, look, energy, ceil_arc in _NEW_PROGRAMS:
+        try:
+            rows, prog = _drive_program(name, look, energy)
+        except Exception as e:  # noqa: BLE001
+            g.check(False, "%s raised in %s context: %r" % (name, look, e))
+            continue
+        g.check(len(rows) == 400, "%s rendered %d/400 frames" % (name,
+                                                                 len(rows)))
+        lit_frames = sum(1 for _t, row in rows
+                         if any(lit for _h, _r, lit, _s, _d in row))
+        g.check(lit_frames >= 0.5 * len(rows),
+                "%s is dark most of its context (%d/%d lit frames)"
+                % (name, lit_frames, len(rows)))
+        # alive = position life OR per-frame intensity life (beam_ladder's
+        # walker is dark-snap + re-light — intensity is its motion).
+        settle = [(t, row) for t, row in rows if t >= 0.5]
+        moving = sum(1 for _t, row in settle
+                     if any(r >= 0.01 for _h, r, _lit, _s, _d in row))
+        dims = {}
+        dim_active = 0
+        for _t, row in settle:
+            changed = False
+            for h, _r, _lit, _s, d in row:
+                if h.name in dims and abs(dims[h.name] - d) > 0.02:
+                    changed = True
+                dims[h.name] = d
+            if changed:
+                dim_active += 1
+        alive = (moving >= 0.10 * len(settle)
+                 or dim_active >= 0.10 * len(settle))
+        g.check(alive,
+                "%s reads static in its own context: %.0f%% frames moving, "
+                "%.0f%% dimmer-active (the exact verdict v4.1 exists to fix)"
+                % (name, 100.0 * moving / max(1, len(settle)),
+                   100.0 * dim_active / max(1, len(settle))))
+        # tier compliance in-context
+        worst = max((r for _t, row in settle
+                     for _h, r, lit, _s, _d in row if lit), default=0.0)
+        g.check(worst <= ceil_arc + 0.02,
+                "%s authored %.3f arc/s lit in %s (tier ceiling %.2f)"
+                % (name, worst, look, ceil_arc))
+        # ring-context clamp: the same program on a GROOVE frame stays
+        # inside the groove lit rule — no fill-bar tier leaks to a cast.
+        rows_g, _p = _drive_program(name, "groove", 0.5)
+        worst_g = max((r for t, row in rows_g if t >= 0.5
+                       for _h, r, lit, _s, _d in row if lit), default=0.0)
+        g.check(worst_g <= 0.5 + 0.02,
+                "%s authored %.3f arc/s lit on a groove frame (0.5 rule)"
+                % (name, worst_g))
+    # prism_rake actually engages the prism (the rig-doubling move).
+    rows, _p = _drive_program("prism_rake", "peak", 0.85)
+    prisms = sum(1 for _t, row in rows for h, *_ in row if h.prism)
+    g.check(prisms > 0, "prism_rake never engaged the prism")
+
+
+def group_14_scissor_hero(g: Group) -> None:
+    """RB M3 / hero H2 — the scissor hero slot, both halves:
+    (a) surface side: the scissor_hero moment freezes the movers on WALL
+        at dim <= 0.15 (the supporting cast holds its breath);
+    (b) Director side: a locked peak Director casts laser_cue='scissor'
+        for exactly the designated phrase (phrase %% 4 == 3), publishes
+        the scissor_hero moment, and folds the 40%% ceiling factor into
+        room_dim — and releases all three when the phrase ends."""
+    from dmx.mover_programs import _wall
+
+    # (a) movers: WALL freeze at <= 0.15 under the moment.
+    for name in ("center_bloom", "ballyhoo", "line_wave"):
+        prog = MOVER_PROGRAMS[name]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        m_t0 = BASE_T + 0.5
+        late_dims = []
+        late_pose_err = []
+        for t, _ in run(prog, ctx, 6.0,
+                        lambda now, t: frame(now, look="peak", energy=0.85,
+                                             moment="scissor_hero",
+                                             moment_t0=m_t0)):
+            age = (BASE_T + t) - m_t0
+            if age > 3.0:               # give the lit glide time to arrive
+                late_dims.append(max(h.dim for h in ctx.heads))
+                fr_heads = ctx.front()
+                errs = []
+                for i, h in enumerate(fr_heads):
+                    wp, wt = _wall(i, len(fr_heads))
+                    errs.append(max(abs(h.pan - wp), abs(h.tilt - wt)))
+                late_pose_err.append(max(errs))
+        g.check(late_dims and max(late_dims) <= 0.15 + 1e-6,
+                "%s: supporting cast dim %.3f during the scissor hero "
+                "(prescribed 0.15)" % (name, max(late_dims) if late_dims
+                                       else -1.0))
+        g.check(late_pose_err and max(late_pose_err) < 0.10,
+                "%s: movers did not freeze on WALL during the hero (max "
+                "pose error %.3f)" % (name, max(late_pose_err)
+                                      if late_pose_err else -1.0))
+
+    # (b) Director: the hero slot fires on the designated peak phrase.
+    from show.director import Director, SongLockView
+
+    class StubShared:
+        state = None
+
+        def snapshot(self):
+            return self.state
+
+    dur = 1200 / 2.0
+    sbrain = {
+        "schema_version": 1, "name": "HeroSong", "song_key": "herosong",
+        "duration_s": dur,
+        "grid": {"n_beats": 1200, "beats_per_bar": 4,
+                 "grid_confidence": 0.95, "bpm_octave_confidence": 0.95,
+                 "disputed": False},
+        "bpm": {"global": BPM},
+        "segments": [{"start": 0.0, "end": dur, "start_beat": 0,
+                      "end_beat": 1200, "label": "chorus",
+                      "section": "steady"}],
+        "drops": [], "vibe": {"profile": "party_pop"},
+        "palette": {"primary": "ultra", "secondary": "ocean",
+                    "family": ["ultra", "ocean"]},
+    }
+    splan = {
+        "schema_version": 1, "profile": "party_pop", "beats_per_bar": 4,
+        "palette": {"primary": "ultra", "secondary": "ocean",
+                    "family": ["ultra", "ocean"]},
+        "opening_look": "peak",
+        "sections": [{"start_beat": 0, "section": "steady",
+                      "label": "verse", "look": "peak"}],
+        "drops": [], "moments": [],
+        "budgets": {"strobe_budget_s": 3.0},
+    }
+
+    class Lock:
+        def view(self, now):
+            return SongLockView(
+                state="LOCKED", song_id="herosong", title="HeroSong",
+                conf=0.95, pos_s=8.0 + (now - t0), scale=1.0,
+                confirm_age_s=0.5, songbrain=sbrain, showplan=splan)
+
+    from effects.base import AudioState as _AS
+    t0 = 90000.0
+    d = Director(StubShared())
+    d.set_night_arc(0.6)
+    d.attach_songlock(Lock())
+    rows = []
+    n = int(90.0 / DT)
+    for i in range(n):
+        now = t0 + i * DT
+        t = now - t0
+        beats = t * BPM / 60.0
+        st = _AS(sample_raw=120.0, sample_smth=120.0, fft_magnitude=400.0,
+                 beat_phase=beats % 1.0, bpm=BPM, grid_confidence=0.9,
+                 next_beat_eta_s=(1.0 - beats % 1.0) * 60.0 / BPM,
+                 beat_in_bar=int(beats) % 4, section="steady",
+                 energy_low=72.0, energy_mid=60.0, energy_high=48.0)
+        d._tick(st, now, DT)
+        rows.append((now, d.snapshot()))
+    every = max(2, int(getattr(cfg, "LASER_HERO_PHRASE_EVERY", 4)))
+    hero = [(now, f) for now, f in rows if f.laser_cue == "scissor"]
+    if not g.check(bool(hero), "the Director never cast the scissor hero "
+                               "over 90 s of locked peak"):
+        return
+    # Carry-forward amendment: the hero's DURATION is one full phrase from
+    # ARMING (the moment clock), so a cast may spill into the phrase after
+    # its arming phrase — but each run must START on a designated phrase
+    # (this harness is quiet locked peak, so no debt ever accrues and
+    # carried starts cannot occur) and last at most 2 phrase indices.
+    hero_phrases = sorted({f.phrase_count for _n, f in hero})
+    runs = []
+    for p in hero_phrases:
+        if runs and p == runs[-1][-1] + 1:
+            runs[-1].append(p)
+        else:
+            runs.append([p])
+    g.check(all(r[0] % every == every - 1 for r in runs),
+            "a scissor run started on a non-designated phrase: %r"
+            % [r[0] for r in runs])
+    g.check(all(len(r) <= 2 for r in runs),
+            "a scissor run exceeded its one-phrase duration (spill > 1): %r"
+            % runs)
+    g.check(all(f.moment == "scissor_hero" for _n, f in hero),
+            "hero cast without the supporting-cast moment")
+    want_dim = float(getattr(cfg, "SCISSOR_HERO_CEILING_DIM", 0.4))
+    g.check(all(abs(f.room_dim - want_dim) < 1e-6 for _n, f in hero),
+            "hero room_dim not the prescribed ceiling factor %.2f: %r"
+            % (want_dim, sorted({round(f.room_dim, 3) for _n, f in hero})))
+    g.check(all(f.look == "peak" for _n, f in hero),
+            "hero fired outside the peak look")
+    # released after the phrase: ring cue back, moment gone, room_dim 1.0
+    t_end = hero[-1][0]
+    after = [f for now, f in rows if now > t_end + 0.2]
+    g.check(bool(after) and all(f.laser_cue in ("beat_step", "sky_fan")
+                                and f.moment != "scissor_hero"
+                                and f.room_dim == 1.0 for f in after),
+            "the hero did not release cleanly (cue/moment/room_dim)")
+    # and the slot is priced: heroes are contiguous, not every phrase
+    hero_phrases = sorted({f.phrase_count for _n, f in hero})
+    all_phrases = sorted({f.phrase_count for _n, f in rows})
+    g.check(len(hero_phrases) < len(all_phrases),
+            "the hero owned every phrase - pricing/cadence is not binding")
+
+
 def main() -> int:
     groups = [
         (1, "profile modulation: dnb halftime clocks", group_1_halftime),
@@ -905,6 +1156,10 @@ def main() -> int:
         (10, "v4 arc strobe seconds <= profile budget", group_10_arc_budget),
         (11, "v4 APRON: unavailable = no in-zone frames", group_11_apron),
         (12, "v4 catalog: dark-move compliance", group_12_dark_move),
+        (13, "v4.1 ring recast: programs alive + tier compliance",
+         group_13_new_programs),
+        (14, "v4.1 scissor hero: cast dimming + Director slot",
+         group_14_scissor_hero),
     ]
     ok = True
     for num, title, fn in groups:

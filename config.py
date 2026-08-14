@@ -1103,6 +1103,25 @@ MOMENT_FALLBACK_BARS = 8       # groove/peak bars without a moment/fill before
                                # the Director injects call_response/room_wave
 
 # ══════════════════════════════════════════════════════════════════════
+# TEAM R — CAST THE SHOW (CHOREOGRAPHY.md §8.2/§8.4/§8.5; annexes RA/RB/RD
+# deployment prescriptions). Ring recast + Director hero scheduling. Every
+# key is read through getattr with the same default — removing this block
+# keeps the recast rings but degrades the hero slots to their contract
+# defaults, never breaks.
+# ══════════════════════════════════════════════════════════════════════
+# ── Scissor hero (RB M3 / hero H2): 1 designated peak phrase in every
+# LASER_HERO_PHRASE_EVERY (TEAM C block above), Director-cast — NOT a ring
+# member. The supporting cast holds its breath:
+SCISSOR_HERO_MOVER_DIM = 0.15  # movers freeze on WALL at this dim
+SCISSOR_HERO_CEILING_DIM = 0.4 # ceiling factor folded into room_dim
+SCISSOR_HERO_PER_HOUR = 6      # novelty price ON TOP of the 1-in-4 cadence
+                               # (night-arc scaled like every budget)
+# ── Pillars hero (RB M10 / hero H3): cast over the deep ring, priced
+# <= 1/night Director-side AND in the cue's own DUTY ledger.
+PILLARS_MIN_NIGHT_ARC = 0.5    # 'deepest breakdown of the night' proxy: the
+                               # slot only opens once the night has warmed
+
+# ══════════════════════════════════════════════════════════════════════
 # TEAM A — v4 BUSKING CORE (BUSKING.md section 1; annexes
 # docs/research/RE-apc-mk2.md + RF-buskui.md). The manual override layer:
 # momentaries with a server-side dead-man, drop sequences, poses,

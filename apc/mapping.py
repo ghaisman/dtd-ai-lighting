@@ -310,7 +310,11 @@ _LASER_B = ("converge_diverge", "scissor", "pillars")
 # ── ROW 6 — MOVER PROGRAM, amber ───────────────────────────────────────
 _MOVER_A = ("drift", "line_wave", "crossover", "phrase_fan",
             "center_bloom", "build_rise", "drop_slam", "breakdown_drift")
-_MOVER_B = ("drop_ride",)
+# v4.1 ring recast (CHOREOGRAPHY 8.2/8.4): the standalone catalog programs
+# take bank B's holes — the map's sanctioned growth path ("pads may light
+# up later, they may never move"); every existing pad keeps its cell.
+_MOVER_B = ("drop_ride", "lazy_ballyhoo", "pod_work", "beam_ladder",
+            "ping_pong", "ballyhoo", "prism_rake")
 
 # ── ROW 7 — MOMENTS, white ─────────────────────────────────────────────
 _MOMENT_A = ("room_wave", "unison_hit", "spotlight", "call_response",
@@ -413,7 +417,7 @@ def _pad_row(row: int, bank: int) -> Tuple[PadSpec, ...]:
             specs = [_latch(m, "mover", "set_mover_override", "scene", m,
                             "mover_active", "mover_override", C_AMBER)
                      for m in _MOVER_B]
-            specs += [HOLE] * 6
+            specs += [HOLE] * max(0, 7 - len(specs))
             specs.append(_auto("auto", "mover", "set_mover_override", "scene",
                                "mover_override", C_AMBER))
             return fill(specs)
