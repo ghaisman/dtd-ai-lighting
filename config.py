@@ -364,7 +364,7 @@ MH_TILT_RANGE_DEG = 180
 MH_SPEED = 0                     # ch5: 0 = fastest tracking on most heads, so
                                  # our software LFOs control the motion smoothly
 MH_PAN_INVERT = False            # flip if a head pans mirror-image (calibrate)
-MH_TILT_INVERT = False
+MH_TILT_INVERT = True
 MH_PAN_TILT_SWAP = False         # set True only if the fixture physically moves
                                  # the WRONG axis (your clone wired pan/tilt
                                  # motors opposite its own DMX chart)
@@ -373,10 +373,10 @@ MH_PAN_TILT_SWAP = False         # set True only if the fixture physically moves
 # (sweep the floor, not the ceiling) and set where "centre" (scene 0.5) points.
 # Full range = 0.0/1.0. Find these in dmx_calibrate.py: move with p/t, then
 # pmin/pmax/tmin/tmax to record the edges; 'q' prints the values to paste.
-MH_PAN_MIN = 0.0
-MH_PAN_MAX = 0.655
+MH_PAN_MIN = 0.525
+MH_PAN_MAX = 0.785
 MH_TILT_MIN = 0.0
-MH_TILT_MAX = 1.0
+MH_TILT_MAX = 0.2
 MH_STROBE_MIN = 20               # ch7 value where the fixture's strobe begins
                                  # (0 = open/no strobe); recalibrate to yours
 
