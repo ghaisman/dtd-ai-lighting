@@ -75,3 +75,22 @@ APC_LED_HZ=20, APC_FADER_MIN_MS=100, APC_RESCAN_S=2.0, APC_ARM_CONFIRM_MS=3000.
 get_ports names → bottom-left pad note (orientation!) → `96 00 05` solid red →
 `90 64 02` track blink → fader CC sweep → device inquiry → LEDs without intro
 message → unplug/reconnect clean.
+
+## Addendum — RGB SysEx cross-verification (5 independent sources, unanimous)
+
+- 0x24 frame layout confirmed verbatim; padStart != padEnd lights an INCLUSIVE
+  RUN of pads from one 8-byte group; max 32 pad-groups per SysEx message
+  (practical device buffer limit, both major libs enforce it).
+- Split is 7-bit MSB/LSB on a 0-255 value (v>>7 / v&0x7F); hardware honors only
+  bit 0 of the MSB. Never use an 8-bit >>8/&0xFF split (a known-buggy module
+  only survives it by clamping to 0-127 = half brightness).
+- **Release events: the device sends REAL Note Off (0x80)** — handle 0x80 AND
+  vel-0 note-on both as release (mido may normalize either way).
+- **Blink-state gotcha:** a pad currently on a blink/pulse channel (>6) IGNORES
+  RGB SysEx until reset via Note-On vel 0 on that pad first. The LED shadow
+  must track behavior-channel state and emit the reset before any SysEx recolor.
+- **Force Session mode on connect:** send F0 47 7F 4F 62 00 01 00 F7 — in Note
+  (0x01)/Drum (0x02) modes the pad note mapping changes entirely.
+- 0x60 intro NOT required for LEDs; use it only to elicit the 0x61 reply with
+  the 9 current fader positions; the reply's declared length field is WRONG in
+  the spec (says 4, carries 9) — parse bytes[7..15] positionally.
