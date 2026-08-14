@@ -39,17 +39,43 @@ def _cfg(name: str, default):
 
 
 def _clip01(v: float) -> float:
+    """0..1 clamp. NaN and the infinities are pinned, not passed through.
+
+    This is a safety boundary, not a nicety. `nan < 0.0` and `nan > 1.0` are
+    BOTH False, so the old two-branch clamp returned NaN unchanged and the
+    int() one line later raised ValueError. Where that landed decided how bad
+    it was: inside set_dimmer it aborted the scene render, and because
+    DMXShow catches render errors and still ships the frame, every head kept
+    receiving reset_defaults() — dimmer 0 at the centred pose — for as long as
+    the NaN lasted (the rig's "black and pointing down"). Inside finalize()'s
+    grand-master multiply it was worse: that call sits OUTSIDE any try, so it
+    killed the DMX thread outright and froze the rig on its last frame.
+
+    One NaN in the signal chain must cost at most a dark frame. +inf pins to
+    1.0 and -inf to 0.0, which the comparisons already did correctly.
+    """
+    if v != v:                    # NaN — the only value unequal to itself
+        return 0.0
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else v
 
 
 def _clip8(v) -> int:
+    """0..255 byte clamp, NaN-safe for the same reason as _clip01."""
+    if v != v:                    # NaN
+        return 0
     return 0 if v < 0 else 255 if v > 255 else int(v)
 
 
 def _toward(cur: int, target: int, max_delta: float) -> int:
     """Step cur toward target by at most max_delta raw units, never past it.
     Rounds INWARD (floor going up, ceil going down) so the clamp is never
-    exceeded by the integer conversion."""
+    exceeded by the integer conversion.
+
+    A NaN target holds position: both comparisons below are False against NaN,
+    so returning `target` would hand the caller a NaN to write to the wire.
+    Staying put is the safe reading of "we do not know where to go"."""
+    if target != target:          # NaN
+        return cur
     if target > cur + max_delta:
         return min(65535, int(math.floor(cur + max_delta)))
     if target < cur - max_delta:

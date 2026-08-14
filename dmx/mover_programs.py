@@ -1567,7 +1567,11 @@ class DropSlam(_MoverProgram):
              melts 0.52→0.62; prism off; palette colour back. The come-down,
              not a second drop.
       none   still selected after the envelope (a pinned override): a calm
-             FAN_TIGHT with a slow sway rather than freezing on a burst frame.
+             FAN_TIGHT that still GROOVES — a wide sway with a counter-phase
+             tilt breath, lagged along the line so it travels as a wave, and
+             a per-accent unison pulse on the dimmer. Calm is a look; still
+             and silent is a fault report, and this branch is what an
+             operator sees whenever they pin drop_slam by hand.
 
     In AUTO the look hands over to afterglow (center_bloom) on the first
     trusted beat of the tail, so this tail branch renders the part-beat in
@@ -1836,22 +1840,57 @@ class DropSlam(_MoverProgram):
                 h.set_gobo("open")
             return
 
-        # "none" — the drop is over but we are still selected: hold a calm,
-        # narrow fan rather than freezing on the last burst frame.
-        sway = 0.05 * _swing(self._phase(ctx, f, "idle", 8.0))
+        # "none" — the drop is over but we are still SELECTED. This is the
+        # branch an operator lands on whenever they pin drop_slam by hand
+        # outside a drop, so it is the one they judge the look by, and the
+        # v3 version of it read as a fault on the rig: tilt was a constant
+        # 0.60 (zero travel), the pan sway was ±0.05 of arc on a 16 s period
+        # — a tenth of an arc, slower than the eye reads as motion — and the
+        # dimmer was a pure function of energy, so on a steady passage it sat
+        # at one value forever. Lit, still, and silent on the beat is
+        # indistinguishable from a wedged program. "The drop look does
+        # nothing" was a fair description of what it actually did.
+        #
+        # It is still the CALM branch — no white, no strobe, no prism, the
+        # drop is over — but it now obeys the house grammar rather than
+        # opting out of it: position moves slow and BIG (a wide sway with a
+        # counter-phase tilt breath, offset along the line so the heads
+        # travel as a wave instead of a block), and INTENSITY does the fast
+        # dancing (a per-accent unison pulse over the energy floor). Both
+        # layers stay far inside _aim's lit ceiling: the sway peaks at
+        # ~0.06 arc/s against the 0.5 the governor allows.
+        pan_ph = self._phase(ctx, f, "idle", self._mbars(8.0))
+        tilt_ph = self._phase(ctx, f, "idle_t", self._mbars(11.0))
+        self._pulse_env *= math.exp(-_dt(ctx) / max(1e-3, 0.55 * _beat_s(f)))
+        if self._accent:
+            self._pulse_env = 1.0
+        pulse = self._pulse_env
+
         for i, h in enumerate(front):
-            pan, tilt = self._fx_pose(i, nf, _fan_tight(i, nf)[0] + sway, 0.60)
+            # A quarter-cycle of lag per head-pair out from the centre turns
+            # the unison sway into a travelling wave down the line.
+            lag = 0.08 * _pair(i, nf)
+            sway = 0.14 * _swing(pan_ph - lag)
+            breath = 0.06 * _swing(tilt_ph - lag)
+            pan, tilt = self._fx_pose(i, nf, _fan_tight(i, nf)[0] + sway,
+                                      0.60 + breath)
             self._aim(ctx, h, pan, tilt)
-            dim, _w = self._fx(0.15 + 0.35 * f.energy, i, nf)
+            dim, _w = self._fx(0.15 + 0.30 * f.energy + 0.25 * pulse, i, nf)
             h.set_dimmer(dim)
             h.set_strobe(0.0)
             h.set_prism(False)
             h.set_color(color)
             h.set_gobo("open")
         for j, h in enumerate(floor):
-            pan, tilt = self._fx_pose(j, nm, _fan_tight(j, nm)[0] + sway, 0.60)
+            # The floor answers half a bar behind the front, at FLOOR_ECHO.
+            lag = 0.08 * _pair(j, nm) + 0.125
+            sway = 0.14 * _swing(pan_ph - lag)
+            breath = 0.06 * _swing(tilt_ph - lag)
+            pan, tilt = self._fx_pose(j, nm, _fan_tight(j, nm)[0] + sway,
+                                      0.60 + breath)
             self._aim(ctx, h, pan, tilt)
-            dim, _w = self._fx(FLOOR_ECHO * (0.15 + 0.35 * f.energy),
+            dim, _w = self._fx(FLOOR_ECHO * (0.15 + 0.30 * f.energy
+                                             + 0.25 * pulse),
                                j, nm, zone="floor")
             h.set_dimmer(dim)
             h.set_strobe(0.0)

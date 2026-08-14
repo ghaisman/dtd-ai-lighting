@@ -25,7 +25,7 @@ therefore the shipped one being audited, not a copy of it that could drift.
 One short bounded run of the real DMXShow.run() loop is included as well, so
 the pacing/shutdown wiring is covered too.
 
-Nine assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
+Twelve assertion groups, one PASS/FAIL line each, non-zero exit on any FAIL.
 Group 8 is CHOREOGRAPHY.md section 5 verbatim: the v2 motion language's own
 regression — lit motion is never clipped, fast moves are dark or snapping,
 the travelling looks actually travel, and no laser cue can reach the anim
@@ -34,6 +34,20 @@ the second line (the 4 middle heads over the dancefloor, a DIFFERENT 11-ch
 model) — the CH10/CH11 pins, the colour/gobo auto-cycle clamps, the inverted
 prism band, the focus default, the 8-bit arc mapping and the floor voice's
 own slew discipline.
+
+Group 12 is the mover-FREEZE regression, and it is the one group that
+deliberately injects faults (it drains the error sink itself, so it runs
+last). An Art-Net node holds its last frame, which means every way this
+thread can stop driving the rig looks identical from the floor — frozen
+movers — and identical on the dashboard, which keeps reporting a running
+scene. It pins all of it: no exception anywhere in the frame body may escape
+_frame(), a faulted frame ships dark rather than half-written, a stopped
+DMXShow can still be ASKED whether it is alive (Thread._stop used to be
+shadowed, so is_alive() raised in exactly the state a watchdog detects), NaN
+in the signal chain costs nothing, a pinned drop_slam with no drop still
+visibly grooves, fault logging is rate-limited, the flight recorder is
+bounded and dumpable, and the supervisor restarts a crashed thread once a
+minute while never fighting a deliberate shutdown.
 
 Since v2.1 the rig has TWO patches worth defending: the live 12-head patch
 (booth 8 + floor 4) and the booth-only 8-head patch the show ran on before
@@ -2097,6 +2111,288 @@ def group_2b_real_loop(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+def group_12_faults(g: Group) -> None:
+    """Fault containment, thread liveness and the flight recorder.
+
+    Every check here is a rig symptom, not a hypothetical. The operator
+    reported movers that froze mid-show, a pinned drop look that "did
+    nothing", and heads that went black and pointed down. Those are three
+    different bugs that all looked the same from the floor, and this group is
+    the line that stops each of them coming back.
+    """
+    dmx_show.ArtNetLink = FakeLink
+
+    def mkshow():
+        return DMXShow(StubShared(audio(time.perf_counter())), director=None)
+
+    def a_frame(**kw):
+        base = dict(mode="auto", blackout=False, grand_master=1.0,
+                    laser_armed=False, mover_program="drop_slam",
+                    mover_override="drop_slam", drop_phase="none")
+        base.update(kw)
+        return ShowFrame(**base)
+
+    def boom(*a, **k):
+        raise ValueError("injected fault")
+
+    # ── 1. NOTHING escapes _frame ────────────────────────────────────────
+    # Before the catch-all, only active.render() was guarded. Every one of
+    # these sites escaped _frame, escaped run()'s while loop, and hit the
+    # `finally` that blacks out the rig -- the thread was gone, the process
+    # was fine, and the movers simply stopped.
+    for site in ("finalize", "blit", "reset_defaults", "_update_triggers",
+                 "_resolve_mover", "_select_cue"):
+        show = mkshow()
+        # One CLEAN frame first, so the universe buffers hold a LIT look
+        # before the fault lands. This is what catches the nastier variant:
+        # when the faulting site is the fixture's OWN method, the fault path
+        # cannot use that method either, and skipping the fixture's blit
+        # would ship its previous lit frame straight out of the buffer.
+        show._frame(show.shared.snapshot(), a_frame(energy=0.5),
+                    time.perf_counter())
+        g.check(sum(head_bytes(show._buffers, h)[h.DIMMER]
+                    for h in show.heads) > 0,
+                "the pre-fault frame should be lit (harness sanity)")
+        if site in ("finalize", "blit", "reset_defaults"):
+            setattr(show.heads[0], site, boom)
+        else:
+            setattr(show, site, boom)
+        raised = None
+        try:
+            show._frame(show.shared.snapshot(), a_frame(), time.perf_counter())
+        except Exception as e:  # noqa: BLE001
+            raised = e
+        g.check(raised is None,
+                "an exception in %s ESCAPED _frame (%r) - that kills the DMX "
+                "thread and freezes the rig on its last Art-Net frame"
+                % (site, raised))
+        g.check(show.faults >= 1,
+                "the fault in %s was not counted; /status would report a "
+                "healthy show over a frozen rig" % site)
+        # ...and the frame it did ship is Blackout-safe, not half-written.
+        for h in show.heads:
+            raw = head_bytes(show._buffers, h)
+            g.check(raw[h.DIMMER] == 0,
+                    "%s fault left %s at dimmer %d; a faulted frame must be "
+                    "dark, not whatever the exception left behind"
+                    % (site, h.name, raw[h.DIMMER]))
+
+    # ── 2. A dead DMXShow can still be ASKED whether it is alive ─────────
+    # `self._stop = Event()` used to shadow Thread._stop, and
+    # _wait_for_tstate_lock calls self._stop() on a FINISHED thread -- so
+    # is_alive() raised TypeError in exactly the state a watchdog exists to
+    # detect. The watchdog was unbuildable until this was renamed.
+    dead = mkshow()
+    dead.start()
+    dead.stop()
+    for _ in range(50):
+        if not dead.is_alive():
+            break
+        time.sleep(0.02)
+    ok = True
+    try:
+        alive = dead.is_alive()
+    except Exception as e:  # noqa: BLE001
+        ok, alive = False, e
+    g.check(ok, "is_alive() on a stopped DMXShow raised %r - a watchdog "
+                "cannot detect the failure it exists for" % (alive,))
+    g.check(ok and alive is False, "the stopped DMXShow never exited")
+
+    # ── 3. run() survives a fault storm ─────────────────────────────────
+    storm = mkshow()
+    storm.heads[0].finalize = boom
+    storm.director = StubDirector(a_frame())
+    storm.start()
+    time.sleep(0.35)
+    still_up = storm.is_alive()
+    frames, faults = storm.frames, storm.faults
+    storm.stop()
+    g.check(still_up, "the DMXShow thread DIED under a per-frame fault; the "
+                      "movers freeze and nothing anywhere says so")
+    g.check(frames > 3, "the faulting loop only advanced %d frames" % frames)
+    g.check(faults > 3, "faults were not counted during the storm (%d)" % faults)
+
+    # ── 4. NaN cannot black out or kill the rig ─────────────────────────
+    # `nan < 0` and `nan > 1` are both False, so the old clamp passed NaN
+    # into int() one line later. From set_dimmer that aborted the whole scene
+    # render (every head left on reset_defaults = black at the centred pose,
+    # the rig's "black and pointing down"); from finalize's grand-master
+    # multiply -- which sits outside every try -- it killed the thread.
+    from dmx.fixtures import _clip01 as fx_clip01, _clip8 as fx_clip8, _toward
+    nan = float("nan")
+    g.check(fx_clip01(nan) == 0.0, "_clip01(NaN) must pin to 0.0")
+    g.check(fx_clip8(nan) == 0, "_clip8(NaN) must pin to 0")
+    g.check(_toward(1000, nan, 50.0) == 1000,
+            "_toward with a NaN target must hold position")
+    g.check(fx_clip01(float("inf")) == 1.0 and fx_clip01(float("-inf")) == 0.0,
+            "_clip01 must still pin the infinities")
+
+    for field in ("grand_master", "energy", "drop_env", "build_intensity"):
+        show = mkshow()
+        raised = None
+        try:
+            for k in range(5):
+                show._frame(show.shared.snapshot(),
+                            a_frame(**{field: nan}),
+                            time.perf_counter() + k * DT)
+        except Exception as e:  # noqa: BLE001
+            raised = e
+        g.check(raised is None,
+                "a NaN %s escaped the frame (%r)" % (field, raised))
+        g.check(show.faults == 0,
+                "a NaN %s still faulted the frame (%d faults) - one NaN in "
+                "the signal chain must cost nothing, not a dark rig"
+                % (field, show.faults))
+
+    # ── 5. A pinned drop_slam with no drop must be ALIVE ─────────────────
+    # This is the branch an operator lands on every time they select the drop
+    # look by hand outside a drop. It used to hold tilt at a constant 0.60
+    # (zero travel) and sway pan by 0.05 arc over 16 s, with a dimmer that was
+    # a pure function of energy -- lit, motionless and deaf to the beat, which
+    # is indistinguishable from a wedged program.
+    show = mkshow()
+    dims, pans, tilts = [], {}, {}
+    t0 = time.perf_counter()
+    for k in range(800):
+        show._frame(show.shared.snapshot(),
+                    a_frame(drop_phase="none", energy=0.4, bpm=BPM,
+                            beat_reliable=True, beat_count=k // 12,
+                            bar_count=k // 48),
+                    t0 + k * DT)
+        tot = 0
+        for h in show.heads:
+            raw = head_bytes(show._buffers, h)
+            tot += raw[h.DIMMER]
+            p, t = wire_pt(raw, h)
+            pans.setdefault(h.name, []).append(p)
+            tilts.setdefault(h.name, []).append(t)
+        dims.append(tot)
+    g.check(show.faults == 0, "pinned drop_slam faulted %d times" % show.faults)
+    g.check(min(dims) > 0, "pinned drop_slam went fully black")
+    g.check(max(dims) - min(dims) > 0.10 * max(dims),
+            "pinned drop_slam's dimmer never moved (%d..%d) - the calm branch "
+            "must still breathe on the beat, or it reads as stuck"
+            % (min(dims), max(dims)))
+    for h in show.heads:
+        arc = pan_arc_raw(h)
+        pt = max(pans[h.name]) - min(pans[h.name])
+        tt = max(tilts[h.name]) - min(tilts[h.name])
+        g.check(pt > 0.10 * arc,
+                "%s pan travelled %.3f arc in 20 s of pinned drop_slam - the "
+                "calm branch has to visibly move" % (h.name, pt / arc))
+        g.check(tt > 0.0,
+                "%s tilt never moved at all in pinned drop_slam" % h.name)
+
+    # ── 6. Flight recorder: bounded, populated, dumpable ─────────────────
+    g.check(len(show._flight) <= int(getattr(cfg, "DMX_FLIGHT_FRAMES", 100)),
+            "the flight ring grew past its bound (%d) - it runs for the whole "
+            "set and must not be a leak" % len(show._flight))
+    last = show._flight[-1]
+    for key in ("t", "frame", "program", "phase", "dimmer_sum", "exc"):
+        g.check(key in last, "flight frames must record %r" % key)
+    g.check(last["program"] == "drop_slam" and last["dimmer_sum"] > 0,
+            "the flight recorder logged %r/dimmer=%s instead of the look that "
+            "actually rendered" % (last["program"], last["dimmer_sum"]))
+
+    faulty = mkshow()
+    faulty.heads[0].finalize = boom
+    faulty._frame(faulty.shared.snapshot(), a_frame(), time.perf_counter())
+    import json as _json
+    import tempfile
+    path = os.path.join(tempfile.mkdtemp(), "dmx_flight.json")
+    out = faulty.dump_flight(path)
+    g.check(out == path, "dump_flight did not write %s" % path)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            payload = _json.load(fh)
+    except Exception as e:  # noqa: BLE001
+        payload = {}
+        g.check(False, "the flight dump is not readable JSON: %r" % e)
+    g.check(payload.get("frames"), "the flight dump carried no frames")
+    g.check(any(fr.get("exc") for fr in payload.get("frames", [])),
+            "the flight dump recorded no exception for a faulted frame - the "
+            "whole point is that the NEXT rig occurrence is diagnosable")
+    g.check("health" in payload, "the flight dump must carry the health block")
+
+    # ── 7. Rate-limited logging ─────────────────────────────────────────
+    # A persistent fault throws 40x a second. The first traceback is the only
+    # one worth reading, and the unthrottled version buried it.
+    spam = mkshow()
+    inst, _m = spam._mover_instance("drop_slam")
+    inst.render = boom
+    n0 = len(SINK.records)
+    t0 = time.perf_counter()
+    for k in range(200):
+        spam._frame(spam.shared.snapshot(), a_frame(), t0 + k * DT)
+    logged = len(SINK.records) - n0
+    g.check(logged <= 3,
+            "a permanently-raising program logged %d tracebacks in 200 frames "
+            "- rate limiting is what keeps the first one findable" % logged)
+    g.check(spam.faults == 200,
+            "render faults must still all be COUNTED even when not logged "
+            "(counted %d of 200)" % spam.faults)
+    SINK.drain()
+
+    # ── 8. The watchdog restarts a dead thread, at most once a minute ────
+    from soundserver import DMXSupervisor
+
+    def kill(show):
+        """Make `show`'s thread exit the way a CRASH would: gone, with no stop
+        request outstanding. (A deliberate stop() must NOT trigger a restart,
+        which is why the supervisor checks `stopping` first — so the request
+        flag is cleared once the thread is actually down.)"""
+        show.stop()
+        for _ in range(50):
+            if not show.is_alive():
+                break
+            time.sleep(0.02)
+        show._stopped.clear()
+
+    sup = DMXSupervisor(StubShared(audio(time.perf_counter())), director=None)
+    try:
+        first = sup._show
+        g.check(sup.status()["ok"], "a fresh supervisor reports unhealthy")
+        sup.set_scene("sweep")
+
+        # A deliberate shutdown is not a fault: no restart, no alarm.
+        first.stop()
+        for _ in range(50):
+            if not first.is_alive():
+                break
+            time.sleep(0.02)
+        sup._check()
+        g.check(sup.restarts == 0 and sup._show is first,
+                "the watchdog restarted a DELIBERATELY stopped thread - it "
+                "would fight every shutdown")
+
+        first._stopped.clear()          # ...now it looks like a crash
+        sup._check()
+        g.check(sup._show is not first,
+                "the watchdog did not replace the dead DMXShow - the rig "
+                "stays frozen and the dashboard keeps saying it is fine")
+        g.check(sup.restarts == 1, "restart was not counted (%d)" % sup.restarts)
+        g.check(sup._show.current_scene() == "sweep",
+                "the restart lost the operator's scene (%r) - coming back on "
+                "the startup default silently undoes their last choice"
+                % sup._show.current_scene())
+        # Rate limit: a fault that reproduces instantly must not become a
+        # restart loop that strobes the rig.
+        second = sup._show
+        kill(second)
+        sup._check()
+        g.check(sup.restarts == 1,
+                "the watchdog restarted twice inside "
+                "DMX_RESTART_MIN_INTERVAL_S (%d restarts)" % sup.restarts)
+        st = sup.status()
+        g.check(st["ok"] is False and st["alive"] is False,
+                "a dead DMX thread must surface as not-ok in /status: %r" % st)
+        g.check(st["restarts"] == 1 and st["last_reason"],
+                "the status block must carry the restart count and reason")
+    finally:
+        sup.stop()
+    SINK.drain()
+
+
 def run_suite(frames_per_combo: int) -> tuple:
     """Groups 1-8 against whatever patch cfg.DMX_MOVING_HEADS currently
     holds. Returns (groups, timeline_frames, sweep_frames)."""
@@ -2173,6 +2469,12 @@ def main() -> int:
                           "10-11; first: %s"
                           % (len(errors), errors[0] if errors else ""))
 
+    # Group 12 deliberately INJECTS faults, so it runs last and drains the
+    # error sink itself — its expected output is exactly the errors every
+    # other group treats as failure.
+    g12 = Group(12, "fault containment, thread liveness, flight recorder")
+    group_12_faults(g12)
+
     print("")
     ok = True
     for g in groups12:
@@ -2182,6 +2484,7 @@ def main() -> int:
         ok = g.report("8-head patch") and ok
     ok = g10.report("patch-independent") and ok
     ok = g11.report("patch-independent") and ok
+    ok = g12.report("patch-independent") and ok
     print("")
     print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "
           "(%d per combination), wall %.2f s"

@@ -74,6 +74,16 @@ SEGMENTS = [
 TRIANGLE_ENABLED = True
 TRIANGLE_WLED_IP = "192.168.0.100"   # ESP running WLED for the booth triangle
 TRIANGLE_LEDS = 1014                  # LEDs around the triangle perimeter
+# ── Booth triangle operator dim (dashboard slider beside the TRI chip) ──
+# STARTING value for a runtime-only control: an operator level for the
+# TRIANGLE ALONE, multiplied on top of the grand master inside the triangle's
+# own WLEDController. It exists because the triangle hangs at head height over
+# the booth while the ceiling is 3 m up — the one surface that is regularly too
+# bright for the room the rest of the rig is lit for. Pulling the grand master
+# to fix it takes the ceiling, the movers and (under 5%) the lasers with it.
+# NOT persisted: the runner holds the live value, so a restart comes back here,
+# which is the honest default for a per-night, per-room judgement.
+TRIANGLE_DIM_DEFAULT = 1.0            # 0..1 (clamped; 1.0 = no attenuation)
 
 # ── Audio capture / analysis ──────────────────────────────────────────
 SAMPLE_RATE = 44100
@@ -352,6 +362,22 @@ ARTNET_IP = "192.168.0.101"      # the ESP Art-Net→DMX adapter wired to the
 # Art-Net output (or close QLC+) before running soundserver.py / dmx_calibrate.py.
 ARTNET_PORT = 6454               # standard Art-Net UDP port
 DMX_FPS = 40                     # DMX refresh rate (DMX512 tops out ~44 Hz)
+
+# ── DMX thread supervision (the mover-freeze watchdog) ────────────────
+# The rig failure these exist for: the DMX thread stops, the process does not.
+# Art-Net nodes hold their last frame, so the movers simply freeze mid-show
+# while the dashboard still shows a running scene. The supervisor watches for
+# both ways that happens — the thread dying, and the thread living but not
+# shipping frames — and restarts it, rate-limited so a fault that reproduces
+# instantly cannot become a restart loop that strobes the rig.
+DMX_STALL_S = 2.0                # no frame shipped for this long = stalled
+DMX_WATCHDOG_POLL_S = 1.0        # how often the supervisor checks
+DMX_RESTART_MIN_INTERVAL_S = 60.0  # at most one auto-restart per minute
+DMX_FAULT_LOG_EVERY_S = 5.0      # rate limit on frame-fault tracebacks: a
+                                 # persistent fault throws 40x/s and the first
+                                 # traceback is the only one worth reading
+DMX_FLIGHT_FRAMES = 100          # ring buffer depth (program/phase/dimmer/exc)
+DMX_FLIGHT_PATH = "logs/dmx_flight.json"   # dumped on restart or panic
 
 # ── Moving head: 120W white BEAM, 12-channel mode ─────────────────────
 # Channel map (1-based, from the fixture doc):

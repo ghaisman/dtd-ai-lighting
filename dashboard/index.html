@@ -426,6 +426,26 @@
   }
   .tri-chip.off:hover { background: rgba(255,255,255,0.05); }
 
+  /* ── DMX thread liveness chip (header) ──────────────────────────────
+     Hidden whenever the DMX thread is healthy — it exists only to say that
+     something is wrong. It has to exist at all because an Art-Net node holds
+     whatever frame it last received: when the DMX thread dies the movers do
+     not go dark, they FREEZE in a pose that looks completely deliberate, and
+     every other indicator on this page carries on as if the show were fine. */
+  .dmx-chip {
+    padding: 3px 10px;
+    border: 1px solid var(--red);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    color: var(--red);
+    background: rgba(255,60,60,0.10);
+    text-transform: uppercase;
+    cursor: help;
+    animation: dmxpulse 1s steps(2, start) infinite;
+  }
+  @keyframes dmxpulse { 50% { opacity: 0.4; } }
+
   /* Manual drop button — red, punchy */
   .drop-btn {
     cursor: pointer; user-select: none;
@@ -659,6 +679,26 @@
     min-width: 54px; text-align: right;
   }
   .master.low .val { color: var(--amber); text-shadow: 0 0 8px rgba(255,184,77,0.6); }
+
+  /* Booth triangle dim — the MASTER fader in miniature, in the header beside
+     the TRI chip (same surface, same row). It reuses .master wholesale so the
+     two faders can never drift apart as controls; everything here is size, and
+     it must stay AFTER .master to win the equal-specificity ties. Greys out
+     with the chip when the triangle is switched off. */
+  .tri-dim { gap: 7px; }
+  .tri-dim input[type="range"] { width: 76px; height: 16px; }
+  .tri-dim input[type="range"]::-webkit-slider-runnable-track { height: 6px; }
+  .tri-dim input[type="range"]::-webkit-slider-thumb {
+    width: 7px; height: 14px; margin-top: -4px;
+  }
+  .tri-dim input[type="range"]::-moz-range-track { height: 6px; }
+  .tri-dim input[type="range"]::-moz-range-thumb { width: 7px; height: 14px; }
+  .tri-dim .lbl { font-size: 9px; letter-spacing: 0.16em; }
+  .tri-dim .val {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em;
+    min-width: 36px;
+  }
+  .tri-dim.off { opacity: 0.45; }
 
   /* laser arm — two-step safety switch */
   .arm-switch {
@@ -1091,6 +1131,10 @@
     main.has-np.has-show .movers { grid-column: 1; grid-row: 6 / 7; }
     .np-meta { margin-left: 0; }
     .np-title { max-width: 100%; }
+    /* The header is the tightest row on a narrow screen. The triangle dim
+       gives up track width rather than pushing the WS/WLED lamps off the end;
+       its % readout stays, so the operator level is still legible. */
+    .tri-dim input[type="range"] { width: 48px; }
   }
 </style>
 </head>
@@ -1106,6 +1150,13 @@
       <span class="drop-btn" id="dropBtn" title="manual drop — go berserk (key: D)">⚡ DROP</span>
       <span class="src-chip" id="srcChip" title="toggle audio source (key: M) — SYS=loopback, MIC=room input">SRC: SYS</span>
       <span class="tri-chip" id="triChip" title="toggle the booth triangle strip" style="display:none">△ TRI: ON</span>
+      <span class="dmx-chip" id="dmxChip" style="display:none">DMX DEAD</span>
+      <span class="master tri-dim" id="triDimWrap" style="display:none"
+            title="booth triangle dim — an operator level for the TRIANGLE ONLY, multiplied on top of the grand master. The ceiling, the movers and the lasers are untouched. Not saved across restarts.">
+        <span class="lbl">DIM</span>
+        <input type="range" id="triDimSlider" min="0" max="100" step="1" value="100" />
+        <span class="val" id="triDimVal">100%</span>
+      </span>
       <span><span class="dot" id="wsDot"></span>WS</span>
       <span><span class="dot" id="wledDot"></span>WLED</span>
     </span>
@@ -1699,6 +1750,37 @@
 
   srcChip.addEventListener("click", toggleAudioSource);
 
+  // ── DMX thread liveness ───────────────────────────────────────────
+  // Shown ONLY when the DMX thread is not shipping frames. "DEAD" is the
+  // thread gone; "STALLED" is the thread alive but not rendering — both look
+  // identical on the rig (frozen movers), so the chip names which it is and
+  // the tooltip carries the fault that caused it.
+  const dmxChip = document.getElementById("dmxChip");
+  function updateDmxChip(h) {
+    if (!h || h.ok) { dmxChip.style.display = "none"; return; }
+    dmxChip.style.display = "";
+    dmxChip.textContent = h.alive ? "⚠ DMX STALLED" : "⚠ DMX DEAD";
+    const bits = [h.alive
+      ? "the DMX thread is alive but has shipped no frame for "
+        + h.frame_age_s + "s — the movers are holding their last Art-Net frame"
+      : "the DMX show thread has DIED — the movers are frozen on their last "
+        + "Art-Net frame; the watchdog restarts it at most once a minute"];
+    if (h.restarts) bits.push("auto-restarts: " + h.restarts);
+    if (h.faults) bits.push("frame faults: " + h.faults);
+    if (h.last_fault && h.last_fault.length > 2)
+      bits.push("last fault: " + h.last_fault[1] + " — " + h.last_fault[2]);
+    bits.push("flight recorder: logs/dmx_flight.json");
+    dmxChip.title = bits.join("\n");
+  }
+  // /status is otherwise fetched only on demand, and a frozen rig has to
+  // announce itself with nobody touching the UI. This polls the health block
+  // alone rather than calling applyStatus, so a background poll can never
+  // rebuild a grid under the operator's cursor.
+  setInterval(() => {
+    fetch("/status").then(r => r.json())
+      .then(s => updateDmxChip(s.dmx_health)).catch(() => {});
+  }, 5000);
+
   // ── Booth triangle enable/disable chip ────────────────────────────
   // Hidden until /status reports a triangle device is configured.
   let triangleAvailable = false;
@@ -1707,6 +1789,11 @@
     triChip.style.display = triangleAvailable ? "" : "none";
     triChip.textContent = "△ TRI: " + (triangleOn ? "ON" : "OFF");
     triChip.classList.toggle("off", !triangleOn);
+    // The dim belongs to the same surface as the chip: it appears with it and
+    // greys out when the triangle is switched off (the level is still live —
+    // switching back on brings it back at the operator's setting).
+    triDimWrap.style.display = triangleAvailable ? "" : "none";
+    triDimWrap.classList.toggle("off", !triangleOn);
   }
   function setTriangle(on) {
     triangleOn = on;                    // optimistic — server confirms via WS
@@ -1718,6 +1805,82 @@
     updateTriChip();
   }
   triChip.addEventListener("click", () => setTriangle(!triangleOn));
+
+  // ── Booth triangle DIM ────────────────────────────────────────────
+  // An operator level for the triangle alone: the server multiplies it onto
+  // the grand master inside the triangle's own controller, so it dims that
+  // surface and nothing else. Same fader grammar and the same throttle as
+  // MASTER (the WS reader drains one command per frame at 30 Hz, so a raw drag
+  // would queue behind itself); the readout always shows the OPERATOR value,
+  // never the master-scaled one — this fader writes what it reads.
+  const triDimWrap = document.getElementById("triDimWrap");
+  const triDimSlider = document.getElementById("triDimSlider");
+  const triDimVal = document.getElementById("triDimVal");
+  let triDimHoldUntil = 0;        // don't fight the operator's hand on the fader
+  let triDimPainted = -1;         // last percent painted (30 Hz echo guard)
+  let triDimLastSent = 0, triDimQueued = null, triDimTimer = null;
+
+  function paintTriDim(v) {
+    triDimPainted = Math.round(v * 100);
+    triDimVal.textContent = triDimPainted + "%";
+    triDimWrap.classList.toggle("low", v < 0.999);
+  }
+  function triDimTransmit(v) {
+    if (ws && ws.readyState === 1) {
+      try {
+        ws.send(JSON.stringify({ type: "set_triangle_dim", v }));
+        return;
+      } catch (_) { /* fall through to REST */ }
+    }
+    fetch("/show/triangle_dim/" + v.toFixed(3), { method: "POST" })
+      .catch(() => {});
+  }
+  function sendTriDim(v) {
+    const wait = MASTER_MIN_MS - (performance.now() - triDimLastSent);
+    if (wait <= 0) {
+      triDimLastSent = performance.now();
+      triDimQueued = null;
+      triDimTransmit(v);
+      return;
+    }
+    triDimQueued = v;
+    if (triDimTimer === null) {
+      triDimTimer = setTimeout(() => {
+        triDimTimer = null;
+        if (triDimQueued !== null) { const q = triDimQueued; triDimQueued = null; sendTriDim(q); }
+      }, wait);
+    }
+  }
+  function flushTriDim(v) {
+    if (triDimTimer !== null) { clearTimeout(triDimTimer); triDimTimer = null; }
+    triDimQueued = null;
+    triDimLastSent = 0;            // punch through the throttle for the release
+    sendTriDim(v);
+  }
+  // Server echo (WS 30 Hz + /status). The server owns the clamp, so this is
+  // also how an out-of-range send corrects itself.
+  function applyTriDim(v) {
+    if (typeof v !== "number") return;
+    const dim = clamp01(v);
+    if (performance.now() < triDimHoldUntil) return;
+    const pct = Math.round(dim * 100);
+    if (Number(triDimSlider.value) !== pct) triDimSlider.value = pct;
+    if (pct !== triDimPainted) paintTriDim(dim);
+  }
+  triDimSlider.addEventListener("input", () => {
+    const v = clamp01(Number(triDimSlider.value) / 100);
+    triDimHoldUntil = performance.now() + 700;
+    paintTriDim(v);
+    sendTriDim(v);
+  });
+  triDimSlider.addEventListener("change", () => {
+    const v = clamp01(Number(triDimSlider.value) / 100);
+    triDimHoldUntil = performance.now() + 400;
+    paintTriDim(v);
+    flushTriDim(v);
+    releaseFader();
+  });
+  triDimSlider.addEventListener("pointerdown", () => { faderPointer = true; });
 
   // ── Manual drop ("D") — go berserk on command ─────────────────────
   const dropBtn = document.getElementById("dropBtn");
@@ -1756,7 +1919,7 @@
       || (tag === "INPUT" && t.type !== "range")
       || !!(t && t.isContentEditable);
     if (textEntry) return;
-    const onFader = t === masterSlider;
+    const onFader = (t === masterSlider || t === triDimSlider);
 
     if (TAP_KEYS.has(ev.code)) {
       // ←/→ are the fader's own native step keys. While it genuinely has
@@ -1942,6 +2105,7 @@
         triangleOn = data.triangle_on;
         updateTriChip();
       }
+      applyTriDim(data.triangle_dim);
 
       // Effect tracking
       if (data.effect && data.effect !== currentEffect) {
@@ -2892,7 +3056,10 @@
   function releaseFader() {
     if (!faderPointer) return;
     faderPointer = false;
-    if (document.activeElement === masterSlider) masterSlider.blur();
+    // Whichever fader has it: MASTER here, or the booth triangle DIM in the
+    // header (same range-input focus trap, same release).
+    const a = document.activeElement;
+    if (a === masterSlider || a === triDimSlider) a.blur();
   }
   masterSlider.addEventListener("pointerdown", () => { faderPointer = true; });
   window.addEventListener("pointerup", releaseFader);
@@ -2933,12 +3100,16 @@
     triangleAvailable = !!s.triangle_available;
     triangleOn = s.triangle_on !== false;
     updateTriChip();
+    // A reconnect may have crossed a restart, and the dim is runtime-only:
+    // /status carries the value the server actually holds now.
+    applyTriDim(typeof s.triangle_dim === "number" ? s.triangle_dim : 1);
     // Both are two-way: a reconnect may have crossed a restart that lost the
     // DMX link or the Director, and a strip that keeps painting the old
     // process's state is worse than no strip at all. DMX first, so the show
     // layer resolves against the scene list /status just confirmed.
     if (s.dmx_enabled) enableDmxUI(s.dmx_scenes || [], s.dmx_scene);
     else disableDmxUI();
+    updateDmxChip(s.dmx_health);
     if (s.show) enableShowUI(s.show);
     else disableShowUI();
   }

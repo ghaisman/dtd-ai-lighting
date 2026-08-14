@@ -31,12 +31,35 @@ Fixtures (heads, lasers) and look instances (scenes, programs, cues) are
 LONG-LIVED. Rebuilding any of them per frame would wipe the state they are
 built on — the fixture's slew memory, a program's phase integrators, a cue's
 last-seen counters — and the show would visibly stutter every frame.
+
+FAULT CONTAINMENT. This thread failing is not like other threads failing: an
+Art-Net node holds whatever frame it last received, so a dead DMX thread does
+not go dark and does not raise anything anyone sees — the movers simply FREEZE
+mid-show in a pose that looks completely deliberate, while the process stays up
+and /status keeps reporting a running scene. So the rules here are strict:
+
+  * nothing escapes _frame(). The whole body is guarded, not just the scene
+    render; a faulted frame ships Blackout-safe defaults and the loop
+    continues. Fault logging is rate-limited, because the fault that matters
+    is a persistent one and 40 tracebacks a second buries the first.
+  * run()'s loop cannot be ended by a snapshot from another thread either.
+  * `health()` is the honest answer to "is this still driving the rig?" —
+    both the thread being gone AND the loop being stalled. soundserver's
+    DMXSupervisor polls it, restarts on death (rate-limited), and surfaces
+    the state as a red chip on the dashboard.
+  * a ring buffer of the last DMX_FLIGHT_FRAMES frames (look, drop phase,
+    total dimmer, exception) is dumped to logs/dmx_flight.json on a watchdog
+    restart or a panic, so the next occurrence on the rig is diagnosable
+    without anyone being at the laptop when it happens.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 import time
+from collections import deque
 
 import config as cfg
 from .artnet import ArtNetLink
@@ -92,10 +115,15 @@ class DMXShow(threading.Thread):
         super().__init__(daemon=True, name="DMXShow")
         self.shared = shared
         self.director = director
-        # NOTE: this shadows threading.Thread._stop, so join() on a DMXShow
-        # raises TypeError. Nothing joins it (stop() + daemon exit is the
-        # shutdown path); renaming the field is its own change.
-        self._stop = threading.Event()
+        # NOT `_stop`: that name is threading.Thread's own bookkeeping. Binding
+        # an Event over it made join() raise TypeError, and — the reason this
+        # was finally renamed — it made `is_alive()` raise TypeError too, but
+        # ONLY once the thread had actually finished: _wait_for_tstate_lock
+        # calls self._stop() on a dead thread. So the one question a watchdog
+        # has to ask ("is the DMX thread still running?") was un-askable in
+        # exactly the state it needed to detect. Everything below assumes it
+        # can be asked.
+        self._stopped = threading.Event()
         self._lock = threading.Lock()
 
         self.heads = load_moving_heads()
@@ -130,6 +158,19 @@ class DMXShow(threading.Thread):
         self._seen_pulse_count = None          #   so entering never fakes a beat
         self._last_t = time.perf_counter()
 
+        # ── Health + flight recorder ──────────────────────────────────────
+        # The rig symptom this exists for is a mover that stops moving. From
+        # the outside that looks the same whether the thread died, a program
+        # threw every frame, or the choreography genuinely asked for stillness
+        # — so record enough per frame to tell those three apart afterwards.
+        self.frames = 0                        # monotonic: the liveness proof
+        self.faults = 0                        # frames the catch-all swallowed
+        self.last_frame_t = 0.0                # perf_counter of the last frame
+        self.last_fault = None                 # (t, where, repr) or None
+        self._flight = deque(maxlen=int(getattr(cfg, "DMX_FLIGHT_FRAMES", 100)))
+        self._fault_log_t = -1e9               # rate-limit clock
+        self._fault_suppressed = 0
+
         self.set_scene(getattr(cfg, "DMX_DEFAULT_SCENE", "ambient_wash"))
         log.info("DMXShow: %d heads + %d lasers across universes %s -> Art-Net "
                  "%s:%d (director %s)",
@@ -160,7 +201,79 @@ class DMXShow(threading.Thread):
         return SCENE_ORDER
 
     def stop(self) -> None:
-        self._stop.set()
+        self._stopped.set()
+
+    # ── Health (what the supervisor polls) ────────────────────────────
+    def health(self) -> dict:
+        """A snapshot the watchdog and /status can both read without touching
+        thread internals. `alive` is the thread; `stalled` is the frame loop —
+        a thread that is up but has not shipped a frame in DMX_STALL_S is just
+        as dark as one that died, and only this distinguishes them."""
+        now = time.perf_counter()
+        age = (now - self.last_frame_t) if self.last_frame_t > 0.0 else -1.0
+        stall_s = float(getattr(cfg, "DMX_STALL_S", 2.0))
+        return {
+            "alive": self.is_alive(),
+            "stopping": self._stopped.is_set(),
+            "frames": self.frames,
+            "faults": self.faults,
+            "frame_age_s": age,
+            "stalled": age > stall_s,
+            "last_fault": self.last_fault,
+        }
+
+    # ── Flight recorder ───────────────────────────────────────────────
+    def _record(self, program, phase, dimmer_sum: int, exc) -> None:
+        self._flight.append({
+            "t": round(time.time(), 3),
+            "frame": self.frames,
+            "program": program,
+            "phase": phase,
+            "dimmer_sum": dimmer_sum,
+            "exc": exc,
+        })
+
+    def _dimmer_sum(self) -> int:
+        """Total dimmer byte across the rig — the cheapest 'is anything lit'
+        number there is, and the one that separates 'frozen but lit' from
+        'frozen and black' when reading a flight dump."""
+        total = 0
+        for h in self.heads:
+            try:
+                total += int(h.ch[h.DIMMER])
+            except Exception:  # noqa: BLE001
+                pass
+        return total
+
+    def dump_flight(self, path: str | None = None) -> str | None:
+        """Write the last DMX_FLIGHT_FRAMES frames to logs/dmx_flight.json.
+
+        Called on a watchdog restart and on a panic, because the whole point
+        is that the NEXT occurrence on the rig is diagnosable without anyone
+        being at the laptop when it happens. Never raises: a diagnostic that
+        can take the show down with it is worse than no diagnostic."""
+        path = path or str(getattr(cfg, "DMX_FLIGHT_PATH",
+                                   os.path.join("logs", "dmx_flight.json")))
+        try:
+            d = os.path.dirname(path)
+            if d:
+                os.makedirs(d, exist_ok=True)
+            payload = {
+                "written": time.time(),
+                "health": self.health(),
+                "scene": self._scene_name,
+                "render_mover": self._render_mover_name,
+                "cue": self._active_cue_name,
+                "frames": list(self._flight),
+            }
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=1, default=str)
+            log.warning("DMX flight recorder written to %s (%d frames)",
+                        path, len(self._flight))
+            return path
+        except Exception as e:  # noqa: BLE001
+            log.warning("could not write DMX flight recorder: %s", e)
+            return None
 
     # ── Look resolution ───────────────────────────────────────────────
     def _mover_instance(self, name):
@@ -331,10 +444,97 @@ class DMXShow(threading.Thread):
         c.drop_age = (now - last_drop_t) if last_drop_t > 0 else 1e9
 
     def _frame(self, state, frame, now: float) -> None:
-        """Render and ship exactly one DMX frame from an already-taken pair of
-        snapshots. run() owns only the clock; everything that decides what goes
-        on the wire lives here, so the sim can drive the REAL frame body
-        (tests/test_show_sim.py) instead of a copy that can drift from it."""
+        """Render and ship exactly one DMX frame — the guarded entry point.
+
+        NOTHING may escape this method. Before the catch-all existed, only
+        `active.render()` was protected, so an exception anywhere else in the
+        body — the trigger read, look resolution, reset_defaults, the laser
+        gate, finalize, blit — escaped _frame, escaped run()'s loop, and hit
+        run()'s `finally`, which blacked out the rig and let the thread die.
+        The process stayed up and /status kept reporting a scene, so the only
+        visible symptom was movers that froze mid-show and never came back.
+
+        A frame that faults now paints Blackout-safe defaults for THAT frame
+        and the loop continues. Logging is rate-limited because the fault that
+        matters is a persistent one, and 40 tracebacks a second buries it.
+        """
+        try:
+            self._render_frame(state, frame, now)
+        except Exception as e:  # noqa: BLE001
+            self._frame_fault(e)
+        finally:
+            self.frames += 1
+            self.last_frame_t = time.perf_counter()
+
+    def _frame_fault(self, exc: BaseException) -> None:
+        """One faulted frame: count it, record it, log it (rate-limited), and
+        put a known-safe frame on the wire rather than whatever half-written
+        state the exception left in the buffers."""
+        self.faults += 1
+        self.last_fault = (time.time(), self._render_mover_name, repr(exc))
+        self._record(self._render_mover_name, "FAULT", 0, repr(exc))
+
+        every = float(getattr(cfg, "DMX_FAULT_LOG_EVERY_S", 5.0))
+        t = time.perf_counter()
+        if t - self._fault_log_t >= every:
+            extra = ((", %d suppressed" % self._fault_suppressed)
+                     if self._fault_suppressed else "")
+            log.exception("DMX frame fault (%d total%s): %s",
+                          self.faults, extra, exc)
+            self._fault_log_t = t
+            self._fault_suppressed = 0
+        else:
+            self._fault_suppressed += 1
+
+        # Blackout-safe defaults: heads dark at the centred pose, lasers
+        # gated shut. Every fixture is individually guarded — this is the path
+        # that runs when something in the normal path is already broken — and
+        # a fixture whose OWN methods raise gets its wire bytes zeroed
+        # directly: skipping its blit would ship its LAST (possibly lit)
+        # frame out of the buffer, which is the exact frozen-but-lit symptom
+        # this path exists to prevent.
+        for h in self.heads:
+            try:
+                h.reset_defaults()
+                h.finalize(0.0, master=0.0, blackout=True)
+                h.blit(self._buffers)
+            except Exception:  # noqa: BLE001
+                self._zero_footprint(h)
+        for las in self.lasers:
+            try:
+                las.reset_defaults()
+                las.set_gate(False, True, 0.0)
+                las.blit(self._buffers)
+            except Exception:  # noqa: BLE001
+                self._zero_footprint(las)
+        for u in self._universes:
+            try:
+                self._link.send(u, bytes(self._buffers[u]))
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _zero_footprint(self, fx) -> None:
+        """Last-resort dark: zero this fixture's own bytes in its universe
+        buffer. Used by _frame_fault when the fixture's reset/finalize/blit
+        are themselves what is raising — zero is safe-dark on both fixture
+        types (head dimmer 0, laser CH1 0 = no emission)."""
+        try:
+            buf = self._buffers.get(fx.universe)
+            if buf is None:
+                return
+            start = fx.addr - 1
+            end = min(start + len(fx.ch), len(buf))
+            if 0 <= start < end:
+                buf[start:end] = bytes(end - start)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _render_frame(self, state, frame, now: float) -> None:
+        """The frame body. run() owns only the clock; everything that decides
+        what goes on the wire lives here, so the sim can drive the REAL frame
+        body (tests/test_show_sim.py) instead of a copy that can drift from
+        it. Called only through _frame(), which is what guarantees a fault
+        here cannot reach the thread's run loop."""
         self._update_triggers(state, frame, now)
 
         master = float(frame.grand_master) if frame is not None else 1.0
@@ -369,11 +569,29 @@ class DMXShow(threading.Thread):
             # and a fixture that never sees it can never emit.
             las.set_gate(armed, blackout, master)
 
+        render_exc = None
         try:
             if active is not None:
                 active.render(self._ctx)
         except Exception as e:  # noqa: BLE001
-            log.exception("scene render error: %s", e)
+            # A raising program leaves every head on reset_defaults() — dark
+            # at the centred pose — and we still ship it, because a dark frame
+            # is recoverable and a torn one is not. Rate-limited: a program
+            # that throws once throws every frame, and the old unthrottled
+            # log.exception buried the first (only useful) traceback under
+            # 40 copies a second of the same one.
+            render_exc = repr(e)
+            self.faults += 1
+            self.last_fault = (time.time(), self._render_mover_name, render_exc)
+            every = float(getattr(cfg, "DMX_FAULT_LOG_EVERY_S", 5.0))
+            t = time.perf_counter()
+            if t - self._fault_log_t >= every:
+                log.exception("scene render error in %r (%d faults): %s",
+                              self._render_mover_name, self.faults, e)
+                self._fault_log_t = t
+                self._fault_suppressed = 0
+            else:
+                self._fault_suppressed += 1
         if cue is not None:
             render_cue(cue, self._ctx)   # a raising cue renders DARK
 
@@ -385,6 +603,13 @@ class DMXShow(threading.Thread):
             las.blit(self._buffers)      # final safety gate lives in here
         for u in self._universes:
             self._link.send(u, bytes(self._buffers[u]))
+
+        # Flight recorder — AFTER finalize, so dimmer_sum is what the wire
+        # actually carried, not what the program asked for.
+        self._record(self._render_mover_name,
+                     str(getattr(frame, "drop_phase", "")) if frame is not None
+                     else "",
+                     self._dimmer_sum(), render_exc)
 
     def _blackout_exit(self, repeats: int = 3, gap_s: float = 0.025) -> None:
         """Blackout on exit so fixtures don't hold their last frame. The
@@ -411,7 +636,7 @@ class DMXShow(threading.Thread):
         period = 1.0 / max(1, cfg.DMX_FPS)
         next_t = time.perf_counter()
         try:
-            while not self._stop.is_set():
+            while not self._stopped.is_set():
                 now = time.perf_counter()
                 if now < next_t:
                     time.sleep(max(0.0, next_t - now))
@@ -419,10 +644,27 @@ class DMXShow(threading.Thread):
                 if time.perf_counter() - next_t > period * 4:
                     next_t = time.perf_counter() + period
 
-                state = self.shared.snapshot()
-                frame = (self.director.snapshot()
-                         if self.director is not None else None)
+                # The snapshots are inside the guard too: `shared` and
+                # `director` are other threads' objects, and a raise from
+                # either used to end the show exactly as a bad frame did.
+                try:
+                    state = self.shared.snapshot()
+                    frame = (self.director.snapshot()
+                             if self.director is not None else None)
+                except Exception as e:  # noqa: BLE001
+                    self._frame_fault(e)
+                    self.frames += 1
+                    self.last_frame_t = time.perf_counter()
+                    continue
                 self._frame(state, frame, time.perf_counter())
+        except BaseException:
+            # Belt and braces. _frame() already contains everything it can,
+            # so reaching here means the loop scaffolding itself failed;
+            # dump the flight recorder before the rig goes dark so the next
+            # occurrence is diagnosable from the logs alone.
+            log.exception("DMXShow run loop died - the rig will go dark")
+            self.dump_flight()
+            raise
         finally:
             # try/finally, not a trailing block: an exception escaping the loop
             # must still blank the rig rather than leave it lit forever.

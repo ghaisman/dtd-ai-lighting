@@ -1441,6 +1441,14 @@ class EffectRunner(threading.Thread):
         # Runtime-toggleable from the dashboard (disable → park it dark).
         self._triangle = triangle
         self._triangle_enabled = triangle is not None
+        # Operator dim for the triangle ALONE (dashboard slider beside the TRI
+        # chip). Runtime-only, deliberately not persisted — see
+        # cfg.TRIANGLE_DIM_DEFAULT. It is applied by multiplying the grand
+        # master on the triangle's OWN controller (_apply_output_gain), so it
+        # rides the one gate every triangle pixel already passes through and
+        # touches no other surface.
+        self._triangle_dim = self._clamp_dim(
+            getattr(cfg, "TRIANGLE_DIM_DEFAULT", 1.0), 1.0)
         self._stop = threading.Event()
         self._current_name: Optional[str] = None
         self._current: Optional[object] = None
@@ -1529,6 +1537,65 @@ class EffectRunner(threading.Thread):
     def triangle_enabled(self) -> bool:
         """True if the triangle is configured AND currently being driven."""
         return self._triangle is not None and self._triangle_enabled
+
+    @staticmethod
+    def _clamp_dim(v, fallback: float) -> float:
+        """A 0..1 dim, or `fallback` if the value is not a usable number.
+
+        Fails LOUD-safe for the same reason set_output_gain does: a surface
+        that went silent because someone sent it "0.8 " is indistinguishable
+        from a crashed renderer, so a bad command is a no-op, never a dim.
+        """
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            log.warning("Bad triangle dim %r - holding %.2f", v, fallback)
+            return fallback
+        if f != f:                       # NaN
+            log.warning("Bad triangle dim %r - holding %.2f", v, fallback)
+            return fallback
+        return 0.0 if f < 0.0 else 1.0 if f > 1.0 else f
+
+    def triangle_dim(self) -> float:
+        """The operator's triangle dim, 0..1 (1.0 = no attenuation)."""
+        return self._triangle_dim
+
+    def set_triangle_dim(self, v) -> Optional[float]:
+        """Set the operator dim for the booth triangle. Returns the clamped
+        value, or None if no triangle is configured (same contract as
+        set_triangle_enabled, which the API already reads that way).
+
+        This is NOT the grand master: it multiplies it, on the triangle's
+        controller only, so panic and the room master keep their full authority
+        over this surface and the ceiling/movers/lasers never see the dim.
+        """
+        if self._triangle is None:
+            return None
+        dim = self._clamp_dim(v, self._triangle_dim)
+        with self._lock:
+            self._triangle_dim = dim
+        # Same cadence and level as the Director's grand master (both faders
+        # throttle to ~10 msg/s), so the two levels read as one story in a log.
+        log.info("Booth triangle dim -> %.2f", dim)
+        return dim
+
+    def _apply_output_gain(self, master: float, blackout: bool) -> None:
+        """Publish this frame's grand master + panic latch to both LED devices.
+
+        The ceiling gets the room's master unchanged. The triangle gets it
+        multiplied by the operator's dim — one surface quieter, same master,
+        same panic. Applying it here (rather than inside TriangleRenderer)
+        keeps it on the single gate every triangle pixel already passes
+        through, so no future renderer path can forget it.
+        """
+        self.wled.set_output_gain(master, blackout)
+        if self._triangle is None:
+            return
+        try:
+            self._triangle.wled.set_output_gain(master * self._triangle_dim,
+                                                blackout)
+        except AttributeError:
+            pass
 
     def set_triangle_enabled(self, on: bool) -> Optional[bool]:
         """Enable/disable the booth triangle at runtime. Returns the new state,
@@ -1649,12 +1716,7 @@ class EffectRunner(threading.Thread):
                      if self.director is not None else None)
             master = float(frame.grand_master) if frame is not None else 1.0
             blackout = bool(frame.blackout) if frame is not None else False
-            self.wled.set_output_gain(master, blackout)
-            if self._triangle is not None:
-                try:
-                    self._triangle.wled.set_output_gain(master, blackout)
-                except AttributeError:
-                    pass
+            self._apply_output_gain(master, blackout)
             # ── Predictive beat scheduling ───────────────────────────────
             # If the next grid beat lands within a lead of our render, flag it
             # NOW — the packet arrives at the ESP32 right as the beat hits,
@@ -2101,12 +2163,19 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "wled_reachable": wled.reachable(),
             "triangle_available": triangle_wled is not None,
             "triangle_on": runner.triangle_enabled(),
+            "triangle_dim": round(float(runner.triangle_dim()), 4),
             "triangle_reachable": triangle_wled.reachable() if triangle_wled else None,
             "bpm": s.bpm,
             "confidence": s.confidence,
             "dmx_enabled": dmx_show is not None,
             "dmx_scenes": dmx_show.scene_list() if dmx_show else [],
             "dmx_scene": dmx_show.current_scene() if dmx_show else None,
+            # Liveness of the DMX thread itself. Without this the dashboard
+            # cannot tell a running show from a frozen rig: an Art-Net node
+            # holds its last frame, so a dead thread looks identical to a
+            # still look until someone walks over and watches the movers.
+            "dmx_health": (dmx_show.status()
+                           if hasattr(dmx_show, "status") else None),
             "show": show_full(),
         }
 
@@ -2232,6 +2301,23 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         result = runner.set_triangle_enabled(on)
         return {"ok": result is not None, "triangle_on": runner.triangle_enabled()}
 
+    @app.post("/show/triangle_dim/{v}")
+    async def set_triangle_dim(v: str):
+        """Operator dim for the booth triangle, 0..1. Lives in the /show/
+        namespace because it is an operator LEVEL like /show/master — but it
+        is answered by the EffectRunner, not the Director: the triangle is
+        driven with or without a show layer, so this must work with or without
+        one too (no no_director() guard, on purpose)."""
+        try:
+            level = float(v)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": f"bad triangle dim {v!r}",
+                    "triangle_dim": runner.triangle_dim()}
+        result = runner.set_triangle_dim(level)
+        return {"ok": result is not None,
+                "error": "" if result is not None else "no triangle configured",
+                "triangle_dim": runner.triangle_dim()}
+
     @app.websocket("/ws")
     async def ws_stream(ws: WebSocket):
         await ws.accept()
@@ -2294,6 +2380,9 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                                            if triangle_wled else None),
                     "triangle_available": triangle_wled is not None,
                     "triangle_on": runner.triangle_enabled(),
+                    # Operator dim for the triangle alone (not the master).
+                    # A scalar, so it rides the 30 Hz payload like the rest.
+                    "triangle_dim": round(float(runner.triangle_dim()), 4),
                     # Live show state (null when no Director is running). The
                     # static cue/program/palette/look lists come from /status.
                     "show": show_state(),
@@ -2348,6 +2437,11 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                             capture.set_source(str(data.get("source", "")))
                         elif mtype == "set_triangle":
                             runner.set_triangle_enabled(bool(data.get("enabled", True)))
+                        elif mtype == "set_triangle_dim":
+                            # Fire-and-forget like every other WS command; the
+                            # clamped value comes back in the next status frame
+                            # (33 ms), which is what the fader reconciles to.
+                            runner.set_triangle_dim(data.get("v", 1.0))
                     except (json.JSONDecodeError, AttributeError):
                         pass
                 except asyncio.TimeoutError:
@@ -2362,6 +2456,174 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                 pass
 
     return app
+
+
+# ──────────────────────────────────────────────────────────────────────
+# DMX supervision
+# ──────────────────────────────────────────────────────────────────────
+class DMXSupervisor(threading.Thread):
+    """Owns the DMXShow thread, watches it, and restarts it when it dies.
+
+    Why this exists: Art-Net nodes hold whatever frame they last received. So
+    when the DMX thread stopped, the rig did not go dark and nothing crashed —
+    the movers simply FROZE mid-show, holding their last pose, while the
+    process stayed up and /status happily reported a running scene. There was
+    no signal anywhere that the show had stopped being driven. That is the bug
+    the operator saw on the rig as "the movers get stuck".
+
+    Everything the dashboard used to call on DMXShow is proxied here, so the
+    app holds the SUPERVISOR rather than a particular thread object: a restart
+    swaps the thread underneath without the API layer holding a stale
+    reference to a corpse.
+
+    Two failure shapes, deliberately handled differently:
+      * DEAD — the thread object has exited. Safe to rebuild immediately
+        (rate-limited), because nothing is writing Art-Net any more.
+      * STALLED — alive but not shipping frames. We ask it to stop and wait
+        for it to actually exit before rebuilding. A wedged thread that never
+        honours stop() is left alone and reported DEAD instead: two threads
+        writing the same universes would fight over every fixture, which is a
+        worse rig than a frozen one.
+    """
+
+    def __init__(self, shared, director=None) -> None:
+        super().__init__(daemon=True, name="DMXSupervisor")
+        self._shared = shared
+        self._director = director
+        self._stopping = threading.Event()
+        self._lock = threading.RLock()
+        self._show = None
+        self._scene = getattr(cfg, "DMX_DEFAULT_SCENE", "ambient_wash")
+        self.restarts = 0
+        self.last_restart_t = 0.0        # time.monotonic of the last restart
+        self.last_death_t = 0.0          # wall clock, for the dashboard
+        self.last_reason = ""
+        self._build()                    # raises -> caller runs without DMX
+
+    # ── Lifecycle ─────────────────────────────────────────────────────
+    def _build(self) -> None:
+        from dmx.show import DMXShow
+        show = DMXShow(self._shared, self._director)
+        # Carry the operator's current scene across a restart — coming back
+        # on the startup default would silently undo their last choice.
+        try:
+            show.set_scene(self._scene)
+        except Exception:  # noqa: BLE001
+            pass
+        show.start()
+        with self._lock:
+            self._show = show
+
+    def stop(self) -> None:
+        self._stopping.set()
+        show = self._show
+        if show is not None:
+            show.stop()
+
+    # ── Watchdog ──────────────────────────────────────────────────────
+    def run(self) -> None:
+        poll = float(getattr(cfg, "DMX_WATCHDOG_POLL_S", 1.0))
+        while not self._stopping.wait(poll):
+            try:
+                self._check()
+            except Exception:  # noqa: BLE001
+                log.exception("DMX watchdog check failed")
+
+    def _check(self) -> None:
+        show = self._show
+        if show is None:
+            self._maybe_restart("never built")
+            return
+        h = show.health()
+        if h.get("stopping"):
+            return                        # deliberate shutdown, not a fault
+        if h.get("alive") and not h.get("stalled"):
+            return
+        reason = "thread DEAD" if not h.get("alive") else (
+            "STALLED (no frame for %.1fs)" % h.get("frame_age_s", -1.0))
+        log.error("=" * 60)
+        log.error("DMX SHOW %s - the movers are frozen on their last frame.",
+                  reason)
+        log.error("  frames=%s faults=%s last_fault=%s",
+                  h.get("frames"), h.get("faults"), h.get("last_fault"))
+        log.error("=" * 60)
+        self.last_death_t = time.time()
+        self.last_reason = reason
+        show.dump_flight()                # so the NEXT one is diagnosable
+
+        if h.get("alive"):
+            # Stalled: ask it to leave, and only rebuild once it really has.
+            show.stop()
+            for _ in range(20):
+                if not show.is_alive():
+                    break
+                time.sleep(0.1)
+            if show.is_alive():
+                log.error("DMX thread ignored stop() - NOT starting a second "
+                          "writer; the rig stays frozen until restart.")
+                return
+        self._maybe_restart(reason)
+
+    def _maybe_restart(self, reason: str) -> None:
+        gap = float(getattr(cfg, "DMX_RESTART_MIN_INTERVAL_S", 60.0))
+        now = time.monotonic()
+        if self.last_restart_t and (now - self.last_restart_t) < gap:
+            return                        # rate limited: no restart storms
+        try:
+            self._build()
+        except Exception as e:  # noqa: BLE001
+            log.error("DMX auto-restart FAILED (%s)", e)
+            return
+        self.last_restart_t = now
+        self.restarts += 1
+        log.error("DMX show auto-restarted after %s (restart #%d)",
+                  reason, self.restarts)
+
+    # ── Health, for /status and the dashboard chip ────────────────────
+    def status(self) -> dict:
+        show = self._show
+        h = show.health() if show is not None else {}
+        alive = bool(h.get("alive"))
+        stalled = bool(h.get("stalled"))
+        return {
+            "ok": alive and not stalled,
+            "alive": alive,
+            "stalled": stalled,
+            "frames": h.get("frames", 0),
+            "faults": h.get("faults", 0),
+            "frame_age_s": round(float(h.get("frame_age_s", -1.0)), 3),
+            "restarts": self.restarts,
+            "last_fault": h.get("last_fault"),
+            "last_death_t": self.last_death_t or None,
+            "last_reason": self.last_reason or None,
+        }
+
+    # ── DMXShow facade (what the API layer calls) ─────────────────────
+    def set_scene(self, name: str) -> bool:
+        show = self._show
+        ok = bool(show.set_scene(name)) if show is not None else False
+        if ok:
+            self._scene = name            # remembered across a restart
+        return ok
+
+    def current_scene(self):
+        show = self._show
+        return show.current_scene() if show is not None else None
+
+    def scene_list(self):
+        show = self._show
+        if show is not None:
+            return show.scene_list()
+        from dmx.scenes import SCENE_ORDER
+        return SCENE_ORDER
+
+    def current_mover(self):
+        show = self._show
+        return show.current_mover() if show is not None else None
+
+    def current_cue(self):
+        show = self._show
+        return show.current_cue() if show is not None else None
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -2443,11 +2705,13 @@ def main() -> int:
     runner.start()
 
     # ── DMX / Art-Net moving-head + laser show (optional) ────────────
+    # The app holds the SUPERVISOR, not the DMXShow thread: it proxies the
+    # whole scene API and swaps the thread underneath on a restart, so nothing
+    # up here can end up holding a reference to a thread that has died.
     dmx_show = None
     if getattr(cfg, "DMX_ENABLED", False):
         try:
-            from dmx.show import DMXShow
-            dmx_show = DMXShow(shared, director)
+            dmx_show = DMXSupervisor(shared, director)
             dmx_show.start()
         except Exception as e:
             log.error("DMX show failed to start (%s) — continuing without it.", e)

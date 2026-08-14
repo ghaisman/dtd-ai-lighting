@@ -1,0 +1,12 @@
+# songs_levity.txt — Levity for the SongBrain library (user request 2026-08-13;
+# Levity was a named reference artist with zero tracks on disk — R4 flagged it).
+# Lines that fail to resolve are logged and harmless; report what lands.
+
+Levity - Postman
+Levity - Rising Tides
+Levity - Drum Talk
+Levity - Flip It
+Levity - Movement
+Levity - Bad Bih
+Levity - Sunny
+Levity - Wind Up
