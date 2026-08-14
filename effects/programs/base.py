@@ -130,6 +130,30 @@ LED_BEAT_LEAD_S = float(getattr(cfg, "LED_BEAT_LEAD_S",
                                 getattr(cfg, "TRANSPORT_LATENCY_S", 0.030)))
 
 
+# ── v4 drop arcs (CHOREOGRAPHY 8.3, RC rec 2) ─────────────────────────
+# The Director publishes `drop_arc` as an arc id. The five arcs are lettered
+# A..E in the contract; the Director side may publish letters or names, so
+# both spellings normalise here. Unknown ids normalise to '' — an arc this
+# package has never heard of renders the arc-less sustain, never raises.
+_ARC_ALIASES = {
+    "a": "A", "chase": "A",
+    "b": "B", "strobe": "B",
+    "c": "C", "canopy": "C", "depth": "C", "canopy_depth": "C",
+    "canopy/depth": "C",
+    "d": "D", "wub": "D",
+    "e": "E", "soft": "E",
+}
+
+
+def arc_id(raw) -> str:
+    """Canonical arc letter ('A'..'E') for a published drop_arc id, '' when
+    there is no arc (the v2/v3 identity path) or the id is unknown."""
+    s = str(raw or "").strip().lower()
+    if not s:
+        return ""
+    return _ARC_ALIASES.get(s, "")
+
+
 # ── Genre profile table (R6 recommendation 8) ─────────────────────────
 # One row of knobs per SongBrain profile family. `frame.profile` arrives from
 # the vibe classifier ('default' until SongBrain locks); vibe names that are
@@ -331,6 +355,16 @@ class _Frame:
     drop_ceremony: int = 0         # 0..3 ceremony level from the show plan
     strobe_left: float = -1.0      # Director-published strobe seconds left
                                    #   (-1 = unmetered; <= 0 = soft stop)
+    # v4 drop-arc block clock (CHOREOGRAPHY 8.3). Frozen defaults: with these
+    # values every branch below stays cold and the render is byte-identical
+    # to v3 — the drop_arc=='' identity the sim enforces.
+    drop_bar: float = -1.0         # bars since the slam (-1 = no drop arc)
+    drop_section_bars: float = -1.0  # known section length (-1 = open-ended)
+    drop_block: int = -1           # 8-bar cell index, 0-based
+    drop_fill: float = 0.0         # 0->1 through the LAST bar of each block
+    drop_arc: str = ""             # arc id ('' = no arc = today's sustain)
+    drop_escalation: int = 0       # per-showplan escalation 0..2
+    wub: float = 0.0               # 40-120 Hz follower (the D arc's driver)
 
 
 def _beat_s(f: _Frame) -> float:
@@ -391,6 +425,9 @@ class LedProgram:
         self._sb_spent = False
         self._sb_bar = 0
         self._sb_gate_bar = -10
+        # RD R4 fill parity: phrase-turnaround blip state (adopt-on-first).
+        self._fillp_seen = -1
+        self._fillp_t = -1e9
         # Fallback clocks, used only when no ShowFrame is attached.
         self._fb_pulse_t = 0.0
         self._fb_pulse_n = 0
@@ -437,6 +474,13 @@ class LedProgram:
             strobe_left=float(g(show, "strobe_budget_left", -1.0)
                               if g(show, "strobe_budget_left", None) is not None
                               else -1.0),
+            drop_bar=float(g(show, "drop_bar", -1.0)),
+            drop_section_bars=float(g(show, "drop_section_bars", -1.0)),
+            drop_block=int(g(show, "drop_block", -1)),
+            drop_fill=_clip01(float(g(show, "drop_fill", 0.0))),
+            drop_arc=str(g(show, "drop_arc", "") or ""),
+            drop_escalation=int(g(show, "drop_escalation", 0) or 0),
+            wub=_clip01(float(g(show, "wub", 0.0) or 0.0)),
         )
 
     def _fallback(self, ctx) -> _Frame:
@@ -629,6 +673,38 @@ class LedProgram:
         p = (self._ph.get(key, 0.0) + _dt(ctx) / max(1e-3, period_s)) % 1.0
         self._ph[key] = p
         return p
+
+    # ── RD R4 fill parity: the phrase-turnaround blip ─────────────────
+    def _fill_blip(self, ctx, f: _Frame, buf: np.ndarray,
+                   amp: float = 1.0) -> np.ndarray:
+        """On every phrase turnaround, a one-beat ACCENT runner blips
+        booth -> back over whatever the program painted — the ceiling's echo
+        of phrase_fan's white runner (accent, not white: white stays reserved
+        for the drop hit and the final-bar blinks). Composited by SELECT so
+        the frame stays inside the palette hull; amplitude rides `loud` so an
+        idle room barely notices it. Adopt-on-first: entering a program never
+        fakes a turnaround. Steady programs call this at the end of render();
+        charge and shockwave do NOT (the build and the drop own their own
+        fill grammar), and afterglow_embers gates it on a spent drop_env
+        (CHOREOGRAPHY 7.7: no new gestures during a drop tail)."""
+        now = _now(ctx)
+        pc = int(f.phrase_count)
+        if self._fillp_seen < 0:
+            self._fillp_seen = pc
+        elif pc != self._fillp_seen:
+            self._fillp_seen = pc
+            self._fillp_t = now
+        beat_s = _beat_s(f)
+        blip_age = now - self._fillp_t
+        if not 0.0 <= blip_age < beat_s:
+            return buf
+        d = np.asarray(ctx.depth, dtype=np.float32)
+        pos = blip_age / beat_s            # booth -> back in exactly one beat
+        w = (np.exp(-0.5 * ((d - pos) / 0.16) ** 2)
+             * (1.0 - 0.5 * pos)).astype(np.float32)
+        a = _clip01(amp) * (0.35 + 0.65 * f.loud)
+        rgb = (ctx.accent[None, :] * (0.9 * a * w)[:, None])[:, None, :]
+        return self._brighter(buf, rgb)
 
     # ── Pixel helpers ─────────────────────────────────────────────────
     def _zeros(self, ctx) -> np.ndarray:

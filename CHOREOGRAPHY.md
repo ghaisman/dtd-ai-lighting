@@ -346,3 +346,124 @@ nervous.
   the real slam, whether the gasp happened and lasted a beat, whether look
   changes land on section boundaries, whether the colour stayed in the plan's
   family, and whether the strobe stayed inside its budget.
+
+## 8. v4 — THE WOW PROGRAM (motion license, drop arcs, variety, heroes)
+
+Authored from the v4 research annexes (docs/research/RA-promovers, RB-laser,
+RC-droparch, RD-variety — all normative; cite them before deviating). The user
+verdict driving v4: "looks good, no wow factor; static between drops; drop dies
+after seconds; wants fast sweeps, mover strobes on drops, multiple drop
+sequences, a down-tilt zone, busking."
+
+### 8.1 Three-tier motion license (amends §1's lit-motion rule)
+
+| Tier | Lit ceiling | Granted when | Extra requirement |
+|---|---|---|---|
+| groove | 0.5 arc/s | always (today's rule) | — |
+| peak | 0.9 arc/s | look ∈ {peak, impact} or fill bars | travel ≥ 0.3 arc AND line-coherent* |
+| impact | 1.15 arc/s (82% of slew — the clamp must NEVER touch authored motion) | drop blocks, licensed sweeps | same |
+
+*Line-coherent = shared motion vector or a phased wave with per-head offsets
+≤150 ms and period detune ≤15%. Fast INCOHERENT motion remains the banned
+amateur signature. Dark-move rule unchanged for everything failing coherence.
+Sim group 8 gains: licensed frames are also never slew-clipped, and share a
+motion family.
+
+RC's claim that fast lit sweeps are impossible is ARITHMETICALLY WRONG (1.0–1.15
+arc/s < 1.4 budget); both mechanisms ship: true lit rakes (RA rank 2) AND
+dimmer-runner sweeps / dark-snap volleys (RC's zero-slew alternatives).
+
+### 8.2 The move catalog (RA ranks 1–22 — build order: 1,4,5,6,8,20 → license
+tier + 2,7,9 → Drop Kit → down-tilt → pods; rank 18 gated on MID calibration)
+
+Implement as program blocks/gestures, exactly per the annex recipes: strobe-chase
+deck (6 patterns), unison/waved beam rake, fly-out/fly-in around gasps,
+teleport popcorn, prism rake, fast+lazy ballyhoo, tilt ripple, crowd dip
+(down-tilt), X-morph, beam ladder, pod work, searchlights, unison nod, canopy
+breathe, ping-pong sweep, rotor (floor), sequential peel, phrase-end blink
+fills, gobo morph, beam stab. Wheel changes only in dark frames (unchanged).
+
+### 8.3 Drop arcs (RC — the "drop dies" fix; corpus: median drop = 16 bars,
+p90 = 32, current visual = 11.1 s ≈ 5.7 bars)
+
+- New ShowFrame fields (frozen defaults): `drop_bar:-1, drop_section_bars:-1,
+  drop_block:-1, drop_fill:0, drop_arc:'', drop_escalation:0`.
+- Block clock inside burst+sustain: IMPACT (bar 0, byte-identical hit/burst) →
+  RIDE (bars 1–7/block) → FILL (last bar: double-time acknowledgment, may spend
+  strobe budget) → SWITCH (one-bar arrival: dark snap to new pose family +
+  rotated reveal + accent step + laser statement change) → RESOLVE (tail).
+  Boundaries from beat grid when trusted, 8×-bar wall timer otherwise (switches
+  soften to lit glides when untrusted).
+- FIVE ARCS: A CHASE (rakes + dimmer-runners + volleys), B STROBE (frozen wall,
+  chase deck rotates per block, strobe_wall licensed in fills), C CANOPY/DEPTH
+  (canopy X alternates, apron washes on fills — gated on calibration),
+  D WUB (dubstep grind + wub-following), E SOFT (house bloom, zero strobe, lit
+  glides). Vibe defaults per annex; plan may override per drop.
+- ESCALATION per showplan: never same arc twice consecutively; drop 1 withholds
+  (no floor strobe/strobe_wall) so drop 2 exceeds it; last drop gets the
+  "everything" final cell; escalation raises chase density/sweep tier/floor
+  participation within budgets.
+- AUTO-EXTEND: locked = artifact section end (exists); big_room GAINS
+  sustain_level 0.7 (data contradicts its v2 shape); unlocked = loudness-HOLD
+  (sustain while loud ≥ 0.45, grace 1.5 s, collapse rule unchanged, cap 48
+  bars) + heuristic promotion: non-sustain profiles re-enter sustain at 0.6 if
+  loud ≥ 0.55 when the tail would end.
+- BIG DROP (manual): dashboard button + APC pad + POST /show/bigdrop. During
+  sustain/tail: +16 bars, escalation+1, immediate SWITCH. Outside: full drop
+  path, arc = next in cycle, open-ended under loudness-hold. Debounce 2 s.
+  Never buys refused strobe; never arms a gasp.
+- SECOND WIND: next planned drop within 32 bars ⇒ afterglow hands to PEAK
+  (floor +0.1, palette held), never sinks to groove. Trench may begin FROM
+  sustain (the strip-down is the exit ramp).
+- RE-SLAM: high-confidence slam ≥8 bars into sustain re-enters IMPACT with
+  escalation+1; SongLock song-switch mid-sustain = SWITCH arrival, not tail.
+
+### 8.4 Steady-state variety (RD — measured targets are gates, not vibes)
+
+R1 sustain ride ≥90% any-head-moving (from 8.6%) + budget spend ≥70%;
+R2 seam discipline: peak enter ≥0.70/exit ≤0.58 hysteresis, min program run
+1 phrase, median run ≥15 s, plan re-fires during drop_env>0.3 become 1-bar
+re-hit accents; R3 texture layer (±0.05 arc pan drift @20–40 s + tilt breathe)
+on every dead-air program ⇒ ≥95% any-head-moving while lit; R4 per-8-bar fills
+everywhere + Director moment fallback (fired ≥ planned); R5 WIRE THE CASTING
+(_SongModel reads cast/opening_look; rings ∩ cast; adjacent songs share ≤1
+groove program); R6 decouple rings (mover 2 / led 3 / laser 5 phrases; peak
+laser gets a 2-cue ring); R7 energy-adaptive floors (dim floor 0.22+0.35·loud,
+motion_scale ≥0.7 in peak); R8 breakdown presence (floor breath amplitude up,
+ember flare per bar, booth stays dark).
+
+### 8.5 Laser moments (RB — 11 moments M1–M11, 3 heroes, coordination law)
+
+Implement per annex recipes as cues/branches: SHEET LIFT (ceremony ≥2 builds),
+BEAM WHIP (the room's only sub-second position gesture — lasers own it),
+SCISSOR PHRASE (hero, 1-per-4 peak phrases; §4's rotation ban amended:
+continuous ≤0.15 licensed for designated hero phrases only), TRIPLE POP,
+CONE BLOOM (dubstep sustain voice), WRITE-ON arrivals, CROSS SLAM (drop
+variant), CONVERGE/DIVERGE sky sweep (groove motion floor), BEAM STAIRS
+(fills only), DUELING PILLARS (≤1/night), YFLIP jump cut. COORDINATION LAW:
+lasers support by default (≤30% duty); lead in exactly 4 places (3 heroes +
+dubstep sustain); ONE FAST VOICE at any instant (whips require movers held;
+mover snaps forbid simultaneous laser statement changes; sole pile-on = drop
+burst bar 1); speed assignment by physics (<2 s = lasers, >2 s = movers);
+EXTENT RULE: size ceiling as f(|rotate_angle−horizontal|) enforced structurally
+(a rotated large pattern must never dip below the Y floor) — bench list in the
+annex feeds LASER_PATTERN_TAGS.
+
+### 8.6 Down-tilt APRON zone (user-requested; SHIPS FEATURE-FLAGGED OFF)
+
+Pan-dependent tilt floor `tilt_floor(pan)` + APRON pose (front line washes the
+floor strip before the booth). Structural in finalize(): in-zone dimmer ≤0.4,
+strobe=0, prism off, dwell ≤2 bars auto-lift. NEW config MH_APRON_* recorded by
+a dmx_calibrate `tdown` flow — the user calibrates TOMORROW; until the real
+values land, APRON is unavailable and arc tables skip it. Lasers are NEVER
+part of down-tilt grammar. Crowd dip priced ≤3/night.
+
+### 8.7 Regression additions
+
+Sim: drop-arc group (switch-ups on 8-bar boundaries ±½ frame at 124+174 BPM,
+fills exactly the last bar, CHASE lit frames never clipped, whole-arc strobe
+seconds ≤ budget, drop_arc=='' byte-identical to today, RESOLVE always fires
+under lock-loss at every block boundary, re-slam cases); one-fast-voice
+invariant; extent rule across cues×phases; license-tier coherence checks.
+eval_show: sustain coverage ≥0.9 locked / ≥0.6 unlocked; switch-up count =
+floor(bars/8)−1; every RD target above as a scored column.

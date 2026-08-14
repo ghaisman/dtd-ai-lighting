@@ -66,6 +66,51 @@ def _clip8(v) -> int:
     return 0 if v < 0 else 255 if v > 255 else int(v)
 
 
+# ── APRON down-tilt zone (CHOREOGRAPHY.md 8.6; annex RC rec 8) ────────
+# The one place a booth beam may aim below the crowd-safe band: the strip
+# of floor directly in front of the booth. Geometry lives in config as RAW
+# mechanical fractions recorded by dmx_calibrate's 'tdown' flow; the caps
+# are enforced here, in finalize(), because eye safety is a fact about the
+# fixture and not a rule a cue can be trusted to remember (same doctrine
+# as the laser Y band and the MID CH10/CH11 pins). Until real values are
+# recorded the zone does not exist and nothing below ever engages.
+
+def apron_zone():
+    """(pan_lo, pan_hi, tilt_lo, tilt_hi) in raw fractions, or None while
+    uncalibrated / nonsensical. A degenerate or partial recording means NO
+    zone — the safe reading of 'we are not sure where the strip is'."""
+    lo_p = float(_cfg("MH_APRON_PAN_LO", -1.0))
+    hi_p = float(_cfg("MH_APRON_PAN_HI", -1.0))
+    lo_t = float(_cfg("MH_APRON_TILT_LO", -1.0))
+    hi_t = float(_cfg("MH_APRON_TILT_HI", -1.0))
+    if min(lo_p, hi_p, lo_t, hi_t) < 0.0 or hi_p <= lo_p or hi_t <= lo_t:
+        return None
+    return (lo_p, hi_p, lo_t, hi_t)
+
+
+def apron_available() -> bool:
+    """True only when the feature flag is ON and the zone is calibrated —
+    the flag alone can never buy an uncalibrated aim."""
+    return bool(_cfg("MH_APRON_AVAILABLE", False)) and apron_zone() is not None
+
+
+def tilt_floor(pan: float) -> tuple:
+    """Allowed tilt band (lo, hi raw fractions) at this raw pan — the
+    pan-dependent tilt floor of CHOREOGRAPHY 8.6. Outside the apron pan
+    band (or with APRON unavailable) the band is the calibrated tilt
+    window; inside it, the window is EXTENDED to include the calibrated
+    down-tilt zone. The zone is only safe over the booth-front strip,
+    never at the arc edges — which is exactly what keying the band on pan
+    encodes."""
+    lo = min(float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX))
+    hi = max(float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX))
+    z = apron_zone()
+    if z is not None and apron_available() and z[0] <= pan <= z[1]:
+        lo = min(lo, z[2])
+        hi = max(hi, z[3])
+    return (lo, hi)
+
+
 def _toward(cur: int, target: int, max_delta: float) -> int:
     """Step cur toward target by at most max_delta raw units, never past it.
     Rounds INWARD (floor going up, ceil going down) so the clamp is never
@@ -101,6 +146,10 @@ class MovingHead:
     # crawling out of 0.
     _last_pan: int | None = field(default=None, repr=False)
     _last_tilt: int | None = field(default=None, repr=False)
+    # APRON dwell meter (seconds the WIRE has sat inside the down-tilt
+    # zone). Fixture state, not scene state: the 2-bar auto-lift must
+    # survive program switches, so it lives beside the slew memory.
+    _apron_dwell: float = field(default=0.0, repr=False)
 
     # ── Channel indices (0-based within this fixture) ─────────────────
     PAN, PAN_FINE, TILT, TILT_FINE = 0, 1, 2, 3
@@ -236,6 +285,13 @@ class MovingHead:
                            budget * self._arc_raw(cfg.MH_TILT_MIN, cfg.MH_TILT_MAX))
             self._write16_raw(pan_ch, pan)
             self._write16_raw(tilt_ch, tilt)
+        # APRON structural clamp (CHOREOGRAPHY 8.6) — after the slew clamp
+        # so it judges what the wire will actually carry, before the slew
+        # memory so a lift is what we remember having sent. The motion
+        # LICENSE (8.1) needs no plumbing here on purpose: its impact tier
+        # is capped at 1.15 arc/s, 82% of MH_MAX_SLEW_PER_S, so licensed
+        # authored motion passes the clamp above untouched by design.
+        tilt = self._apron_enforce(dt, tilt_ch, pan, tilt)
         self._last_pan, self._last_tilt = pan, tilt
         self.snap = False
 
@@ -244,6 +300,46 @@ class MovingHead:
             self.ch[self.STROBE] = 0
         else:
             self.ch[self.DIMMER] = int(self.ch[self.DIMMER] * _clip01(master))
+
+    def _apron_enforce(self, dt: float, tilt_ch: int,
+                       pan: int, tilt: int) -> int:
+        """The down-tilt zone's structural caps (CHOREOGRAPHY 8.6).
+
+        With no calibrated zone this is a no-op. Inside the zone: while the
+        feature is unavailable, or once the dwell budget (~2 bars) is spent,
+        the tilt is LIFTED to the nearest band edge — no in-zone frame ever
+        reaches the wire; while available and within dwell, the in-zone caps
+        bind: dimmer <= MH_APRON_DIM_MAX, strobe 0, prism off. The dwell
+        meter decays while the command is out of zone, so re-entry needs
+        roughly the same clear time it spent dipped (no flicker-dipping)."""
+        z = apron_zone()
+        if z is None:
+            return tilt
+        dt = max(0.0, min(0.25, float(dt)))
+        pf, tf = pan / 65535.0, tilt / 65535.0
+        if not (z[0] <= pf <= z[1] and z[2] <= tf <= z[3]):
+            self._apron_dwell = max(0.0, self._apron_dwell - dt)
+            return tilt
+        dwell_max = max(0.1, float(_cfg("MH_APRON_DWELL_S", 3.9)))
+        if not apron_available() or self._apron_dwell >= dwell_max:
+            lo_edge = int(z[2] * 65535.0) - 1
+            hi_edge = int(z[3] * 65535.0) + 1
+            if lo_edge < 0:
+                tilt = min(65535, hi_edge)
+            elif hi_edge > 65535:
+                tilt = lo_edge
+            else:
+                tilt = lo_edge if (tilt - lo_edge) <= (hi_edge - tilt) \
+                    else hi_edge
+            self._write16_raw(tilt_ch, tilt)
+            return tilt
+        self._apron_dwell += dt
+        cap = int(_clip01(float(_cfg("MH_APRON_DIM_MAX", 0.4))) * 255)
+        if self.ch[self.DIMMER] > cap:
+            self.ch[self.DIMMER] = cap
+        self.ch[self.STROBE] = 0
+        self.ch[self.PRISM] = 0
+        return tilt
 
     # ── Output ────────────────────────────────────────────────────────
     def blit(self, buffers: dict) -> None:

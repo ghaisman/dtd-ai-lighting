@@ -2,13 +2,43 @@
 effects.programs.peaks — the loud end: the build's hammer-cock (charge) and
 the peak-section wall (strobe_wall). The only two programs licensed to
 strobe, both through the base class's one wall-clock _gate().
+
+v4 (CHOREOGRAPHY 8.3 arc B, RC rec 2B): strobe_wall stays out of every auto
+ring (deviation 23 — strobe scarcity is the house grammar), but the STROBE
+drop arc may now license it during FILL bars only, budget-metered. The wall
+voice itself lives in wall_strobe_fill() so shockwave's B-arc fill and a
+Director-cast strobe_wall render the identical, identically-metered thing.
 """
 from __future__ import annotations
 
 import numpy as np
 
 from .base import (LedProgram, _WHITE, _beat_s, _clip01, _dt, _ease, _mix,
-                   _now, _peak_energy)
+                   _now, _peak_energy, arc_id)
+
+
+def wall_strobe_fill(prog: LedProgram, ctx, f, prof: dict, buf: np.ndarray,
+                     rows: np.ndarray, d: np.ndarray, gate_age: float,
+                     env: float) -> np.ndarray:
+    """The STROBE arc's fill voice: a full-ceiling ACCENT wall chopped by the
+    ONE budgeted wall-clock gate (LedProgram._gate — house 10 Hz ceiling and
+    the Director's strobe_budget_left soft-stop both live there). Odd/even
+    row alternation per flash cycle walks the DEPTH index, so it reads the
+    same whichever wall strip 0 hangs on. gate_age is the drop's own age
+    (now - last_drop_t): deterministic and fps-invariant, the same clock the
+    burst's 8 Hz gate rides."""
+    n = len(d)
+    floor = float(prof["base_floor"])
+    lit = prog._gate(gate_age, float(prof.get("strobe_hz", 8.0)))
+    if not lit:
+        # OFF half-cycle (or budget spent): the coat, never black.
+        return prog._paint(buf, rows, np.full(n, floor, np.float32))
+    cyc = int(gate_age * float(prof.get("strobe_hz", 8.0))) % 2
+    idx = np.rint(d * (n - 1)).astype(np.int32)
+    grp = (idx % 2 == cyc).astype(np.float32)
+    front = _mix(rows, ctx.accent[None, :], (0.9 * grp)[:, None])
+    gain = floor * 2.0 + 0.95 * _clip01(env) * grp
+    return prog._paint(buf, front, gain)
 
 
 class Charge(LedProgram):
@@ -74,7 +104,12 @@ class StrobeWall(LedProgram):
     odd/even row alternation, doubling to eighth-note pulses only above the
     peak-energy threshold (and only when the doubled rate still clears the
     10 Hz house rule). Pulses, never continuous strobe: each hit is an
-    analytic decay envelope, so the wall reads identically at any fps."""
+    analytic decay envelope, so the wall reads identically at any fps.
+
+    v4: the ONE context in which this wall truly STROBES is a STROBE-arc
+    FILL bar (drop_arc B, drop_fill > 0, sustain), through the budgeted
+    gate. Everywhere else — manual cast, berserk word, any other arc or
+    block — it keeps the beat-locked pulses above and nothing more."""
     name, label = "strobe_wall", "Strobe Wall"
 
     _TAU = 0.10                    # pulse decay (seconds)
@@ -86,6 +121,16 @@ class StrobeWall(LedProgram):
         n = int(ctx.n_strips)
         d = np.asarray(ctx.depth, dtype=np.float32)
         buf = self._zeros(ctx)
+
+        # v4 licence (CHOREOGRAPHY 8.3 B): STROBE-arc fills only, metered.
+        if (arc_id(f.drop_arc) == "B" and f.drop_phase == "sustain"
+                and f.drop_fill > 0.0 and f.last_drop_t > 0.0):
+            age = now - f.last_drop_t
+            if age >= 0.0:
+                rows = self._rows_rgb(ctx, d)
+                out = wall_strobe_fill(self, ctx, f, prof, buf, rows, d, age,
+                                       max(0.25, f.drop_env))
+                return self._fill_blip(ctx, f, out)
 
         beat_s = self._step_beat_s(f, prof)
         double = (f.energy >= _peak_energy()
@@ -108,4 +153,6 @@ class StrobeWall(LedProgram):
         rows = self._rows_rgb(ctx, d)
         gain = float(prof["base_floor"]) * 2.0 + 0.95 * env * lit
         rows = _mix(rows, ctx.accent[None, :], (0.85 * env * lit)[:, None])
-        return self._paint(buf, self._sat(rows, prof), gain)
+        out = self._paint(buf, self._sat(rows, prof), gain)
+        # RD R4 fill parity: the wall acknowledges the phrase turnaround too.
+        return self._fill_blip(ctx, f, out)

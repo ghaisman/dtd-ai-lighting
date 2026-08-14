@@ -657,6 +657,55 @@ SUSTAIN_WUB_FLOOR = 0.25        # dimmer floor while the wub follower drives
 MOVER_STROBE_HZ_PER_RATE = 20.0
 
 # ══════════════════════════════════════════════════════════════════════
+# TEAM B — v4 MOVER CATALOG + DROP KIT (CHOREOGRAPHY.md section 8;
+# annexes docs/research/RA-promovers.md, RC-droparch.md, RD-variety.md).
+# Every key here is read through getattr with the same default, so an
+# older config still loads and removing this block degrades the movers
+# to exact v2/v3 behaviour (license tiers collapse to the 0.5 arc/s lit
+# rule, the drop-arc layer stays inert, APRON stays unavailable).
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Three-tier motion license (CHOREOGRAPHY 8.1) ──────────────────────
+# Lit ceilings per tier, arc fractions/sec. groove keeps LIT_RATE_PER_S
+# (0.5, unchanged). The impact tier is deliberately 82% of the 1.4 slew
+# budget so the finalize() clamp NEVER touches authored licensed motion —
+# clipping is the amateur smear v2 was built to kill. These are authored-
+# motion ceilings, not safety caps: MH_MAX_SLEW_PER_S stays the structural
+# limit underneath and must not be lowered toward these.
+MH_LIT_RATE_PEAK = 0.9           # look in {peak, impact} or fill bars
+MH_LIT_RATE_IMPACT = 1.15        # drop blocks / licensed sweeps only
+# Line-coherence bounds (8.1): stagger-type waves (waved rake, peel) keep
+# per-head offsets <= this; period detune (ballyhoo) stays <= 15%.
+MH_COHERENCE_OFFSET_MAX_S = 0.15
+MH_COHERENCE_DETUNE_MAX = 0.15
+
+# ── Drop Kit sustain ride (CHOREOGRAPHY 8.3; RD R1) ───────────────────
+DROP_RIDE_SWEEP_S = 8.0          # odd/even counter-sweep period (6-10 s band)
+DROP_RIDE_STROBE_BARS = 8        # one 1-bar strobe burst per this many bars
+DROP_RIDE_REHIT_BARS = 16        # re-hit canopy snap cadence (reveal rotates)
+
+# ── APRON down-tilt zone (CHOREOGRAPHY 8.6) — SHIPS UNAVAILABLE ───────
+# The strip of floor in front of the booth the front line may wash. All
+# geometry is RAW mechanical fractions (the units dmx_calibrate records,
+# same space as MH_PAN_MIN/MH_TILT_MIN), captured by the calibrator's
+# 'tdown' flow. -1.0 = UNRECORDED: the zone does not exist, programs
+# render no in-zone frames, and the arc tables skip their apron fills.
+# The in-zone caps (dim <= MH_APRON_DIM_MAX, strobe 0, prism off, dwell
+# auto-lift) are STRUCTURAL — enforced in MovingHead.finalize(), never in
+# cues — because a beam at chest height is an eye-safety adjacency (RC).
+# Lasers are NEVER part of the down-tilt grammar; their Y floor stands.
+MH_APRON_AVAILABLE = False       # hard OFF until real tdown values exist
+MH_APRON_PAN_LO = -1.0           # pan band of the safe strip (raw fracs)
+MH_APRON_PAN_HI = -1.0
+MH_APRON_TILT_LO = -1.0          # tilt band of the down-tilt zone (raw fracs)
+MH_APRON_TILT_HI = -1.0
+MH_APRON_TILT = -1.0             # the wash aim itself, recorded on the bench
+MH_APRON_DIM_MAX = 0.4           # structural in-zone dimmer ceiling
+MH_APRON_DWELL_S = 3.9           # ~2 bars at 124 BPM — wall-clock, per the
+                                 # house rule (a fixture knows no bar clock);
+                                 # past this finalize() auto-lifts the beam
+
+# ══════════════════════════════════════════════════════════════════════
 # SongBrain offline (team S2) — see SONGBRAIN.md section 2, docs/research/
 # R2-fingerprint.md and R3-analysis.md
 # ══════════════════════════════════════════════════════════════════════
@@ -942,3 +991,59 @@ NIGHT_ARC_SCHEDULE = (
 # ── Wub follower (analyzer-side, published as AudioState.wub) ─────────
 WUB_FREQ_LO = 40.0
 WUB_FREQ_HI = 120.0
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM C — LASER MOMENTS v4 (CHOREOGRAPHY.md §8.5; docs/research/RB-laser)
+# ══════════════════════════════════════════════════════════════════════
+# Every key below is read through getattr with the same default, so an older
+# config.py degrades the lasers to the v2/v3 cue grammar instead of breaking.
+# The structural ceilings (speed 220, strobe 10 Hz, the Y band clamp) stay
+# hard-coded in dmx/laser.py — nothing here can raise them.
+
+# ── Bench pattern tags (laser_test.py prints a paste block for this) ──
+# Every NEW CH5/CH16 byte is a clone-wheel unknown (RB risks): the values
+# below are labelled GUESSES that make the new cues render *something* safe;
+# the bench session ('circle' / 'drawtest' / 'yfliptest' / 'whiptest' /
+# 'extent' commands, then 'tags') replaces this dict with measured facts.
+LASER_PATTERN_TAGS = {
+    "circle_sel": 0.28,        # CH5 0..1 inside the geo group — the circle /
+                               #   ellipse pattern M5/M10 need. BENCH GUESS.
+    "circle_verified": False,  # flipped by the bench 'circle' command
+    "draw_manual_lo": 2,       # CH16 gradual-draw manual band (manual's claim,
+    "draw_manual_hi": 63,      #   2-63); bench 'drawtest' confirms the edges
+    "draw_verified": False,
+    "yflip_clean": True,       # CH12 flip has no visible intermediate frames
+                               #   (assumed clean; 'yfliptest' verifies)
+    "whip_x_lo": 0.15,         # M2 whip travel; bench 'whiptest' halves this
+    "whip_x_hi": 0.85,         #   to 0.30-0.70 if CH13 stepping is visible
+}
+
+# ── Extent rule table (CHOREOGRAPHY 8.5: size ceiling vs rotation) ────
+# The CH14 clamp constrains the pattern CENTER, not its extents — a large
+# pattern rotated toward vertical dips below center by ~half its projected
+# height. Rows are (dev_hi, half_span): for rotation deviation-from-horizontal
+# dev in 0..1 (0 = flat, 1 = vertical; continuous spin counts as worst-case
+# 1.0), a full-size pattern's half-extent is half_span in units of the
+# calibrated Y band. The structural rule in dmx/laser.py caps CH8 so that
+# y_norm - half_span(dev) * size_norm >= 0 (the band floor) on every frame,
+# setters AND blit. CONSERVATIVE PLACEHOLDER until the bench 'extent' session
+# measures the real spans — config may retune the table, but dmx/laser.py
+# clamps half_span into [0.02, 2.0] so a typo cannot delete the rule.
+LASER_EXTENT_RULE = [
+    (0.15, 0.05),   # near-horizontal: line thickness + wave only
+    (0.35, 0.25),   # shallow diagonals (beat_step's first poses)
+    (0.65, 0.40),   # steep diagonals (pillars at ~45 deg)
+    (1.01, 0.50),   # vertical / any continuous spin: worst case
+]
+LASER_EXTENT_MIN_SIZE = 0.08   # the cap never crushes a lit pattern below
+                               # this (a zero-scan dot concentrates power —
+                               # the "hot beam" RB bans outright)
+
+# ── Coordination law (RB: lasers support by default, lead in 4 places) ─
+LASER_SUPPORT_DUTY_MAX = 0.30  # fast-gesture + hero duty ceiling across the
+                               # night; new gestures are refused above it
+LASER_HERO_PHRASE_EVERY = 4    # scissor hero: 1 phrase in every 4 peak phrases
+LASER_PILLARS_PER_NIGHT = 1    # M10 dueling pillars novelty budget
+LASER_NIGHT_S = 21600.0        # the "night" window for per-night budgets (6 h)
+LASER_SHEET_PER_HOUR = 2       # M1 sheet-descend hero budget (RB: <= 2/hour)
+LASER_SHEET_MIN_CONF = 0.75    # M1 gate: ceremony >= 2 AND conf >= this

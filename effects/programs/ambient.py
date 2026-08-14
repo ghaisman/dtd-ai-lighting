@@ -19,7 +19,11 @@ class Breathe(LedProgram):
     the whole thing riding gently on `loud` so a track fading in already
     stirs the ceiling before any look change lands. This is the room between
     songs: it must read as OFF from across the street and as ALIVE from the
-    dancefloor."""
+    dancefloor.
+
+    v4 (RD R3/R8 texture floor): a slow drifting within-row shimmer under
+    the breath, so the coat never reads frozen — amplitude scales DOWN only
+    (toward black: the hull holds), far under the breath itself."""
     name, label = "breathe", "Breathe"
 
     def render(self, ctx) -> np.ndarray:
@@ -36,7 +40,18 @@ class Breathe(LedProgram):
         floor = float(prof["base_floor"])
         gain = (floor * (0.7 + 0.8 * breath)) * (1.0 + 0.35 * (1.0 - d))
         gain = gain * (0.8 + 0.4 * f.loud)
-        return self._paint(buf, self._sat(rows, prof), gain)
+        out = self._paint(buf, self._sat(rows, prof), gain)
+
+        # Texture floor: three spatial cycles drifting once per 4 s, phase
+        # offset per row — a barely-there liquid grain, never a gesture.
+        x = np.linspace(0.0, 1.0, int(ctx.n_leds), dtype=np.float32)
+        sh = self._phase_s(ctx, "shimmer", 4.0)
+        shim = (1.0 - 0.35 * (0.5 + 0.5 * np.sin(
+            2.0 * np.pi * (x[None, :] * 3.0 - sh)
+            + d[:, None] * 2.4))).astype(np.float32)
+        out *= shim[:, :, None]
+        # RD R4 fill parity — dimmed hard by amp * loud when the room idles.
+        return self._fill_blip(ctx, f, out, amp=0.6)
 
 
 class Embers(LedProgram):
@@ -44,7 +59,14 @@ class Embers(LedProgram):
     back into the dark, density riding the room's loudness; a faint booth-row
     heartbeat on trusted beats. Emptiness is the tension: most of the ceiling
     stays a barely-there coat of the gradient, and whatever look follows this
-    one should feel like an event."""
+    one should feel like an event.
+
+    v4 (RD R8 breakdown presence): ONE ember-FLARE per bar — a coal bed
+    crackling alight somewhere on the ceiling, a smooth glow under a spark
+    speckle, cooling out inside the bar. The deep ring's measured frame-delta
+    was 0.16-0.33 of 255 (visually frozen over 45-66 s breakdowns); the flare
+    carries it to the annex's ~1.0 target while the emptiness survives —
+    one coal, once a bar, nothing travelling."""
     name, label = "embers", "Embers"
 
     _TAU = 1.2                     # ember cooling time constant (seconds)
@@ -55,6 +77,9 @@ class Embers(LedProgram):
         self._e = None             # (n_strips, n_leds) ember heat 0..1
         self._hb = 0.0             # booth heartbeat envelope
         self._rng = np.random.default_rng(0xE3B)
+        self._flare_seen = -1      # bar edge (adopt-on-first)
+        self._flare_t = -1e9
+        self._flare_c = (0.5, 0.5)  # flare centre (depth 0..1, x 0..1)
 
     def render(self, ctx) -> np.ndarray:
         f = self._sync(ctx)
@@ -62,6 +87,7 @@ class Embers(LedProgram):
         n, m = int(ctx.n_strips), int(ctx.n_leds)
         d = np.asarray(ctx.depth, dtype=np.float32)
         dt = _dt(ctx)
+        now = _now(ctx)
         buf = self._zeros(ctx)
 
         if self._e is None or self._e.shape != (n, m):
@@ -94,7 +120,35 @@ class Embers(LedProgram):
         # peak — a coal, not a pixel of confetti.
         e = self._e[:, :, None]
         ember_rgb = _mix(rows[:, None, :], ctx.accent[None, None, :], 0.55 * e)
-        return self._brighter(buf, ember_rgb * e)
+        out = self._brighter(buf, ember_rgb * e)
+
+        # The per-bar flare (bar edge, adopt-on-first so entering never
+        # fires one). Glow + fresh spark speckle each frame — the crackle IS
+        # per-frame, so the delta target holds at any fps.
+        bar = int(f.bar_count)
+        if self._flare_seen < 0:
+            self._flare_seen = bar
+        elif bar != self._flare_seen:
+            self._flare_seen = bar
+            self._flare_t = now
+            self._flare_c = (float(self._rng.uniform(0.1, 0.9)),
+                             float(self._rng.uniform(0.15, 0.85)))
+        bar_s = 4.0 * _beat_s(f)
+        flare_age = now - self._flare_t
+        if 0.0 <= flare_age < bar_s:
+            fenv = float(np.exp(-flare_age / (0.30 * bar_s)))
+            cd, cx = self._flare_c
+            x = np.linspace(0.0, 1.0, m, dtype=np.float32)
+            region = (np.exp(-0.5 * ((d - cd) / 0.20) ** 2)[:, None]
+                      * np.exp(-0.5 * ((x - cx) / 0.12) ** 2)[None, :])
+            spark = self._rng.uniform(0.0, 1.0, size=(n, m)).astype(np.float32)
+            heat = np.clip(region * fenv * (0.55 + 0.85 * spark ** 2),
+                           0.0, 1.0)[:, :, None]
+            flare_rgb = _mix(rows[:, None, :], ctx.accent[None, None, :], 0.75)
+            out = self._brighter(out, flare_rgb * heat * (0.5 + 0.5 * f.loud))
+
+        # RD R4 fill parity: the breakdown acknowledges the turnaround too.
+        return self._fill_blip(ctx, f, out, amp=0.8)
 
 
 class Starfield(LedProgram):
@@ -139,7 +193,8 @@ class Starfield(LedProgram):
         s = np.clip(self._s, 0.0, 1.0)[:, :, None]
         # Sparkles are the palette's ACCENT — white stays reserved for drops.
         buf[:] = _mix(buf, ctx.accent[None, None, :] * 0.95, s)
-        return buf
+        # RD R4 fill parity.
+        return self._fill_blip(ctx, f, buf)
 
 
 class RowTide(LedProgram):
@@ -170,5 +225,7 @@ class RowTide(LedProgram):
 
         gain = (float(prof["base_floor"]) * 2.0
                 + 0.40 * (0.35 + 0.65 * f.loud)) * (1.0 + 0.15 * self._lift)
-        return self._paint(buf, self._sat(rows, prof),
-                           np.full(len(d), _clip01(gain), np.float32))
+        out = self._paint(buf, self._sat(rows, prof),
+                          np.full(len(d), _clip01(gain), np.float32))
+        # RD R4 fill parity.
+        return self._fill_blip(ctx, f, out)

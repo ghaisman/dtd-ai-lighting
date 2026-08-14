@@ -44,7 +44,9 @@ class DepthWave(LedProgram):
         rows = _mix(rows, ctx.accent[None, :], (0.55 * w * w)[:, None])
         gain = (float(prof["base_floor"]) * 2.0
                 + (0.50 + 0.42 * f.loud) * w)
-        return self._paint(buf, self._sat(rows, prof), gain)
+        out = self._paint(buf, self._sat(rows, prof), gain)
+        # RD R4 fill parity.
+        return self._fill_blip(ctx, f, out)
 
 
 class BeatBloom(LedProgram):
@@ -93,4 +95,6 @@ class BeatBloom(LedProgram):
         rows = self._rows_rgb(ctx, d)
         rows = _mix(rows, ctx.accent[None, :], (0.7 * w)[:, None])
         gain = float(prof["base_floor"]) * 2.0 + (0.45 + 0.40 * f.loud) * w
-        return self._paint(buf, self._sat(rows, prof), gain)
+        out = self._paint(buf, self._sat(rows, prof), gain)
+        # RD R4 fill parity.
+        return self._fill_blip(ctx, f, out)

@@ -7,8 +7,8 @@ and never touch the wire; effects/led_show.py ("show") is the one host that
 owns set_pixels.
 """
 from .base import (LED_BEAT_LEAD_S, LED_PROFILES, LedContext, LedProgram,
-                   PaletteMelt, depth_positions, palette_lut, resolve_profile,
-                   row_flip)
+                   PaletteMelt, arc_id, depth_positions, palette_lut,
+                   resolve_profile, row_flip)
 from .ambient import Breathe, Embers, RowTide, Starfield
 from .waves import BeatBloom, DepthWave
 from .peaks import Charge, StrobeWall
@@ -25,5 +25,5 @@ LED_PROGRAM_ORDER = ["breathe", "embers", "depth_wave", "row_tide",
                      "afterglow_embers", "strobe_wall"]
 
 __all__ = ["LED_PROGRAMS", "LED_PROGRAM_ORDER", "LedProgram", "LedContext",
-           "PaletteMelt", "LED_PROFILES", "LED_BEAT_LEAD_S",
+           "PaletteMelt", "LED_PROFILES", "LED_BEAT_LEAD_S", "arc_id",
            "depth_positions", "row_flip", "palette_lut", "resolve_profile"]
