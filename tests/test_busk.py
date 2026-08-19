@@ -258,6 +258,9 @@ BUSK_FIELD_DEFAULTS = {
     "led_override": None, "pose": "", "busk_hold": (), "dim_movers": 1.0,
     "dim_lasers": 1.0, "dim_ceiling": 1.0, "strobe_rate": 1.0,
     "motion_scale": 1.0,
+    # v4.3 JAM layer (BUSKING §5): frozen defaults = the layer inert
+    "busk_flash": (), "busk_flash_white": False, "busk_flash_t": 0.0,
+    "busk_solo": (), "jam_echo": False,
 }
 
 
@@ -1119,6 +1122,341 @@ def group_10_press_semantics(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# 11 — JAM per-fixture pads: tap quantization + solo-hold (BUSKING §5)
+# ══════════════════════════════════════════════════════════════════════
+def drive_bpm(rig, t0: float, seconds: float, bpm: float,
+              start: float | None = None) -> float:
+    d, shared = rig["director"], rig["shared"]
+    now = t0 if start is None else start
+    end = now + seconds
+    step = (60.0 / bpm) / SUBSTEPS
+    while now < end:
+        shared.state = audio(now, t0, bpm=bpm)
+        d._tick(shared.state, now, step)
+        now += step
+    return now
+
+
+def group_11_fixture(g: Group) -> None:
+    for bpm in (124.0, 174.0):
+        rig = make_rig()
+        d = rig["director"]
+        t0 = 8000.0
+        now = drive_bpm(rig, t0, 4.0, bpm)
+        six = (60.0 / bpm) / 4.0
+        # TAP: press + release inside JAM_HOLD_MS = a quantized flash
+        press_t = now + 0.6 * six          # deliberately OFF the 16th grid
+        r = d.jam_fixture("booth3", True, now=press_t, source="ws:1",
+                          press=True)
+        g.check(r.get("ok"), "fixture press refused at %.0f BPM: %r"
+                % (bpm, r))
+        r = d.jam_fixture("booth3", False, now=press_t + 0.05)
+        g.check(r.get("ok") and r.get("tapped") is True,
+                "a %.0f ms release did not read as a TAP" % 50.0)
+        qt = float(r.get("quantized_t", 0.0))
+        # ±half a director frame of the nearest 16th (§5.2)
+        offs = abs((qt - d._last_beat_t) / six
+                   - round((qt - d._last_beat_t) / six)) * six
+        g.check(offs <= DT / 2.0 + 1e-6,
+                "tap quantization %.1f ms off the 16th grid at %.0f BPM"
+                % (offs * 1000.0, bpm))
+        g.check(abs(qt - press_t) <= six / 2.0 + 1e-6,
+                "quantized to a NON-nearest 16th (%.1f ms away) at %.0f BPM"
+                % (abs(qt - press_t) * 1000.0, bpm))
+        # the flash window publishes THAT head, through the frame
+        seen = []
+        now2 = press_t + 0.06
+        step = (60.0 / bpm) / SUBSTEPS
+        while now2 < press_t + 1.0:
+            rig["shared"].state = audio(now2, t0, bpm=bpm)
+            d._tick(rig["shared"].state, now2, step)
+            f = d.snapshot()
+            if f.busk_flash:
+                seen.append((now2, f.busk_flash, f.busk_flash_t))
+            now2 += step
+        g.check(bool(seen) and "booth3" in seen[0][1],
+                "the fixture tap never published its flash window at "
+                "%.0f BPM: %r" % (bpm, seen[:1]))
+        if seen:
+            g.check(abs(seen[0][2] - qt) <= 1e-6,
+                    "busk_flash_t is not the quantized instant")
+            span = seen[-1][0] - seen[0][0]
+            g.check(span <= cfg.JAM_FLASH_MS / 1000.0 + 2 * step,
+                    "the flash window stayed open %.0f ms (a pop, not a "
+                    "hold)" % (span * 1000.0))
+
+    # HOLD = solo: past JAM_HOLD_MS the head is soloed; the frame dims the
+    # other surfaces 0.3 and the mover hook dims every OTHER head
+    rig = make_rig()
+    d = rig["director"]
+    t0 = 8200.0
+    now = drive_bpm(rig, t0, 2.0, BPM)
+    hold_s = cfg.JAM_HOLD_MS / 1000.0
+    d.jam_fixture("mid2", True, now=now, source="ws:1", press=True)
+    n2 = now
+    for _ in range(int((hold_s * 3) / DT)):
+        n2 += DT
+        d.jam_fixture("mid2", True, now=n2, source="ws:1", press=False)
+        rig["shared"].state = audio(n2, t0)
+        d._tick(rig["shared"].state, n2, DT)
+    f = d.snapshot()
+    g.check("mid2" in f.busk_solo,
+            "a held fixture pad did not publish busk_solo: %r"
+            % (f.busk_solo,))
+    g.check(abs(f.dim_lasers - cfg.JAM_SOLO_DIM) < 1e-6
+            and abs(f.dim_ceiling - cfg.JAM_SOLO_DIM) < 1e-6,
+            "solo did not dim the other surfaces to %.2f: lasers %.2f "
+            "ceiling %.2f" % (cfg.JAM_SOLO_DIM, f.dim_lasers, f.dim_ceiling))
+    g.check(f.grand_master == 1.0,
+            "solo dimmed the GRAND MASTER — that would dim the soloed head "
+            "too (the §5 dim is per-head + per-surface, never the master)")
+    # release ends the solo, and it was never a tap
+    r = d.jam_fixture("mid2", False, now=n2 + DT)
+    g.check(r.get("tapped") is False, "a long hold read as a TAP on release")
+    d._tick(rig["shared"].state, n2 + 2 * DT, DT)
+    g.check(d.snapshot().busk_solo == () and d.snapshot().dim_lasers == 1.0,
+            "solo survived its release")
+
+    # the mover render hook: soloed head lit, the rest at JAM_SOLO_DIM;
+    # a flash key pops ITS head to 1.0 (white on downbeats)
+    try:
+        from dmx.mover_programs import MOVER_PROGRAMS
+        prog = MOVER_PROGRAMS["line_wave"]()
+        prog._jam_solo = frozenset({"booth3"})
+        dim_solo, _w = prog._fx(0.5, 2, 8, "front")       # booth3
+        dim_rest, _w = prog._fx(0.5, 0, 8, "front")       # booth1
+        g.check(dim_solo >= 0.9 - 1e-6,
+                "the soloed head is not held lit (%.2f)" % dim_solo)
+        g.check(abs(dim_rest - 0.5 * cfg.JAM_SOLO_DIM) < 1e-6,
+                "the rest of the line is not dimmed 0.3 (%.3f)" % dim_rest)
+        prog2 = MOVER_PROGRAMS["line_wave"]()
+        prog2._jam_flash = frozenset({"mid2"})
+        prog2._jam_white = True
+        dim_f, white_f = prog2._fx(0.2, 1, 4, "floor")    # mid2
+        g.check(dim_f == 1.0 and white_f is True,
+                "the per-fixture flash did not pop its head white "
+                "(%.2f, %r)" % (dim_f, white_f))
+        dim_o, white_o = prog2._fx(0.2, 0, 4, "floor")    # mid1: untouched
+        g.check(dim_o == 0.2 and white_o is False,
+                "a flash leaked onto a neighbouring head")
+        # the "floor" group key flashes the whole middle line
+        prog3 = MOVER_PROGRAMS["line_wave"]()
+        prog3._jam_flash = frozenset({"floor"})
+        g.check(prog3._fx(0.2, 3, 4, "floor")[0] == 1.0
+                and prog3._fx(0.2, 3, 8, "front")[0] == 0.2,
+                "the floor-line flash must light the floor zone only")
+    except Exception as e:                                # noqa: BLE001
+        g.check(False, "mover render hook unavailable: %r" % (e,))
+
+    # the floor-solo TOGGLE is a pin: on, published, off
+    rig2 = make_rig()
+    d2 = rig2["director"]
+    drive(rig2, 8300.0, 1.0)
+    r = rig2["dispatch"]({"type": "jam_solo", "fixture": "floor"})
+    g.check(r.get("ok") and r.get("floor_solo") is True,
+            "the floor-solo toggle did not pin: %r" % (r,))
+    drive(rig2, 8300.0, 0.3, start=8301.0)
+    f2 = d2.snapshot()
+    g.check("floor" in f2.busk_solo, "the floor pin is not published")
+    st = rig2["show_state"]()
+    g.check(st.get("floor_solo") is True,
+            "show_state does not publish floor_solo (the pad's latch truth)")
+    r = rig2["dispatch"]({"type": "jam_solo", "fixture": "floor"})
+    g.check(r.get("floor_solo") is False, "the toggle did not release")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 12 — JAM ECHO: lock / teach / clear / yield-to-drop (BUSKING §5.1)
+# ══════════════════════════════════════════════════════════════════════
+def _tap(d, alt, t):
+    d.jam_pad(alt, True, now=t, source="ws:1", press=True)
+    return d.jam_pad(alt, False, now=t + 0.04)
+
+
+def group_12_echo(g: Group) -> None:
+    rig = make_rig()
+    d = rig["director"]
+    t0 = 9000.0
+    now = drive(rig, t0, 4.0)
+    # a 1-bar pattern (alt3 on the 1, alt5 on the 3), played for 2 bars.
+    # Taps land ON grid beats so the quantized intervals match exactly.
+    base = d._last_beat_t + BEAT_S           # the next beat
+    plan = [(base, 3), (base + 2 * BEAT_S, 5),
+            (base + 4 * BEAT_S, 3), (base + 6 * BEAT_S, 5)]
+    i = 0
+    end = base + 7.5 * BEAT_S
+    while now < end:
+        while i < len(plan) and now >= plan[i][0]:
+            _tap(d, plan[i][1], plan[i][0])
+            i += 1
+        rig["shared"].state = audio(now, t0)
+        d._tick(rig["shared"].state, now, DT)
+        now += DT
+    g.check(d._jam.echo is not None,
+            "2 bars of a matching pattern did not LOCK the echo")
+    g.check(d.snapshot().jam_echo is True
+            and rig["busk_block"]()["jam"]["echo"] is True,
+            "the locked echo is not published (frame + busk block)")
+
+    # the loop keeps playing: flash windows keep opening with no taps
+    fires = []
+    last_t = [d.snapshot().busk_flash_t]
+
+    def watch(t):
+        f = d.snapshot()
+        if f.busk_flash_t > last_t[0] + 1e-9:
+            last_t[0] = f.busk_flash_t
+            fires.append((t, f.busk_flash))
+    now = drive(rig, t0, 8 * BEAT_S, start=now, on_tick=watch)
+    g.check(len(fires) >= 3,
+            "the echo only fired %d times over 2 bars — it must keep "
+            "playing the taught loop" % len(fires))
+
+    # yield-to-drop: a drop envelope silences echo fires...
+    rig["dispatch"]({"type": "manual_drop"})
+    fires.clear()
+
+    def watch2(t):
+        f = d.snapshot()
+        if f.drop_phase != "none" and f.busk_flash_t > last_t[0] + 1e-9:
+            last_t[0] = f.busk_flash_t
+            fires.append(t)
+    now = drive(rig, t0, 3.0, start=now, on_tick=watch2)
+    g.check(not fires,
+            "the echo fired %d times DURING a drop envelope (it must "
+            "yield)" % len(fires))
+    g.check(d._jam.echo is not None,
+            "yielding to a drop KILLED the echo (it must resume)")
+    # ... and resumes after RESOLVE (default envelope: burst+tail ~11 s)
+    fires.clear()
+
+    def watch3(t):
+        f = d.snapshot()
+        if f.drop_phase == "none" and f.busk_flash_t > last_t[0] + 1e-9:
+            last_t[0] = f.busk_flash_t
+            fires.append(t)
+    now = drive(rig, t0, 14.0, start=now, on_tick=watch3)
+    g.check(len(fires) >= 2,
+            "the echo did not RESUME after the drop resolved (%d fires)"
+            % len(fires))
+
+    # teaching: a manual tap takes the instrument back (echo unlocks)
+    _tap(d, 4, now)
+    g.check(d._jam.echo is None,
+            "a manual tap must unlock the echo (a new pattern is being "
+            "taught)")
+
+    # jam-clear wipes the teaching buffer + echo, through dispatch
+    now = drive(rig, t0, 1.0, start=now)
+    r = rig["dispatch"]({"type": "jam_clear"})
+    g.check(r is not None and r.get("ok"),
+            "jam_clear did not dispatch: %r" % (r,))
+    g.check(d._jam.echo is None and d._jam.taps == []
+            and rig["busk_block"]()["jam"]["echo"] is False,
+            "jam_clear left state behind")
+
+    # REST twin
+    r = rest_call(rig["app"], "/show/jam/clear")
+    g.check(r.get("ok") is True, "/show/jam/clear did not route: %r" % (r,))
+    # the JAM REST pad twin carries press semantics
+    r = rest_call(rig["app"], "/show/jam/{alt}/{state}", "5", "1", "1")
+    g.check(r.get("ok") and r.get("alt") == 5,
+            "/show/jam/5/1 did not land: %r" % (r,))
+    r = rest_call(rig["app"], "/show/jam/{alt}/{state}", "5", "0")
+    g.check(r.get("ok") and r.get("tapped") in (True, False),
+            "/show/jam/5/0 did not answer the tap verdict: %r" % (r,))
+    d.release_momentaries(None, why="test")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 13 — altitude table on every look + budgets at 7-8 (BUSKING §5.1)
+# ══════════════════════════════════════════════════════════════════════
+def group_13_jam_budget(g: Group) -> None:
+    from show.director import LOOKS, JamConductor
+    c = JamConductor()
+    for look in list(LOOKS) + ["", "nonsense"]:
+        for alt in range(1, 9):
+            act = c.orchestrate(alt, look)
+            g.check(bool(act.get("keys")),
+                    "altitude %d renders NOTHING in look %r — the table "
+                    "must cover every look" % (alt, look))
+    # the variety ring: consecutive same-altitude taps differ
+    c2 = JamConductor()
+    for alt in (1, 2, 3, 4, 5):
+        a1 = c2.orchestrate(alt, "groove")
+        a2 = c2.orchestrate(alt, "groove")
+        g.check(a1["keys"] != a2["keys"],
+                "consecutive altitude-%d taps orchestrated identically "
+                "(variety ring dead)" % alt)
+    # alt 7/8 carry the room words
+    c3 = JamConductor()
+    g.check(c3.orchestrate(7, "peak")["moment"] == "unison_hit"
+            and c3.orchestrate(8, "peak")["moment"] == "re_hit",
+            "altitude 7/8 must speak unison_hit / re_hit")
+
+    # budgets: alt 8 spends; a starved strobe budget DEGRADES to 7, and a
+    # starved room budget degrades further — never silence.
+    rig = make_rig()
+    d = rig["director"]
+    t0 = 9500.0
+    now = drive(rig, t0, 2.0)
+    d._jam_fire(8, now, now)
+    g.check(d.snapshot_live() is not None, "")
+    g.check(d._moment == "re_hit",
+            "altitude 8 did not fire the mini-slam (moment %r)"
+            % (d._moment,))
+    g.check(len(d._budget._spent.get("jam_slam", [])) == 1,
+            "altitude 8 did not SPEND the jam_slam budget")
+    # starved strobe budget: no re_hit, degraded to the alt-7 room hit
+    rig2 = make_rig()
+    d2 = rig2["director"]
+    now2 = drive(rig2, t0, 2.0)
+    d2._strobe_left = 0.0                     # the room budget reads spent
+    d2._jam_fire(8, now2, now2)
+    g.check(d2._moment == "unison_hit",
+            "a starved strobe budget must degrade alt 8 to the alt-7 room "
+            "hit (got %r)" % (d2._moment,))
+    g.check(not d2._budget._spent.get("jam_slam"),
+            "a degraded alt 8 still spent the slam budget")
+    # starved room budget: degrades to a line-wide flash, NEVER silence
+    rig3 = make_rig()
+    d3 = rig3["director"]
+    now3 = drive(rig3, t0, 2.0)
+    for _ in range(int(getattr(cfg, "JAM_ROOM_PER_10MIN", 12)) * 3):
+        d3._budget.spend("jam_room", now3)
+    d3._strobe_left = 0.0
+    before = len(d3._jam_flashes)
+    d3._jam_fire(8, now3, now3)
+    g.check(d3._moment == "",
+            "a starved room budget still fired a room moment")
+    g.check(len(d3._jam_flashes) > before,
+            "DEGRADED TO SILENCE: a starved budget must still flash the "
+            "line (§5.1: degraded, never silenced)")
+
+    # a jam-8 HOLD synthesizes the STROBE carrier, which is billed like one
+    rig4 = make_rig()
+    d4 = rig4["director"]
+    now4 = drive(rig4, t0, 2.0)
+    d4.jam_pad(8, True, now=now4, source="ws:1", press=True)
+    n = now4
+    for _ in range(int(0.5 / DT)):
+        n += DT
+        d4.jam_pad(8, True, now=n, source="ws:1", press=False)
+        rig4["shared"].state = audio(n, t0)
+        d4._tick(rig4["shared"].state, n, DT)
+    f = d4.snapshot()
+    g.check("strobe" in f.busk_hold,
+            "a held altitude 8 did not synthesize the STROBE carrier: %r"
+            % (f.busk_hold,))
+    g.check("strobe" in d4._strobe_class_held(),
+            "the synthesized carrier is not billed as strobe-class")
+    d4.jam_pad(8, False, now=n + DT)
+    d4._tick(rig4["shared"].state, n + 2 * DT, DT)
+    g.check("strobe" not in d4.snapshot().busk_hold,
+            "the synthesized carrier survived its release")
+
+
+# ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     t_start = time.perf_counter()
     groups = [
@@ -1142,6 +1480,12 @@ def main() -> int:
          group_9_ws),
         (Group(10, "press vs keepalive: no edge re-fire after the dead-man"),
          group_10_press_semantics),
+        (Group(11, "JAM per-fixture: tap quantization + solo-hold"),
+         group_11_fixture),
+        (Group(12, "JAM ECHO: lock / teach / clear / yield-to-drop"),
+         group_12_echo),
+        (Group(13, "JAM altitudes: table per look + budgets at 7-8"),
+         group_13_jam_budget),
     ]
     ok = True
     for g, fn in groups:

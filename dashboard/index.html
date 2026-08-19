@@ -1327,6 +1327,8 @@
   .pad.rc-phosphor { --pc: #2dff7f; }
   .pad.rc-cyan     { --pc: #5ce0ff; }
   .pad.rc-amber    { --pc: #ffb84d; }
+  .pad.rc-magenta  { --pc: #ff4dd2; }   /* r1 JAM row (map v2) */
+  .pad.rc-orange   { --pc: #ff8a3d; }   /* r6 MID MOVERS (map v2) */
   /* palette pads carry their swatch at 30% under a full-strength border */
   .pad.swatch {
     background-image: linear-gradient(rgba(0,0,0,0.72), rgba(0,0,0,0.72)), var(--sw, none);
@@ -1770,7 +1772,7 @@
   <main id="modeBusk">
     <section class="panel busk-left">
       <div class="corner-bl"></div><div class="corner-br"></div>
-      <div class="title" data-tag="[APC MIRROR · TAP=LATCH · HOLD=FLASH]">BUSK GRID</div>
+      <div class="title" data-tag="[APC MIRROR · JAM MAP v2 · TAP=FLASH/LATCH · HOLD=SOLO/MOMENTARY]">BUSK GRID</div>
       <div class="busk-note" id="buskNote" style="display:none">NO DIRECTOR — GRID OFFLINE</div>
       <div class="pad-grid" id="padGrid"></div>
       <div class="sys-row" id="sysRow"></div>
@@ -1778,7 +1780,7 @@
     <aside class="panel busk-rail">
       <div class="corner-bl"></div><div class="corner-br"></div>
       <button class="bigdrop dark" id="bigDropBtn"
-              title="BIG DROP — outside a drop: the full drop path (seq 1; the r8 pads pick arcs 2–5). During a live envelope: +16 bars sustain, escalation +1, immediate SWITCH arrival. Debounced 2 s server-side.">
+              title="BIG DROP — outside a drop: the full drop path (r2 col1 is its pad twin; /show/drop/2–5 still picks arcs). During a live envelope: +16 bars sustain, escalation +1, immediate SWITCH arrival. Debounced 2 s server-side.">
         ⚡ BIG DROP<span class="sub" id="bigDropSub">SEQ 1 PATH</span>
       </button>
       <div class="hold-row" id="holdRow"></div>
@@ -3634,16 +3636,21 @@
     voltage: ["#0038ff", "#489cff", "#d6eeff"],
   });
 
-  // ── The frozen map (mirror of apc.mapping PADS/ROW_LABELS/ROW_COLORS;
-  //    row 0 = RF's r1 FLASH at the BOTTOM, row 7 = r8 DROP SEQ on top) ──
-  const BUSK_ROW_LABELS = ["FLASH", "POSE/ZONE", "PALETTE", "LED PRG",
-                           "LASER CUE", "MOVER PRG", "MOMENTS", "DROP SEQ"];
-  const BUSK_ROW_COLORS = ["red", "violet", "white", "phosphor", "cyan",
-                           "amber", "white", "red"];
+  // ── The map (mirror of apc.mapping PADS/ROW_LABELS/ROW_COLORS — the
+  //    JAM map v2, BUSKING §5; the old frozen map is dead by user order.
+  //    row 0 = r1 JAM at the BOTTOM, row 7 = r8 WLED STRIPS on top; the
+  //    COLOR SCHEMES block spans cols 7-8 of r3-r8: 11 palettes + AUTO) ──
+  const BUSK_ROW_LABELS = ["JAM", "MOMENTS", "LASERS", "BOOTH 5-8",
+                           "BOOTH 1-4", "MID MOVERS", "STROBE", "STRIPS"];
+  const BUSK_ROW_COLORS = ["magenta", "white", "cyan", "amber",
+                           "amber", "orange", "red", "phosphor"];
   const BUSK_HOLE = { kind: "hole", cap: "never", name: "", label: "·" };
-  const MOM_LBL = { strobe: "STB", blinder: "BLND", gasp: "GASP",
+  const MOM_LBL = { strobe: "ALL 12", blinder: "BLND", gasp: "GASP",
                     blackout: "BLK", sweep_l: "SWP L", sweep_r: "SWP R",
-                    canopy: "CNPY", drop: "DROP", apron: "APRN" };
+                    canopy: "CNPY", drop: "DROP", apron: "APRN",
+                    strobe_front: "FRONT", led_strobe: "CEIL",
+                    strobe_gate: "GATE", strobe_bar: "BAR",
+                    strips_dark: "DARK", lasers_dark: "DARK" };
   const POSE_LBL = { wall: "WALL", fan: "FAN", fan_tight: "TGHT",
                      cross: "CROS", crown: "CRWN", focus: "FOCS",
                      sky: "SKY", apron: "APRN" };
@@ -3699,76 +3706,117 @@
              title: "one-shot moment '" + n + "' — beat-quantized server-side, "
                + "refused during a drop tail (afterglow discipline)" };
   }
-  function dropSpec(i) {
-    if (i >= 7) return BUSK_HOLE;                    // reserved, unauthored
-    if (i === 6)
-      return { kind: "oneshot", cap: "bigdrop", rowKey: "drop_seq",
-               name: "bigdrop", label: "BIG", seq: 6,
-               title: "BIG DROP alias — same path as the giant button" };
-    return { kind: "oneshot", cap: (i === 1 ? "drop" : "drop_seq"),
-             rowKey: "drop_seq", name: "seq" + i, seq: i, label: "SEQ " + i,
-             title: i === 1
-               ? "drop sequence 1 — the default arc path (the D key's drop)"
-               : "drop sequence " + i + " — a CHOREOGRAPHY §8.3 arc; outside a "
-                 + "drop = full path with that arc, during sustain = SWITCH" };
+  // ── v4.3 JAM map v2 spec builders (BUSKING §5) ─────────────────────
+  function jamSpec(alt) {
+    return { kind: "momentary", cmdType: "jam", alt, cap: "jam",
+             rowKey: "jam", name: "jam" + alt, label: "J" + alt,
+             title: "JAM altitude " + alt + " (§5.1) — TAP = a 16th-"
+               + "quantized orchestrated impact (1 subtle → 8 mini-slam); "
+               + "HOLD = the altitude's sustained form. Repeat a pattern "
+               + "for 2 bars and the JAM ECHO locks the loop." };
+  }
+  function fixSpec(n) {
+    return { kind: "momentary", cmdType: "jam_fixture", cap: "jam",
+             rowKey: "fixture", name: n, label: n.toUpperCase(),
+             title: "per-fixture pad '" + n + "' — TAP = beat-quantized "
+               + "flash on THAT head (white on downbeats); HOLD = solo-hold "
+               + "it lit while the show dims 0.3 around it." };
+  }
+  function floorFlashSpec() {
+    return { kind: "oneshot", cap: "jam", rowKey: "fixture",
+             name: "floor_flash", label: "FLR FLASH", flashFixture: "floor",
+             title: "floor-line flash — a beat-quantized pop on the whole "
+               + "middle line" };
+  }
+  function floorSoloSpec() {
+    return { kind: "latch", cap: "jam", rowKey: "floor_solo",
+             name: "floor_solo", label: "FLR SOLO",
+             latchField: "floor_solo", latch: ["floor_solo", true],
+             title: "floor-solo TOGGLE — pins the middle line solo (rest of "
+               + "the room at 0.3); tap again to release" };
+  }
+  function jamClearSpec() {
+    return { kind: "oneshot", cap: "jam", rowKey: "jam_clear",
+             name: "jam_clear", label: "JAM CLR",
+             title: "jam-clear (§5.1) — unlock the JAM ECHO loop and wipe "
+               + "the teaching buffer" };
+  }
+  function bigdropSpec() {
+    return { kind: "oneshot", cap: "bigdrop", rowKey: "drop_seq",
+             name: "bigdrop", label: "BIG DROP", seq: 6,
+             title: "BIG DROP alias — same path as the giant button" };
   }
   function fill8(a) { while (a.length < 8) a.push(BUSK_HOLE); return a; }
 
+  // COLOR SCHEMES block (cols 7-8, r3-r8, top-down): 11 palettes + AUTO —
+  // the exact order of apc.mapping.PALETTES_IN_ORDER.
+  const JAM_PALETTES = ["dusk", "ocean", "bloodmoon", "ultra", "mono",
+                        "jungle", "candy", "aurora", "ember", "toxic",
+                        "voltage"];
+  const PAL_CELLS = JAM_PALETTES.map(palSpec)
+    .concat([autoSpec("palette", "palette", "palette_override")]);
+  // rows top-down r8..r3 take pairs [0,1],[2,3],...; row index 7-r maps in
+  function palPair(rowFromBottom) {                  // rowFromBottom 2..7
+    const k = (7 - rowFromBottom) * 2;
+    return [PAL_CELLS[k], PAL_CELLS[k + 1]];
+  }
+  const crowdDip = Object.assign(momentSpec("crowd_dip"),
+    { needApron: true,
+      title: "crowd-dip — the CHOREOGRAPHY 10.1 apron moment (movers dive "
+        + "and wash the crowd's feet); dark until the zone is calibrated" });
+
   const BANK_A = [
-    fill8(["strobe", "blinder", "gasp", "blackout",
-           "sweep_l", "sweep_r", "canopy", "drop"].map(momSpec)),
-    fill8(["wall", "fan", "fan_tight", "cross",
-           "crown", "focus", "sky", "apron"].map(poseSpec)),
-    fill8(["dusk", "ocean", "bloodmoon", "ultra",
-           "mono", "jungle", "candy", "aurora"].map(palSpec)),
-    fill8(["breathe", "embers", "depth_wave", "row_tide", "beat_bloom",
-           "starfield", "charge"].map(ledSpec)
-          .concat([autoSpec("led", "led", "led_override")])),
-    fill8(["off", "ambient_lines", "sky_fan", "beat_step", "build_spin",
-           "drop_burst", "breakdown_dots"].map(laserSpec)
-          .concat([autoSpec("laser", "laser", "laser_override")])),
-    fill8(["drift", "line_wave", "crossover", "phrase_fan", "center_bloom",
-           "build_rise", "drop_slam", "breakdown_drift"].map(moverSpec)),
-    fill8(["room_wave", "unison_hit", "spotlight", "call_response",
-           "heartbeat", "laser_statement"].map(momentSpec)),
-    fill8([1, 2, 3, 4, 5, 6, 7, 8].map(dropSpec)),
+    // r1 JAM ROW — the semi-auto instrument (§5.1)
+    fill8([1, 2, 3, 4, 5, 6, 7, 8].map(jamSpec)),
+    // r2 MOMENTS (full 8)
+    fill8([bigdropSpec(), momSpec("gasp"), momentSpec("room_wave"),
+           momentSpec("sheet_drop"), crowdDip, momentSpec("scissor_arm"),
+           momentSpec("unison_hit"), jamClearSpec()]),
+    // r3 LASERS + palettes
+    fill8([Object.assign(momentSpec("beam_whip"), { label: "WHIP" }),
+           Object.assign(laserSpec("ambient_lines"), { label: "GRAD LINE" }),
+           Object.assign(momentSpec("fan_wipe"), { label: "FAN WIPE" }),
+           Object.assign(laserSpec("breakdown_dots"), { label: "DOTS" }),
+           momSpec("lasers_dark"),
+           autoSpec("laser", "laser", "laser_override")]
+          .concat(palPair(2))),
+    // r4 BOOTH 5-8 + palettes
+    fill8(["booth5", "booth6", "booth7", "booth8"].map(fixSpec)
+          .concat([BUSK_HOLE, BUSK_HOLE]).concat(palPair(3))),
+    // r5 BOOTH 1-4 + palettes
+    fill8(["booth1", "booth2", "booth3", "booth4"].map(fixSpec)
+          .concat([BUSK_HOLE, BUSK_HOLE]).concat(palPair(4))),
+    // r6 MID MOVERS + floor flash/solo + palettes
+    fill8(["mid1", "mid2", "mid3", "mid4"].map(fixSpec)
+          .concat([floorFlashSpec(), floorSoloSpec()]).concat(palPair(5))),
+    // r7 STROBE OPTIONS (all budget-metered) + palettes
+    fill8([Object.assign(momentSpec("strobe_chase"),
+                         { label: "CHASE A",
+                           title: "chase A — TAP latches a white runner "
+                             + "chase for ONE 8-bar block (self-expiring; "
+                             + "billed into the room strobe budget)" }),
+           momSpec("strobe_front"), momSpec("strobe"),
+           momSpec("led_strobe"), momSpec("strobe_gate"),
+           momSpec("strobe_bar")].concat(palPair(6))),
+    // r8 WLED STRIPS + palettes
+    fill8([ledSpec("depth_wave"), ledSpec("beat_bloom"),
+           Object.assign(momentSpec("white_pop"), { label: "WHITE POP" }),
+           Object.assign(momSpec("led_strobe"), { label: "STRB WALL" }),
+           momSpec("strips_dark"),
+           autoSpec("led", "led", "led_override")].concat(palPair(7))),
   ];
-  const BANK_B = [
-    fill8(["apron"].map(momSpec)),
-    fill8([]),
-    fill8(["ember", "toxic", "voltage"].map(palSpec)
-          .concat([BUSK_HOLE, BUSK_HOLE, BUSK_HOLE, BUSK_HOLE,
-                   autoSpec("palette", "palette", "palette_override")])),
-    fill8(["shockwave", "afterglow_embers", "strobe_wall"].map(ledSpec)),
-    fill8(["converge_diverge", "scissor", "pillars"].map(laserSpec)),
-    fill8(["drop_ride", "lazy_ballyhoo", "pod_work", "beam_ladder",
-           "ping_pong", "ballyhoo", "prism_rake"].map(moverSpec)
-          .concat([autoSpec("mover", "mover", "mover_override")])),
-    fill8(["beam_whip", "triple_pop", "scissor_arm", "sheet_drop",
-           "pillars", "laser_dark"].map(momentSpec)),
-    fill8([]),
-  ];
-  // v4.2 (CHOREOGRAPHY §9.2/9.3): bank B's mover row is full, so the two
-  // new binary programs take bank C — the sanctioned growth path (pads
-  // may light up later, they may never move). Mirror of apc.mapping.
-  const BANK_C = [
-    fill8([]),
-    fill8([]),
-    fill8([]),
-    fill8([]),
-    fill8([]),
-    fill8(["scatter_chase", "down_matrix"].map(moverSpec)),
-    fill8([]),
-    fill8([]),
-  ];
-  const BUSK_BANKS = [BANK_A, BANK_B, BANK_C];
+  // The JAM map v2 lives entirely in bank A; B stays reserved growth space
+  // (the sanctioned path: pads may light up later, they may never move).
+  const BANK_B = [fill8([]), fill8([]), fill8([]), fill8([]),
+                  fill8([]), fill8([]), fill8([]), fill8([])];
+  const BUSK_BANKS = [BANK_A, BANK_B];
 
   // ── Surface state ──────────────────────────────────────────────────
   let buskRegs = null;          // /status show block — the registries ride it
   let lastShowForBusk = null;   // freshest show block (WS frame or REST echo)
   let lastTriDim = 1;
   let buskBank = 0;
-  const heldLocal = new Set();  // this surface's own held momentaries
+  const heldLocal = new Map();  // this surface's own held pads: name -> spec
   const pendingPads = new Map();  // "rowKey:name" -> deadline (900 ms blink)
   let padEls = [];              // [{el, spec, painted}] — grid + rail holds
 
@@ -3796,11 +3844,15 @@
                                           : inList(R.laser_cues, spec.name);
       case "mover":      return spec.auto ? !!(R.mover_programs || []).length
                                           : inList(R.mover_programs, spec.name);
-      case "moment":     return buskEnabled() && inList(R.moments, spec.name);
+      case "moment":     return buskEnabled() && inList(R.moments, spec.name)
+                             && (!spec.needApron || !!R.apron_available);
       case "drop":       return true;   // /manual_drop is as old as the rig
       case "drop_seq":   return buskEnabled()
                              && !!(R.drop_seqs && R.drop_seqs[String(spec.seq)]);
       case "bigdrop":    return typeof ((lastShowForBusk || R).drop_arc) === "string";
+      // v4.3 (§5): the jam layer gates on the fixtures registry — a server
+      // without the JamConductor publishes none and rows r1/r4-r6 go dark.
+      case "jam":        return buskEnabled() && !!(R.fixtures || []).length;
     }
     return false;
   }
@@ -3812,6 +3864,9 @@
     const s = lastShowForBusk;
     if (!s) return "dark";
     const busk = s.busk || {};
+    // v4.3 (§5.1): jam pads PULSE while an echo loop runs — the same
+    // held-pulse the APC renders through the existing LED grammar.
+    if (spec.cmdType === "jam" && busk.jam && busk.jam.echo) return "held";
     if (spec.kind === "momentary") {
       const held = busk.held || [];
       return (heldLocal.has(spec.name) || held.indexOf(spec.name) >= 0)
@@ -3848,18 +3903,34 @@
   }
   // `press` marks the operator's press EDGE; keepalives send press:false so
   // a ping that races the server dead-man re-establishes the hold without
-  // re-firing the press actions (BIG DROP, the gasp arm).
-  function momTransmit(name, on, quiet, press) {
+  // re-firing the press actions (BIG DROP, the gasp arm, a jam tap).
+  // v4.3: the engine carries three hold families through one grammar —
+  // momentaries, JAM pads (type "jam") and per-fixture pads ("jam_fixture").
+  function momWsPayload(spec, on, press) {
+    if (spec.cmdType === "jam")
+      return { type: "jam", alt: spec.alt, on: !!on, press: !!press };
+    if (spec.cmdType === "jam_fixture")
+      return { type: "jam_fixture", fixture: spec.name, on: !!on,
+               press: !!press };
+    return { type: "momentary", name: spec.name, on: !!on, press: !!press };
+  }
+  function momRestPath(spec, on, press) {
+    const tail = "/" + (on ? "1" : "0")
+      + (on ? ("?press=" + (press ? "1" : "0")) : "");
+    if (spec.cmdType === "jam") return "/show/jam/" + spec.alt + tail;
+    if (spec.cmdType === "jam_fixture")
+      return "/show/fixture/" + encodeURIComponent(spec.name) + tail;
+    return "/show/flash/" + encodeURIComponent(spec.name) + tail;
+  }
+  function momTransmit(spec, on, quiet, press) {
     if (ws && ws.readyState === 1) {
       try {
-        ws.send(JSON.stringify({ type: "momentary", name, on: !!on,
-                                 press: !!press }));
+        ws.send(JSON.stringify(momWsPayload(spec, on, press)));
         return;
       }
       catch (_) { /* fall through to REST */ }
     }
-    const path = "/show/flash/" + encodeURIComponent(name) + "/" + (on ? "1" : "0")
-      + (on ? ("?press=" + (press ? "1" : "0")) : "");
+    const path = momRestPath(spec, on, press);
     if (quiet) fetch(path, { method: "POST" }).catch(() => {});
     else showRest(path);
   }
@@ -3867,25 +3938,25 @@
     if (kaTimer !== null) return;
     kaTimer = setInterval(() => {
       if (!heldLocal.size) { clearInterval(kaTimer); kaTimer = null; return; }
-      heldLocal.forEach(n => momTransmit(n, true, true, false));
+      heldLocal.forEach(spec => momTransmit(spec, true, true, false));
     }, keepaliveMs());
   }
-  function momPress(name) {
-    if (heldLocal.has(name)) return;
-    heldLocal.add(name);
-    momTransmit(name, true, false, true);   // the press edge
+  function momPress(spec) {
+    if (heldLocal.has(spec.name)) return;
+    heldLocal.set(spec.name, spec);
+    momTransmit(spec, true, false, true);   // the press edge
     ensureKeepalive();                      // pings send press:false
     paintBusk();
   }
-  function momRelease(name) {
-    if (!heldLocal.delete(name)) return;
-    momTransmit(name, false, false);
+  function momRelease(spec) {
+    if (!heldLocal.delete(spec.name)) return;
+    momTransmit(spec, false, false);
     paintBusk();
   }
   function releaseAllMomentaries(send) {
     if (kaTimer !== null) { clearInterval(kaTimer); kaTimer = null; }
     if (!heldLocal.size) return;
-    heldLocal.forEach(n => { if (send) momTransmit(n, false, false); });
+    heldLocal.forEach(spec => { if (send) momTransmit(spec, false, false); });
     heldLocal.clear();
     paintBusk();
   }
@@ -3896,10 +3967,10 @@
   window.addEventListener("pagehide", () => {
     // Last-gasp release on tab teardown; the WS-close release and the
     // dead-man both mop up behind this anyway.
-    heldLocal.forEach(n => {
+    heldLocal.forEach(spec => {
       try {
         if (navigator.sendBeacon)
-          navigator.sendBeacon("/show/flash/" + encodeURIComponent(n) + "/0", "");
+          navigator.sendBeacon(momRestPath(spec, false), "");
       } catch (_) {}
     });
   });
@@ -3934,6 +4005,13 @@
                  "/show/led/" + encodeURIComponent(name || "auto"));
         expectShow(label, s2 => (s2.led_override || null) === (name || null));
         return;
+      case "floor_solo":
+        // v4.3: the floor-solo TOGGLE (server-side flip; the published
+        // floor_solo field is the latch truth both surfaces light on)
+        showSend({ type: "jam_solo", fixture: "floor" },
+                 "/show/fixture/solo/floor");
+        expectShow(label, s2 => typeof s2.floor_solo !== "undefined");
+        return;
     }
   }
   function fireBigDrop() {
@@ -3953,6 +4031,12 @@
                  "/show/moment/" + encodeURIComponent(spec.name));
       } else if (spec.name === "bigdrop") {
         fireBigDrop();
+      } else if (spec.flashFixture) {
+        // v4.3: the r6 floor-line flash (tap-only, quantized server-side)
+        showSend({ type: "jam_flash", fixture: spec.flashFixture },
+                 "/show/fixture/flash/" + encodeURIComponent(spec.flashFixture));
+      } else if (spec.rowKey === "jam_clear") {
+        showSend({ type: "jam_clear" }, "/show/jam/clear");
       } else {
         showSend({ type: "manual_drop", seq: spec.seq },
                  "/show/drop/" + spec.seq);
@@ -3976,9 +4060,9 @@
         ev.preventDefault();
         if (!padAvailable(spec)) return;
         try { el.setPointerCapture(ev.pointerId); } catch (_) {}
-        momPress(spec.name);
+        momPress(spec);
       });
-      const rel = () => momRelease(spec.name);
+      const rel = () => momRelease(spec);
       el.addEventListener("pointerup", rel);
       el.addEventListener("pointercancel", rel);
       el.addEventListener("lostpointercapture", rel);

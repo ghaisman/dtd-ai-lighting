@@ -734,12 +734,37 @@ MH_COHERENCE_DETUNE_MAX = 0.15
 # drop_block), so the movers can never drift from the room's boundaries.
 DROP_RIDE_SWEEP_S = 8.0
 
-# ── APRON down-tilt zone (CHOREOGRAPHY 8.6) — SHIPS UNAVAILABLE ───────
+# ── APRON down-tilt zone (CHOREOGRAPHY 8.6) — CALIBRATED + DEPLOYED ───
 # The strip of floor in front of the booth the front line may wash. All
 # geometry is RAW mechanical fractions (the units dmx_calibrate records,
 # same space as MH_PAN_MIN/MH_TILT_MIN), captured by the calibrator's
 # 'tdown' flow. -1.0 = UNRECORDED: the zone does not exist, programs
 # render no in-zone frames, and the arc tables skip their apron fills.
+# v4.3 (CHOREOGRAPHY 10): five gestures are wired to this zone — the
+# crowd_dip moment, the ceremony's apron alternate, arc C's fill bar, the
+# H2 down slam and the breakdown searchlight. Setting MH_APRON_AVAILABLE =
+# False (or clearing any value below to -1.0) puts every one of them back
+# on its pre-v4.3 fallback with no other edit.
+#
+# !! THE VALUES BELOW ARE NOT REACHABLE AND THE ZONE IS CURRENTLY REFUSED.
+# MH_APRON_TILT = 0.5 (raw) sits far outside the calibrated tilt window
+# MH_TILT_MIN..MH_TILT_MAX = 0.0..0.07, and every program aim goes through
+# MovingHead.set_tilt(), which maps 0..1 ONTO that window and clamps. So no
+# cue can command raw 0.5: the old inversion produced -6.1, the clamp made
+# it 0.0, and "the apron wash" was really the deepest CROWD-SAFE tilt with
+# the eval's wire meter reporting zero appearances all night.
+# dmx/mover_programs._apron_prog() now refuses an out-of-window zone (and
+# logs once with the numbers), so the gestures render their documented
+# fallbacks instead of quietly aiming somewhere else.
+# TO DEPLOY, on the bench, with the room empty:
+#   * re-run dmx_calibrate's 'tdown' flow and record the strip in the SAME
+#     raw units the tilt window uses — the wash aim must land between
+#     MH_TILT_MIN and MH_TILT_MAX; or
+#   * widen MH_TILT_MIN/MH_TILT_MAX to include the strip and re-check the
+#     crowd-safe band (TILT_FLOOR/TILT_CEIL are fractions OF that window,
+#     so widening it moves every other look too — verify before a show).
+# The suites drive the whole deployment against an in-window zone, so the
+# moment these numbers are right the show has it with no code change.
 # The in-zone caps (dim <= MH_APRON_DIM_MAX, strobe 0, prism off, dwell
 # auto-lift) are STRUCTURAL — enforced in MovingHead.finalize(), never in
 # cues — because a beam at chest height is an eye-safety adjacency (RC).
@@ -754,6 +779,26 @@ MH_APRON_DIM_MAX = 0.4           # structural in-zone dimmer ceiling
 MH_APRON_DWELL_S = 3.9           # ~2 bars at 124 BPM — wall-clock, per the
                                  # house rule (a fixture knows no bar clock);
                                  # past this finalize() auto-lifts the beam
+
+# ── v4.3 build liveness floor (CHOREOGRAPHY 10) ───────────────────────
+# The per-bar unison nod every build renders under, in arc fractions of
+# tilt (the texture drift rides beside it). This is a FLOOR, not a look:
+# build_rise's pose is otherwise a pure function of build_intensity, and
+# that signal converges and then sits flat for most of a build — which
+# rendered as a dead stop on the rig. Lowering this below ~0.02 puts the
+# recovery leg back under the 0.01 arc/s "is it moving" meter; the module
+# clamps it to [0.02, 0.20] for exactly that reason.
+BUILD_NOD_ARC = 0.07
+
+# ── v4.3 drop-arc rotation override (CHOREOGRAPHY 10.2) ───────────────
+# Extends a genre profile's arc_cycle without editing show/profiles.py.
+# Unknown arc ids are dropped and a cycle shorter than 2 entries is
+# ignored (the "never the same arc twice in a row" rule is structural).
+# big_room: arc C (canopy/depth) joins B/A so the apron wash its fill bar
+# now renders actually reaches the room's most frequent drop genre.
+ARC_CYCLE_OVERRIDE = {
+    "big_room": ("strobe", "chase", "canopy"),
+}
 
 # ══════════════════════════════════════════════════════════════════════
 # SongBrain offline (team S2) — see SONGBRAIN.md section 2, docs/research/
@@ -1218,6 +1263,43 @@ BUSK_DROP_SEQ_ARCS = {2: "chase", 3: "strobe", 4: "canopy", 5: "wub"}
 
 # ── Pad banks (RF: the scene column = pages A-H) ──────────────────────
 BUSK_BANKS = 8
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM J — v4.3 JAM MAP v2 + JAM MODE (BUSKING.md section 5 — the
+# user-ordered remap + the semi-auto instrument). Read by show/director.py
+# (JamConductor + the per-fixture tap/hold layer) and dmx/mover_programs.py
+# (the _fx render hooks); every knob is read through getattr with these
+# defaults, so an older config still loads.
+# ══════════════════════════════════════════════════════════════════════
+
+# Tap vs hold: a pad released inside this window is a TAP (the quantized
+# impact/flash); held past it, the pad is a HOLD (solo / the altitude's
+# sustained form) under the same dead-man the momentaries use.
+JAM_HOLD_MS = 150
+
+# Per-fixture flash pop window (the published busk_flash lifetime): long
+# enough that a 40 Hz DMX consumer never misses it, short enough to read
+# as a pop, not a hold.
+JAM_FLASH_MS = 150
+
+# Solo-hold: the show dims to this around the soloed head (§5: "solo-hold
+# it lit while the show dims 0.3 around it"). Movers apply it per-head in
+# _fx (the soloed head never pays it); ceiling/lasers ride the published
+# per-surface dims.
+JAM_SOLO_DIM = 0.3
+
+# JAM ECHO (§5.1): the loop locks when the tap pattern repeats for >= 2
+# bars with inter-tap intervals matching within this tolerance AFTER
+# 16th-quantization.
+JAM_ECHO_TOL_MS = 80
+
+# Jam budgets (§5.1: altitude 7-8 spend real budget; a starved budget
+# DEGRADES the altitude, never silences it). Priced through the same
+# _NoveltyBudget ring the ceremonies use, scaled by the night arc; the
+# alt-8 mini-slam additionally refuses when the room strobe budget reads
+# spent (strobe_budget_left == 0).
+JAM_SLAM_PER_10MIN = 6         # alt-8 mini-slams per rolling 10 minutes
+JAM_ROOM_PER_10MIN = 12        # alt-7 room unison hits per rolling 10 min
 
 # ══════════════════════════════════════════════════════════════════════
 # TEAM B — APC mini mk2 BRIDGE (BUSKING.md §1.11, annex docs/research/

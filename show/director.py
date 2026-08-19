@@ -87,15 +87,25 @@ STRUCT_EXIT_MIN_S = 1.5
 # APC bridge and every /show/* adapter — they may gain entries, never move.
 # ══════════════════════════════════════════════════════════════════════
 
-# r1 FLASH row + the right-rail holds. HOLD-ONLY, every one of them: the
-# whole point of the momentary layer is that a strobe or a blackout cannot
-# be LEFT on, by anyone, ever (BUSKING §3).
+# The momentary carriers + the right-rail holds. HOLD-ONLY, every one of
+# them: the whole point of the momentary layer is that a strobe or a
+# blackout cannot be LEFT on, by anyone, ever (BUSKING §3).
+# v4.3 (BUSKING §5): the JAM map's r7 STROBE OPTIONS and the r8/r3 dark
+# carriers join the same layer — same dead-man, same keepalives, same
+# budget metering. strobe_front = spatial front/floor, strobe = all-12
+# unison, led_strobe = the ceiling strobe_wall held, strobe_gate = the
+# laser gate, strobe_bar = the full-room bar; strips_dark / lasers_dark
+# zero their surface's published dim while held.
 MOMENTARY_NAMES = ("strobe", "blinder", "gasp", "blackout",
-                   "sweep_l", "sweep_r", "canopy", "apron", "drop")
+                   "sweep_l", "sweep_r", "canopy", "apron", "drop",
+                   "strobe_front", "strobe_bar", "strobe_gate", "led_strobe",
+                   "strips_dark", "lasers_dark")
 # Metered exactly like an auto strobe: these spend the room's published
 # strobe budget while held, so the surfaces' own _strobe_grant (which reads
 # strobe_budget_left) stops them at the same place it stops the show's.
-STROBE_CLASS_MOMENTS = ("strobe", "blinder")
+# led_strobe is billed separately at LED_STROBE_WEIGHT (§9.4 grammar).
+STROBE_CLASS_MOMENTS = ("strobe", "blinder", "strobe_front", "strobe_bar",
+                        "strobe_gate")
 # Aliases the surfaces may send (pad labels, hyphens, the dashboard's words).
 _MOMENTARY_ALIASES = {"black": "blackout", "blk": "blackout", "stb": "strobe",
                       "blnd": "blinder", "swpl": "sweep_l", "swpr": "sweep_r",
@@ -118,11 +128,29 @@ _POSE_ALIASES = {"tght": "fan_tight", "tight": "fan_tight", "fantight":
 # the laser voices land.
 MOMENT_BARS = {"room_wave": 2, "unison_hit": 1, "spotlight": 2,
                "call_response": 1, "heartbeat": 2, "laser_statement": 1,
+               # v4.3 (CHOREOGRAPHY 10.1): the APRON moment — the movers
+               # dive off the ceiling and wash the floor at the crowd's
+               # feet. Injected by the peak fallback only, never planned.
+               "crowd_dip": 2,
                "beam_whip": 1, "triple_pop": 1, "scissor_arm": 2,
-               "sheet_drop": 2, "pillars": 4, "laser_dark": 1}
+               "sheet_drop": 2, "pillars": 4, "laser_dark": 1,
+               # v4.3 (BUSKING §5): the JAM map's tap one-shots. white_pop
+               # (r8 strips) and fan_wipe (r3 lasers) publish before their
+               # surface voices land (unknown names render neutral there);
+               # strobe_chase is r7's "tap-latch block" — ONE 8-bar block,
+               # self-expiring, so the hold-only strobe doctrine keeps its
+               # teeth while the pad still reads as a latch.
+               "white_pop": 1, "fan_wipe": 1, "strobe_chase": 8}
 
 # /show/dim/{surface}/{v}
 DIM_SURFACES = ("movers", "lasers", "ceiling")
+
+# v4.3 (BUSKING §5): the per-fixture pad vocabulary (rows r4-r6). mid1-4 =
+# the middle line, booth1-8 = the booth line, floor = the whole middle line
+# as one voice (the r6 floor-line flash / floor-solo toggle).
+JAM_FIXTURES = ("mid1", "mid2", "mid3", "mid4",
+                "booth1", "booth2", "booth3", "booth4",
+                "booth5", "booth6", "booth7", "booth8", "floor")
 
 
 def _clip01(v: float) -> float:
@@ -135,6 +163,28 @@ def _f(v, default: float = 0.0) -> float:
         return float(v)
     except (TypeError, ValueError):
         return default
+
+
+def _apron_config_ok() -> bool:
+    """Is it worth ASKING for an apron gesture on this rig? (v4.3)
+
+    The Director owns no fixture knowledge and does not import dmx — the
+    surfaces decide what they can render. But a gesture the surfaces will
+    certainly refuse still costs something here: the crowd dip TAKES a
+    moment-fallback slot and spends a night budget, so firing it into a rig
+    that cannot aim there trades a real room_wave for two silent bars. This
+    is the cheap config-only half of the surface's reachability test (see
+    dmx/mover_programs._apron_prog): the flag is on and the recorded wash
+    aim lies inside the calibrated tilt window, so a program aim can land
+    on it at all. Anything subtler stays the surface's call."""
+    if not bool(getattr(cfg, "MH_APRON_AVAILABLE", False)):
+        return False
+    raw_t = _f(getattr(cfg, "MH_APRON_TILT", -1.0), -1.0)
+    lo = min(_f(getattr(cfg, "MH_TILT_MIN", 0.0)),
+             _f(getattr(cfg, "MH_TILT_MAX", 1.0)))
+    hi = max(_f(getattr(cfg, "MH_TILT_MIN", 0.0)),
+             _f(getattr(cfg, "MH_TILT_MAX", 1.0)))
+    return raw_t >= 0.0 and lo - 1e-9 <= raw_t <= hi + 1e-9
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -595,6 +645,13 @@ class ShowFrame:
     bars_to_drop: float = -1.0  # bars until the next planned slam (-1 = none)
     next_event: str = ""        # "drop" or the next section's label
     next_event_beats: float = -1.0
+    ceremony_pose: str = ""     # v4.3 (CHOREOGRAPHY 10.1): which target the
+                                #   CONVERGENCE glides onto — '' = FOCUS (the
+                                #   v4.2 ceremony, byte for byte), 'apron' =
+                                #   FOCUS with a dip onto the calibrated
+                                #   booth-front strip between -4 and -1 bars.
+                                #   Alternates on the reveal ring at level >=2;
+                                #   surfaces with no calibrated zone ignore it
     drop_ceremony: int = 0      # active ceremony level 0..3; the STAGE is
                                 #   derived from bars_to_drop (<=16 trench,
                                 #   <=8 strip, <=4 convergence, <=1 blinks,
@@ -667,6 +724,18 @@ class ShowFrame:
                                 #   structural caps (10 Hz house rule stands)
     motion_scale: float = 1.0   # speed multiplier 0.25..2.0; the lit-motion
                                 #   ceilings are untouched by it
+    # ── v4.3 JAM layer (BUSKING §5). Frozen defaults ARE the v4.2 show:
+    # with no flash window open, nothing soloed and no echo running every
+    # consumer renders exactly as before. The per-fixture flash rides the
+    # accent path (mover _fx reads these); solo dims the REST of the room
+    # 0.3 — movers per-head in _fx, ceiling/lasers through the published
+    # dims below (never through grand_master, which would dim the soloed
+    # head too).
+    busk_flash: tuple = ()      # per-fixture keys inside the flash window
+    busk_flash_white: bool = False  # the flash landed on a downbeat
+    busk_flash_t: float = 0.0   # the QUANTIZED grid instant of the flash
+    busk_solo: tuple = ()       # per-fixture keys solo-held right now
+    jam_echo: bool = False      # a JAM ECHO loop is running (LED pulse)
 
 
 # ── Lazy registry lookups (wave-2 modules) ────────────────────────────
@@ -711,6 +780,144 @@ def _led_names() -> set:
     except Exception:  # noqa: BLE001 - optional layer
         log.debug("effects.programs unavailable for override validation")
         return set()
+
+
+# ══════════════════════════════════════════════════════════════════════
+# v4.3 JAM MODE (BUSKING §5.1) — the semi-auto instrument's brain.
+# ══════════════════════════════════════════════════════════════════════
+class JamConductor:
+    """The jam row's conductor: the operator plays RHYTHM + DYNAMICS, this
+    orchestrates WHAT fires.
+
+    Pure state + arithmetic — no clocks, no threads, no Director imports.
+    The Director mutates it only under its own lock (taps arrive on FastAPI
+    threads, the schedule drains on the tick thread), and every instant it
+    stores is already 16th-quantized by the caller, which is what makes the
+    ±80 ms echo tolerance a POST-quantization number (§5.1).
+
+    JAM ECHO: when the tap pattern repeats for >= 2 bars (every tap in the
+    last cycle matches one in the cycle before it, same altitude, within
+    tol_s), the loop LOCKS and pop_echo_due() keeps scheduling it — cycle
+    after cycle — until a new pattern is taught (any manual tap unlocks and
+    teaching continues), jam-clear wipes it, or the Director yields it to a
+    drop envelope (the Director skips fires while one runs and resumes on
+    RESOLVE; the schedule here never stops advancing, so resume is
+    seamless)."""
+
+    _BOOTH = ("booth1", "booth2", "booth3", "booth4",
+              "booth5", "booth6", "booth7", "booth8")
+    _MIDS = ("mid1", "mid2", "mid3", "mid4")
+
+    def __init__(self, tol_s: float = 0.08) -> None:
+        self.tol_s = max(0.0, float(tol_s))
+        self.taps: list = []          # [(qt, alt)] the teaching buffer
+        self.pending: list = []       # [(qt, alt)] quantized fires not yet due
+        self.echo: dict | None = None  # {"L", "events", "i", "cycle"}
+        self._opt: dict = {}          # alt -> variety-ring position
+
+    def clear(self) -> None:
+        """jam-clear (r2 col8): forget the loop AND the teaching buffer."""
+        self.taps = []
+        self.pending = []
+        self.echo = None
+
+    # ── teaching ──────────────────────────────────────────────────────
+    def tap(self, qt: float, alt: int, bar_s: float) -> None:
+        """A quantized operator tap. A tap while an echo runs is the
+        operator taking the instrument back: the loop unlocks and teaching
+        continues (it re-locks the moment two bars match again)."""
+        self.echo = None
+        self.pending.append((float(qt), int(alt)))
+        self.taps.append((float(qt), int(alt)))
+        cutoff = float(qt) - 4.0 * max(0.25, bar_s) - 1.0
+        self.taps = [(t, a) for t, a in self.taps if t >= cutoff]
+        self._try_lock(float(qt), max(0.25, bar_s))
+
+    def _try_lock(self, now_q: float, bar_s: float) -> bool:
+        """>=2 bars of matching inter-tap intervals (±tol_s, same altitude)
+        locks the loop. Candidate loop lengths: 1 bar and 2 bars — a 1-bar
+        loop matched once IS two bars of repetition."""
+        for loop in (bar_s, 2.0 * bar_s):
+            cur = [(t, a) for t, a in self.taps
+                   if now_q - loop < t <= now_q + 1e-9]
+            prev = [(t, a) for t, a in self.taps
+                    if now_q - 2.0 * loop < t <= now_q - loop]
+            if not cur or len(cur) != len(prev):
+                continue
+            if len(cur) + len(prev) < 2:
+                continue
+            good = True
+            for (tc, ac), (tp, ap) in zip(sorted(cur), sorted(prev)):
+                if ac != ap or abs((tp + loop) - tc) > self.tol_s:
+                    good = False
+                    break
+            if good:
+                self.echo = {"L": loop, "events": sorted(cur),
+                             "i": 0, "cycle": 1}
+                return True
+        return False
+
+    # ── scheduling ────────────────────────────────────────────────────
+    def pop_due(self, now: float) -> list:
+        """Quantized taps whose grid instant has arrived, oldest first."""
+        due = sorted((t, a) for t, a in self.pending if t <= now)
+        if due:
+            self.pending = [(t, a) for t, a in self.pending if t > now]
+        return due
+
+    def pop_echo_due(self, now: float) -> list:
+        """Echo events due by `now` — the locked pattern replayed cycle
+        after cycle. The caller decides whether each one FIRES (it yields
+        to drop envelopes); the schedule itself never stalls."""
+        out: list = []
+        e = self.echo
+        while e is not None:
+            t, a = e["events"][e["i"]]
+            ft = t + e["cycle"] * e["L"]
+            if ft > now:
+                break
+            out.append((ft, a))
+            e["i"] += 1
+            if e["i"] >= len(e["events"]):
+                e["i"] = 0
+                e["cycle"] += 1
+            if len(out) > 64:          # a stalled clock must not flood
+                break
+        return out
+
+    # ── the altitude -> orchestration table (§5.1) ────────────────────
+    def orchestrate(self, alt: int, look: str) -> dict:
+        """What altitude `alt` fires in look `look`. The variety ring
+        advances per call, so consecutive same-altitude taps orchestrate
+        differently — and an echo auto-varies per cycle for free.
+
+        Returns {"keys": per-fixture flash keys, "white": bool,
+        "moment": the room-scale word for alt 7/8 ("" below),
+        "laser_pop": alt-6's laser accent}. The keys are ALWAYS present:
+        they are the degrade path when the moment slot is owned (a drop,
+        another moment) — degraded, never silenced."""
+        i = self._opt.get(alt, 0)
+        self._opt[alt] = i + 1
+        booth, mids = self._BOOTH, self._MIDS
+        deep = look in ("deep", "idle")       # texture looks: stay small/dark
+        a = max(1, min(8, int(alt)))
+        if a == 1:                             # single head / strip texture
+            keys = (mids[i % 4],) if deep else (booth[i % 8],)
+        elif a == 2:                           # paired texture accents
+            keys = ((mids[i % 4], mids[(i + 2) % 4]) if deep
+                    else (booth[i % 8], booth[7 - (i % 8)]))
+        elif a == 3:                           # pod gestures
+            keys = mids if i % 2 == 0 else booth[:4]
+        elif a == 4:                           # row gestures
+            keys = booth[:4] if i % 2 == 0 else booth[4:]
+        elif a == 5:                           # line-wide accents
+            keys = booth if i % 2 == 0 else booth + ("floor",)
+        else:                                  # 6-8: the whole room
+            keys = booth + ("floor",)
+        white = bool((a >= 7) or (a == 6 and i % 2 == 0 and not deep))
+        moment = "unison_hit" if a == 7 else ("re_hit" if a >= 8 else "")
+        return {"keys": tuple(keys), "white": white, "moment": moment,
+                "laser_pop": bool(a == 6 and not deep)}
 
 
 class Director(threading.Thread):
@@ -897,6 +1104,12 @@ class Director(threading.Thread):
         self._cer_gasp_on = False
         self._cer_slam_t = 0.0         # scheduled slam instant (0 = not yet)
         self._cer_rearm_block_t = 0.0  # no re-arm until then (post-abort)
+        # v4.3 (CHOREOGRAPHY 10.1): the convergence's reveal ring. Level >= 2
+        # ceremonies alternate a plain FOCUS convergence with one that DIPS
+        # to the apron on the way in; the ring counts ARMED ceremonies so
+        # the alternation is a property of the night, not of one song.
+        self._cer_ring = 0
+        self._cer_pose = ""            # published as frame.ceremony_pose
         self._consumed_drops: set = set()
         self._drop_suppress_t0 = 0.0   # analyzer-drop suppression window
         self._drop_suppress_t1 = 0.0   #   around a scheduled slam
@@ -1080,6 +1293,32 @@ class Director(threading.Thread):
         self._busk_moment_q: tuple | None = None   # (name, bars) awaiting its
         #                                            quantization boundary
         self._apron_ok = None          # dmx.fixtures.apron_available(), lazy
+
+        # ── v4.3 JAM layer (BUSKING §5). Intake state is guarded by _lock
+        # (taps land on FastAPI threads); the derived render state below the
+        # conductor is tick-thread-owned and published through the frame.
+        self._jam = JamConductor(tol_s=max(0.0, float(
+            getattr(cfg, "JAM_ECHO_TOL_MS", 80)) / 1000.0))
+        self._jam_hold_s = max(0.05, float(
+            getattr(cfg, "JAM_HOLD_MS", 150)) / 1000.0)
+        self._jam_flash_s = max(0.05, float(
+            getattr(cfg, "JAM_FLASH_MS", 150)) / 1000.0)
+        self._jam_solo_dim = _clip01(float(getattr(cfg, "JAM_SOLO_DIM", 0.3)))
+        self._jam_slam_per = max(1, int(getattr(cfg, "JAM_SLAM_PER_10MIN", 6)))
+        self._jam_room_per = max(1, int(getattr(cfg, "JAM_ROOM_PER_10MIN",
+                                                 12)))
+        self._jam_fx_pend: list = []   # (qt, key): fixture flashes awaiting
+        #                                their quantized grid instant
+        self._jam_flashes: list = []   # (qt, keys, white): fired windows
+        self._floor_solo = False       # the r6 floor-solo TOGGLE (a pin)
+        self._jam_last_alt = 0
+        # tick-derived (published; benign cross-thread reads):
+        self._jam_pose = ""            # the held altitude's pose form
+        self._jam_synth: tuple = ()    # synthesized carriers (blinder/strobe
+        #                                for jam 7/8 holds — same renderers,
+        #                                same budget, zero new wiring)
+        self._jam_solo_now: tuple = () # solo keys right now
+        self._jam_echo_on = False
 
         # Publish a sane frame before the thread starts so a consumer that
         # polls early never has to handle None.
@@ -1701,6 +1940,144 @@ class Director(threading.Thread):
                     arc or "cycle")
         return self._busk_reply(True, seq=n, action=action)
 
+    # ── v4.3 JAM layer intake (BUSKING §5) ────────────────────────────
+    def _quantize16(self, t: float) -> float:
+        """Nearest 16th on the live grid (§5.1). With no trusted grid there
+        is no boundary to honour and the tap fires as played."""
+        lb, per = self._last_beat_t, self._beat_period()
+        if not self._beat_reliable or lb <= 0.0 or per <= 0.0:
+            return t
+        six = per / 4.0
+        return lb + round((t - lb) / six) * six
+
+    def _jam_reply(self, ok: bool, error: str = "", **extra) -> dict:
+        return self._busk_reply(ok, error, **extra)
+
+    def _jam_press(self, key: str, on, now: float, source: str,
+                   press) -> tuple:
+        """Shared tap/hold intake for jam + fixture pads. Returns
+        (handled_release: bool, tapped: bool). The HOLD grammar is the
+        momentary layer's: entries live in _held, keepalives re-ping them,
+        the dead-man pops them (a dead-man pop is a hold-release, never a
+        tap — taps have real releases inside JAM_HOLD_MS). The third value
+        is the PRESS instant — the moment the operator actually played,
+        which is what gets quantized (a drummer times the press, not the
+        release)."""
+        if not on:
+            with self._lock:
+                gone = self._held.pop(key, None)
+            t0 = float(gone.get("t0", now)) if gone is not None else now
+            tapped = gone is not None and now - t0 < self._jam_hold_s
+            return True, tapped, t0
+        with self._lock:
+            fresh = key not in self._held
+            entry = self._held.get(key) or {"t0": now, "source": str(source)}
+            entry["ping"] = now
+            if fresh:
+                entry["t0"] = now
+                entry["source"] = str(source)
+                if press is False:
+                    # a keepalive racing the dead-man re-establishes the
+                    # CARRIER; backdate t0 past the tap window so the next
+                    # release can never read as a tap the operator made once
+                    entry["t0"] = now - 2.0 * self._jam_hold_s
+            self._held[key] = entry
+        return False, False, now
+
+    def jam_pad(self, alt, on, now: float | None = None, source: str = "",
+                press: bool | None = None) -> dict:
+        """r1 JAM ROW (§5.1): TAP = a 16th-quantized orchestrated impact at
+        altitude `alt`; HOLD = the altitude's sustained form (dead-man rules
+        apply). The tap resolves on RELEASE — that is what makes tap-vs-hold
+        a server-side timing decision instead of a surface convention."""
+        if now is None:
+            now = time.perf_counter()
+        if not self._busk_on:
+            return self._jam_reply(False, "busking disabled")
+        try:
+            a = int(alt)
+        except (TypeError, ValueError):
+            return self._jam_reply(False, "bad jam altitude %r" % (alt,))
+        if not 1 <= a <= 8:
+            return self._jam_reply(False, "jam altitude out of range %r" % a)
+        key = "jam%d" % a
+        released, tapped, t0 = self._jam_press(key, on, now, source, press)
+        if released:
+            if tapped:
+                qt = self._quantize16(t0)
+                with self._lock:
+                    self._jam.tap(qt, a, 4.0 * self._beat_period())
+                    self._jam_last_alt = a
+                return self._jam_reply(True, alt=a, on=False, tapped=True,
+                                       quantized_t=qt)
+            return self._jam_reply(True, alt=a, on=False, tapped=False)
+        return self._jam_reply(True, alt=a, on=True)
+
+    def jam_fixture(self, name, on, now: float | None = None,
+                    source: str = "", press: bool | None = None) -> dict:
+        """Per-fixture pads (§5 r4-r6): TAP = a beat-quantized flash pop on
+        THAT head (current palette, white on downbeats — the accent path);
+        HOLD = solo-hold it lit while the show dims 0.3 around it."""
+        if now is None:
+            now = time.perf_counter()
+        if not self._busk_on:
+            return self._jam_reply(False, "busking disabled")
+        key = self._norm(name)
+        if key not in JAM_FIXTURES:
+            return self._jam_reply(False, "unknown fixture %r" % (name,))
+        released, tapped, t0 = self._jam_press(key, on, now, source, press)
+        if released:
+            if tapped:
+                qt = self._quantize16(t0)
+                with self._lock:
+                    self._jam_fx_pend.append((qt, key))
+                return self._jam_reply(True, fixture=key, on=False,
+                                       tapped=True, quantized_t=qt)
+            return self._jam_reply(True, fixture=key, on=False, tapped=False)
+        return self._jam_reply(True, fixture=key, on=True)
+
+    def jam_flash(self, name, now: float | None = None) -> dict:
+        """A tap-only flash (the r6 floor-line flash pad): quantized to the
+        grid like every fixture tap, no hold form."""
+        if now is None:
+            now = time.perf_counter()
+        if not self._busk_on:
+            return self._jam_reply(False, "busking disabled")
+        key = self._norm(name)
+        if key not in JAM_FIXTURES:
+            return self._jam_reply(False, "unknown fixture %r" % (name,))
+        qt = self._quantize16(now)
+        with self._lock:
+            self._jam_fx_pend.append((qt, key))
+        return self._jam_reply(True, fixture=key, quantized_t=qt)
+
+    def jam_solo(self, name, clear: bool | None = None) -> dict:
+        """The r6 floor-solo TOGGLE: a pin, not a hold — TAP pins the floor
+        line solo (rest of the room at 0.3), tap again (or SHIFT / clear)
+        releases it."""
+        if not self._busk_on:
+            return self._jam_reply(False, "busking disabled")
+        key = self._norm(name)
+        if key != "floor":
+            return self._jam_reply(False,
+                                   "only the floor line has a solo toggle")
+        with self._lock:
+            self._floor_solo = (False if clear
+                                else not self._floor_solo)
+        log.info("Floor solo -> %s", "ON" if self._floor_solo else "off")
+        return self._jam_reply(True, fixture=key,
+                               floor_solo=self._floor_solo)
+
+    def jam_clear(self) -> dict:
+        """r2 col8: wipe the echo loop, the teaching buffer and every
+        pending jam fire. The floor-solo pin is its own latch and stays."""
+        with self._lock:
+            self._jam.clear()
+            self._jam_fx_pend = []
+        self._jam_echo_on = False
+        log.info("JAM cleared (echo + teaching buffer)")
+        return self._jam_reply(True, cleared=True)
+
     # ── The published busk block (BUSKING §1.10) ──────────────────────
     def busk_state(self) -> dict:
         """The single LED/pad truth for BOTH surfaces: what is running per
@@ -1723,8 +2100,12 @@ class Director(threading.Thread):
             look_ov, pal_ov = self._forced_look, self._forced_palette
             seq = self._busk_seq
             enabled = self._busk_on
+            floor_solo = self._floor_solo
+            echo = self._jam.echo
+            jam_alt = self._jam_last_alt
         pins = {"mover": mover_ov, "laser": laser_ov, "led": led_ov,
-                "palette": pal_ov, "look": look_ov, "pose": pose or None}
+                "palette": pal_ov, "look": look_ov, "pose": pose or None,
+                "floor_solo": "floor_solo" if floor_solo else None}
         return {
             "enabled": enabled,
             # active per row (RF r1..r8, bottom to top), by NAME — both
@@ -1751,6 +2132,18 @@ class Director(threading.Thread):
             "deadman_ms": int(round(self._deadman_s * 1000.0)),
             "keepalive_hz": round(float(self._keepalive_hz), 3),
             "apron": self._apron_available(),
+            # ── v4.3 JAM block (BUSKING §5): the jam layer's LED truth.
+            # Its PRESENCE is also the capability signal (apc.mapping's
+            # StateView.caps adds "jam" when it sees it).
+            "jam": {
+                "echo": bool(echo),
+                "pattern": len(echo["events"]) if echo else 0,
+                "alt": int(jam_alt),
+                "hold_ms": int(round(self._jam_hold_s * 1000.0)),
+                "solo": list(self._jam_solo_now),
+                "floor_solo": bool(floor_solo),
+                "fixtures": list(JAM_FIXTURES),
+            },
         }
 
     # ── Frame loop ────────────────────────────────────────────────────
@@ -2426,6 +2819,25 @@ class Director(threading.Thread):
     # ══════════════════════════════════════════════════════════════════
     _ARC_IDS = ("chase", "strobe", "canopy", "wub", "soft")
 
+    def _arc_cycle(self) -> tuple:
+        """The rotation this profile draws unplanned arcs from.
+
+        v4.3 (CHOREOGRAPHY 10.2): config may EXTEND a profile's cycle —
+        which is how arc C (canopy/depth, whose fill bar is the apron wash)
+        finally enters rotation on big_room without editing the genre table
+        another team owns. Unknown arc ids are dropped rather than trusted,
+        and an empty/absent override leaves profiles.py the authority."""
+        cycle = tuple(getattr(self._profile, "arc_cycle", ()) or ())
+        try:
+            over = dict(getattr(cfg, "ARC_CYCLE_OVERRIDE", {}) or {})
+            want = tuple(over.get(self._profile.name, ()) or ())
+        except (TypeError, ValueError):
+            want = ()
+        want = tuple(a for a in want if a in self._ARC_IDS)
+        # A one-entry cycle would break "never the same arc twice in a row",
+        # which the rest of _pick_arc relies on by construction.
+        return want if len(want) >= 2 else cycle
+
     def _pick_arc(self, want: str = "") -> str:
         """The arc for a drop: the plan's word when it gave one, else the
         next entry of the profile's vibe-default cycle, never repeating the
@@ -2434,7 +2846,7 @@ class Director(threading.Thread):
             return ""
         if want in self._ARC_IDS:
             return want
-        cycle = tuple(getattr(self._profile, "arc_cycle", ()) or ())
+        cycle = self._arc_cycle()
         if not cycle:
             return ""
         try:
@@ -2737,6 +3149,114 @@ class Director(threading.Thread):
                      and 0.0 <= now - self._busk_gasp_t0
                      < self._gasp_beats * period)
         self._busk_room = 0.0 if ("blackout" in held or gasp_dark) else 1.0
+
+    # ══════════════════════════════════════════════════════════════════
+    # v4.3 JAM layer, tick side (BUSKING §5). Inert with nothing pending:
+    # no flash window, no solo, no echo — every published field keeps its
+    # frozen default, so a Director nobody is jamming is the v4.2 one.
+    # ══════════════════════════════════════════════════════════════════
+    def _jam_fire(self, alt: int, qt: float, now: float) -> None:
+        """One jam impact: altitude -> orchestration, budget-priced at the
+        top of the ladder (§5.1: alt 7-8 spend real budget; a starved
+        budget DEGRADES the altitude, never silences it)."""
+        period = self._beat_period()
+        a = max(1, min(8, int(alt)))
+        self._jam_last_alt = a
+        drop_live = self._cur_drop_phase != "none"
+        if a >= 8 and not (self._strobe_left != 0.0
+                           and self._budget.ok("jam_slam", self._jam_slam_per,
+                                               600.0, now, self._night_arc)):
+            a = 7                       # degraded: still a room hit
+        if a >= 7 and not self._budget.ok("jam_room", self._jam_room_per,
+                                          600.0, now, self._night_arc):
+            a = 6                       # degraded: still a line-wide accent
+        degraded = a != int(alt)
+        act = self._jam.orchestrate(a, self._look)
+        # the room-scale altitudes speak through the moment vocabulary —
+        # unison_hit / re_hit are rendered by every surface already. A drop
+        # envelope owns the room (echo yields upstream; a manual tap lands
+        # as its flash keys instead), and a running moment is not talked
+        # over — the keys below are the degrade path either way.
+        if a >= 7 and not drop_live and not self._moment:
+            name = str(act.get("moment") or "unison_hit")
+            self._budget.spend("jam_slam" if a >= 8 else "jam_room", now)
+            self._fire_busk_moment(name, 1, now, period)
+        elif (act.get("laser_pop") and not degraded and not drop_live
+              and not self._moment):
+            # a GENUINE alt-6 tap earns its laser pop; a budget-degraded
+            # 7/8 keeps only the flash — it lost its room voice, it does
+            # not get to borrow a different one.
+            self._fire_busk_moment("triple_pop", 1, now, period)
+        keys = tuple(act.get("keys") or ())
+        if keys:
+            white = bool(act.get("white")) or (self._beat_in_bar == 0
+                                               and self._beat_phase < 0.3)
+            self._jam_flashes.append((qt, keys, white))
+
+    def _update_jam(self, now: float, dt: float) -> None:
+        """Drain the quantized fire queues, run the echo schedule (yielding
+        to drop envelopes, resuming after RESOLVE), and derive this tick's
+        solo / sustained-form / synth-carrier state from what is held."""
+        with self._lock:
+            due_fx = sorted((qt, k) for qt, k in self._jam_fx_pend
+                            if qt <= now)
+            if due_fx:
+                self._jam_fx_pend = [(qt, k) for qt, k in self._jam_fx_pend
+                                     if qt > now]
+            due_taps = self._jam.pop_due(now)
+            due_echo = self._jam.pop_echo_due(now)
+            echo_on = self._jam.echo is not None
+            held = {k: dict(e) for k, e in self._held.items()}
+            floor_solo = self._floor_solo
+        self._jam_echo_on = echo_on
+
+        # per-fixture flashes: the accent path's per-head pop, white on
+        # downbeats (§5 per-fixture pad grammar)
+        if due_fx:
+            white = self._beat_in_bar == 0 and self._beat_phase < 0.3
+            for qt, key in due_fx:
+                self._jam_flashes.append((qt, (key,), white))
+        for qt, a in due_taps:
+            self._jam_fire(a, qt, now)
+        if due_echo:
+            drop_live = self._drop_envelope(now)[0] != "none"
+            for t, a in due_echo:
+                if drop_live:
+                    continue            # yield to the drop; RESOLVE resumes
+                self._jam_fire(a, self._quantize16(t), now)
+        # prune spent flash windows (publish reads the live ones)
+        if self._jam_flashes:
+            keep_from = now - self._jam_flash_s - 0.5
+            self._jam_flashes = [f for f in self._jam_flashes
+                                 if f[0] >= keep_from]
+
+        # ── holds past the tap window: solo + the altitude's sustained
+        # form (§5.1 HOLD = wash / held pose / strobe-chase per altitude)
+        solo: set = set()
+        top = 0
+        for key, e in held.items():
+            if now - float(e.get("t0", now)) < self._jam_hold_s:
+                continue
+            if (key.startswith("jam") and key[3:].isdigit()):
+                top = max(top, int(key[3:]))
+            elif key in JAM_FIXTURES:
+                solo.add(key)
+        if floor_solo:
+            solo.add("floor")
+        pose, synth = "", ()
+        if top in (1, 2):
+            solo.add("floor")           # the texture wash: mid line lit
+        elif top in (3, 4):
+            pose = "fan"                # held pose form
+        elif top in (5, 6):
+            pose = "sky"                # the canopy wash form
+        elif top == 7:
+            synth = ("blinder",)        # room unison sustained = the blinder
+        elif top == 8:
+            synth = ("strobe",)         # mini-slam sustained = strobe chase
+        self._jam_solo_now = tuple(sorted(solo))
+        self._jam_pose = pose
+        self._jam_synth = synth
 
     def _update_second_wind(self, drop_phase: str) -> None:
         """RC rec 6: when an envelope ends with another planned drop within
@@ -3231,6 +3751,7 @@ class Director(threading.Thread):
         self._cer_level = 0
         self._cer_stage = "abort"
         self._cer_gasp_on = False
+        self._cer_pose = ""
         self._cer_slam_t = 0.0
         self._cer_rearm_block_t = now + 8.0
 
@@ -3253,6 +3774,7 @@ class Director(threading.Thread):
             self._cer_level = 0
             self._cer_stage = ""
             self._cer_gasp_on = False
+            self._cer_pose = ""
             self._cer_slam_t = 0.0
             self._cer_rearm_block_t = now + 8.0
         # The operator owns the drop timeline now: any pending suppression
@@ -3337,6 +3859,7 @@ class Director(threading.Thread):
         self._cer_level = 0
         self._cer_stage = ""
         self._cer_gasp_on = False
+        self._cer_pose = ""
         self._cer_slam_t = 0.0
         self._room_dim = 1.0            # the hit is FULL — snap bright
         log.info("SLAM fired on schedule (beat %d, gasp %s, sustain %s)",
@@ -3409,6 +3932,20 @@ class Director(threading.Thread):
             self._cer_confirmed = False
             self._cer_gasp_on = False
             self._cer_slam_t = 0.0
+            # v4.3 (10.1): FOCUS <-> apron-dip on the reveal ring. Priced
+            # like every other rare gesture — the dip is a statement, and a
+            # statement made every four minutes is a habit. The surface
+            # refuses it outright on an uncalibrated rig; the flag check
+            # here only stops the budget being spent on nothing (the
+            # Director still owns no fixture knowledge beyond config).
+            self._cer_pose = ""
+            if lvl >= 2:
+                self._cer_ring += 1
+                if (self._cer_ring % 2 == 1 and _apron_config_ok()
+                        and self._budget.ok("apron_cer", 2, 3600.0, now,
+                                            self._night_arc)):
+                    self._cer_pose = "apron"
+                    self._budget.spend("apron_cer", now)
             armed = True
             log.info("Ceremony ARMED: drop at beat %d, %.1f bars out, "
                      "level %d (plan %d, conf %.2f)",
@@ -3631,10 +4168,23 @@ class Director(threading.Thread):
                                     now, self._night_arc)):
             name = "room_wave" if self._fallback_flip else "call_response"
             self._fallback_flip = not self._fallback_flip
-            self._fire_moment(name, now, 2 if name == "room_wave" else 1,
-                              period, pos_beats)
+            # v4.3 (CHOREOGRAPHY 10.1): CROWD DIP joins the rotation — but
+            # only at PEAK, only with a calibrated zone, and only three
+            # times a night (base 2 x the night-arc allowance tops out at
+            # 3): the beams coming down off the ceiling and washing the
+            # floor at the crowd's feet is the rarest thing the rig can do,
+            # and the room has to have earned it. It TAKES this fallback
+            # slot rather than adding one, so the moment rate is unchanged.
+            if (self._look == "peak" and _apron_config_ok()
+                    and self._budget.ok("crowd_dip", 2, 8.0 * 3600.0, now,
+                                        self._night_arc)):
+                name = "crowd_dip"
+            bars = {"room_wave": 2, "crowd_dip": 2}.get(name, 1)
+            self._fire_moment(name, now, bars, period, pos_beats)
             if self._moment == name:
                 self._budget.spend("moment_fallback", now)
+                if name == "crowd_dip":
+                    self._budget.spend("crowd_dip", now)
                 self._fallback_mark = pos_beats
 
         # breakdown pre-dim (1 bar early) + outro palette pre-rotation
@@ -3874,7 +4424,11 @@ class Director(threading.Thread):
             # surfaces' own _strobe_grant — which lowers every wanted rate
             # against frame.strobe_budget_left — stops a held pad at exactly
             # the place it stops the show. The busk layer buys no exemption.
-            or bool(self._strobe_class_held()))
+            or bool(self._strobe_class_held())
+            # v4.3 (BUSKING §5): the r7 chase-A block latch is a licensed
+            # strobe window for exactly its 8 bars — tap-latch, self-
+            # expiring, billed like the FILL it resembles.
+            or self._moment == "strobe_chase")
         if licensed:
             self._strobe_used += dt
         # ── v4.2 (CHOREOGRAPHY 9.4): LED strobe spend is metered
@@ -3885,6 +4439,14 @@ class Director(threading.Thread):
         # the STROBE arc's fill wall, and the full-room bar's fill (the
         # odd block on A/D). No arc = no LED windows = v4.1 billing exact.
         led_w = max(0.0, float(getattr(cfg, "LED_STROBE_WEIGHT", 0.5)))
+        # v4.3 (BUSKING §5): a held ceiling strobe (led_strobe pins the
+        # strobe_wall program while down) bills at the LED weight — the
+        # strips strobe brightly for cheap, same §9.4 grammar as the arcs.
+        if led_w > 0.0:
+            with self._lock:
+                led_held = "led_strobe" in self._held
+            if led_held:
+                self._strobe_used += led_w * dt
         if led_w > 0.0 and self._arc_id:
             blocks_per = max(1, int(round(
                 float(getattr(cfg, "FULL_ROOM_STROBE_BARS", 16))
@@ -3905,9 +4467,13 @@ class Director(threading.Thread):
         self._strobe_left = max(0.0, budget - self._strobe_used - reserve)
 
     def _strobe_class_held(self) -> tuple:
-        """Held momentaries that spend strobe budget (STROBE, BLINDER)."""
+        """Held momentaries that spend strobe budget (STROBE, BLINDER, the
+        §5 strobe options) — including the jam layer's synthesized carriers
+        (a jam-8 hold IS a strobe hold and pays like one)."""
         with self._lock:
-            return tuple(n for n in STROBE_CLASS_MOMENTS if n in self._held)
+            held = set(self._held)
+        held.update(self._jam_synth)
+        return tuple(n for n in STROBE_CLASS_MOMENTS if n in held)
 
     def _cast_ring(self, items: tuple, kind: str) -> tuple:
         """v4 casting (RD R5): a look's rotation ring INTERSECTED with the
@@ -4081,13 +4647,35 @@ class Director(threading.Thread):
             self._cast_ring(getattr(spec, "leds", ()) or (), "led_programs"),
             int(getattr(spec, "led_phrases", 0) or 0),
             self._phrase_count, "breathe")
+        # ── v4.3 jam publications (tick-owned state; inert defaults) ──
+        fl_keys: list = []
+        fl_white, fl_t = False, 0.0
+        for t, keys, w in self._jam_flashes:
+            if 0.0 <= now - t < self._jam_flash_s:
+                fl_keys.extend(keys)
+                fl_white = fl_white or w
+                fl_t = max(fl_t, t)
+        jam_solo = self._jam_solo_now
         with self._lock:
             # _hero_room is the scissor hero's supporting-cast ceiling
             # factor (RB M3: ceiling 40%) — 1.0 whenever no hero runs, so
             # this line is byte-identical outside the hero slot.
             room_dim = _clip01(self._room_dim * self._busk_room
                                * self._hero_room)
-            led_pub = self._led_override or led_auto
+            # held = the operator's carriers + the jam layer's synthesized
+            # ones (a jam-7/8 hold renders as BLINDER/STROBE — the same
+            # renderers, the same budget, zero new wiring)
+            held_pub = tuple(sorted(set(self._held) | set(self._jam_synth)))
+            led_pub = ("strobe_wall" if "led_strobe" in held_pub
+                       else self._led_override or led_auto)
+            # dark carriers + the solo dim on the non-mover surfaces (§5:
+            # "the show dims 0.3 around it" — the movers do it per-head in
+            # _fx, so the soloed head itself never dims)
+            dim_l = 0.0 if "lasers_dark" in held_pub else self._dims["lasers"]
+            dim_c = 0.0 if "strips_dark" in held_pub else self._dims["ceiling"]
+            if jam_solo:
+                dim_l *= self._jam_solo_dim
+                dim_c *= self._jam_solo_dim
             self._frame = ShowFrame(
                 t=now,
                 beat_count=self._beat_count,
@@ -4135,6 +4723,9 @@ class Director(threading.Thread):
                 next_event=self._tl_next_event,
                 next_event_beats=self._tl_next_event_beats,
                 drop_ceremony=self._tl_level,
+                # Published only while a ceremony is actually live, so the
+                # field is '' (identity) on every other frame in the set.
+                ceremony_pose=(self._cer_pose if self._tl_level >= 2 else ""),
                 moment=self._moment,
                 moment_t0=self._moment_t0,
                 moment_until=(self._moment_until if self._moment else 0.0),
@@ -4178,13 +4769,20 @@ class Director(threading.Thread):
                 grand_master=_clip01(self._grand_master * room_dim),
                 operator_master=self._grand_master,
                 blackout=self._blackout,
-                pose=self._pose,
-                busk_hold=tuple(sorted(self._held)),
+                # a jam hold's sustained pose form outranks the pinned pose
+                # for exactly its hold (the operator's finger is the word)
+                pose=self._jam_pose or self._pose,
+                busk_hold=held_pub,
                 dim_movers=self._dims["movers"],
-                dim_lasers=self._dims["lasers"],
-                dim_ceiling=self._dims["ceiling"],
+                dim_lasers=_clip01(dim_l),
+                dim_ceiling=_clip01(dim_c),
                 strobe_rate=self._strobe_rate,
                 motion_scale=self._motion_scale,
+                busk_flash=tuple(sorted(set(fl_keys))),
+                busk_flash_white=bool(fl_white),
+                busk_flash_t=fl_t,
+                busk_solo=jam_solo,
+                jam_echo=self._jam_echo_on,
             )
 
     def _tick(self, state, now: float, dt: float) -> None:
@@ -4208,6 +4806,10 @@ class Director(threading.Thread):
         # the operator's word over the plan's) and BEFORE the envelope, so a
         # dark carrier held this tick is dark in THIS tick's frame.
         self._update_busk(now, dt)
+        # The jam layer runs right after the busk dead-man (its holds live
+        # in the same table) and before the envelope/budget passes, so a
+        # jam-synthesized carrier is billed on THIS tick.
+        self._update_jam(now, dt)
         self._update_sustain(now)
         drop_phase, drop_env = self._drop_envelope(now)
         self._cur_drop_phase = drop_phase

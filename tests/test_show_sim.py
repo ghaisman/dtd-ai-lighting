@@ -69,6 +69,7 @@ import logging
 import math
 import os
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -327,6 +328,7 @@ def show_step(show: DMXShow, state, frame, now: float) -> dict:
     cmds = [(0, 0)] * len(show.heads)                # COMMANDED pan/tilt
     cdims = [0] * len(show.heads)                    # commanded dimmer byte
     n_err = len(SINK.records)
+
 
     def spy_for(i, head):
         real = type(head).finalize.__get__(head)     # bound, class-level
@@ -2286,6 +2288,10 @@ def group_12_faults(g: Group) -> None:
     the line that stops each of them coming back.
     """
     dmx_show.ArtNetLink = FakeLink
+    # Watched below: this suite must not touch the rig's flight recorder.
+    _rig_flight = os.path.join("logs", "dmx_flight.json")
+    _rig_flight_mtime = (os.path.getmtime(_rig_flight)
+                         if os.path.exists(_rig_flight) else 0.0)
 
     def mkshow():
         return DMXShow(StubShared(audio(time.perf_counter())), director=None)
@@ -2463,7 +2469,6 @@ def group_12_faults(g: Group) -> None:
     faulty.heads[0].finalize = boom
     faulty._frame(faulty.shared.snapshot(), a_frame(), time.perf_counter())
     import json as _json
-    import tempfile
     path = os.path.join(tempfile.mkdtemp(), "dmx_flight.json")
     out = faulty.dump_flight(path)
     g.check(out == path, "dump_flight did not write %s" % path)
@@ -2513,6 +2518,18 @@ def group_12_faults(g: Group) -> None:
             time.sleep(0.02)
         show._stopped.clear()
 
+    # The watchdog dumps the flight recorder on every restart it decides on
+    # — through cfg.DMX_FLIGHT_PATH, whose default is the RIG's
+    # logs/dmx_flight.json. Left alone, running this suite OVERWRITES the
+    # one artifact that exists to diagnose a real freeze on the rig, with a
+    # dump of a deliberately killed test thread that is indistinguishable
+    # from the real thing (alive=false, frames=2, faults=0, scene 'sweep',
+    # no exception). That cost a v4.3 investigation a day of chasing a
+    # watchdog restart that had never happened. The recorder is production
+    # evidence: the tests get their own file.
+    _flight_saved = getattr(cfg, "DMX_FLIGHT_PATH", None)
+    _flight_dir = tempfile.mkdtemp()
+    cfg.DMX_FLIGHT_PATH = os.path.join(_flight_dir, "dmx_flight.json")
     sup = DMXSupervisor(StubShared(audio(time.perf_counter())), director=None)
     try:
         first = sup._show
@@ -2553,8 +2570,19 @@ def group_12_faults(g: Group) -> None:
                 "a dead DMX thread must surface as not-ok in /status: %r" % st)
         g.check(st["restarts"] == 1 and st["last_reason"],
                 "the status block must carry the restart count and reason")
+        g.check(os.path.exists(cfg.DMX_FLIGHT_PATH),
+                "the watchdog restart wrote no flight dump")
     finally:
         sup.stop()
+        if _flight_saved is None:
+            delattr(cfg, "DMX_FLIGHT_PATH")
+        else:
+            cfg.DMX_FLIGHT_PATH = _flight_saved
+    g.check(not os.path.exists(os.path.join("logs", "dmx_flight.json"))
+            or os.path.getmtime(os.path.join("logs", "dmx_flight.json"))
+            < _rig_flight_mtime + 0.5,
+            "the suite overwrote the RIG's logs/dmx_flight.json - that file "
+            "is evidence, not scratch space")
     SINK.drain()
 
 

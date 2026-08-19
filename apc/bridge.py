@@ -384,7 +384,10 @@ class ApcBridge:
         for note in sorted(self._held):
             spec = self._held[note]
             for c in spec.commands(True):
-                if c.get("type") == "momentary":
+                # v4.3: the JAM map's tap/hold pads ride the same keepalive
+                # grammar — an unmarked ping would read as a fresh press
+                # after a dead-man race and manufacture a phantom tap.
+                if c.get("type") in ("momentary", "jam", "jam_fixture"):
                     c["press"] = False
                     self._dispatch(c, cap=spec.cap)
 

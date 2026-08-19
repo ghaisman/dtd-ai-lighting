@@ -93,17 +93,23 @@ at the frozen defaults:
     breakdown_drift's cross-glide;
   * the DROP KIT (8.3): DropSlam._render_arc consumes the Director's
     drop_arc/drop_block/drop_fill/drop_escalation block clock inside the
-    sustain — five arc tables (A CHASE, B STROBE, C CANOPY/DEPTH with the
-    apron fills stubbed behind calibration, D WUB, E SOFT), one changed
-    dimension per 8-bar switch, fills as the only strobe window, all
-    metered through _strobe_grant. drop_arc == '' renders the v3 sustain
-    byte-identical — the identity gate the sim enforces.
+    sustain — five arc tables (A CHASE, B STROBE, C CANOPY/DEPTH whose
+    fill bar IS the apron wash, D WUB, E SOFT), one changed dimension per
+    8-bar switch, fills as the only strobe window, all metered through
+    _strobe_grant. drop_arc == '' renders the v3 sustain byte-identical —
+    the identity gate the sim enforces.
 
-The APRON down-tilt zone (8.6) ships feature-flagged OFF: until the
-dmx_calibrate 'tdown' session records real MH_APRON_* values, _apron_ok()
-is False, g_crowd_dip renders its safe fallback and no program authors an
-in-zone frame; MovingHead.finalize() structurally enforces the in-zone
-caps regardless.
+The APRON down-tilt zone (8.6) is CALIBRATED and DEPLOYED as of v4.3
+(CHOREOGRAPHY 10): the zone exists whenever _apron_ok() is True, and four
+gestures reach it — the crowd_dip moment (the Director's peak fallback),
+the ceremony convergence's apron alternate (frame.ceremony_pose), arc C's
+fill bar, the H2 down slam's front line, and breakdown_drift's searchlight
+variant. Every one of them aims through _aim(apron=True) — the ONLY door
+that widens the crowd-safe tilt clamp, and only for the single aim that
+asked — while MovingHead.finalize() enforces the in-zone caps (dim <=
+MH_APRON_DIM_MAX, strobe 0, prism off, dwell auto-lift) on the wire
+regardless of what any cue authors. Uncalibrated rigs keep every fallback:
+_apron_prog() returns None and each site renders its pre-v4.3 look.
 """
 from __future__ import annotations
 
@@ -164,9 +170,33 @@ DOWN_DIM_CAP = min(1.0, max(0.0, float(getattr(cfg, "DOWN_ZONE_DIM_CAP",
 # 9.4: one full-room strobe bar (movers + ceiling) per this many bars —
 # the odd block's FILL bar, spent through the same _strobe_grant meter.
 FULL_ROOM_BARS = max(8, int(getattr(cfg, "FULL_ROOM_STROBE_BARS", 16)))
+# ── v4.3 build liveness floor (CHOREOGRAPHY 10) ───────────────────────
+# The per-bar unison nod every build runs under, in arc fractions of tilt.
+# Sized to read as a nod and not a gesture (≈2.5° on the calibrated tilt
+# window) while its recovery leg stays an order of magnitude above the
+# 0.01 arc/s "is it moving" meter at every BPM the room sees.
+BUILD_NOD_ARC = min(0.20, max(0.02, float(getattr(cfg, "BUILD_NOD_ARC",
+                                                  0.07))))
+# The APRON's own dimmer ceiling, mirrored author-side. finalize() is the
+# authority (it binds on the WIRE, expired dwell included); this is the
+# polite half of the double bind, so a cue never asks for what the fixture
+# is about to refuse.
+APRON_DIM_CAP = min(1.0, max(0.0, float(getattr(cfg, "MH_APRON_DIM_MAX",
+                                                0.4))))
 
 
 def _clip01(v: float) -> float:
+    """0..1 clamp, NaN-safe — for the same reason fixtures._clip01 is
+    (live fixes 2, 2026-08-13): every comparison against NaN is False, so a
+    poisoned value used to walk straight through this clamp and out the
+    other side. Downstream that is not an exception, it is a FREEZE: v4.3's
+    harness caught a NaN build_intensity rendering 0.0 % any-head-moving for
+    the whole build — pan/tilt authored as NaN, sanitized to the arc edge by
+    the fixture and held there, dimmer sanitized to black. A NaN signal must
+    cost that layer's contribution (0.0 = "no build yet", the pose the show
+    already knows how to render), never the room's motion."""
+    if v != v:                            # NaN
+        return 0.0
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else float(v)
 
 
@@ -296,10 +326,33 @@ def _wire_pose(h) -> tuple | None:
         return None
 
 
+_APRON_WARNED = [False]
+
+
 def _apron_prog() -> tuple | None:
-    """(pan_lo, pan_hi, tilt) in PROGRAM space, or None while unavailable.
-    Inverts the set_pan/set_tilt calibrated-arc mapping, so a program aim
-    of exactly these values lands on the calibrated raw bytes."""
+    """(pan_lo, pan_hi, tilt) in PROGRAM space, or None when the zone is
+    unavailable OR UNREACHABLE. Inverts the set_pan/set_tilt calibrated-arc
+    mapping, so a program aim of exactly these values lands on the
+    calibrated raw bytes.
+
+    REACHABILITY (v4.3, measured): that inversion is only meaningful while
+    the recorded raw aim lies INSIDE the calibrated arc, because set_tilt()
+    clamps its 0..1 argument — every program aim, by construction, lands
+    somewhere in [MH_TILT_MIN, MH_TILT_MAX] and nowhere else. The rig's
+    tdown session recorded MH_APRON_TILT = 0.5 against a calibrated tilt
+    window of 0.0..0.07, so the wash aim is roughly SIX window-widths past
+    the deep edge: the old code inverted it to -6.1, _clip01 quietly turned
+    that into 0.0, and every "apron" gesture actually aimed at the deepest
+    CROWD-SAFE tilt while the eval's wire meter — which reads the real raw
+    box — reported zero appearances. Silently aiming somewhere else under
+    the name of a surveyed zone is the one outcome an eye-safety feature
+    may not have, so an out-of-window zone is refused outright and every
+    caller renders the fallback it already has for an uncalibrated rig.
+
+    Re-recording the zone INSIDE the calibrated window (or widening
+    MH_TILT_MIN/MAX to include the strip, with the crowd-safe band checked
+    again on the bench) lights the whole v4.3 deployment up with no code
+    change — which is what the regression suite drives it with."""
     if not _apron_ok():
         return None
     try:
@@ -309,6 +362,24 @@ def _apron_prog() -> tuple | None:
         t_lo, t_hi = float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)
         p_lo, p_hi = float(cfg.MH_PAN_MIN), float(cfg.MH_PAN_MAX)
         if raw_t < 0.0 or abs(t_hi - t_lo) < 1e-6 or abs(p_hi - p_lo) < 1e-6:
+            return None
+        if not (min(t_lo, t_hi) - 1e-9 <= raw_t <= max(t_lo, t_hi) + 1e-9):
+            if not _APRON_WARNED[0]:
+                _APRON_WARNED[0] = True
+                log.warning(
+                    "APRON refused: MH_APRON_TILT %.3f is outside the "
+                    "calibrated tilt window %.3f..%.3f, so no program aim "
+                    "can reach it (set_tilt clamps). Re-record the zone "
+                    "inside the window - until then every apron gesture "
+                    "renders its safe fallback.", raw_t, t_lo, t_hi)
+            return None
+        if max(lo_p, hi_p) < min(p_lo, p_hi) or min(lo_p, hi_p) > max(p_lo,
+                                                                     p_hi):
+            if not _APRON_WARNED[0]:
+                _APRON_WARNED[0] = True
+                log.warning("APRON refused: the recorded pan band %.3f..%.3f "
+                            "does not overlap the calibrated arc %.3f..%.3f",
+                            lo_p, hi_p, p_lo, p_hi)
             return None
         tv = (raw_t - t_lo) / (t_hi - t_lo)
         if bool(getattr(cfg, "MH_TILT_INVERT", False)):
@@ -630,10 +701,20 @@ class _Frame:
     drop_count: int = 0            # per-drop texture alternation (9.5)
     drop_hit: str = ""             # hit variant: wall|down|scatter|cross
     drop_block_off: int = 0        # per-drop deck rotation (opening rule)
+    # ── v4.3 field (CHOREOGRAPHY 10). '' = the v4.2 ceremony exactly:
+    # convergence glides onto FOCUS and nothing aims at the apron.
+    ceremony_pose: str = ""        # '' = FOCUS | 'apron' = FOCUS + the dip
     # ── v4 busk fields (BUSKING §1.9). Frozen defaults = the layer inert:
     # rates and speeds untouched, exactly the pre-busk render.
     strobe_rate: float = 1.0       # operator scale on AUTHORED strobe rates
     motion_scale: float = 1.0      # operator speed multiplier (0.25..2.0)
+    # ── v4.3 JAM fields (BUSKING §5). Frozen defaults = the layer inert:
+    # no flash window, no solo, nothing held — the pre-jam render exactly.
+    busk_hold: tuple = ()          # held momentary carriers (the §5 strobe
+                                   #   options render per-zone in _fx)
+    busk_flash: tuple = ()         # per-fixture keys inside a flash window
+    busk_flash_white: bool = False  # the flash landed on a downbeat
+    busk_solo: tuple = ()          # per-fixture keys solo-held right now
 
 
 def _beat_s(f: _Frame) -> float:
@@ -709,11 +790,23 @@ class _MoverProgram(Scene):
         self._converge = 0.0           # 0..1 ceremony glide toward FOCUS
         self._trench_floor = 1.0       # floor-line strip multiplier
         self._cblink = False           # ceremony unison blink window
+        # ── v4.3 APRON deployment (CHOREOGRAPHY 10) ──
+        self._m_apron = False          # crowd_dip moment, zone reachable
+        self._cer_apron = 0.0          # 0..1 ceremony apron-dip envelope
+        self._pose_apron = False       # one-shot: _fx_pose authored in-zone
         self._m_name = ""              # active moment ("" = none)
         self._m_age = 0.0
         self._m_beat = 0.5
+        self._m_dur = 0.0              # the moment's own length (dip envelope)
         self._busk_speed = 1.0         # busk SPEED (frame.motion_scale),
         #                                folded into _mscale; 1.0 = inert
+        # ── v4.3 JAM render state (BUSKING §5) — all empty = pre-jam ──
+        self._jam_flash: frozenset = frozenset()   # keys in a flash window
+        self._jam_white = False        # the flash rode a downbeat
+        self._jam_solo: frozenset = frozenset()    # solo-held keys
+        self._jam_held: frozenset = frozenset()    # held carriers (§5 r7)
+        self._jam_srate = 1.0          # operator strobe-rate scale
+        self._jam_budget_ok = True     # room strobe budget not exhausted
         # ── v4 state (CHOREOGRAPHY 8) — all inert until context grants ──
         self._tier_max = 0             # this frame's license ceiling
         self._fam_granted = ""         # the ONE licensed motion family/frame
@@ -808,12 +901,17 @@ class _MoverProgram(Scene):
             drop_count=int(g(show, "drop_count", 0) or 0),
             drop_hit=str(g(show, "drop_hit", "") or ""),
             drop_block_off=int(g(show, "drop_block_off", 0) or 0),
+            ceremony_pose=str(g(show, "ceremony_pose", "") or ""),
             strobe_rate=max(0.0, float(g(show, "strobe_rate", 1.0)
                                        if g(show, "strobe_rate", None)
                                        is not None else 1.0)),
             motion_scale=float(g(show, "motion_scale", 1.0)
                                if g(show, "motion_scale", None) is not None
                                else 1.0),
+            busk_hold=tuple(g(show, "busk_hold", ()) or ()),
+            busk_flash=tuple(g(show, "busk_flash", ()) or ()),
+            busk_flash_white=bool(g(show, "busk_flash_white", False)),
+            busk_solo=tuple(g(show, "busk_solo", ()) or ()),
         )
 
     def _fallback(self, ctx) -> _Frame:
@@ -902,12 +1000,22 @@ class _MoverProgram(Scene):
             self._last_accent_t = _now(ctx)
         self._ceremony_sync(ctx, f)
         self._moment_sync(ctx, f)
+        # v4.3 JAM (BUSKING §5): the per-fixture flash/solo + the §5 strobe
+        # holds, parsed once per frame and applied at the _fx last stop.
+        self._jam_flash = frozenset(f.busk_flash)
+        self._jam_white = bool(f.busk_flash_white)
+        self._jam_solo = frozenset(f.busk_solo)
+        self._jam_held = frozenset(f.busk_hold)
+        self._jam_srate = max(0.0, float(f.strobe_rate))
+        self._jam_budget_ok = not (0.0 <= f.strobe_left < 1e-3)
         # v4 license state: reset per frame — the ceiling comes from frame
         # context, the family latch enforces ONE coherent gesture at a time.
         self._fam_granted = ""
         self._fam_seen = set()
         self._tier_max = self._license_ceiling(f)
         self._arc_gate = False
+        self._pose_apron = False       # v4.3: the dive latch never crosses
+        #                                a frame boundary
         self._now_cache = _now(ctx)
         self._fill8_sync(ctx, f)
         return f
@@ -1053,6 +1161,7 @@ class _MoverProgram(Scene):
         self._converge = 0.0
         self._cblink = False
         self._flyup = 0.0
+        self._cer_apron = 0.0
         btd, lvl = f.bars_to_drop, f.drop_ceremony
         if btd < 0.0 or lvl <= 0:
             return
@@ -1070,6 +1179,19 @@ class _MoverProgram(Scene):
             # CONVERGENCE: everyone glides toward FOCUS over the dancefloor.
             # 0.5 arc/s reaches it comfortably inside 4 bars; _aim enforces.
             self._converge = _ease(_clip01(1.0 - btd / conv))
+            # v4.3 (CHOREOGRAPHY 10.1): the reveal ring alternates the
+            # convergence between plain FOCUS and FOCUS-with-an-APRON-DIP.
+            # The Director owns the alternation (frame.ceremony_pose) and
+            # this end owns the safety: no published zone, no dip, ever.
+            # The dip is an ENVELOPE inside the convergence, not a new
+            # target — it opens over -4→-2 bars and is back on FOCUS by the
+            # blink bar, because the unison blinks are the ceremony's
+            # payoff and finalize() caps an in-zone dimmer at 0.4. So the
+            # room dives at the crowd and is up again for the four hits.
+            if f.ceremony_pose == "apron" and _apron_prog() is not None:
+                x = _clip01((conv - btd) / max(1e-6, conv - blink))
+                self._cer_apron = _ease(_clip01(
+                    (x if x < 0.5 else 1.0 - x) / 0.5))
         if lvl >= 1 and btd <= blink:
             # Final bar: room-wide unison blinks on the beats. Timestamp-
             # gated exactly like build_rise's own — a missed frame costs
@@ -1087,10 +1209,29 @@ class _MoverProgram(Scene):
     # ── v3 moments (R4 rank 3d) — one-shots layered OVER the look ─────
     # v4 (CHOREOGRAPHY 8.5 / RB M3): "scissor_hero" is the Director's laser
     # hero slot — it lasts one full phrase, so its window is PHRASE_BARS.
+    # v4.3 (CHOREOGRAPHY 10.1): "crowd_dip" is the APRON moment — the peak
+    # fallback's third voice. TWO bars: the dive is 1/4 of it, the lift the
+    # last 1/4, so the wire sits in the zone for about half the window
+    # (≈1.9 s at 124 BPM) and never reaches MH_APRON_DWELL_S — the fixture's
+    # auto-lift stays the backstop it is meant to be, not the choreography.
     _MOMENT_BARS = {"room_wave": 2.0, "unison_hit": 0.25, "spotlight": 2.0,
                     "call_response": 1.0, "heartbeat": 2.0,
-                    "laser_statement": 0.5, "re_hit": 1.0,
+                    "laser_statement": 0.5, "re_hit": 1.0, "crowd_dip": 2.0,
+                    "strobe_chase": 8.0,   # §5 r7 chase A: one 8-bar block
                     "scissor_hero": float(getattr(cfg, "PHRASE_BARS", 8))}
+
+    @staticmethod
+    def _dip_env(x: float) -> float:
+        """The apron dive envelope over a 0..1 moment age: down over the
+        first quarter, held, up over the last quarter. Never a snap — the
+        governor would clamp one anyway and a lit jump into the crowd's
+        airspace is the one move that must always read as deliberate."""
+        x = _clip01(x)
+        if x < 0.25:
+            return _ease(x / 0.25)
+        if x > 0.75:
+            return _ease((1.0 - x) / 0.25)
+        return 1.0
 
     def _moment_sync(self, ctx, f: _Frame) -> None:
         """Parse frame.moment against the room-shared t0. Every moment self-
@@ -1106,6 +1247,7 @@ class _MoverProgram(Scene):
         4+ bars before the blades stop leading."""
         self._m_name = ""
         self._gasp = False
+        self._m_apron = False
         name = f.moment
         if not name:
             return
@@ -1123,9 +1265,19 @@ class _MoverProgram(Scene):
             dur = 4.0 * beat * self._MOMENT_BARS.get(name, 0.0)
         if dur <= 0.0 or age < 0.0 or age >= dur:
             return                        # unknown or expired: neutral
+        if name == "crowd_dip":
+            # The one moment whose whole content is an aim: with no
+            # calibrated zone there is nothing to render and we refuse it
+            # outright rather than posing "the lowest safe look" under a
+            # name the room reads as a dive. The Director may keep asking;
+            # an uncalibrated rig simply never spends the budget.
+            if _apron_prog() is None:
+                return
+            self._m_apron = True
         self._m_name = name
         self._m_age = age
         self._m_beat = beat
+        self._m_dur = dur
 
     def _fx(self, dim: float, i: int, n: int, zone: str = "front"):
         """(dimmer, force_white) after the ceremony + moment overlays. The
@@ -1195,14 +1347,99 @@ class _MoverProgram(Scene):
                 # the Director's (folded into room_dim -> grand_master).
                 dim = min(dim, float(getattr(cfg, "SCISSOR_HERO_MOVER_DIM",
                                              0.15)))
+            elif m == "crowd_dip" and zone != "floor":
+                # v4.3 (10.1): the dive is a WASH, not a beam show. The
+                # author-side level matches g_crowd_dip's 0.35; finalize()
+                # binds the real ceiling (MH_APRON_DIM_MAX) on every in-zone
+                # wire frame, so this is the polite half of a double bind.
+                dim = min(dim, 0.35)
+            elif m == "strobe_chase":
+                # v4.3 (BUSKING §5 r7): chase A — ONE tap-latched 8-bar
+                # block, a white runner walking the booth line at 16th rate
+                # over a held-low base. The Director bills the whole window
+                # into the room strobe budget; a spent budget renders the
+                # base and no runner (degraded, never a strobe the meter
+                # is not counting).
+                if zone == "front" and self._jam_budget_ok:
+                    step = max(0.04, b / 4.0)
+                    if i == int(a / step) % max(1, n):
+                        dim, white = 1.0, True
+                    else:
+                        dim *= 0.35
+                else:
+                    dim *= 0.35
+        # ── v4.3 JAM layer (BUSKING §5): per-fixture flash/solo + the r7
+        # strobe holds — applied at the same last stop as every overlay, so
+        # the accent path IS the flash path. All-empty = bit-identical.
+        key = ("mid%d" % (i + 1)) if zone == "floor" else ("booth%d" % (i + 1))
+        if self._jam_solo:
+            on_solo = (key in self._jam_solo
+                       or (zone == "floor" and "floor" in self._jam_solo))
+            if on_solo:
+                dim = max(dim, 0.9)       # solo-hold: THAT head stays lit
+            else:
+                # "the show dims 0.3 around it" — per-head, so the soloed
+                # head never pays its own dim (grand_master would).
+                dim *= _clip01(float(getattr(cfg, "JAM_SOLO_DIM", 0.3)))
+        if self._jam_flash and (key in self._jam_flash
+                                or (zone == "floor"
+                                    and "floor" in self._jam_flash)):
+            # the beat-quantized flash pop on THAT head: current palette,
+            # white when the quantized instant was a downbeat (§5 grammar)
+            dim = 1.0
+            white = white or self._jam_white
+        if self._jam_held and self._jam_budget_ok:
+            # the §5 r7 HOLD strobes the show-level overlay cannot reach
+            # per-zone: a dim-gated square at <= 10 Hz (house rule, always),
+            # scaled by the operator's STROBE-RATE fader like every
+            # authored rate. Dead-man + budget metering live upstream.
+            hz = min(10.0, 9.0 * self._jam_srate)
+            lit_now = hz > 0.0 and (self._now_cache * hz) % 1.0 < 0.5
+            if "strobe_bar" in self._jam_held:          # full-room bar
+                if lit_now:
+                    dim, white = 1.0, True
+                else:
+                    dim = 0.0
+            elif "strobe_front" in self._jam_held:      # spatial front/floor
+                if zone == "front":
+                    dim = 1.0 if lit_now else 0.0
+                else:
+                    dim *= 0.3
         if self._cblink:
             return 1.0, True              # the -1 bar unison blink, all heads
         return _clip01(dim), white
 
-    def _fx_pose(self, i: int, n: int, pan: float, tilt: float):
+    def _apron_pose(self, i: int, n: int, scan: float = 0.5):
+        """(pan, tilt) on the calibrated apron strip for head i, or None
+        while the zone is unrecorded. `scan` (0..1) walks the whole line
+        along the strip so the wash travels instead of staring."""
+        zone = _apron_prog()
+        if zone is None:
+            return None
+        lo_p, hi_p, tv = zone
+        return (lo_p + (hi_p - lo_p) * _clip01(0.5 + _spread(i, n) * 0.7
+                                               + 0.2 * (scan - 0.5)), tv)
+
+    def _fx_pose(self, i: int, n: int, pan: float, tilt: float,
+                 zone: str = "front"):
         """Ceremony convergence (and spotlight's centre-pair FOCUS) blended
         over the authored pose, ahead of _aim — the governor keeps the glide
-        lit-legal at any distance. Neutral = untouched."""
+        lit-legal at any distance. Neutral = untouched.
+
+        v4.3 (CHOREOGRAPHY 10.1): also the APRON overlays — the crowd_dip
+        moment and the ceremony's apron alternate. Both are blends toward
+        _apron_pose, and both LATCH self._pose_apron, which is the one-shot
+        the very next _aim() consumes to widen its tilt clamp. The latch
+        (rather than a widened clamp for the whole moment) is deliberate:
+        the crowd-safe band must stay clamped for every aim this program
+        authors that is NOT the sanctioned dive.
+
+        `zone` exists for those overlays alone: the apron is the strip of
+        floor in front of the BOOTH, so only the booth line's throw reaches
+        it, and the zone's geometry is expressed in the BOOTH heads'
+        calibrated arc — a middle head handed the same numbers aims at
+        somewhere nobody surveyed. Every floor-voice call site passes
+        zone="floor"; the ceremony and hero overlays are unaffected."""
         if self._m_name == "scissor_hero":
             # RB M3: the supporting cast FREEZES on WALL for the hero
             # phrase — the governor glides there at the lit rate.
@@ -1213,12 +1450,24 @@ class _MoverProgram(Scene):
         if w > 0.0:
             fp, ft = _focus(i, n)
             pan, tilt = pan + (fp - pan) * w, tilt + (ft - tilt) * w
+        aw = 0.0 if zone == "floor" else self._cer_apron
+        if (self._m_apron and self._m_name == "crowd_dip"
+                and zone != "floor"):
+            aw = max(aw, self._dip_env(self._m_age / max(1e-6, self._m_dur)))
+        if aw > 0.0:
+            ap = self._apron_pose(i, n)
+            if ap is not None:
+                pan = pan + (ap[0] - pan) * aw
+                tilt = tilt + (ap[1] - tilt) * aw
+                if tilt < TILT_FLOOR:
+                    self._pose_apron = True
         fl = self._flyup
         if fl > 0.0:
             # The sequential peel: heads leave L→R, each starting a little
             # after its neighbour (RA rank 19), all riding one ease.
             x = _clip01(fl * 1.3 - 0.3 * _pos(i, n))
             tilt = tilt + (0.84 - tilt) * _ease(x)
+            self._pose_apron = False      # the peel is a lift, never a dive
         return pan, tilt
 
     # ── Scheduled beat accents (SONGBRAIN 1.2) ────────────────────────
@@ -1328,7 +1577,16 @@ class _MoverProgram(Scene):
         calibrated arc by construction, with the DOWN_ZONE_DIM_CAP living
         beside every set_dimmer the down gestures make."""
         pan = _clip01(pan)
-        if apron and _apron_ok():
+        if self._pose_apron:
+            # v4.3: _fx_pose just authored the sanctioned dive for THIS
+            # head — consumed here so the widened clamp can never outlive
+            # the one aim it was granted for.
+            self._pose_apron = False
+            apron = True
+        if apron and _apron_prog() is not None:
+            # ONE predicate for "the apron exists": available AND reachable
+            # through the calibrated arc. _apron_ok() alone would widen the
+            # clamp for an aim set_tilt is about to clamp back anyway.
             tilt = _clip01(tilt)
         elif low:
             tilt = min(TILT_CEIL, _clip01(tilt))
@@ -1448,6 +1706,55 @@ class _MoverProgram(Scene):
         dp = 0.05 * _swing(self._phase_s(ctx, "tex_p", self._msecs(30.0)))
         dtl = 0.03 * _swing(self._phase_s(ctx, "tex_t", 15.0))
         return dp, dtl
+
+    def _build_live(self, ctx, f: _Frame) -> tuple:
+        """CHOREOGRAPHY 10 — the BUILD LIVENESS FLOOR: (dpan, dtilt_front,
+        dtilt_floor), the offsets a build renders under no matter what the
+        structure tracker is doing.
+
+        Why it exists (measured, v4.3): build_rise's whole pose was a pure
+        function of build_intensity, and build_intensity is an EMA that
+        CONVERGES — structure.py drives it 0.02 of the way to a target each
+        analyzer frame (~86 Hz), so it settles inside ~2 s and then sits
+        FLAT for the remaining 20-40 s of the build, and saturates hard at
+        1.0. A pure function of a flat input is a still image: the harness
+        measures 0.0 % any-head-moving on a stalled build_intensity at both
+        124 and 174 BPM, grid or no grid. That is the reported freeze.
+
+        Two layers, deliberately on two different clocks so neither can be
+        the only thing moving:
+
+          * the RD R3 TEXTURE drift — whole-line pan/tilt wander, wall-clock
+            periods, sub-perceptual;
+          * the NOD — every head dips tilt BUILD_NOD_ARC on the downbeat and
+            climbs back over the rest of the bar (2 bars under halftime),
+            the floor line half a cycle behind (the echo rule). The dip
+            eases, the recovery is LINEAR: a linear leg has a constant,
+            non-zero rate, so ~3/4 of every bar is moving by construction
+            rather than by luck — which is what makes the 95 % floor a
+            property of the shape instead of a hope. Peak ≈0.30 arc/s at
+            174 BPM, inside the groove license; nothing here asks _lic.
+
+        The nod's clock is an INTEGRATED per-bar phase, so it advances on dt
+        alone — no accent, no trusted grid and no build_intensity needed —
+        and re-zeroes onto the downbeat whenever the grid IS trusted, which
+        is what keeps it musical without making liveness depend on the beat
+        detector. motion_scale deliberately does NOT stretch it: a floor
+        that a slow profile can scale below the meter is not a floor."""
+        dp, dtl = self._texture(ctx, f)
+        bars = 2.0 if self._halftime() else 1.0
+        ph = self._phase(ctx, f, "build_nod", bars)
+        if self._accent and f.beat_reliable and \
+                self._accent_i % (8 if self._halftime() else 4) == 0:
+            ph = 0.0                      # land the dip ON the downbeat
+            self._ph["build_nod"] = 0.0
+
+        def dip(p: float) -> float:
+            p = p % 1.0
+            return _ease(p / 0.25) if p < 0.25 else 1.0 - (p - 0.25) / 0.75
+
+        amp = BUILD_NOD_ARC
+        return dp, dtl - amp * dip(ph), dtl - amp * dip(ph + 0.5)
 
     def _fill8_sync(self, ctx, f: _Frame) -> None:
         """RD R4 — arm the per-8-bar fill on each phrase turnaround. Never
@@ -2687,11 +2994,14 @@ class _MoverProgram(Scene):
         if arc == "C":
             zone = _apron_prog()
             if fill > 0.0 and zone is not None and not soft:
-                # the apron wash fill: front dips to the calibrated strip
-                # (finalize's structural caps double-bind dim/strobe/prism)
+                # v4.3 (CHOREOGRAPHY 10.2): LIVE. The user's tdown session
+                # recorded the zone, so C's fill bar is the apron wash it
+                # was always written as — the front dips to the calibrated
+                # strip while the floor holds the wall (finalize's
+                # structural caps double-bind dim/strobe/prism).
                 self.g_crowd_dip(ctx, f, front, floor, now, color)
                 return
-            # stub while uncalibrated: the depth chase doubles instead
+            # uncalibrated rigs only: the depth chase doubles instead
             self.g_canopy_breathe(ctx, f, front, floor, now, color,
                                   dim=base, xsign=(1.0 if pose == "x+"
                                                    else -1.0),
@@ -2853,7 +3163,7 @@ class Drift(_MoverProgram):
         # late, at the row's 0.6 — an answer, not a mirror.
         echo = _wave((bp - 2.0 * _beat_s(f) / 9.0) % 1.0)
         for j, h in enumerate(floor):
-            pan, tilt = self._fx_pose(j, nm, *_wall(j, nm))
+            pan, tilt = self._fx_pose(j, nm, *_wall(j, nm), zone="floor")
             self._aim(ctx, h, pan + sway + self._floor_bias, tilt, snap=fjump)
             dim, fxw = self._fx(0.6 * (0.05 + 0.07 * echo)
                                 * self._floor_fx.gate(j, nm, now),
@@ -2954,7 +3264,7 @@ class LineWave(_MoverProgram):
             pan, tilt = _fan_tight(j, nm)        # the table: floor holds FAN_TIGHT
             pan, tilt = self._fx_pose(j, nm, pan + sway,
                                       tilt + 0.14 * (2.0 * _spread(j, nm))
-                                      * seesaw)
+                                      * seesaw, zone="floor")
             self._aim(ctx, h, pan, tilt, snap=fjump)
             dx = abs(_pos(j, nm) - crest_f)
             wave = 0.5 + 0.5 * math.cos(math.pi * min(1.0, dx / hwf))
@@ -3048,7 +3358,8 @@ class Crossover(_MoverProgram):
         if fjump:
             self._floor_dir = -self._dir         # counter the front's NEW X
         for j, h in enumerate(floor):
-            pan, tilt = self._fx_pose(j, nm, *_cross(j, nm, self._floor_dir))
+            pan, tilt = self._fx_pose(j, nm, *_cross(j, nm, self._floor_dir),
+                                      zone="floor")
             self._aim(ctx, h, pan + dp, tilt + drift + dtl, snap=fjump)
             blip = bf or self._fill8(f, j, nm, now, zone="floor")
             if hard:                             # the counter-line, swapped
@@ -3166,7 +3477,7 @@ class PhraseFan(_MoverProgram):
             fp, ft = _focus(j, nm)
             # Counter-pose: the floor closes as the front opens.
             pan, tilt = self._fx_pose(j, nm, ap + (fp - ap) * wf + sway,
-                                      at + (ft - at) * wf)
+                                      at + (ft - at) * wf, zone="floor")
             self._aim(ctx, h, pan, tilt, snap=fjump)
             dim = FLOOR_ECHO * (0.30 + 0.60 * f.energy)
             agef = now - (self._runner_t + 2.0 * _beat_s(f)
@@ -3266,7 +3577,8 @@ class CenterBloom(_MoverProgram):
         if fjump:
             self._floor_invert = not self._floor_invert
         for j, h in enumerate(floor):
-            pan, tilt = self._fx_pose(j, nm, *_crown(j, nm, self._floor_invert))
+            pan, tilt = self._fx_pose(j, nm, *_crown(j, nm, self._floor_invert),
+                                      zone="floor")
             self._aim(ctx, h, pan + dp, tilt + dtl, snap=fjump)
             e = max(env[nf + j], tail)
             blip = bf or self._fill8(f, j, nm, now, zone="floor")
@@ -3316,6 +3628,13 @@ class BuildRise(_MoverProgram):
 
         w = _ease(_clip01(f.build_intensity / 0.5))          # FAN → FOCUS
         rise = _ease(_clip01((f.build_intensity - 0.5) / 0.5))
+        # v4.3 (CHOREOGRAPHY 10): the LIVENESS FLOOR. Everything above is a
+        # pure function of build_intensity, and build_intensity is an EMA
+        # that converges and then sits flat — which rendered as a dead stop
+        # mid-build (0.0 % any-head-moving, measured). The texture drift and
+        # the nod ride UNDER the glide on their own clocks, so the climb is
+        # unchanged in shape and the room never stops breathing.
+        dpan, dtilt_f, dtilt_m = self._build_live(ctx, f)
         committed = f.beat_reliable and f.build_intensity > 0.6
         # Ceremony (SONGBRAIN 3): the Director's countdown makes "one bar
         # out" a KNOWN fact instead of a phrase-clock guess — the unison
@@ -3338,7 +3657,12 @@ class BuildRise(_MoverProgram):
             cp, _ct = _focus(i, nf)
             pan, tilt = self._fx_pose(i, nf, fp + (cp - fp) * w,
                                       0.55 + 0.30 * rise)
-            self._aim(ctx, h, pan, tilt)
+            # The floor rides AFTER _fx_pose on purpose: at full ceremony
+            # convergence the blend pins the pose exactly onto FOCUS, so a
+            # drift folded in before it would be erased by the very frames
+            # that hold longest (the same reason g_chase_deck drifts under
+            # its "frozen" wall).
+            self._aim(ctx, h, pan + dpan, tilt + dtilt_f)
             dim = _clip01(0.25 + 0.55 * _ease(f.build_intensity) + 0.15 * mid)
             if final_bar:
                 # Clean blinks need contrast: the base drops away so the four
@@ -3366,8 +3690,8 @@ class BuildRise(_MoverProgram):
             ap, _at = _fan(j, nm)
             cp, _ct = _focus(j, nm)
             pan, tilt = self._fx_pose(j, nm, ap + (cp - ap) * wf,
-                                      0.55 + 0.30 * risef)
-            self._aim(ctx, h, pan, tilt)
+                                      0.55 + 0.30 * risef, zone="floor")
+            self._aim(ctx, h, pan + dpan, tilt + dtilt_m)
             dim = _clip01(0.25 + 0.55 * _ease(bi) + 0.15 * mid)
             if final_bar:
                 # The four unison blinks are ALL heads — no echo, no lag.
@@ -3565,14 +3889,33 @@ class DropSlam(_MoverProgram):
                 # H2 DOWN SLAM: snap into the down_matrix pose, every head
                 # fully ON (binary, capped by the zone discipline); the
                 # peel-up is the burst's business (first bar).
+                #
+                # v4.3 (CHOREOGRAPHY 10.3): with the APRON calibrated the
+                # FRONT line goes DEEPER — all the way onto the booth-front
+                # strip, the true down-slam. Front only: the apron is the
+                # floor in front of the BOOTH, so the strip is only under
+                # the booth line's throw; the middle line keeps the crowd-
+                # airspace down_matrix pose it already had. The snap is
+                # still a snap (a slam that glides is not a slam) and
+                # finalize() re-caps dim/strobe/prism on every in-zone wire
+                # frame regardless of what is authored here.
                 mid_t = 0.5 * (DOWN_TILT_LO + DOWN_TILT_HI)
+                deep = _apron_prog() is not None
                 for line, n_line, zone in ((front, nf, "front"),
                                            (floor, nm, "floor")):
                     for i, h in enumerate(line):
-                        self._aim(ctx, h, _fan_tight(i, n_line)[0], mid_t,
-                                  snap=entered, low=True)
-                        d, _w = self._fx(DOWN_DIM_CAP, i, n_line, zone=zone)
-                        h.set_dimmer(min(d, DOWN_DIM_CAP))
+                        ap = (self._apron_pose(i, n_line)
+                              if (deep and zone == "front") else None)
+                        if ap is not None:
+                            self._aim(ctx, h, ap[0], ap[1], snap=entered,
+                                      apron=True)
+                            cap = min(DOWN_DIM_CAP, APRON_DIM_CAP)
+                        else:
+                            self._aim(ctx, h, _fan_tight(i, n_line)[0], mid_t,
+                                      snap=entered, low=True)
+                            cap = DOWN_DIM_CAP
+                        d, _w = self._fx(cap, i, n_line, zone=zone)
+                        h.set_dimmer(min(d, cap))
                         h.set_strobe(0.0)
                         h.set_prism(False)       # no prism in the zone
                         h.set_color(hcol)
@@ -3871,7 +4214,7 @@ class DropSlam(_MoverProgram):
             sway = 0.14 * _swing(pan_ph - lag)
             breath = 0.06 * _swing(tilt_ph - lag)
             pan, tilt = self._fx_pose(j, nm, _fan_tight(j, nm)[0] + sway,
-                                      0.60 + breath)
+                                      0.60 + breath, zone="floor")
             self._aim(ctx, h, pan, tilt)
             dim, _w = self._fx(FLOOR_ECHO * (0.15 + 0.30 * f.energy
                                              + 0.25 * pulse),
@@ -3906,7 +4249,18 @@ class BreakdownDrift(_MoverProgram):
     crossfade to the outer pair, the 30 s glide — moves onto the floor's 4
     heads and the front goes fully dark (it keeps holding SKY, dark heads may
     glide freely, so whatever look relights it finds it placed). With no
-    floor the front runs the solo itself, exactly as v2 did."""
+    floor the front runs the solo itself, exactly as v2 did.
+
+    v4.3 (CHOREOGRAPHY 10.4) — the APRON SEARCHLIGHT variant. On alternate
+    entries, and only with the zone calibrated, ONE otherwise-dark head
+    washes the strip of floor in front of the booth: a 30 s pan sweep along
+    the apron at ≤0.4 dim, lifting back to SKY between passes. The lift is
+    not decoration — MovingHead's in-zone dwell meter auto-lifts a beam that
+    sits in the zone past MH_APRON_DWELL_S and only decays while the command
+    is CLEAR of it, so a searchlight that never leaves would spend the whole
+    breakdown parked against the zone boundary. The pass cycle is sized off
+    that meter (≈3/4 dwell on the floor, twice that clear), which makes the
+    slow swing up and back down part of the gesture instead of a fault."""
     name, label = "breakdown_drift", "Breakdown Drift"
 
     def _init_state(self) -> None:
@@ -3914,6 +4268,70 @@ class BreakdownDrift(_MoverProgram):
         self._outer = False            # which pair carries the light
         self._xf = 0.0                 # 0 = centre pair, 1 = outer pair
         self._fade_mark = None         # (bar_count, t) of the last hand-over
+
+    def enter(self, ctx) -> None:
+        # The variant ring counts ENTRIES and therefore has to survive
+        # _init_state (which enter() calls): breakdowns alternate plain /
+        # searchlight across the night, so consecutive breakdowns never
+        # look the same. -1 -> 0 means the first breakdown of a session is
+        # the plain one, exactly as before.
+        ring = int(getattr(self, "_bd_entry", -1))
+        super().enter(ctx)
+        self._bd_entry = ring + 1
+
+    def _search_head(self, front: list, floor: list):
+        """Which FRONT head the searchlight borrows this breakdown, or None.
+
+        Resolved ONCE per frame and honoured by the solo loops, because a
+        head cannot be aimed twice: the solo's own _aim would spend the
+        governor's whole per-frame budget dragging the beam back to SKY,
+        and the two commands would cancel to a head that never moves."""
+        if _apron_prog() is None or self._bd_entry % 2 == 0:
+            return None
+        nf = len(front)
+        if floor:
+            return nf // 2             # the front line is dark: take centre
+        # No floor line: the front IS the solo, so borrow a head the solo
+        # leaves dark (never the centre or outer pairs).
+        cand = [k for k in range(nf)
+                if _pair(k, nf) != 0 and k not in (0, nf - 1)]
+        return cand[len(cand) // 2] if cand else None
+
+    def _searchlight(self, ctx, f: _Frame, front: list, floor: list,
+                     now: float, color: str, i) -> None:
+        """Wash the apron with ONE head, or do nothing at all."""
+        if i is None:
+            return
+        nf = len(front)
+        h = front[i]
+        dwell = max(1.0, float(getattr(cfg, "MH_APRON_DWELL_S", 3.9)))
+        cyc = 3.0 * 0.75 * dwell
+        x = self._phase_s(ctx, "apron_search", cyc)
+        w = self._dip_env(_clip01(x / 0.4)) if x < 0.4 else 0.0
+        scan = 0.5 * (1.0 + _swing(self._phase_s(ctx, "apron_sweep", 30.0)))
+        zone = _apron_prog()
+        lo_p, hi_p, tv = zone
+        # The pass LIFTS to just clear of the crowd-safe floor, not all the
+        # way back to SKY: the round trip from SKY is ~1.7 s of travel each
+        # way at the groove rate, which does not fit inside a dwell budget
+        # of a few seconds — the beam would spend the whole pass in transit
+        # and never actually land on the floor. Between passes the head is
+        # DARK (the level rides the same envelope), so where it rests is a
+        # question about travel, not about what the room sees.
+        sp = _sky(i, nf)[0]
+        rest_t = TILT_FLOOR + 0.10
+        pan = sp + (lo_p + (hi_p - lo_p) * scan - sp) * w
+        tilt = rest_t + (tv - rest_t) * w
+        # apron=True only while the aim is genuinely on the strip; the lift
+        # half of the cycle is an ordinary crowd-safe move.
+        self._aim(ctx, h, pan, tilt, apron=(tilt < TILT_FLOOR))
+        lvl = (0.22 + 0.10 * _wave(self._phase_s(ctx, "search_b", 7.0))) * w
+        dim, fxw = self._fx(min(APRON_DIM_CAP, lvl), i, nf)
+        h.set_dimmer(dim)
+        h.set_color("white" if fxw else color)
+        h.set_gobo("open")
+        h.set_strobe(0.0)
+        h.set_prism(False)
 
     def render(self, ctx) -> None:
         f = self._sync(ctx)
@@ -3956,10 +4374,16 @@ class BreakdownDrift(_MoverProgram):
         xg = 0.15 * _swing(self._phase_s(ctx, "bglide", self._msecs(30.0)))
         xf = _ease(self._xf)
 
+        # v4.3 (10.4): which head (if any) the searchlight variant borrows.
+        # Resolved before the solo loops so they can leave it alone.
+        sl = self._search_head(front, floor)
+
         # Floor solo: the middle line carries the whole gesture and the front
         # goes dark (still aimed, so it is placed when something relights it).
         if floor:
             for i, h in enumerate(front):
+                if i == sl:
+                    continue                     # the searchlight's head
                 pan, tilt = self._fx_pose(i, nf, *_sky(i, nf))
                 self._aim(ctx, h, pan + sway, tilt)
                 dim, _w = self._fx(0.0, i, nf)
@@ -3969,8 +4393,12 @@ class BreakdownDrift(_MoverProgram):
                 h.set_strobe(0.0)
                 h.set_prism(False)
         line, n_line = (floor, nm) if floor else (front, nf)
+        solo_zone = "floor" if floor else "front"
         for i, h in enumerate(line):
-            pan, tilt = self._fx_pose(i, n_line, *_sky(i, n_line))
+            if solo_zone == "front" and i == sl:
+                continue                         # the searchlight's head
+            pan, tilt = self._fx_pose(i, n_line, *_sky(i, n_line),
+                                      zone=solo_zone)
             gl = xg * (-1.0 if i == 0 else 1.0 if i == n_line - 1 else 0.0)
             self._aim(ctx, h, pan + sway + gl, tilt)
             if _pair(i, n_line) == 0:            # the centre pair
@@ -3988,6 +4416,9 @@ class BreakdownDrift(_MoverProgram):
             h.set_gobo("open")
             h.set_strobe(0.0)
             h.set_prism(False)
+        # v4.3 (10.4): the apron searchlight LAST, so it overwrites the one
+        # head it borrows and nothing else about the solo changes.
+        self._searchlight(ctx, f, front, floor, now, color, sl)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -4036,7 +4467,7 @@ class _CatalogProgram(_MoverProgram):
             h.set_strobe(0.0)
             h.set_prism(False)
         for j, h in enumerate(floor):
-            pan, tilt = self._fx_pose(j, nm, *_fan_tight(j, nm))
+            pan, tilt = self._fx_pose(j, nm, *_fan_tight(j, nm), zone="floor")
             self._aim(ctx, h, pan, tilt)
             d, fxw = self._fx(FLOOR_ECHO * 0.45, j, nm, zone="floor")
             h.set_dimmer(d)
@@ -4063,7 +4494,12 @@ class _CatalogProgram(_MoverProgram):
         now = _now(ctx)
         color = _mover_color(f)
         if (self._converge > 0.0 or self._flyup > 0.0
-                or self._m_name == "scissor_hero"):
+                or self._m_name == "scissor_hero"
+                or (self._m_apron and self._m_name == "crowd_dip")):
+            # v4.3: the crowd_dip moment joins the ceremony poses on the
+            # hold frame — a catalog gesture's own aims never pass through
+            # _fx_pose, so without this the dip would be the one overlay
+            # the ring programs slept through.
             self._hold_frame(ctx, f, front, floor, now, color)
             return
         self._gesture(ctx, f, front, floor, now, color)

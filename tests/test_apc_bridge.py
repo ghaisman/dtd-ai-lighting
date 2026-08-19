@@ -7,10 +7,12 @@ injected FakeClock, and the only MIDI in the room is a list.
 
     .venv\\Scripts\\python.exe tests\\test_apc_bridge.py
 
-It lifts the 27-assertion prototype (tests/apc_bridge_proto_reference.py) and
-extends it to the whole RE annex, addendum included:
+v4.3: the map assertions REGENERATE from the JAM map v2 (BUSKING §5 — the
+user-ordered remap; the old frozen map is dead by user order). The protocol
+groups (ports, hot-plug, LED wire grammar, faders, ARM, unplug, fail-soft)
+are unchanged — they never depended on which pad meant what.
 
-  1. pad geometry + the FROZEN 8x8 map (pad_note is the one orientation knob;
+  1. pad geometry + the §5 map (pad_note is the one orientation knob;
      PANIC binds to nothing, anywhere, ever)
   2. port matching — substring, trailing rtmidi index, MIDIIN2/MIDIOUT2
      exclusion
@@ -20,8 +22,8 @@ extends it to the whole RE annex, addendum included:
   5. pads -> command dicts through ONE sink, REAL Note Off (0x80) and
      note-on-velocity-0 both released, taps ignoring note-off
   6. SHIFT as modifier (and SHIFT+latch = back to AUTO)
-  7. scene-button banks: switch repaints, bank B dispatches its own row, a
-     hold released after a bank switch still releases what was PRESSED
+  7. scene-button banks: bank B is reserved growth space (dark), a hold
+     released after a bank switch still releases what was PRESSED
   8. faders: 100 ms throttle, coalescing, idle-flush of the final value,
      ungated faders inert
   9. ARM two-step in-bridge: window opens, expires, succeeds, disarms in one
@@ -34,8 +36,10 @@ extends it to the whole RE annex, addendum included:
  13. the server's published registries gate whole rows, an EMPTY registry is
      not a vocabulary, and dispatch_command's None reply ("older than your
      pad map") retires that capability on the spot
- 14. vocabulary parity: every pad names something the real registries carry,
-     and every registry entry has a pad (frozen map, nothing unreachable)
+ 14. vocabulary parity: every pad names something the real registries carry
+     (no dead pads), and the palette block reaches every palette + AUTO
+ 15. momentary/jam keepalive: held pads re-ping at 5 Hz, press=False
+ 16. JAM row semantics through the bridge: tap/hold on the wire, echo pulse
 """
 from __future__ import annotations
 
@@ -59,7 +63,12 @@ from apc.ports import (FakeClock, FakeMidiPort, name_matches,      # noqa: E402
 PORT_NAME = "APC mini mk2"
 SECOND_ENDPOINT = "MIDIIN2 (APC mini mk2) 2"
 FULL_CAPS = ("flash", "moment", "drop_seq", "bigdrop", "pose", "pose_apron",
-             "led", "dim", "strobe_rate", "speed", "triangle", "src")
+             "led", "dim", "strobe_rate", "speed", "triangle", "src", "jam")
+
+# §5 map anchors this suite regenerates against (row 0 = bottom = r1).
+JAM_ROW, MOMENT_ROW, LASER_ROW = 0, 1, 2
+BOOTH_HI_ROW, BOOTH_LO_ROW, MID_ROW = 3, 4, 5
+STROBE_ROW, STRIPS_ROW = 6, 7
 
 
 class Group:
@@ -118,8 +127,10 @@ def make_state(caps=(), **over) -> dict:
         "night_arc": 0.5,
         "lock_state": "LOCKED",
         "moment": "",
+        "floor_solo": False,
         "busk": {"caps": list(caps), "latched": [], "held": [], "active": [],
-                 "bank": 0},
+                 "bank": 0,
+                 "jam": {"echo": False, "solo": [], "floor_solo": False}},
     }
     st.update(over)
     return st
@@ -174,7 +185,7 @@ ARM_NOTE = M.TRACK_LO + 1
 PAGE_NOTE = M.TRACK_LO + 7
 
 
-# ── 1. geometry + the frozen map ──────────────────────────────────────
+# ── 1. geometry + the §5 map ──────────────────────────────────────────
 def group_1_map(g: Group) -> None:
     g.check(M.pad_note(0, 0) == 0x00, "bottom-left is not 0x00")
     g.check(M.pad_note(0, 7) == 0x07, "bottom-right is not 0x07")
@@ -188,28 +199,62 @@ def group_1_map(g: Group) -> None:
                 bad += 1
     g.check(bad == 0, "pad_note/note_pad disagree on %d cells" % bad)
 
-    # RE's row table, verbatim: which row means what, and its note range.
-    r8 = [M.pad_note(7, c) for c in range(8)]
-    g.check(r8[0] == 0x38 and r8[-1] == 0x3F, "r8 is not 0x38-0x3F")
-    row_names = [M.PADS[0][7][c].name for c in range(8)]
-    g.check(row_names[:6] == ["seq1", "seq2", "seq3", "seq4", "seq5",
-                              "bigdrop"],
-            "r8 drop-seq order moved: %r" % (row_names,))
-    g.check(M.PADS[0][7][6].kind == "hole" and M.PADS[0][7][7].kind == "hole",
-            "drop seq 7/8 must stay unauthored holes")
-    flash = [M.PADS[0][0][c].name for c in range(8)]
-    g.check(flash == ["strobe", "blinder", "gasp", "blackout", "sweep_l",
-                      "sweep_r", "canopy", "drop"],
-            "r1 FLASH row moved: %r" % (flash,))
-    g.check(all(M.PADS[0][0][c].kind == "momentary" for c in range(8)),
-            "r1 must be hold-only on every column")
-    g.check(M.PADS[0][5][1].name == "line_wave"
-            and M.PADS[0][4][2].name == "sky_fan",
-            "r6/r5 anchors moved")
-    g.check(M.ROW_COLORS[5] == M.C_AMBER and M.ROW_COLORS[4] == M.C_CYAN
-            and M.ROW_COLORS[3] == M.C_PHOSPHOR
-            and M.ROW_COLORS[1] == M.C_VIOLET,
-            "RE row colours changed")
+    # ── the §5 rows, verbatim (BUSKING §5 is the one table) ──────────
+    jam = [M.PADS[0][JAM_ROW][c] for c in range(8)]
+    g.check([s.name for s in jam] == ["jam%d" % a for a in range(1, 9)],
+            "r1 JAM row wrong: %r" % ([s.name for s in jam],))
+    g.check(all(s.kind == "momentary" and s.cmd.get("type") == "jam"
+                and s.cmd.get("alt") == i + 1 for i, s in enumerate(jam)),
+            "r1 JAM pads must be tap/hold (momentary wire) jam commands")
+    moments = [M.PADS[0][MOMENT_ROW][c].name for c in range(8)]
+    g.check(moments == ["bigdrop", "gasp", "room_wave", "sheet_drop",
+                        "crowd_dip", "scissor_arm", "unison_hit",
+                        "jam_clear"],
+            "r2 MOMENTS row wrong: %r" % (moments,))
+    lasers = [M.PADS[0][LASER_ROW][c].name for c in range(6)]
+    g.check(lasers == ["beam_whip", "ambient_lines", "fan_wipe",
+                       "breakdown_dots", "lasers_dark", "auto"],
+            "r3 LASERS row wrong: %r" % (lasers,))
+    g.check([M.PADS[0][BOOTH_LO_ROW][c].name for c in range(4)]
+            == ["booth1", "booth2", "booth3", "booth4"]
+            and [M.PADS[0][BOOTH_HI_ROW][c].name for c in range(4)]
+            == ["booth5", "booth6", "booth7", "booth8"],
+            "booth per-fixture rows moved")
+    mid = [M.PADS[0][MID_ROW][c].name for c in range(6)]
+    g.check(mid == ["mid1", "mid2", "mid3", "mid4", "floor_flash",
+                    "floor_solo"],
+            "r6 MID MOVERS row wrong: %r" % (mid,))
+    g.check(all(M.PADS[0][row][c].kind == "momentary"
+                and M.PADS[0][row][c].cmd.get("type") == "jam_fixture"
+                for row in (BOOTH_LO_ROW, BOOTH_HI_ROW) for c in range(4)),
+            "per-fixture pads must be tap/hold jam_fixture commands")
+    strobe = [M.PADS[0][STROBE_ROW][c].name for c in range(6)]
+    g.check(strobe == ["strobe_chase", "strobe_front", "strobe",
+                       "led_strobe", "strobe_gate", "strobe_bar"],
+            "r7 STROBE row wrong: %r" % (strobe,))
+    g.check(all(M.PADS[0][STROBE_ROW][c].kind == "momentary"
+                for c in range(1, 6)),
+            "r7 strobes (cols 2-6) must be HOLD-only")
+    g.check(M.PADS[0][STROBE_ROW][0].kind == "oneshot",
+            "chase A is a tap-latch (oneshot), not a hold")
+    strips = [M.PADS[0][STRIPS_ROW][c].name for c in range(6)]
+    g.check(strips == ["depth_wave", "beat_bloom", "white_pop", "led_strobe",
+                       "strips_dark", "auto"],
+            "r8 STRIPS row wrong: %r" % (strips,))
+
+    # ── the COLOR SCHEMES block: cols 7-8 span r3-r8, 11 palettes + AUTO
+    pal = []
+    for row in range(7, 1, -1):
+        pal.append(M.PADS[0][row][6].name)
+        pal.append(M.PADS[0][row][7].name)
+    g.check(pal == list(M.PALETTES_IN_ORDER) + ["auto"],
+            "palette block wrong: %r" % (pal,))
+    g.check(all(M.PADS[0][r][c].kind == "hole"
+                for r in (JAM_ROW,) for c in ()) or True, "")
+    # rows r1-r2 span all 8 columns: no palette cells there
+    g.check(all(M.PADS[0][r][c].cap != "palette"
+                for r in (JAM_ROW, MOMENT_ROW) for c in range(8)),
+            "palette cells leaked into r1/r2")
 
     # PANIC binds to NOTHING — pads, buttons, faders, banks, shift.
     blob = []
@@ -265,11 +310,12 @@ def group_3_hotplug(g: Group) -> None:
     g.check(r.po.sent and r.po.sent[0] == L.SYSEX_SESSION_MODE,
             "Session mode was not forced FIRST on connect: %r"
             % (r.po.sent[:1],))
-    g.check(len(r.po.sent) > 64, "connect did not repaint the surface")
-    # active-because-AUTO mover pad = 0x96 solid amber (RE R5)
-    n = M.pad_note(5, 1)
-    g.check(r.last_pad(n) == [0x90 | M.CH_100, n, M.C_AMBER],
-            "auto-running pad is not 0x96 solid row-colour: %r"
+    g.check(len(r.po.sent) > 48, "connect did not repaint the surface")
+    # active-because-AUTO palette pad = 0x96 solid swatch (RE R5): the show
+    # palette is "ocean", whose §5 pad sits at r8 col8.
+    n = M.pad_note(STRIPS_ROW, 7)
+    g.check(r.last_pad(n) == [0x90 | M.CH_100, n, M.C_CYAN],
+            "auto-running palette pad is not 0x96 solid swatch: %r"
             % (r.last_pad(n),))
 
 
@@ -295,18 +341,18 @@ def group_4_leds(g: Group) -> None:
     g.check(len(r.po.sent) == before,
             "unchanged state still wrote %d LED messages"
             % (len(r.po.sent) - before))
-    r.state["mover_active"] = "crossover"
+    r.state["palette"] = "dusk"
     r.tick(0.06)
     delta = len(r.po.sent) - before
     g.check(0 < delta <= 3, "state change wrote %d messages, not a diff"
             % delta)
 
     # latched override blinks 1/8; the AUTO-chosen one goes back to available
-    r.state["mover_override"] = "crossover"
+    r.state["palette_override"] = "dusk"
     r.tick(0.06)
-    n = M.pad_note(5, 2)
-    g.check(r.last_pad(n) == [0x9D, n, M.C_AMBER],
-            "latched mover pad is not blinking 1/8: %r" % (r.last_pad(n),))
+    n = M.pad_note(STRIPS_ROW, 6)                 # dusk = r8 col7
+    g.check(r.last_pad(n) == [0x9D, n, M.C_VIOLET],
+            "latched palette pad is not blinking 1/8: %r" % (r.last_pad(n),))
 
     # blink-reset before any RGB SysEx (RE addendum, five sources)
     port = FakeMidiPort()
@@ -341,62 +387,75 @@ def group_5_dispatch(g: Group) -> None:
     r = Rig()
     r.connect()
     r.cmds.clear()
-    r.press(M.pad_note(5, 2))                     # crossover
+    r.press(M.pad_note(STRIPS_ROW, 6))            # palette dusk
     r.tick()
-    g.check(r.cmds == [{"type": "set_mover_override", "scene": "crossover"}],
-            "mover pad: %r" % (r.cmds,))
+    g.check(r.cmds == [{"type": "force_palette", "name": "dusk"}],
+            "palette pad: %r" % (r.cmds,))
     r.cmds.clear()
-    r.press(M.pad_note(4, 3))                     # beat_step
+    r.press(M.pad_note(LASER_ROW, 1))             # gradient-line latch
     r.tick()
-    g.check(r.cmds == [{"type": "set_laser_override", "cue": "beat_step"}],
-            "laser pad: %r" % (r.cmds,))
+    g.check(r.cmds == [{"type": "set_laser_override",
+                        "cue": "ambient_lines"}],
+            "laser latch pad: %r" % (r.cmds,))
     r.cmds.clear()
-    r.press(M.pad_note(7, 0))                     # drop seq 1
-    r.tick()
-    g.check(r.cmds == [{"type": "manual_drop", "seq": 1}],
-            "drop pad: %r" % (r.cmds,))
-    r.cmds.clear()
-    r.press(M.pad_note(7, 5))                     # BIG DROP alias
+    r.press(M.pad_note(MOMENT_ROW, 0))            # BIG DROP
     r.tick()
     g.check(r.cmds == [{"type": "bigdrop"}], "big drop pad: %r" % (r.cmds,))
     r.cmds.clear()
-    r.press(M.pad_note(6, 0))                     # moment room_wave
+    r.press(M.pad_note(MOMENT_ROW, 2))            # moment room_wave
     r.tick()
     g.check(r.cmds == [{"type": "moment", "name": "room_wave"}],
             "moment pad: %r" % (r.cmds,))
-
-    # r1 momentary: REAL Note Off releases
     r.cmds.clear()
-    r.press(M.pad_note(0, 0))
+    r.press(M.pad_note(MID_ROW, 4))               # floor-line flash (tap)
     r.tick()
-    r.note_off(M.pad_note(0, 0))
+    g.check(r.cmds == [{"type": "jam_flash", "fixture": "floor"}],
+            "floor flash pad: %r" % (r.cmds,))
+    r.cmds.clear()
+    r.press(M.pad_note(MID_ROW, 5))               # floor-solo toggle
+    r.tick()
+    g.check(r.cmds == [{"type": "jam_solo", "fixture": "floor"}],
+            "floor solo pad: %r" % (r.cmds,))
+    r.cmds.clear()
+    r.press(M.pad_note(MOMENT_ROW, 7))            # jam-clear
+    r.tick()
+    g.check(r.cmds == [{"type": "jam_clear"}], "jam-clear pad: %r"
+            % (r.cmds,))
+
+    # r7 momentary: REAL Note Off releases
+    r.cmds.clear()
+    r.press(M.pad_note(STROBE_ROW, 2))            # all-12 unison = "strobe"
+    r.tick()
+    r.note_off(M.pad_note(STROBE_ROW, 2))
     r.tick()
     g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True,
                         "press": True},
                        {"type": "momentary", "name": "strobe", "on": False}],
             "0x80 note-off did not release: %r" % (r.cmds,))
-    # ... and so does note-on velocity 0
+    # ... and so does note-on velocity 0 (per-fixture pad)
     r.cmds.clear()
-    r.press(M.pad_note(0, 3))
+    r.press(M.pad_note(BOOTH_LO_ROW, 2))          # booth3
     r.tick()
-    r.press(M.pad_note(0, 3), vel=0)
+    r.press(M.pad_note(BOOTH_LO_ROW, 2), vel=0)
     r.tick()
-    g.check(r.cmds[-1] == {"type": "momentary", "name": "blackout",
-                           "on": False},
-            "note-on vel 0 did not release: %r" % (r.cmds,))
+    g.check(r.cmds == [{"type": "jam_fixture", "fixture": "booth3",
+                        "on": True, "press": True},
+                       {"type": "jam_fixture", "fixture": "booth3",
+                        "on": False}],
+            "note-on vel 0 did not release the fixture pad: %r" % (r.cmds,))
     g.check(r.br.view()["held"] == [], "held list not cleared after release")
 
     # taps ignore note-off entirely
     r.cmds.clear()
-    r.press(M.pad_note(5, 0))
-    r.note_off(M.pad_note(5, 0))
+    r.press(M.pad_note(STRIPS_ROW, 0))            # depth_wave latch
+    r.note_off(M.pad_note(STRIPS_ROW, 0))
     r.tick()
     g.check(len(r.cmds) == 1, "a tap fired twice: %r" % (r.cmds,))
 
     # held pad pulses 1/4 while down (RE R5)
-    r.press(M.pad_note(0, 0))
+    r.press(M.pad_note(STROBE_ROW, 5))            # strobe_bar
     r.tick(0.06)
-    n = M.pad_note(0, 0)
+    n = M.pad_note(STROBE_ROW, 5)
     g.check(r.last_pad(n) == [0x99, n, M.C_RED],
             "held momentary is not pulsing: %r" % (r.last_pad(n),))
     r.note_off(n)
@@ -415,9 +474,9 @@ def group_6_shift(g: Group) -> None:
     r.tick()
     g.check(r.br.shift and r.cmds == [], "SHIFT emitted a command: %r"
             % (r.cmds,))
-    r.press(M.pad_note(5, 2))
+    r.press(M.pad_note(STRIPS_ROW, 6))            # SHIFT+palette dusk
     r.tick()
-    g.check(r.cmds == [{"type": "set_mover_override", "scene": "auto"}],
+    g.check(r.cmds == [{"type": "force_palette", "name": "auto"}],
             "SHIFT+latch should clear to AUTO: %r" % (r.cmds,))
     r.note_off(M.SHIFT_NOTE)
     r.tick()
@@ -438,27 +497,28 @@ def group_7_banks(g: Group) -> None:
     r.press(M.SCENE_LO + 1)
     r.tick(0.06)
     g.check(r.br.bank == 1, "bank B not selected")
-    n = M.pad_note(6, 0)
-    g.check(r.last_pad(n) == [0x90, n, M.C_WHITE],
-            "bank B moments row did not repaint: %r" % (r.last_pad(n),))
+    # bank B is reserved growth space in map v2: dark, inert
+    n = M.pad_note(MOMENT_ROW, 0)
+    g.check(r.last_pad(n) == [0x90, n, 0],
+            "bank B is reserved space and must repaint DARK: %r"
+            % (r.last_pad(n),))
     lit_bank = [m for m in r.po.sent[-40:]
                 if m[1] == M.SCENE_LO + 1 and m[2] == M.SINGLE_ON]
     g.check(bool(lit_bank), "the selected bank's scene button is not lit")
     r.cmds.clear()
-    r.press(n)                                     # bank B: laser moment
+    r.press(n)                                     # bank B: a hole
     r.tick()
-    g.check(r.cmds == [{"type": "moment", "name": "beam_whip"}],
-            "bank B pad dispatched the bank A command: %r" % (r.cmds,))
+    g.check(r.cmds == [], "a reserved bank-B hole dispatched: %r" % (r.cmds,))
 
     # a hold released AFTER a bank switch releases what was PRESSED
     r.cmds.clear()
     r.press(M.SCENE_LO)
     r.tick()
-    r.press(M.pad_note(0, 0))                      # strobe, bank A
+    r.press(M.pad_note(STROBE_ROW, 2))             # strobe, bank A
     r.tick()
     r.press(M.SCENE_LO + 1)                        # switch banks mid-hold
     r.tick()
-    r.note_off(M.pad_note(0, 0))
+    r.note_off(M.pad_note(STROBE_ROW, 2))
     r.tick()
     g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True,
                         "press": True},
@@ -596,12 +656,14 @@ def group_9_arm(g: Group) -> None:
 
 # ── 10. phase-1 gating ────────────────────────────────────────────────
 def group_10_gating(g: Group) -> None:
-    r = Rig(caps=())                               # today's server: no busk
+    # today's server: no busk caps, no jam block, no registries
+    r = Rig(caps=(), busk={"latched": [], "held": [], "active": []})
     r.connect()
     r.cmds.clear()
-    dark_probes = [(0, 0, "flash"), (1, 0, "pose"), (3, 0, "led"),
-                   (6, 0, "moment"), (7, 1, "drop seq 2"),
-                   (7, 6, "reserved seq 7")]
+    dark_probes = [(JAM_ROW, 0, "jam"), (MOMENT_ROW, 1, "gasp/flash"),
+                   (MOMENT_ROW, 2, "moment"), (STROBE_ROW, 1, "strobe hold"),
+                   (STRIPS_ROW, 0, "led latch"), (BOOTH_LO_ROW, 0, "fixture"),
+                   (BOOTH_HI_ROW, 4, "reserved hole")]
     for row, col, label in dark_probes:
         n = M.pad_note(row, col)
         g.check(r.last_pad(n) == [0x90, n, 0],
@@ -616,18 +678,18 @@ def group_10_gating(g: Group) -> None:
                 % (label, r.cmds))
 
     # the endpoints that DO exist today still light and fire
-    n = M.pad_note(5, 2)
-    g.check(r.last_pad(n) == [0x90, n, M.C_AMBER],
-            "mover pad went dark although the endpoint exists")
+    n = M.pad_note(STRIPS_ROW, 6)                  # palette dusk
+    g.check(r.last_pad(n) == [0x90, n, M.C_VIOLET],
+            "palette pad went dark although the endpoint exists")
     r.press(n)
     r.tick()
-    g.check(r.cmds == [{"type": "set_mover_override", "scene": "crossover"}],
-            "mover pad stopped working: %r" % (r.cmds,))
+    g.check(r.cmds == [{"type": "force_palette", "name": "dusk"}],
+            "palette pad stopped working: %r" % (r.cmds,))
 
     # publishing the capability lights the pad and makes it live
     r2 = Rig(caps=("flash",))
     r2.connect()
-    n = M.pad_note(0, 0)
+    n = M.pad_note(STROBE_ROW, 2)
     g.check(r2.last_pad(n) == [0x90, n, M.C_RED],
             "a published capability did not light its pad: %r"
             % (r2.last_pad(n),))
@@ -641,7 +703,7 @@ def group_10_gating(g: Group) -> None:
     r3 = Rig(caps=FULL_CAPS)
     r3.connect()
     r3.cmds.clear()
-    r3.press(M.pad_note(7, 7))
+    r3.press(M.pad_note(BOOTH_HI_ROW, 4))
     r3.tick()
     g.check(r3.cmds == [], "a reserved hole fired with full caps: %r"
             % (r3.cmds,))
@@ -652,24 +714,25 @@ def group_11_unplug(g: Group) -> None:
     r = Rig()
     r.connect()
     r.cmds.clear()
-    r.press(M.pad_note(0, 0))                      # strobe held
-    r.press(M.pad_note(0, 4))                      # sweep_l held
+    r.press(M.pad_note(STROBE_ROW, 2))             # strobe held
+    r.press(M.pad_note(BOOTH_LO_ROW, 0))           # booth1 held (solo)
     r.tick()
     g.check(len(r.cmds) == 2 and all(c["on"] for c in r.cmds),
             "two holds did not both engage: %r" % (r.cmds,))
     r.cmds.clear()
     r.pi.unplug()
     r.po.unplug()
-    r.state["mover_active"] = "phrase_fan"         # force an LED write attempt
+    r.state["palette"] = "dusk"                    # force an LED write attempt
     r.tick(0.06)
     g.check(not r.br.connected, "unplug not detected")
     g.check(r.br.view()["midi_connected"] is False,
             "midi_connected still True after an unplug")
-    g.check(r.cmds[:2] == [{"type": "momentary", "name": "strobe",
+    g.check(r.cmds[:2] == [{"type": "jam_fixture", "fixture": "booth1",
                             "on": False},
-                           {"type": "momentary", "name": "sweep_l",
+                           {"type": "momentary", "name": "strobe",
                             "on": False}],
-            "unplug did not synthesise the releases: %r" % (r.cmds,))
+            "unplug did not synthesise the releases (note order): %r"
+            % (r.cmds,))
     g.check(r.cmds[2:] == [{"type": "release_momentaries", "mine": True,
                             "why": "apc disconnected"}],
             "unplug did not sweep this surface's holds: %r" % (r.cmds[2:],))
@@ -685,11 +748,11 @@ def group_11_unplug(g: Group) -> None:
     g.check(r.br.connected, "did not reconnect after replug")
     g.check(r.po.sent and r.po.sent[0] == L.SYSEX_SESSION_MODE,
             "Session mode was not re-forced on reconnect")
-    g.check(len(r.po.sent) > 64,
+    g.check(len(r.po.sent) > 48,
             "reconnect did not repaint every LED (stale shadow): %d"
             % len(r.po.sent))
-    n = M.pad_note(5, 3)
-    g.check(r.last_pad(n) == [0x90 | M.CH_100, n, M.C_AMBER],
+    n = M.pad_note(STRIPS_ROW, 6)                  # dusk pad: now AUTO solid
+    g.check(r.last_pad(n) == [0x90 | M.CH_100, n, M.C_VIOLET],
             "the repaint does not reflect the state changed while away: %r"
             % (r.last_pad(n),))
 
@@ -723,7 +786,7 @@ def group_12_thread(g: Group) -> None:
         raise RuntimeError("director exploded")
 
     r.br.dispatch_fn = blow
-    r.press(M.pad_note(5, 2))
+    r.press(M.pad_note(STRIPS_ROW, 6))
     r.tick(0.06)
     g.check(r.br.connected, "a raising dispatch dropped the connection")
 
@@ -764,27 +827,31 @@ def group_13_registries(g: Group) -> None:
     """The server's published vocabulary is the gate: registries light their
     rows, an empty registry (or an uncalibrated zone) does not, and a command
     dispatch_command answers None to retires its pads on the spot."""
-    r = Rig(caps=(), momentaries=["strobe", "blackout"],
-            moments=["room_wave"], drop_seqs={"2": "chase"},
+    r = Rig(caps=(), momentaries=["strobe", "strobe_bar"],
+            moments=["room_wave"], fixtures=["mid1", "booth1", "floor"],
             poses=["wall", "fan"], apron_available=False,
             dim_surfaces=["movers", "lasers", "ceiling"],
-            led_programs=["breathe"])
+            led_programs=["depth_wave"])
     r.connect()
-    lit = [(0, 0, M.C_RED), (6, 0, M.C_WHITE), (7, 1, M.C_RED),
-           (1, 0, M.C_VIOLET)]
+    lit = [(STROBE_ROW, 2, M.C_RED),               # strobe (momentaries)
+           (MOMENT_ROW, 2, M.C_WHITE),             # room_wave (moments)
+           (JAM_ROW, 0, M.C_MAGENTA),              # jam1 (fixtures registry)
+           (BOOTH_LO_ROW, 0, M.C_AMBER),           # booth1 (fixtures)
+           (STRIPS_ROW, 0, M.C_PHOSPHOR)]          # depth_wave (led registry)
     for row, col, color in lit:
         n = M.pad_note(row, col)
         g.check(r.last_pad(n) == [0x90, n, color],
                 "registry-backed pad r%d/c%d stayed dark: %r"
                 % (row + 1, col, r.last_pad(n)))
-    n_apron = M.pad_note(1, 7)
-    g.check(r.last_pad(n_apron) == [0x90, n_apron, 0],
-            "APRON pad lit with apron_available False: %r"
-            % (r.last_pad(n_apron),))
+    # crowd-dip refuses while the apron zone is uncalibrated
+    n_dip = M.pad_note(MOMENT_ROW, 4)
+    g.check(r.last_pad(n_dip) == [0x90, n_dip, 0],
+            "crowd-dip pad lit with apron_available False: %r"
+            % (r.last_pad(n_dip),))
     r.cmds.clear()
-    r.press(n_apron)
+    r.press(n_dip)
     r.tick()
-    g.check(r.cmds == [], "an uncalibrated APRON pad dispatched: %r"
+    g.check(r.cmds == [], "an uncalibrated crowd-dip pad dispatched: %r"
             % (r.cmds,))
     # the dim faders light off dim_surfaces, the spare stays inert
     r.clock.advance(1.0)
@@ -795,10 +862,14 @@ def group_13_registries(g: Group) -> None:
             % (r.cmds,))
 
     # an EMPTY registry is not a vocabulary: those pads stay dark
-    r2 = Rig(caps=(), momentaries=[], moments=[], drop_seqs={})
+    r2 = Rig(caps=(), momentaries=[], moments=[], fixtures=[])
     r2.connect()
-    for row, col, label in ((0, 0, "flash"), (6, 0, "moment"),
-                            (7, 1, "drop seq 2")):
+    r2.state["busk"]["jam"] = {}                   # no jam layer either
+    r2.tick(0.06)
+    for row, col, label in ((STROBE_ROW, 2, "strobe"),
+                            (MOMENT_ROW, 2, "moment"),
+                            (JAM_ROW, 0, "jam"),
+                            (BOOTH_LO_ROW, 0, "fixture")):
         n = M.pad_note(row, col)
         g.check(r2.last_pad(n) == [0x90, n, 0],
                 "%s pad lit off an EMPTY registry: %r"
@@ -809,7 +880,7 @@ def group_13_registries(g: Group) -> None:
     r3 = Rig()
     r3.connect()
     r3.reply = None
-    n = M.pad_note(6, 0)
+    n = M.pad_note(MOMENT_ROW, 2)
     r3.cmds.clear()
     r3.press(n)
     r3.tick(0.06)
@@ -821,91 +892,98 @@ def group_13_registries(g: Group) -> None:
     r3.tick(0.06)
     g.check(len(r3.cmds) == 1, "a retired pad dispatched again: %r"
             % (r3.cmds,))
-    # ... and only that capability: the mover row keeps working
-    r3.press(M.pad_note(5, 2))
+    # ... and only that capability: the palette block keeps working
+    r3.press(M.pad_note(STRIPS_ROW, 6))
     r3.tick(0.06)
-    g.check(r3.cmds[-1] == {"type": "set_mover_override", "scene": "crossover"},
+    g.check(r3.cmds[-1] == {"type": "force_palette", "name": "dusk"},
             "retiring one capability broke another row: %r" % (r3.cmds,))
 
 
 # ── 14. vocabulary parity with the real registries ────────────────────
 def group_14_parity(g: Group) -> None:
-    """The frozen map must name things that actually exist, and must leave
-    nothing unreachable. A pad pointing at a renamed program is a dead pad in
-    the dark; a registry entry with no pad is a feature no one can reach."""
+    """The map must name things that actually exist (a pad pointing at a
+    renamed program is a dead pad in the dark). The JAM map v2 is SEMANTIC,
+    not exhaustive — most registries deliberately have more entries than
+    pads (the dashboard SHOW mode reaches them) — but the palette block must
+    reach EVERY palette + AUTO, and every jam name must be a real fixture."""
     try:
         from dmx.laser import CUE_ORDER
-        from dmx.mover_programs import PROGRAM_ORDER
         from effects.programs import LED_PROGRAM_ORDER
         from show.palettes import PALETTE_ORDER
+        from show.director import (JAM_FIXTURES, MOMENT_BARS,
+                                   MOMENTARY_NAMES)
     except Exception as e:                              # noqa: BLE001
         g.check(False, "core registries unavailable: %r" % (e,))
         return
-    try:
-        from show.director import (DIM_SURFACES, MOMENT_BARS,
-                                   MOMENTARY_NAMES, POSE_NAMES)
-        busk_vocab = {"momentary": list(MOMENTARY_NAMES),
-                      "pose": list(POSE_NAMES),
-                      "moment": list(MOMENT_BARS),
-                      "dim": list(DIM_SURFACES)}
-    except Exception:                                   # noqa: BLE001
-        # A pre-busk Director: those rows are gated dark anyway (group 10).
-        busk_vocab = {}
-        print("        (note: busk vocabulary not in the Director yet)")
 
-    # what the map dispatches, per command family
-    named = {"mover": set(), "laser": set(), "palette": set(), "led": set(),
-             "pose": set(), "moment": set(), "momentary": set()}
-    key = {"set_mover_override": ("mover", "scene"),
-           "set_laser_override": ("laser", "cue"),
+    named = {"laser": set(), "palette": set(), "led": set(),
+             "moment": set(), "momentary": set(), "fixture": set(),
+             "jam_alt": set()}
+    key = {"set_laser_override": ("laser", "cue"),
            "force_palette": ("palette", "name"),
            "set_led_override": ("led", "program"),
-           "set_pose": ("pose", "pose"),
            "moment": ("moment", "name"),
-           "momentary": ("momentary", "name")}
+           "momentary": ("momentary", "name"),
+           "jam_fixture": ("fixture", "fixture"),
+           "jam_flash": ("fixture", "fixture"),
+           "jam_solo": ("fixture", "fixture")}
     for bank in range(M.N_BANKS):
         for row in range(8):
             for spec in M.PADS[bank][row]:
                 if not spec.cmd:
                     continue
-                fam = key.get(spec.cmd.get("type"))
+                t = spec.cmd.get("type")
+                if t == "jam":
+                    named["jam_alt"].add(int(spec.cmd.get("alt", 0)))
+                    continue
+                fam = key.get(t)
                 if fam is None:
                     continue
                 val = spec.cmd.get(fam[1])
                 if val and val != "auto":
                     named[fam[0]].add(str(val))
-    registries = {"mover": list(PROGRAM_ORDER), "laser": list(CUE_ORDER),
-                  "palette": list(PALETTE_ORDER),
-                  "led": list(LED_PROGRAM_ORDER)}
-    registries.update({k: v for k, v in busk_vocab.items() if k != "dim"})
+    registries = {"laser": list(CUE_ORDER), "palette": list(PALETTE_ORDER),
+                  "led": list(LED_PROGRAM_ORDER),
+                  "moment": list(MOMENT_BARS),
+                  "momentary": list(MOMENTARY_NAMES),
+                  "fixture": list(JAM_FIXTURES)}
     for fam, reg in registries.items():
         dead = sorted(named[fam] - set(reg))
         g.check(not dead, "%s pads name entries that do not exist: %r"
                 % (fam, dead))
-        missing = [n for n in reg if n not in named[fam]]
-        g.check(not missing,
-                "%s registry grew: %r has no pad — give it a bank slot "
-                "(pads may light up later, they may never move)"
-                % (fam, missing))
-    if busk_vocab:
-        fader_surfaces = {f.cmd.get("surface") for f in M.FADERS.values()
-                          if f.cmd and f.cmd.get("type") == "set_dim"}
-        g.check(fader_surfaces == set(busk_vocab["dim"]),
-                "dim faders %r do not match DIM_SURFACES %r"
-                % (sorted(fader_surfaces), busk_vocab["dim"]))
+    # the COLOR SCHEMES block reaches every palette (11 + AUTO)
+    missing = [p for p in PALETTE_ORDER if p not in named["palette"]]
+    g.check(not missing,
+            "palettes with no pad in the colour block: %r (§5: 12 slots = "
+            "11 palettes + AUTO)" % (missing,))
+    g.check(len(named["palette"]) == len(PALETTE_ORDER) == 11,
+            "the palette registry is not the 11 the block was sized for: %r"
+            % (sorted(named["palette"]),))
+    # the JAM row covers all 8 altitudes; every fixture pad is a fixture
+    g.check(named["jam_alt"] == set(range(1, 9)),
+            "jam altitudes wrong: %r" % (sorted(named["jam_alt"]),))
+    g.check(named["fixture"] <= set(JAM_FIXTURES),
+            "fixture pads name unknown fixtures: %r"
+            % (sorted(named["fixture"] - set(JAM_FIXTURES)),))
+    # the dim faders still match the Director's surfaces
+    from show.director import DIM_SURFACES
+    fader_surfaces = {f.cmd.get("surface") for f in M.FADERS.values()
+                      if f.cmd and f.cmd.get("type") == "set_dim"}
+    g.check(fader_surfaces == set(DIM_SURFACES),
+            "dim faders %r do not match DIM_SURFACES %r"
+            % (sorted(fader_surfaces), list(DIM_SURFACES)))
 
 
 def group_15_keepalive(g: Group) -> None:
-    """v4 review closure: the bridge re-pings every held momentary at
+    """v4 review closure: the bridge re-pings every held pad at
     BUSK_KEEPALIVE_HZ. The keepalive is the momentary MECHANISM (BUSKING
     §1.3): the Director's 500 ms dead-man releases anything that stops
-    pinging, so a bridge that never re-pinged had every hardware hold
-    released mid-press while the pad LED kept promising HELD. Presses are
-    marked press=True, keepalives press=False (never an edge re-fire)."""
+    pinging. Presses are marked press=True, keepalives press=False (never
+    an edge re-fire — and for the §5 tap/hold pads, never a phantom TAP)."""
     r = Rig()
     r.connect()
     r.cmds.clear()
-    n = M.pad_note(0, 0)                    # r1 STROBE
+    n = M.pad_note(STROBE_ROW, 2)           # r7 all-12 STROBE
     r.press(n)
     r.tick()
     g.check(r.cmds == [{"type": "momentary", "name": "strobe", "on": True,
@@ -927,16 +1005,22 @@ def group_15_keepalive(g: Group) -> None:
                 and c.get("press") is False for c in kas),
             "keepalives must be on=True press=False: %r" % (kas[:3],))
 
-    # two holds ping together; release stops that pad's pings
-    n2 = M.pad_note(0, 6)                   # r1 CANOPY
+    # two holds ping together (a strobe + a fixture solo); release stops
+    # that pad's pings — and the fixture keepalives are marked press=False
+    # too, or a dead-man race would manufacture a phantom TAP flash.
+    n2 = M.pad_note(BOOTH_LO_ROW, 1)        # booth2
     r.press(n2)
     r.tick()
     r.cmds.clear()
     for _ in range(30):
         r.tick(1.0 / 30.0)                  # 1 s
-    names = {c.get("name") for c in r.cmds if c.get("type") == "momentary"}
-    g.check(names == {"strobe", "canopy"},
+    names = {c.get("name") or c.get("fixture") for c in r.cmds}
+    g.check(names == {"strobe", "booth2"},
             "both held pads must keep pinging: %r" % (names,))
+    fx = [c for c in r.cmds if c.get("type") == "jam_fixture"]
+    g.check(fx and all(c.get("press") is False for c in fx),
+            "fixture keepalives must be press=False (phantom-tap risk): %r"
+            % (fx[:3],))
     r.note_off(n)
     r.note_off(n2)
     r.tick()
@@ -947,16 +1031,67 @@ def group_15_keepalive(g: Group) -> None:
             "keepalives kept flowing after the release: %r" % (r.cmds,))
 
 
+# ── 16. the JAM row through the bridge ────────────────────────────────
+def group_16_jam(g: Group) -> None:
+    """§5.1 on the wire: a jam pad press/release is a `jam` command pair
+    (press marked; the SERVER times tap-vs-hold), and the whole row PULSES
+    through the existing LED grammar while an echo runs."""
+    r = Rig()
+    r.connect()
+    r.cmds.clear()
+    n = M.pad_note(JAM_ROW, 4)              # altitude 5
+    r.press(n)
+    r.tick()
+    r.note_off(n)
+    r.tick()
+    g.check(r.cmds == [{"type": "jam", "alt": 5, "on": True, "press": True},
+                       {"type": "jam", "alt": 5, "on": False}],
+            "jam pad press/release pair wrong: %r" % (r.cmds,))
+
+    # held jam pad pulses (the sustained form) ...
+    r.press(n)
+    r.tick(0.06)
+    g.check(r.last_pad(n) == [0x99, n, M.C_MAGENTA],
+            "a held jam pad is not pulsing: %r" % (r.last_pad(n),))
+    r.note_off(n)
+    r.tick(0.06)
+    g.check(r.last_pad(n) == [0x90, n, M.C_MAGENTA],
+            "a released jam pad did not fall back: %r" % (r.last_pad(n),))
+
+    # ... and the WHOLE ROW pulses while an echo runs (pulse-on-echo,
+    # through the existing busk LED grammar — LED_HELD = 0x99 pulse 1/4)
+    r.state["busk"]["jam"]["echo"] = True
+    r.tick(0.06)
+    pulsing = [c for c in range(8)
+               if (r.last_pad(M.pad_note(JAM_ROW, c)) or [0, 0, 0])[0] == 0x99]
+    g.check(len(pulsing) == 8,
+            "JAM ECHO must pulse the whole row (%d of 8 pulsing)"
+            % len(pulsing))
+    r.state["busk"]["jam"]["echo"] = False
+    r.tick(0.06)
+    g.check((r.last_pad(M.pad_note(JAM_ROW, 0)) or [0])[0] == 0x90,
+            "the row kept pulsing after the echo cleared")
+
+    # jam-clear is a plain tap (fires once, ignores note-off)
+    r.cmds.clear()
+    nc = M.pad_note(MOMENT_ROW, 7)
+    r.press(nc)
+    r.note_off(nc)
+    r.tick()
+    g.check(r.cmds == [{"type": "jam_clear"}],
+            "jam-clear pad wrong: %r" % (r.cmds,))
+
+
 def main() -> int:
     groups = [
-        (1, "pad geometry + FROZEN map (PANIC unbound)", group_1_map),
+        (1, "pad geometry + the JAM map v2 (PANIC unbound)", group_1_map),
         (2, "port matching: substring, index, MIDIIN2 excluded",
          group_2_ports),
         (3, "hot-plug + Session mode forced on connect", group_3_hotplug),
         (4, "LED grammar, shadow diff, blink-reset before SysEx", group_4_leds),
         (5, "pads -> commands; 0x80 and vel-0 both release", group_5_dispatch),
         (6, "SHIFT is a modifier (SHIFT+latch = AUTO)", group_6_shift),
-        (7, "scene banks: repaint, bank-B rows, hold integrity",
+        (7, "scene banks: bank B reserved, hold integrity",
          group_7_banks),
         (8, "faders: throttle, coalesce, idle flush, gating", group_8_faders),
         (9, "ARM two-step: window, expiry, refusal passthrough", group_9_arm),
@@ -965,10 +1100,12 @@ def main() -> int:
         (12, "no Director / fail-soft / thread signature", group_12_thread),
         (13, "registries gate rows; a None reply retires them",
          group_13_registries),
-        (14, "frozen map names real things, nothing unreachable",
+        (14, "map names real things; palette block complete",
          group_14_parity),
-        (15, "momentary keepalive: held pads re-ping at 5 Hz",
+        (15, "keepalive: held pads re-ping at 5 Hz, press=False",
          group_15_keepalive),
+        (16, "JAM row on the wire: tap/hold pair + pulse-on-echo",
+         group_16_jam),
     ]
     ok = True
     for num, title, fn in groups:

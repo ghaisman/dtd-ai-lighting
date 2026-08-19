@@ -80,6 +80,12 @@ Scores
               accents/min in band, median program run >= 15 s,
               (program,palette) first-repeat >= 120 s, strobe budget spend
               20-100%.
+  apron       v4.3 (CHOREOGRAPHY 10): APPEARANCES of the down-tilt zone —
+              rising edges of "a lit booth beam is inside the calibrated
+              apron strip", measured on the WIRE (so the fixture's dwell
+              auto-lift is included) and reported per 30 min. SOFT target:
+              >= 1 per 30 min on sessions at night_arc >= 0.5. An
+              uncalibrated rig reports 0 and is excluded from the gate.
 
 Hard targets exit non-zero. The rest are scored and flagged (a "%" of looks
 on boundaries is a taste number, and this file refuses to fail a build over
@@ -159,6 +165,10 @@ RUN_MEDIAN_S = 15.0            # RD R2: median mover-program run
 PAIR_REPEAT_S = 120.0          # RD R5: (program, palette) first-repeat
 SPEND_BAND_PCT = (20.0, 100.0)  # strobe budget spend (RD R1; cap is hard)
 MOVE_RATE_ARC_S = 0.01         # "moving" = >= this, in arc/s (RD's meter)
+# v4.3 (CHOREOGRAPHY 10): the APRON deployment target. An appearance is one
+# rising edge of "a lit booth beam is inside the calibrated strip".
+APRON_PER_30MIN = 1.0          # target rate at a declared night
+APRON_ARC_MIN = 0.5            # night_arc below this is warm-up: no dive
 _PHASE_CODE = {"none": 0, "hit": 1, "burst": 2, "sustain": 3, "tail": 4}
 _DROP_GRADE = (1, 2, 3)        # hit/burst/sustain count toward coverage
 
@@ -438,7 +448,7 @@ class SurfaceRig:
     """
 
     def __init__(self, clock) -> None:
-        from dmx.fixtures import load_moving_heads, zones_of
+        from dmx.fixtures import apron_zone, load_moving_heads, zones_of
         from dmx.laser import LASER_CUES, load_lasers, render_cue
         from dmx.mover_programs import MOVER_PROGRAMS
         from dmx.show import ShowContext
@@ -481,6 +491,11 @@ class SurfaceRig:
             self._spans.append((spans[0], spans[1], mid))
         self._prev_pts = None
         self._prev_dims = None
+        # v4.3 (CHOREOGRAPHY 10): the APRON meter. The zone is RAW
+        # mechanical fractions, so this reads the WIRE — an appearance is
+        # what the room saw, never what a program asked for, which is the
+        # only reading that survives finalize()'s dwell auto-lift.
+        self._apron = apron_zone()
 
     def _wire_pt(self, i: int, h) -> tuple:
         if self._spans[i][2]:
@@ -566,8 +581,22 @@ class SurfaceRig:
             dim_rise = max((d - pd) for d, pd
                            in zip(dims, self._prev_dims)) if dims else 0
         self._prev_pts, self._prev_dims = pts, dims
+
+        # v4.3: is any BOOTH beam lit inside the calibrated apron strip?
+        # Mid heads are excluded by construction — the strip is the floor
+        # in front of the booth, only the 16-bit booth line can reach it.
+        apron = False
+        if self._apron is not None:
+            lo_p, hi_p, lo_t, hi_t = self._apron
+            for i, (p, t) in enumerate(pts):
+                if self._spans[i][2] or dims[i] <= 12:
+                    continue
+                pf, tf = p / 65535.0, t / 65535.0
+                if lo_p <= pf <= hi_p and lo_t <= tf <= hi_t:
+                    apron = True
+                    break
         return {
-            "any_move": any_move, "dim_rise": dim_rise,
+            "any_move": any_move, "dim_rise": dim_rise, "apron": apron,
             "mover_dim": max((h.ch[h.DIMMER] for h in self.heads), default=0),
             "mover_strobe": max((h.ch[h.STROBE] for h in self.heads),
                                 default=0),
@@ -635,6 +664,12 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
     #                                the block clock frozen (RC rec 6)
     rehits = []                    # song_t of each re_hit accent (RD R2c)
     moment_prev = ""
+    # v4.3 (CHOREOGRAPHY 10): APRON appearances — the song_t of each RISING
+    # edge of "a lit booth beam is on the strip". Edges, not ticks: one dive
+    # held for two bars is ONE appearance, which is what the target counts.
+    apron_hits = []
+    apron_prev = False
+    night_arc_max = 0.0
 
     for i in range(n):
         now = t0 + i * director_dt
@@ -719,11 +754,16 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
                     sus_move[0] += 1
                     if cap["any_move"]:
                         sus_move[1] += 1
+            if cap["apron"] and not apron_prev:
+                apron_hits.append(song_t)
+            apron_prev = bool(cap["apron"])
             if f.look in ("groove", "peak"):
                 act_ticks += 1
                 if cap["dim_rise"] >= 64 and (song_t - last_acc) > 0.35:
                     accents += 1
                     last_acc = song_t
+        night_arc_max = max(night_arc_max,
+                            float(getattr(f, "night_arc", 0.0) or 0.0))
         prev = f
 
     if gasp_start is not None:
@@ -758,6 +798,7 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
         "arc_flags": arc_flags, "frz_flags": frz_flags, "rehits": rehits,
         "look_move": look_move, "sus_move": sus_move,
         "accents": accents, "act_ticks": act_ticks,
+        "apron_hits": apron_hits, "night_arc_max": night_arc_max,
         "surface_hz": surface_hz if rig is not None else 0.0,
         "arc_seen": arc_seen,
     }
@@ -1007,6 +1048,14 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
     spend_pct = (round(100.0 * run["strobe_s"] / budget, 1)
                  if budget > 0 else None)
 
+    # v4.3 (CHOREOGRAPHY 10): apron appearances, normalised to the target's
+    # own unit (per 30 min). A single song is far shorter than the window,
+    # so the per-song number is a RATE, not a count — the gate reads the
+    # rate exactly as the contract writes it, and the raw count travels
+    # beside it so nobody has to reverse the arithmetic.
+    ap_hits = run.get("apron_hits") or []
+    apron_per30 = (round(len(ap_hits) * 1800.0 / dur, 2) if dur > 0 else None)
+
     return {
         "session": song["session"], "title": song["title"],
         "profile": song["profile"], "locked": locked,
@@ -1055,6 +1104,10 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
         "switchups_expected": (sw_exp if sw_rows else None),
         "switchup_rows": sw_rows,
         "arc_seen": bool(run.get("arc_seen")),
+        # ── v4.3 (CHOREOGRAPHY 10) ──
+        "apron_appearances": len(ap_hits),
+        "apron_per_30min": apron_per30,
+        "night_arc_max": round(float(run.get("night_arc_max") or 0.0), 2),
         "move_sustain_pct": move_sus,
         "move_lit_min_pct": move_lit_min,
         "move_lit_worst_look": move_lit_worst,
@@ -1240,6 +1293,19 @@ def gates(rows: list, *, strict: bool, unknown_rows: list = None) -> list:
     _soft("lit looks any-head-moving >= %.0f%%" % MOVE_LIT_PCT,
           [(r["session"], r["move_lit_min_pct"]) for r in locked],
           lambda x: x >= MOVE_LIT_PCT, "%s %.0f%%")
+    # v4.3 (CHOREOGRAPHY 10): apron appearances per 30 min, at night_arc
+    # >= 0.5. SOFT by design and gated on the night arc, because the whole
+    # point of the pricing is that the warm-up does NOT get the dive: a
+    # song replayed at a low arc legitimately shows zero, and failing a
+    # build over that would be measuring the budget, not the deployment.
+    # Sessions on a rig with no calibrated zone drop out of the row too —
+    # their number is a fact about the patch.
+    _soft("apron appearances >= %.0f/30min (night_arc >= %.1f)"
+          % (APRON_PER_30MIN, APRON_ARC_MIN),
+          [(r["session"], r["apron_per_30min"]) for r in locked
+           if (r.get("night_arc_max") or 0.0) >= APRON_ARC_MIN
+           and r.get("apron_per_30min") is not None],
+          lambda x: x >= APRON_PER_30MIN, "%s %.1f")
     _soft("accents/min in [%.0f, %.0f]" % ACCENTS_MIN_BAND,
           [(r["session"], r["accents_per_min"]) for r in locked],
           lambda x: ACCENTS_MIN_BAND[0] <= x <= ACCENTS_MIN_BAND[1],
@@ -1306,7 +1372,7 @@ def table(rows: list, title: str) -> None:
 
 V4_COLS = [("song", 30), ("arc", 4), ("suscov", 6), ("swup", 7),
            ("mv sus%", 7), ("mv lit%", 8), ("acc/m", 6), ("run s", 6),
-           ("rpt s", 6), ("spend%", 6)]
+           ("rpt s", 6), ("spend%", 6), ("apron/30", 8)]
 
 
 def v4_table(rows: list, title: str) -> None:
@@ -1331,6 +1397,11 @@ def v4_table(rows: list, title: str) -> None:
             _fmt(r.get("mover_run_median_s"), "%.1f"),
             _fmt(r.get("pair_repeat_median_s"), "%.0f"),
             _fmt(r.get("strobe_spend_pct"), "%.0f"),
+            # v4.3: the rate, with the raw count in brackets — "0 (0)" on a
+            # rig with no calibrated zone, which is a fact about the rig
+            # and not a regression in the show.
+            ("%s (%d)" % (_fmt(r.get("apron_per_30min"), "%.1f"),
+                          r.get("apron_appearances", 0))),
         ]
         print("  " + "  ".join(str(c)[:w].ljust(w)
                                for c, (_, w) in zip(cells, V4_COLS)))
@@ -1531,7 +1602,10 @@ def main() -> int:
                     "accents_per_min_band": list(ACCENTS_MIN_BAND),
                     "mover_run_median_s": RUN_MEDIAN_S,
                     "pair_repeat_s": PAIR_REPEAT_S,
-                    "strobe_spend_band_pct": list(SPEND_BAND_PCT)},
+                    "strobe_spend_band_pct": list(SPEND_BAND_PCT),
+                    # v4.3 (CHOREOGRAPHY 10)
+                    "apron_per_30min": APRON_PER_30MIN,
+                    "apron_night_arc_min": APRON_ARC_MIN},
         "aggregate": aggs,
         "songs": {k: v for k, v in results.items()},
         "gates": [{"name": n, "ok": bool(o), "hard": bool(h), "detail": dt}

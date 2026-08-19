@@ -775,7 +775,14 @@ def group_11_apron(g: Group) -> None:
 
     # (a) the CANOPY arc (which now carries scatter/down deck rows) obeys
     # the low-tilt author discipline on every below-band frame.
-    avail = apron_available()
+    # v4.3: "available" for an AUTHOR means reachable through the
+    # calibrated arc, which is what _apron_prog answers (apron_available()
+    # only says the flag is on and a zone was recorded). With the shipped
+    # geometry unreachable, the C deck's low frames come from its
+    # down_matrix row alone - which is why this walks the whole 4-row deck.
+    avail = mp._apron_prog() is not None
+    g.check(apron_available() or not avail,
+            "the zone is reachable but the feature flag is off")
     bar_s = 4.0 * BEAT_S
     prog = MOVER_PROGRAMS["drop_ride"]()
     ctx = Ctx(8, 4)
@@ -789,7 +796,7 @@ def group_11_apron(g: Group) -> None:
                      drop_fill=max(0.0, bar % 8.0 - 7.0), drop_escalation=2)
     bad = 0
     saw_low = 0
-    for t, _ in run(prog, ctx, 16.0 * bar_s, c_frame):
+    for t, _ in run(prog, ctx, 40.0 * bar_s, c_frame):
         for h in ctx.heads:
             if h.tilt < mp.TILT_FLOOR - 1e-6:
                 saw_low += 1
@@ -1663,6 +1670,421 @@ def group_19_variants(g: Group) -> None:
                     % (arc, start, sorted(fams)))
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4.3 groups (CHOREOGRAPHY.md section 10)
+# ══════════════════════════════════════════════════════════════════════
+def _build_frame(bpm: float, bi, **kw):
+    """A BUILD frame at an arbitrary bpm — beat/bar counters derived from
+    THAT tempo, not the module's 120, because the whole point of the 124 +
+    174 lock is that the liveness floor holds at both."""
+    beat = 60.0 / bpm
+
+    def fn(now, t):
+        d = dict(bpm=bpm, beat_reliable=True, section="build",
+                 build_intensity=(bi(t) if callable(bi) else bi),
+                 look="peak", energy=0.6,
+                 beat_count=int(t / beat), bar_count=int(t / (4.0 * beat)),
+                 phrase_pos=(t % (32.0 * beat)) / (32.0 * beat))
+        d.update(kw)
+        return frame(now, **d)
+    return fn
+
+
+def _liveness(prog, ctx: Ctx, seconds: float, frame_fn, heads=None):
+    """(moving %, longest still streak in seconds, worst lit arc/s) on the
+    RD meter: a frame counts as moving when ANY head of the selected set
+    travels >= 0.01 arc/s."""
+    total = moving = streak = worst_streak = 0
+    worst_rate = 0.0
+    for _t, rows in _track_motion(prog, ctx, seconds, frame_fn, settle=0.5):
+        sel = [r for r in rows if heads is None or r[0].name in heads]
+        total += 1
+        for _h, rate, lit, snap in sel:
+            if lit and not snap:
+                worst_rate = max(worst_rate, rate)
+        if any(rate >= 0.01 for _h, rate, _l, _s in sel):
+            moving += 1
+            streak = 0
+        else:
+            streak += 1
+            worst_streak = max(worst_streak, streak)
+    return (100.0 * moving / max(1, total), worst_streak * DT, worst_rate)
+
+
+def group_20_build_liveness(g: Group) -> None:
+    """CHOREOGRAPHY 10 — the BUILD LIVENESS FLOOR, regression-locked.
+
+    The reported freeze: build_rise's pose was a pure function of
+    build_intensity, and structure.py's build_intensity is an EMA that
+    converges within ~2 s and then sits FLAT (and saturates at 1.0) for the
+    rest of the build. Measured before the fix, on this harness: 0.0 %
+    any-head-moving on a stalled build_intensity at 124 AND 174 BPM, with
+    or without a trusted grid — a dead stop for the whole build. A NaN
+    build_intensity (numpy ratios divide) rendered the same way through a
+    clamp that passed NaN. Both are locked below at >= 95 %."""
+    nan = float("nan")
+    pats = [
+        ("stall 0.3", 0.3),
+        ("stall 1.0 (saturated)", 1.0),
+        ("NaN", nan),
+        ("sawtooth", lambda t: (t / 16.0) % 1.0),
+        ("flap 0.1<->0.6", lambda t: 0.1 if int(t / 1.0) % 2 == 0 else 0.6),
+        ("flap fast", lambda t: 0.1 if int(t / 0.25) % 2 == 0 else 0.6),
+        ("slow ramp", lambda t: min(1.0, t / 30.0)),
+    ]
+    for bpm in (124.0, 174.0):
+        for name, bi in pats:
+            for prof in ("default", "dnb", "house_melodic"):
+                prog = MOVER_PROGRAMS["build_rise"]()
+                ctx = Ctx(8, 4)
+                prog.enter(ctx)
+                pct, still, worst = _liveness(
+                    prog, ctx, 40.0, _build_frame(bpm, bi, profile=prof))
+                g.check(pct >= 95.0,
+                        "build_rise %s @%.0f BPM/%s: %.1f%% any-head-moving "
+                        "(floor 95%%) - a build may never render still"
+                        % (name, bpm, prof, pct))
+                g.check(still <= 0.25,
+                        "build_rise %s @%.0f BPM/%s went still for %.2f s in "
+                        "one stretch - the floor is about the WHOLE build"
+                        % (name, bpm, prof, still))
+                g.check(worst <= 0.5 + 1e-6,
+                        "build_rise %s @%.0f BPM/%s authored %.3f arc/s lit - "
+                        "the liveness floor must stay inside the groove "
+                        "license, it is not a gesture"
+                        % (name, bpm, prof, worst))
+
+    # Both LINES stay alive, not just the room as a whole: the floor voice
+    # rides the same nod half a cycle behind, so neither line can be the
+    # one holding the average up.
+    for line, names in (("front", {"mh%d" % i for i in range(8)}),
+                        ("floor", {"mid%d" % j for j in range(4)})):
+        prog = MOVER_PROGRAMS["build_rise"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        pct, still, _w = _liveness(prog, ctx, 40.0,
+                                   _build_frame(124.0, 0.45), heads=names)
+        g.check(pct >= 95.0,
+                "build_rise %s line alone: %.1f%% moving (floor 95%%)"
+                % (line, pct))
+
+    # The CHOREOGRAPHY still reads: across a full 0 -> 1 build the front
+    # line must still close from FAN into FOCUS and rise. A "liveness"
+    # layer that swamped the glide would pass every check above.
+    prog = MOVER_PROGRAMS["build_rise"]()
+    ctx = Ctx(8, 0)
+    prog.enter(ctx)
+    spread, tilts = [], []
+    for t, _c in run(prog, ctx, 40.0, _build_frame(124.0,
+                                                   lambda x: min(1.0, x / 30.0))):
+        pans = [h.pan for h in ctx.front()]
+        spread.append(max(pans) - min(pans))
+        tilts.append(sum(h.tilt for h in ctx.front()) / len(ctx.front()))
+    g.check(spread[-1] < 0.4 * spread[5],
+            "the FAN never closed into FOCUS across the build (%.3f -> %.3f "
+            "arc of spread)" % (spread[5], spread[-1]))
+    g.check(tilts[-1] - tilts[5] > 0.2,
+            "the column never rose across the build (tilt %.3f -> %.3f)"
+            % (tilts[5], tilts[-1]))
+
+    # The nod is a NOD: it dips and recovers, so the tilt trace at a
+    # stalled build_intensity must oscillate around one level rather than
+    # walk away from it.
+    prog = MOVER_PROGRAMS["build_rise"]()
+    ctx = Ctx(8, 0)
+    prog.enter(ctx)
+    tr = []
+    for _t, _c in run(prog, ctx, 20.0, _build_frame(124.0, 0.45)):
+        tr.append(ctx.front()[0].tilt)
+    tr = tr[40:]
+    g.check(max(tr) - min(tr) > 0.02,
+            "the nod never moved tilt at a stalled build (%.4f arc)"
+            % (max(tr) - min(tr)))
+    g.check(max(tr) - min(tr) < 0.20,
+            "the 'nod' swings %.3f arc - a liveness floor that big is a "
+            "gesture, and builds are supposed to be the still climb"
+            % (max(tr) - min(tr)))
+
+
+def _in_zone(h, zone) -> bool:
+    """Is this head's COMMANDED pose on the apron strip (program space)?"""
+    lo_p, hi_p, tv = zone
+    return (lo_p - 0.02 <= h.pan <= hi_p + 0.02) and abs(h.tilt - tv) <= 0.03
+
+
+_APRON_KEYS = ("MH_APRON_AVAILABLE", "MH_APRON_TILT", "MH_APRON_TILT_LO",
+               "MH_APRON_TILT_HI", "MH_APRON_PAN_LO", "MH_APRON_PAN_HI")
+
+
+def _reachable_zone():
+    """Install an apron zone INSIDE the calibrated tilt window and return the
+    saved config. The rig's own recorded zone sits ~6 window-widths past the
+    deep edge of the arc (see _apron_prog), so the shipped values render
+    every gesture's fallback — checked separately in (0). The deployment
+    itself has to be driven against geometry a program aim can actually
+    reach, or the suite would lock in the refusal and nothing else."""
+    import dmx.mover_programs as mp
+    saved = {k: getattr(cfg, k, None) for k in _APRON_KEYS}
+    t_lo, t_hi = float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)
+    lo, hi = min(t_lo, t_hi), max(t_lo, t_hi)
+    cfg.MH_APRON_AVAILABLE = True
+    cfg.MH_APRON_TILT = lo + 0.85 * (hi - lo)      # deep, inside the window
+    cfg.MH_APRON_TILT_LO = lo + 0.70 * (hi - lo)
+    cfg.MH_APRON_TILT_HI = hi
+    mp._APRON_WARNED[0] = False
+    return saved
+
+
+def _restore_zone(saved: dict) -> None:
+    import dmx.mover_programs as mp
+    for k, v in saved.items():
+        if v is None:
+            if hasattr(cfg, k):
+                delattr(cfg, k)
+        else:
+            setattr(cfg, k, v)
+    mp._APRON_WARNED[0] = False
+
+
+def group_21_apron_deploy(g: Group) -> None:
+    """CHOREOGRAPHY 10.1-10.4 — the APRON deployment: five gestures reach
+    the calibrated strip, each one refuses itself when the zone is not
+    reachable, and nothing else in the show ever aims below the crowd-safe
+    band."""
+    import dmx.mover_programs as mp
+
+    # ── (0) the SHIPPED geometry: refused, and refused SILENTLY on the
+    # wire — no gesture may aim at the deepest crowd-safe tilt and call it
+    # an apron wash (v4.3: that is exactly what the clipped inversion did).
+    raw_t = float(getattr(cfg, "MH_APRON_TILT", -1.0))
+    lo, hi = sorted((float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)))
+    if not (lo <= raw_t <= hi):
+        g.check(mp._apron_prog() is None,
+                "MH_APRON_TILT %.3f is outside the calibrated window "
+                "%.3f..%.3f, yet the zone was accepted - set_tilt clamps, so "
+                "that aim lands on the window edge and not on the strip"
+                % (raw_t, lo, hi))
+        prog = MOVER_PROGRAMS["drift"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        for _t, _c in run(prog, ctx, 4.0 * BEAT_S,
+                          lambda now, t: frame(now, look="peak",
+                                               moment="crowd_dip",
+                                               moment_t0=BASE_T,
+                                               moment_until=BASE_T + 4.0)):
+            pass
+        g.check(all(h.tilt >= mp.TILT_FLOOR - 1e-6 for h in ctx.heads),
+                "an unreachable zone still produced a below-band aim")
+
+    saved = _reachable_zone()
+    try:
+        _apron_deploy_checks(g, mp)
+    finally:
+        _restore_zone(saved)
+
+
+def _apron_deploy_checks(g: Group, mp) -> None:
+    zone = mp._apron_prog()
+    if not g.check(zone is not None,
+                   "the synthetic in-window zone was refused (%r) - the "
+                   "reachability test itself is wrong"
+                   % (mp._apron_prog(),)):
+        return
+    bar_s = 4.0 * BEAT_S
+
+    # ── (1) the crowd_dip MOMENT reaches the strip, and expires ──────
+    prog = MOVER_PROGRAMS["drift"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    dur = 2.0 * bar_s
+    dipped = late = floor_dipped = 0
+    over_cap = 0
+    for t, _c in run(prog, ctx, 3.0 * bar_s,
+                     lambda now, t: frame(now, look="peak", moment="crowd_dip",
+                                          moment_t0=BASE_T,
+                                          moment_until=BASE_T + dur)):
+        for h in ctx.front():
+            if _in_zone(h, zone):
+                dipped += 1
+                if t > dur + 0.5:
+                    late += 1
+                if h.dim > 0.4 + 1e-6:
+                    over_cap += 1
+        for h in ctx.floor():
+            if h.tilt < mp.TILT_FLOOR - 1e-6:
+                floor_dipped += 1
+    g.check(dipped > 0,
+            "the crowd_dip moment never put a booth head on the apron")
+    g.check(late == 0,
+            "%d in-zone frames after the moment expired - a dive that "
+            "outlives its own clock is how a beam ends up parked in "
+            "someone's face" % late)
+    g.check(over_cap == 0,
+            "%d in-zone frames authored above the 0.4 dim cap" % over_cap)
+    g.check(floor_dipped == 0,
+            "the MIDDLE line dived too (%d frames) - the apron is the floor "
+            "in front of the BOOTH; only the booth line's throw reaches it"
+            % floor_dipped)
+
+    # a catalog (ring) program must not sleep through the moment
+    prog = MOVER_PROGRAMS["pod_work"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    cat_dipped = 0
+    for _t, _c in run(prog, ctx, 2.0 * bar_s,
+                      lambda now, t: frame(now, look="peak",
+                                           moment="crowd_dip",
+                                           moment_t0=BASE_T,
+                                           moment_until=BASE_T + dur)):
+        cat_dipped += sum(1 for h in ctx.front() if _in_zone(h, zone))
+    g.check(cat_dipped > 0,
+            "a catalog ring program ignored the crowd_dip moment")
+
+    # ── (2) ceremony convergence: FOCUS <-> apron alternate ──────────
+    def cer_run(pose: str):
+        prog = MOVER_PROGRAMS["line_wave"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        seen, blink_bar = 0, 0
+        for t, _c in run(prog, ctx, 4.0 * bar_s,
+                         lambda now, t: frame(
+                             now, look="peak", drop_ceremony=2,
+                             ceremony_pose=pose,
+                             bars_to_drop=max(0.0, 4.0 - t / bar_s))):
+            btd = max(0.0, 4.0 - t / bar_s)
+            for h in ctx.front():
+                if _in_zone(h, zone):
+                    seen += 1
+                    if btd <= 1.0:
+                        blink_bar += 1
+        return seen, blink_bar
+
+    seen, blink_bar = cer_run("apron")
+    g.check(seen > 0,
+            "the ceremony's apron alternate never reached the strip")
+    g.check(blink_bar == 0,
+            "%d in-zone frames inside the BLINK bar - the dip has to be up "
+            "again for the four hits, which finalize() would otherwise cap "
+            "at 0.4" % blink_bar)
+    seen0, _b = cer_run("")
+    g.check(seen0 == 0,
+            "the DEFAULT ceremony (ceremony_pose '') dipped %d frames - '' "
+            "must render the v4.2 convergence exactly" % seen0)
+
+    # ── (3) arc C's fill bar IS the apron wash ───────────────────────
+    prog = MOVER_PROGRAMS["drop_ride"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    c_dipped = 0
+    for t, _c in run(prog, ctx, 16.0 * bar_s,
+                     lambda now, t: frame(
+                         now, profile="big_room", look="impact",
+                         drop_phase="sustain", drop_env=0.8,
+                         last_drop_t=BASE_T, drop_arc="C",
+                         drop_block=int((t / bar_s) // 8.0),
+                         drop_bar=t / bar_s,
+                         drop_fill=max(0.0, (t / bar_s) % 8.0 - 7.0),
+                         drop_escalation=2)):
+        c_dipped += sum(1 for h in ctx.front() if _in_zone(h, zone))
+    g.check(c_dipped > 0,
+            "arc C ran 16 bars of fills without one apron frame - the stub "
+            "is supposed to be dead (10.2)")
+
+    # ── (4) H2 down slam deepens to the strip; the floor does not ────
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    h2_front = h2_floor_zone = 0
+    for _t, _c in run(prog, ctx, float(cfg.DROP_HIT_S),
+                      lambda now, t: frame(now, drop_phase="hit", drop_env=1.0,
+                                           last_drop_t=BASE_T, drop_hit="down",
+                                           drop_count=2)):
+        h2_front += sum(1 for h in ctx.front() if _in_zone(h, zone))
+        h2_floor_zone += sum(1 for h in ctx.floor() if _in_zone(h, zone))
+    g.check(h2_front > 0,
+            "the H2 DOWN SLAM never reached the apron (10.3)")
+    g.check(h2_floor_zone == 0,
+            "the H2 slam put the MIDDLE line on the booth-front strip")
+
+    # ── (5) breakdown searchlight: one head, capped, dwell-legal ─────
+    prog = MOVER_PROGRAMS["breakdown_drift"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)                     # entry 0: the plain breakdown
+    plain = 0
+    for _t, _c in run(prog, ctx, 20.0, lambda now, t: frame(now, look="deep")):
+        plain += sum(1 for h in ctx.front() if _in_zone(h, zone))
+    g.check(plain == 0,
+            "the plain breakdown dived (%d frames) - the searchlight is the "
+            "ALTERNATE, or it stops being a variant" % plain)
+
+    prog.enter(ctx)                     # entry 1: the searchlight
+    names, dwell, worst_dwell, cap_bad = set(), 0.0, 0.0, 0
+    for _t, _c in run(prog, ctx, 60.0, lambda now, t: frame(now, look="deep")):
+        hot = [h for h in ctx.front() if _in_zone(h, zone)]
+        for h in hot:
+            names.add(h.name)
+            if h.dim > 0.4 + 1e-6:
+                cap_bad += 1
+        if hot:
+            dwell += DT
+            worst_dwell = max(worst_dwell, dwell)
+        else:
+            dwell = 0.0
+    g.check(len(names) == 1,
+            "the searchlight used %d heads (%r) - the variant is ONE head "
+            "washing the floor" % (len(names), sorted(names)))
+    g.check(worst_dwell > 0.5,
+            "the searchlight never actually reached the floor")
+    g.check(cap_bad == 0,
+            "%d searchlight frames authored above the 0.4 dim cap" % cap_bad)
+    g.check(worst_dwell < float(getattr(cfg, "MH_APRON_DWELL_S", 3.9)),
+            "the searchlight sat in the zone for %.2f s against a %.2f s "
+            "structural dwell - past it finalize() parks the beam on the "
+            "boundary and the wash never comes back" % (
+                worst_dwell, float(getattr(cfg, "MH_APRON_DWELL_S", 3.9))))
+
+    # ── (6) nothing else EVER aims below the crowd band ──────────────
+    # The one-shot latch must not leak: a neutral frame through every
+    # steady-state program authors no below-band tilt at all.
+    leaked = []
+    for pname in ("drift", "line_wave", "crossover", "phrase_fan",
+                  "center_bloom", "build_rise", "breakdown_drift"):
+        prog = MOVER_PROGRAMS[pname]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        for _t, _c in run(prog, ctx, 8.0,
+                          lambda now, t: frame(now, look="peak",
+                                               build_intensity=0.5)):
+            for h in ctx.heads:
+                if h.tilt < mp.TILT_FLOOR - 1e-6:
+                    leaked.append((pname, round(h.tilt, 3)))
+    g.check(not leaked,
+            "a neutral frame authored %d below-band aims (%r) - the apron "
+            "clamp is granted per AIM, never per frame"
+            % (len(leaked), leaked[:3]))
+
+    # ── (7) an uncalibrated rig keeps every fallback ─────────────────
+    saved = getattr(cfg, "MH_APRON_AVAILABLE", False)
+    try:
+        cfg.MH_APRON_AVAILABLE = False
+        prog = MOVER_PROGRAMS["drift"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        off = 0
+        for _t, _c in run(prog, ctx, 3.0 * bar_s,
+                          lambda now, t: frame(now, look="peak",
+                                               moment="crowd_dip",
+                                               moment_t0=BASE_T,
+                                               moment_until=BASE_T + dur)):
+            off += sum(1 for h in ctx.heads
+                       if h.tilt < mp.TILT_FLOOR - 1e-6)
+        g.check(off == 0,
+                "with APRON unavailable the crowd_dip moment still authored "
+                "%d below-band frames" % off)
+    finally:
+        cfg.MH_APRON_AVAILABLE = saved
+
+
 def main() -> int:
     groups = [
         (1, "profile modulation: dnb halftime clocks", group_1_halftime),
@@ -1691,6 +2113,10 @@ def main() -> int:
          group_18_scatter_license),
         (19, "v4.2 hit/tail variants + deck ride diversity (9.5/9.6)",
          group_19_variants),
+        (20, "v4.3 build_rise liveness floor >=95% at 124+174 BPM (10)",
+         group_20_build_liveness),
+        (21, "v4.3 apron deployed: 5 gestures, caps, fallbacks (10.1-10.4)",
+         group_21_apron_deploy),
     ]
     ok = True
     for num, title, fn in groups:

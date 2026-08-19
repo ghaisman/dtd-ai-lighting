@@ -59,6 +59,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config as cfg                                              # noqa: E402
 from effects.base import AudioState                               # noqa: E402
+from show import profiles                                          # noqa: E402
 from show.director import Director, SongLockView                  # noqa: E402
 
 logging.disable(logging.CRITICAL)     # the Director narrates; the test audits
@@ -1610,6 +1611,136 @@ def group_17(g: Group) -> None:
             "no longer fires is_drop")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 18 — v4.3 APRON deployment, Director half (CHOREOGRAPHY 10)
+# ══════════════════════════════════════════════════════════════════════
+def group_18(g: Group) -> None:
+    """The Director's three v4.3 jobs: the ceremony's FOCUS <-> apron reveal
+    ring, crowd_dip in the PEAK moment-fallback rotation (priced, and it
+    TAKES the slot rather than adding one), and arc C entering the big_room
+    rotation through the config override."""
+    saved = {k: getattr(cfg, k, None)
+             for k in ("MH_APRON_AVAILABLE", "MH_APRON_TILT")}
+    t_lo, t_hi = sorted((float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)))
+
+    # ── (1) the reveal ring alternates, and only at level >= 2 ───────
+    try:
+        # A REACHABLE zone: the shipped geometry records the wash aim
+        # outside the calibrated tilt window, where no program aim can
+        # land, so the Director declines to spend the alternate on it
+        # (asserted in (2)). The ring itself has to be driven against
+        # geometry the room could actually render.
+        cfg.MH_APRON_AVAILABLE = True
+        cfg.MH_APRON_TILT = t_lo + 0.85 * (t_hi - t_lo)
+        t0 = time.perf_counter()
+        drops = [256, 416, 576, 736]
+        sb, sp = fake_artifacts(drops, section_after=32, n_beats=1200)
+        lock = FakeLock(sb, sp, t0, pos0_s=88.0)
+        d = make_director(lock)
+        rows = run(d, t0, (736 / 2.0 - 88.0) + 10.0)
+
+        poses, seen = [], None
+        for _now, f, stage in rows:
+            if stage in ("converge", "blinks") and f.drop_ceremony >= 2:
+                if f.ceremony_pose != seen:
+                    seen = f.ceremony_pose
+                    poses.append(seen)
+        uniq = [p for p in poses if p is not None]
+        g.check("apron" in uniq,
+                "no ceremony ever converged onto the apron across 4 planned "
+                "drops (poses seen: %r)" % uniq)
+        g.check("" in uniq,
+                "every ceremony dived - the ring ALTERNATES FOCUS and the "
+                "apron dip (poses seen: %r)" % uniq)
+        g.check(all(f.ceremony_pose == "" for _n, f, _s in rows
+                    if f.drop_ceremony < 2),
+                "ceremony_pose published below level 2 - the convergence "
+                "itself only exists at 2+")
+        g.check(all(f.ceremony_pose in ("", "apron") for _n, f, _s in rows),
+                "ceremony_pose published a value no surface knows")
+        # the slam clears it, like every other ceremony field
+        after = [f for _n, f, _s in rows
+                 if f.drop_phase == "hit" and f.drop_ceremony == 0]
+        g.check(after and all(f.ceremony_pose == "" for f in after),
+                "ceremony_pose survived the slam")
+
+        # ── (2) a rig that cannot AIM there never spends the alternate,
+        # flag or no flag: an UNREACHABLE wash aim (the shipped geometry)
+        # and an unarmed feature both have to read as "no dip".
+        cfg.MH_APRON_TILT = t_hi + 10.0 * max(1e-6, t_hi - t_lo)
+        t0 = time.perf_counter()
+        lock2 = FakeLock(sb, sp, t0, pos0_s=88.0)
+        d2 = make_director(lock2)
+        rows2 = run(d2, t0, (416 / 2.0 - 88.0) + 10.0)
+        g.check(all(f.ceremony_pose == "" for _n, f, _s in rows2),
+                "the apron alternate was published against a wash aim "
+                "outside the calibrated tilt window - no program aim can "
+                "reach it, so the ring must not spend the gesture")
+        cfg.MH_APRON_AVAILABLE = False
+        cfg.MH_APRON_TILT = t_lo + 0.85 * (t_hi - t_lo)
+        t0 = time.perf_counter()
+        d3 = make_director(FakeLock(sb, sp, t0, pos0_s=88.0))
+        rows3 = run(d3, t0, (416 / 2.0 - 88.0) + 10.0)
+        g.check(all(f.ceremony_pose == "" for _n, f, _s in rows3),
+                "the apron alternate was published with the feature off")
+    finally:
+        for k, v in saved.items():
+            setattr(cfg, k, v)
+
+    # ── (3) crowd_dip joins the PEAK fallback, priced ────────────────
+    d = make_director()
+    d.set_night_arc(1.0)                  # declared peak: the full allowance
+    ok_n = 0
+    for _ in range(40):
+        if d._budget.ok("crowd_dip", 2, 8.0 * 3600.0, 0.0, 1.0):
+            d._budget.spend("crowd_dip", 0.0)
+            ok_n += 1
+    g.check(ok_n <= 3,
+            "the crowd dip is priced <= 3/night; the budget allowed %d"
+            % ok_n)
+    d2 = make_director()
+    d2.set_night_arc(0.0)                 # warm-up: the rarest allowance
+    warm = 0
+    for _ in range(40):
+        if d2._budget.ok("crowd_dip", 2, 8.0 * 3600.0, 0.0, 0.0):
+            d2._budget.spend("crowd_dip", 0.0)
+            warm += 1
+    g.check(warm < ok_n,
+            "the warm-up gets the same dive allowance as the declared peak "
+            "(%d vs %d) - the night arc is supposed to price it" % (warm, ok_n))
+
+    # ── (4) arc C enters the big_room rotation ───────────────────────
+    d3 = make_director()
+    d3._profile = profiles.get("big_room")
+    cycle = d3._arc_cycle()
+    g.check("canopy" in cycle,
+            "arc C (canopy) is not in big_room's rotation: %r" % (cycle,))
+    seen_arcs, last = set(), ""
+    for _ in range(12):
+        d3._arc_last = last
+        a = d3._pick_arc()
+        g.check(a != last or len(cycle) < 2,
+                "the rotation repeated %r back to back" % a)
+        seen_arcs.add(a)
+        last = a
+    g.check("canopy" in seen_arcs,
+            "12 unplanned big_room drops never drew arc C (%r)"
+            % sorted(seen_arcs))
+    # a bad override cannot poison the rotation
+    over = getattr(cfg, "ARC_CYCLE_OVERRIDE", {})
+    try:
+        cfg.ARC_CYCLE_OVERRIDE = {"big_room": ("nonsense", "alsobad")}
+        g.check(d3._arc_cycle() == tuple(d3._profile.arc_cycle),
+                "an override of unknown arc ids was trusted: %r"
+                % (d3._arc_cycle(),))
+        cfg.ARC_CYCLE_OVERRIDE = {"big_room": ("canopy",)}
+        g.check(len(d3._arc_cycle()) >= 2,
+                "a one-entry override survived - 'never the same arc twice' "
+                "would stop holding by construction")
+    finally:
+        cfg.ARC_CYCLE_OVERRIDE = over
+
+
 def main() -> int:
     groups = [Group(1, "full ceremony: trench -> gasp -> slam -> sustain"),
               Group(2, "gasp gate: conf 0.8 = level 2, no gasp"),
@@ -1628,7 +1759,9 @@ def main() -> int:
               Group(15, "drop_arc=='' identity (no arc = v3 exactly)"),
               Group(16, "graduated response: soft impact never promotes"),
               Group(17, "drop detector: attack gate + retired breakdown "
-                        "branch")]
+                        "branch"),
+              Group(18, "v4.3 apron: ceremony ring, crowd_dip price, arc C "
+                        "rotation (10)")]
     group_1(groups[0])
     group_2(groups[1])
     group_3(groups[2])
@@ -1646,6 +1779,7 @@ def main() -> int:
     group_15(groups[14])
     group_16(groups[15])
     group_17(groups[16])
+    group_18(groups[17])
     ok = True
     for grp in groups:
         ok = grp.report() and ok

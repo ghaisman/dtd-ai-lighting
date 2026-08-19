@@ -1,8 +1,8 @@
-"""apc.mapping — the FROZEN semantic map of the APC mini mk2 surface.
+"""apc.mapping — the semantic map of the APC mini mk2 surface (JAM map v2).
 
-Normative sources: RE §"Pad grid" (rows, note ranges, row colours, button and
-fader tables) and RF's BUSK wireframe (which pad is which, left to right).
-BUSKING §1 is the command contract those pads dispatch into.
+Normative sources: BUSKING.md §5 (the user-ordered 2026-08-19 remap — it
+REPLACES the §1/RE frozen map by direct order), RE §"Pad grid" (note ranges,
+LED grammar, button and fader tables — still normative for the protocol).
 
 Three rules govern this file:
 
@@ -12,10 +12,27 @@ Three rules govern this file:
      real. If the bench says otherwise, PAD_ORIGIN_BOTTOM_LEFT flips and
      nothing else in the package changes.
 
-  2. **The 8x8 map is FROZEN** (RF risk "spatial-memory regression"): pads may
-     light up later, they may never move. Rows, columns and bank-A contents
-     below are the contract; unauthored slots are reserved holes, not free
-     space.
+  2. **The 8x8 map is the ONE table** (BUSKING §5.2): the dashboard BUSK grid
+     mirrors it name-for-name and the map-parity tests regenerate from it.
+     Rows, bottom (r1) to top (r8):
+
+        r1  JAM ROW        — 8 impact altitudes, the semi-auto instrument
+        r2  MOMENTS        — BIG DROP · gasp · room_wave · sheet_drop ·
+                             crowd-dip (apron) · scissor_arm · unison_hit ·
+                             jam-clear
+        r3  LASERS         — whip · gradient-line · fan-wipe · dots-scan ·
+                             laser-dark (HOLD) · AUTO
+        r4  BOOTH 5-8      — per-fixture pads (TAP flash / HOLD solo)
+        r5  BOOTH 1-4      — per-fixture pads
+        r6  MID MOVERS     — mid1-4 per-fixture + floor-line flash +
+                             floor-solo toggle
+        r7  STROBE         — chase A (tap-latch block) + five HOLD strobes,
+                             all budget-metered
+        r8  WLED STRIPS    — led programs/gestures + strobe_wall (HOLD) +
+                             strips-dark (HOLD) + AUTO
+
+     Columns 7-8 span r3-r8 as the COLOR SCHEMES block: 12 slots = the 11
+     palettes + AUTO. Rows r1-r2 span all 8 columns.
 
   3. **Phase-1 gating**: a pad lights only when the endpoint behind it exists.
      Availability is derived from the published state — an explicit
@@ -76,7 +93,7 @@ PAD_ORIGIN_BOTTOM_LEFT = True    # RE: vendor diagram + JS lib agree
 
 
 def pad_note(row: int, col: int) -> int:
-    """row 0 = BOTTOM row (RF's r1), col 0 = left. The orientation flip that
+    """row 0 = BOTTOM row (r1), col 0 = left. The orientation flip that
     the bench may demand is this function and nothing else."""
     if not (0 <= row <= 7 and 0 <= col <= 7):
         raise ValueError("pad out of range: row=%r col=%r" % (row, col))
@@ -138,6 +155,7 @@ CAP_PROBES: Dict[str, Tuple[str, ...]] = {
     "resume": ("blackout",),
     "relock": ("lock_state", "songlock"),
     "tap": ("bpm", "beat_reliable"),
+    "jam": (),                           # published as busk.jam (see caps())
     "never": (),                         # reserved holes: never available
 }
 
@@ -151,6 +169,7 @@ CAP_TRUTHY: Dict[str, Tuple[str, ...]] = {
     "drop_seq": ("drop_seqs",),
     "dim": ("dim_surfaces",),
     "src": ("audio_sources",),
+    "jam": ("fixtures",),                 # the per-fixture/jam registry
 }
 
 
@@ -189,6 +208,11 @@ class StateView:
             return frozenset(str(x) for x in v if x)
         return frozenset()
 
+    def jam(self) -> dict:
+        """The busk block's jam sub-block ({} = no jam layer)."""
+        j = self.busk.get("jam")
+        return j if isinstance(j, dict) else {}
+
     def caps(self) -> FrozenSet[str]:
         """Explicit publication wins; inference fills the rest."""
         if not self.present:
@@ -200,16 +224,24 @@ class StateView:
         for cap, probes in CAP_TRUTHY.items():
             if any(bool(self.get(p)) for p in probes):
                 out.add(cap)
+        # The jam layer announces itself through the busk block itself: a
+        # Director that runs the JamConductor publishes busk.jam.
+        if self.jam():
+            out.add("jam")
         return frozenset(out)
 
 
 # ── Pad specs ───────────────────────────────────────────────────────────
 class PadSpec:
-    """One frozen cell of the 8x8 map.
+    """One cell of the 8x8 map.
 
     kind:
       "latch"     — TAP pins an override (dispatch on press only)
-      "momentary" — HOLD only (dispatch on press AND release; never latchable)
+      "momentary" — press AND release dispatch (with keepalives while held).
+                    Carries both the hold-only strobe class AND the §5
+                    tap/hold per-fixture + jam grammar: the SERVER decides
+                    tap-vs-hold from the press/release timing, so the surface
+                    stays dumb and the dead-man stays the guarantee.
       "oneshot"   — TAP fires a queued/quantised event (press only)
       "hole"      — authored later; dark, inert, position reserved
     """
@@ -269,189 +301,190 @@ def _auto(label: str, cap: str, cmd_type: str, key: str, latch_field: str,
                    color=color, active=(latch_field, None), name="auto")
 
 
-# ── ROW 1 (bottom) — FLASH, hold-only, red ──────────────────────────────
-# RF's r1 wireframe verbatim: [STB][BLND][GASP][BLK][swpL][swpR][cnpy][DROP].
-# BUSKING §1.3's APRON-hold has no bank-A cell in that layout, so it lives at
-# bank B col 0 (recorded as a deviation) — the layout is normative, and a pad
-# may never move once frozen.
-_FLASH_A = ("strobe", "blinder", "gasp", "blackout",
-            "sweep_l", "sweep_r", "canopy", "drop")
-_FLASH_B = ("apron",)
-
-
-def _flash(name: str) -> PadSpec:
+def _flash(name: str, color: int = C_RED) -> PadSpec:
+    """A HOLD-ONLY momentary carrier (the server dead-man is the guarantee).
+    Strobe-class carriers spend the room budget while held (BUSKING §3/§5)."""
     return PadSpec(name, "flash", "momentary",
-                   {"type": "momentary", "name": name}, color=C_RED,
+                   {"type": "momentary", "name": name}, color=color,
                    name=name)
 
 
-# ── ROW 2 — POSE / ZONE, violet ─────────────────────────────────────────
-# BUSKING §1.7 vocabulary. APRON is the RF wireframe's DTILT booth-down zone,
-# renamed in v4; it carries its own capability because the zone refuses when
-# uncalibrated or disabled (BUSKING §3).
-_POSES = ("wall", "fan", "fan_tight", "cross", "crown", "focus", "sky",
-          "apron")
-
-# ── ROW 3 — PALETTE, per-palette swatch ────────────────────────────────
-_PALETTES_A = ("dusk", "ocean", "bloodmoon", "ultra",
-               "mono", "jungle", "candy", "aurora")
-_PALETTES_B = ("ember", "toxic", "voltage")
-
-# ── ROW 4 — LED PROGRAM, phosphor ──────────────────────────────────────
-_LED_A = ("breathe", "embers", "depth_wave", "row_tide",
-          "beat_bloom", "starfield", "charge")
-_LED_B = ("shockwave", "afterglow_embers", "strobe_wall")
-
-# ── ROW 5 — LASER CUE, cyan ────────────────────────────────────────────
-_LASER_A = ("off", "ambient_lines", "sky_fan", "beat_step",
-            "build_spin", "drop_burst", "breakdown_dots")
-_LASER_B = ("converge_diverge", "scissor", "pillars")
-
-# ── ROW 6 — MOVER PROGRAM, amber ───────────────────────────────────────
-_MOVER_A = ("drift", "line_wave", "crossover", "phrase_fan",
-            "center_bloom", "build_rise", "drop_slam", "breakdown_drift")
-# v4.1 ring recast (CHOREOGRAPHY 8.2/8.4): the standalone catalog programs
-# take bank B's holes — the map's sanctioned growth path ("pads may light
-# up later, they may never move"); every existing pad keeps its cell.
-_MOVER_B = ("drop_ride", "lazy_ballyhoo", "pod_work", "beam_ladder",
-            "ping_pong", "ballyhoo", "prism_rake")
-# v4.2 (CHOREOGRAPHY §9.2/9.3): bank B's mover row is FULL (7 programs +
-# AUTO), so the sanctioned growth path continues onto bank C — new pads
-# light up in previously-empty cells; every existing pad keeps its cell.
-_MOVER_C = ("scatter_chase", "down_matrix")
-
-# ── ROW 7 — MOMENTS, white ─────────────────────────────────────────────
-_MOMENT_A = ("room_wave", "unison_hit", "spotlight", "call_response",
-             "heartbeat", "laser_statement")
-# BUSKING §1.6 / RB: the laser moment vocabulary rides bank B of the same row.
-_MOMENT_B = ("beam_whip", "triple_pop", "scissor_arm", "sheet_drop",
-             "pillars", "laser_dark")
-
-
-def _moment(name: str) -> PadSpec:
+def _moment(name: str, color: int = C_WHITE) -> PadSpec:
     return PadSpec(name, "moment", "oneshot",
-                   {"type": "moment", "name": name}, color=C_WHITE,
+                   {"type": "moment", "name": name}, color=color,
                    active=("moment", name), name=name)
 
 
-# ── ROW 8 (top) — DROP SEQ, red ────────────────────────────────────────
-def _drop(seq: int) -> PadSpec:
-    # seq 1 = the default arc path (as old as /manual_drop); 2-5 = the
-    # CHOREOGRAPHY §8.3 arcs A-E; 6 = BIG DROP alias; 7-8 reserved holes.
-    if seq >= 7:
-        return PadSpec("seq%d" % seq, "never", "hole", color=C_RED)
-    if seq == 6:
-        return PadSpec("bigdrop", "bigdrop", "oneshot", {"type": "bigdrop"},
-                       color=C_RED, name="bigdrop")
-    cap = "drop" if seq == 1 else "drop_seq"
-    return PadSpec("seq%d" % seq, cap, "oneshot",
-                   {"type": "manual_drop", "seq": seq}, color=C_RED,
-                   name="seq%d" % seq)
+def _jam(alt: int) -> PadSpec:
+    """r1 JAM ROW (BUSKING §5.1): pad = IMPACT ALTITUDE 1..8. TAP = a
+    16th-quantized orchestrated impact; HOLD = the altitude's sustained
+    form. Momentary on the wire — the JamConductor reads the timing."""
+    return PadSpec("jam%d" % alt, "jam", "momentary",
+                   {"type": "jam", "alt": alt}, color=C_MAGENTA,
+                   name="jam%d" % alt)
+
+
+def _fixture(name: str, color: Optional[int] = None) -> PadSpec:
+    """A per-fixture pad (§5 rows r4-r6): TAP = beat-quantized flash on THAT
+    head (accent path), HOLD = solo-hold with the room dimmed 0.3 around it.
+    Momentary on the wire; the server times the tap/hold split."""
+    return PadSpec(name, "jam", "momentary",
+                   {"type": "jam_fixture", "fixture": name}, color=color,
+                   name=name)
+
+
+# ── Row vocabularies (the ONE table both surfaces regenerate from) ──────
+JAM_FIXTURES_MID = ("mid1", "mid2", "mid3", "mid4")
+JAM_FIXTURES_BOOTH = ("booth1", "booth2", "booth3", "booth4",
+                      "booth5", "booth6", "booth7", "booth8")
+
+# r8 WLED STRIPS: led programs/gestures.
+_STRIP_LATCHES = ("depth_wave", "beat_bloom")
+# r7 STROBE OPTIONS (all budget-metered; HOLD except chase A's block latch).
+_STROBE_HOLDS = ("strobe_front", "strobe", "led_strobe", "strobe_gate",
+                 "strobe_bar")
+# r3 LASERS.
+_LASER_LATCHES = {"gradient": "ambient_lines", "dots": "breakdown_dots"}
+
+# The COLOR SCHEMES block (cols 7-8, r3-r8): 11 palettes + AUTO, read
+# top-down the way §5 lists it (r8 col7 first, AUTO bottom-right at r3 col8).
+PALETTES_IN_ORDER = ("dusk", "ocean", "bloodmoon", "ultra", "mono", "jungle",
+                     "candy", "aurora", "ember", "toxic", "voltage")
+
+
+def _palette_pad(name: str) -> PadSpec:
+    return _latch(name, "palette", "force_palette", "name", name,
+                  "palette", "palette_override",
+                  PALETTE_SWATCH.get(name, C_WHITE))
+
+
+def _palette_cells() -> Dict[Tuple[int, int], PadSpec]:
+    """(row, col) -> PadSpec for the 12-slot palette block."""
+    slots = []
+    for row in range(7, 1, -1):          # r8 down to r3
+        slots.append((row, 6))
+        slots.append((row, 7))
+    specs = [_palette_pad(p) for p in PALETTES_IN_ORDER]
+    specs.append(_auto("auto", "palette", "force_palette", "name",
+                       "palette_override", C_WHITE))
+    return dict(zip(slots, specs))
 
 
 def _pad_row(row: int, bank: int) -> Tuple[PadSpec, ...]:
     """Build one row of one bank. Called once at import; the result is frozen
-    into PADS below."""
-    def fill(specs: Sequence[PadSpec]) -> Tuple[PadSpec, ...]:
-        out = list(specs)[:8]
-        while len(out) < 8:
+    into PADS below. Bank A carries the whole JAM map v2; the other banks are
+    reserved growth space (holes)."""
+    def fill(specs: Sequence[PadSpec], cols: int = 8) -> List[PadSpec]:
+        out = list(specs)[:cols]
+        while len(out) < cols:
             out.append(HOLE)
-        return tuple(out)
+        return out
 
-    if row == 0:                                   # r1 FLASH
-        names = _FLASH_A if bank == 0 else (_FLASH_B if bank == 1 else ())
-        return fill([_flash(n) for n in names])
-    if row == 1:                                   # r2 POSE / ZONE
-        if bank != 0:
-            return fill([])
-        return fill([
-            PadSpec(p, "pose_apron" if p == "apron" else "pose", "latch",
-                    {"type": "set_pose", "pose": p}, color=C_VIOLET,
-                    active=("pose_active", p), latch=("pose_override", p),
-                    name=p, shift_cmd={"type": "set_pose", "pose": "auto"})
-            for p in _POSES])
-    if row == 2:                                   # r3 PALETTE
-        if bank == 0:
-            return fill([_latch(p, "palette", "force_palette", "name", p,
-                                "palette", "palette_override",
-                                PALETTE_SWATCH.get(p, C_WHITE))
-                         for p in _PALETTES_A])
-        if bank == 1:
-            specs = [_latch(p, "palette", "force_palette", "name", p,
-                            "palette", "palette_override",
-                            PALETTE_SWATCH.get(p, C_WHITE))
-                     for p in _PALETTES_B]
-            specs += [HOLE] * 4
-            specs.append(_auto("auto", "palette", "force_palette", "name",
-                               "palette_override", C_WHITE))
-            return fill(specs)
-        return fill([])
-    if row == 3:                                   # r4 LED PROGRAM
-        if bank == 0:
-            specs = [_latch(p, "led", "set_led_override", "program", p,
-                            "led_active", "led_override", C_PHOSPHOR)
-                     for p in _LED_A]
-            specs.append(_auto("auto", "led", "set_led_override", "program",
-                               "led_override", C_PHOSPHOR))
-            return fill(specs)
-        if bank == 1:
-            return fill([_latch(p, "led", "set_led_override", "program", p,
-                                "led_active", "led_override", C_PHOSPHOR)
-                         for p in _LED_B])
-        return fill([])
-    if row == 4:                                   # r5 LASER CUE
-        if bank == 0:
-            specs = [_latch(c, "laser", "set_laser_override", "cue", c,
-                            "laser_active", "laser_override", C_CYAN)
-                     for c in _LASER_A]
-            specs.append(_auto("auto", "laser", "set_laser_override", "cue",
-                               "laser_override", C_CYAN))
-            return fill(specs)
-        if bank == 1:
-            return fill([_latch(c, "laser", "set_laser_override", "cue", c,
-                                "laser_active", "laser_override", C_CYAN)
-                         for c in _LASER_B])
-        return fill([])
-    if row == 5:                                   # r6 MOVER PROGRAM
-        if bank == 0:
-            return fill([_latch(m, "mover", "set_mover_override", "scene", m,
-                                "mover_active", "mover_override", C_AMBER)
-                         for m in _MOVER_A])
-        if bank == 1:
-            specs = [_latch(m, "mover", "set_mover_override", "scene", m,
-                            "mover_active", "mover_override", C_AMBER)
-                     for m in _MOVER_B]
-            specs += [HOLE] * max(0, 7 - len(specs))
-            specs.append(_auto("auto", "mover", "set_mover_override", "scene",
-                               "mover_override", C_AMBER))
-            return fill(specs)
-        if bank == 2:                              # v4.2 growth (bank C)
-            return fill([_latch(m, "mover", "set_mover_override", "scene", m,
-                                "mover_active", "mover_override", C_AMBER)
-                         for m in _MOVER_C])
-        return fill([])
-    if row == 6:                                   # r7 MOMENTS
-        names = _MOMENT_A if bank == 0 else (_MOMENT_B if bank == 1 else ())
-        return fill([_moment(n) for n in names])
-    if row == 7:                                   # r8 DROP SEQ
-        if bank != 0:
-            return fill([])
-        return fill([_drop(i + 1) for i in range(8)])
-    return fill([])
+    if bank != 0:
+        return tuple(fill([]))
+
+    pal = _palette_cells()
+
+    if row == 0:                                   # r1 JAM ROW (full 8)
+        return tuple(fill([_jam(a) for a in range(1, 9)]))
+    if row == 1:                                   # r2 MOMENTS (full 8)
+        return tuple(fill([
+            PadSpec("bigdrop", "bigdrop", "oneshot", {"type": "bigdrop"},
+                    color=C_RED, name="bigdrop"),
+            _flash("gasp"),
+            _moment("room_wave"),
+            _moment("sheet_drop"),
+            # crowd-dip = the CHOREOGRAPHY 10.1 apron moment (the movers
+            # dive off the ceiling and wash the crowd's feet). Gated on the
+            # calibrated zone (pose_apron truthy probe) — an uncalibrated
+            # rig keeps the pad dark, same refusal every apron path makes.
+            PadSpec("crowd_dip", "pose_apron", "oneshot",
+                    {"type": "moment", "name": "crowd_dip"}, color=C_VIOLET,
+                    active=("moment", "crowd_dip"), name="crowd_dip"),
+            _moment("scissor_arm"),
+            _moment("unison_hit"),
+            PadSpec("jam_clear", "jam", "oneshot", {"type": "jam_clear"},
+                    color=C_MAGENTA, name="jam_clear"),
+        ]))
+
+    # rows r3-r8: cols 1-6 are the function, cols 7-8 the palette block
+    if row == 2:                                   # r3 LASERS
+        base = [
+            _moment("beam_whip", C_CYAN),
+            _latch("gradient", "laser", "set_laser_override", "cue",
+                   _LASER_LATCHES["gradient"], "laser_active",
+                   "laser_override", C_CYAN),
+            _moment("fan_wipe", C_CYAN),
+            _latch("dots", "laser", "set_laser_override", "cue",
+                   _LASER_LATCHES["dots"], "laser_active", "laser_override",
+                   C_CYAN),
+            _flash("lasers_dark", C_CYAN),
+            _auto("auto", "laser", "set_laser_override", "cue",
+                  "laser_override", C_CYAN),
+        ]
+    elif row == 3:                                 # r4 BOOTH MOVERS 5-8
+        base = fill([_fixture(n) for n in JAM_FIXTURES_BOOTH[4:]], 6)
+    elif row == 4:                                 # r5 BOOTH MOVERS 1-4
+        base = fill([_fixture(n) for n in JAM_FIXTURES_BOOTH[:4]], 6)
+    elif row == 5:                                 # r6 MIDDLE 4 MOVERS
+        base = [_fixture(n, C_ORANGE) for n in JAM_FIXTURES_MID] + [
+            PadSpec("floor_flash", "jam", "oneshot",
+                    {"type": "jam_flash", "fixture": "floor"},
+                    color=C_ORANGE, name="floor_flash"),
+            PadSpec("floor_solo", "jam", "latch",
+                    {"type": "jam_solo", "fixture": "floor"},
+                    color=C_ORANGE, latch=("floor_solo", True),
+                    name="floor_solo",
+                    shift_cmd={"type": "jam_solo", "fixture": "floor",
+                               "clear": True}),
+        ]
+    elif row == 6:                                 # r7 STROBE OPTIONS
+        base = [
+            # chase A: TAP latches the strobe chase for ONE BLOCK (8 bars,
+            # self-expiring — "tap-latch block"); never an open-ended latch,
+            # so the hold-only strobe doctrine keeps its teeth.
+            PadSpec("chase A", "moment", "oneshot",
+                    {"type": "moment", "name": "strobe_chase"}, color=C_RED,
+                    active=("moment", "strobe_chase"), name="strobe_chase"),
+            _flash("strobe_front"),           # spatial front/floor (HOLD)
+            _flash("strobe"),                 # all-12 unison (HOLD)
+            _flash("led_strobe"),             # ceiling wall (HOLD)
+            _flash("strobe_gate"),            # laser gate (HOLD)
+            _flash("strobe_bar"),             # full-room bar (HOLD)
+        ]
+    elif row == 7:                                 # r8 WLED STRIPS
+        base = [
+            _latch("depth_wave", "led", "set_led_override", "program",
+                   "depth_wave", "led_active", "led_override", C_PHOSPHOR),
+            _latch("beat_bloom", "led", "set_led_override", "program",
+                   "beat_bloom", "led_active", "led_override", C_PHOSPHOR),
+            _moment("white_pop", C_PHOSPHOR),
+            _flash("led_strobe", C_PHOSPHOR),  # strobe_wall, HOLD
+            _flash("strips_dark", C_PHOSPHOR),
+            _auto("auto", "led", "set_led_override", "program",
+                  "led_override", C_PHOSPHOR),
+        ]
+    else:
+        base = []
+
+    out = fill(base, 6)
+    out.append(pal.get((row, 6), HOLE))
+    out.append(pal.get((row, 7), HOLE))
+    return tuple(out)
 
 
-# PADS[bank][row] -> 8 PadSpecs (col 0 = left). FROZEN.
+# PADS[bank][row] -> 8 PadSpecs (col 0 = left). Regenerated from §5.
 PADS: Tuple[Tuple[Tuple[PadSpec, ...], ...], ...] = tuple(
     tuple(_pad_row(row, bank) for row in range(8)) for bank in range(N_BANKS))
 
-ROW_LABELS = ("FLASH", "POSE/ZONE", "PALETTE", "LED PRG", "LASER CUE",
-              "MOVER PRG", "MOMENTS", "DROP SEQ")
-ROW_COLORS = (C_RED, C_VIOLET, C_WHITE, C_PHOSPHOR, C_CYAN, C_AMBER,
-              C_WHITE, C_RED)
+ROW_LABELS = ("JAM", "MOMENTS", "LASERS", "BOOTH 5-8", "BOOTH 1-4",
+              "MID MOVERS", "STROBE", "STRIPS")
+ROW_COLORS = (C_MAGENTA, C_WHITE, C_CYAN, C_AMBER, C_AMBER, C_ORANGE,
+              C_RED, C_PHOSPHOR)
 
 
 def pad_spec(note: int, bank: int = 0) -> PadSpec:
-    """The frozen meaning of a pad note in a bank. Out-of-range banks are
+    """The meaning of a pad note in a bank. Out-of-range banks are
     empty (all holes), never an exception mid-show."""
     row, col = note_pad(note)
     if not (0 <= bank < N_BANKS):
@@ -542,9 +575,16 @@ def pad_led_state(spec: PadSpec, view: StateView, caps: FrozenSet[str],
 
     Held beats pending beats latched beats auto-running beats merely
     available — the operator's own finger outranks every inference.
+
+    JAM ECHO (BUSKING §5.1): while an echo loop runs, the jam row pulses
+    on-beat — expressed through the EXISTING busk LED grammar as LED_HELD
+    (0x99 pulse 1/4), so no surface needs a new wire state.
     """
     if not available(spec, caps):
         return LED_DARK
+    if (spec.cmd is not None and spec.cmd.get("type") == "jam"
+            and bool(view.jam().get("echo"))):
+        return LED_HELD                       # pulse-on-echo
     name = spec.name
     if name and (name in set(held) or name in view.names("held")):
         return LED_HELD

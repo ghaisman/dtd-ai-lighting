@@ -2122,12 +2122,17 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             log.warning("LED program registry unavailable: %s", e)
             show_lists["led_programs"] = []
         try:
-            from show.director import (DIM_SURFACES, MOMENT_BARS,
-                                       MOMENTARY_NAMES, POSE_NAMES)
+            from show.director import (DIM_SURFACES, JAM_FIXTURES,
+                                       MOMENT_BARS, MOMENTARY_NAMES,
+                                       POSE_NAMES)
             show_lists["poses"] = list(POSE_NAMES)
             show_lists["momentaries"] = list(MOMENTARY_NAMES)
             show_lists["moments"] = list(MOMENT_BARS)
             show_lists["dim_surfaces"] = list(DIM_SURFACES)
+            # v4.3 (BUSKING §5): the per-fixture/jam registry — the busk
+            # surfaces gate rows r1/r4-r6 on it (phase-1 doctrine).
+            show_lists["fixtures"] = list(JAM_FIXTURES)
+            show_lists["jam_alts"] = list(range(1, 9))
         except Exception as e:  # noqa: BLE001 - pre-busk Director
             log.warning("Busk vocabulary unavailable: %s", e)
         try:
@@ -2279,6 +2284,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                      "ceiling": round(float(getattr(f, "dim_ceiling", 1.0)), 4)},
             "strobe_rate": round(float(getattr(f, "strobe_rate", 1.0)), 4),
             "speed": round(float(getattr(f, "motion_scale", 1.0)), 4),
+            # v4.3 (BUSKING §5): the r6 floor-solo pin's latch field (the
+            # pad grammar reads it exactly like the other overrides), plus
+            # the jam echo flag for the pulse-on-echo LED grammar.
+            "floor_solo": bool((busk.get("jam") or {}).get("floor_solo",
+                                                           False)),
+            "jam_echo": bool((busk.get("jam") or {}).get("echo", False)),
             "busk": busk,
             # The tracker's OWN state word, not a threshold on timeline_conf.
             # Under LOCK_MODE="sticky" a coasting lock publishes a confidence
@@ -2572,6 +2583,50 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                 return None
             return (_ok() if director.set_speed(data.get("v", 1.0))
                     else _err("bad speed %r" % data.get("v")))
+
+        # ── v4.3 JAM layer (BUSKING §5) ───────────────────────────────
+        if mtype == "jam":
+            if not hasattr(director, "jam_pad"):
+                return None
+            press = data.get("press")
+            r = director.jam_pad(data.get("alt"),
+                                 bool(data.get("on", False)), source=source,
+                                 press=None if press is None else bool(press))
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "alt": int(r.get("alt", 0) or 0),
+                    "on": bool(r.get("on", False)),
+                    "tapped": bool(r.get("tapped", False))}
+        if mtype == "jam_fixture":
+            if not hasattr(director, "jam_fixture"):
+                return None
+            press = data.get("press")
+            r = director.jam_fixture(data.get("fixture", data.get("name")),
+                                     bool(data.get("on", False)),
+                                     source=source,
+                                     press=None if press is None else bool(press))
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "fixture": str(r.get("fixture", "")),
+                    "on": bool(r.get("on", False)),
+                    "tapped": bool(r.get("tapped", False))}
+        if mtype == "jam_flash":
+            if not hasattr(director, "jam_flash"):
+                return None
+            r = director.jam_flash(data.get("fixture", data.get("name")))
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "fixture": str(r.get("fixture", ""))}
+        if mtype == "jam_solo":
+            if not hasattr(director, "jam_solo"):
+                return None
+            r = director.jam_solo(data.get("fixture", data.get("name")),
+                                  clear=True if data.get("clear") else None)
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", "")),
+                    "fixture": str(r.get("fixture", "")),
+                    "floor_solo": bool(r.get("floor_solo", False))}
+        if mtype == "jam_clear":
+            if not hasattr(director, "jam_clear"):
+                return None
+            r = director.jam_clear()
+            return {"ok": bool(r.get("ok")), "error": str(r.get("error", ""))}
         return None
 
     # ── APC bridge (BUSKING §1.11; TEAM B ships apc.bridge) ───────────
@@ -2827,6 +2882,80 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             return show_reply(False, "momentary layer unavailable")
         reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
         reply["held"] = list(r.get("held", []))
+        return reply
+
+    # ── v4.3 JAM layer REST twins (BUSKING §5). /show/jam/clear MUST be
+    # declared before /show/jam/{alt}/{state} or FastAPI would try to parse
+    # "clear" as an altitude. The tap/hold pads carry the same press/
+    # keepalive grammar the momentaries do.
+    @app.post("/show/jam/clear")
+    async def show_jam_clear():
+        """jam-clear (r2 col8): wipe the echo loop + teaching buffer."""
+        if director is None:
+            return no_director()
+        r = dispatch_command({"type": "jam_clear"}, source="rest")
+        if r is None:
+            return show_reply(False, "jam layer unavailable")
+        return show_reply(bool(r.get("ok")), str(r.get("error", "")))
+
+    @app.post("/show/jam/{alt}/{state}")
+    async def show_jam(alt: str, state: str, press: str | None = None):
+        """JAM ROW pad (BUSKING §5.1): /1 on press (re-POST at
+        BUSK_KEEPALIVE_HZ while held), /0 on release. A release inside
+        JAM_HOLD_MS is the TAP (16th-quantized impact); a longer hold is
+        the altitude's sustained form, dead-man rules and all."""
+        if director is None:
+            return no_director()
+        cmd = {"type": "jam", "alt": alt, "on": _flag(state)}
+        if press is not None:
+            cmd["press"] = _flag(press)
+        r = dispatch_command(cmd, source="rest")
+        if r is None:
+            return show_reply(False, "jam layer unavailable")
+        reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
+        reply["alt"] = int(r.get("alt", 0) or 0)
+        reply["tapped"] = bool(r.get("tapped", False))
+        return reply
+
+    @app.post("/show/fixture/flash/{name}")
+    async def show_fixture_flash(name: str):
+        """Tap-only per-fixture flash (the r6 floor-line flash pad)."""
+        if director is None:
+            return no_director()
+        r = dispatch_command({"type": "jam_flash", "fixture": name},
+                             source="rest")
+        if r is None:
+            return show_reply(False, "jam layer unavailable")
+        return show_reply(bool(r.get("ok")), str(r.get("error", "")))
+
+    @app.post("/show/fixture/solo/{name}")
+    async def show_fixture_solo(name: str):
+        """The r6 floor-solo TOGGLE (a pin, not a hold)."""
+        if director is None:
+            return no_director()
+        r = dispatch_command({"type": "jam_solo", "fixture": name},
+                             source="rest")
+        if r is None:
+            return show_reply(False, "jam layer unavailable")
+        reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
+        reply["floor_solo"] = bool(r.get("floor_solo", False))
+        return reply
+
+    @app.post("/show/fixture/{name}/{state}")
+    async def show_fixture(name: str, state: str, press: str | None = None):
+        """Per-fixture pad (§5 rows r4-r6): TAP = beat-quantized flash on
+        THAT head, HOLD = solo-hold with the room dimmed 0.3 around it.
+        Same press/keepalive grammar as /show/flash."""
+        if director is None:
+            return no_director()
+        cmd = {"type": "jam_fixture", "fixture": name, "on": _flag(state)}
+        if press is not None:
+            cmd["press"] = _flag(press)
+        r = dispatch_command(cmd, source="rest")
+        if r is None:
+            return show_reply(False, "jam layer unavailable")
+        reply = show_reply(bool(r.get("ok")), str(r.get("error", "")))
+        reply["tapped"] = bool(r.get("tapped", False))
         return reply
 
     @app.post("/show/drop/{seq}")
