@@ -3748,7 +3748,20 @@
            "pillars", "laser_dark"].map(momentSpec)),
     fill8([]),
   ];
-  const BUSK_BANKS = [BANK_A, BANK_B];
+  // v4.2 (CHOREOGRAPHY §9.2/9.3): bank B's mover row is full, so the two
+  // new binary programs take bank C — the sanctioned growth path (pads
+  // may light up later, they may never move). Mirror of apc.mapping.
+  const BANK_C = [
+    fill8([]),
+    fill8([]),
+    fill8([]),
+    fill8([]),
+    fill8([]),
+    fill8(["scatter_chase", "down_matrix"].map(moverSpec)),
+    fill8([]),
+    fill8([]),
+  ];
+  const BUSK_BANKS = [BANK_A, BANK_B, BANK_C];
 
   // ── Surface state ──────────────────────────────────────────────────
   let buskRegs = null;          // /status show block — the registries ride it
@@ -4086,7 +4099,7 @@
     SYS[3].el.textContent = "SRC·" + (currentSource === "mic" ? "MIC" : "SYS");
     SYS[4].el.textContent = "TRI·" + (triangleOn ? "ON" : "OFF");
     SYS[4].el.classList.toggle("on", triangleAvailable && triangleOn);
-    SYS[7].el.textContent = "PAGE·" + (buskBank === 0 ? "A" : "B");
+    SYS[7].el.textContent = "PAGE·" + ("ABCDEFGH"[buskBank] || "A");
   }
 
   // ── Tall faders (RF right rail: MASTER·MOV·LAS·CEIL·TRI·STB·SPD·ARC;
@@ -4307,7 +4320,7 @@
     ribDeadman.className = "rib-chip" + (busk.deadman_ms ? " ok" : "");
     ribApc.textContent = "APC " + (apc ? "●" : "—");
     ribApc.className = "rib-chip" + (apc ? " ok" : "");
-    ribBank.textContent = "BANK " + (buskBank === 0 ? "A" : "B")
+    ribBank.textContent = "BANK " + ("ABCDEFGH"[buskBank] || "A")
       + (apc && typeof busk.bank === "number" && busk.bank !== buskBank
          ? " · APC:" + "ABCDEFGH"[busk.bank] : "");
   }

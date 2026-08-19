@@ -2575,7 +2575,11 @@ _SF_FIELDS = frozenset(f.name for f in dataclasses.fields(ShowFrame))
 
 V4_FIELD_DEFAULTS = {"drop_bar": -1.0, "drop_section_bars": -1.0,
                      "drop_block": -1, "drop_fill": 0.0, "drop_arc": "",
-                     "drop_escalation": 0}
+                     "drop_escalation": 0,
+                     # v4.2 (CHOREOGRAPHY 9.5/9.6): the variant plumbing
+                     # joins the frozen-default contract — '' / 0 render
+                     # the pre-9.5 hit/tail/deck byte for byte.
+                     "drop_hit": "", "drop_block_off": 0}
 HALF_FRAME_S = 0.5 / 40.0          # the 8.7 boundary tolerance at DMX_FPS 40
 _ARC_WORDS = {"a": "a", "chase": "a", "b": "b", "strobe": "b",
               "c": "c", "canopy": "c", "depth": "c",
@@ -4653,6 +4657,133 @@ def run_suite(frames_per_combo: int) -> tuple:
             sim["audit"].frames, sweep_frames)
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 18 — v4.2 binary grammar, Director half (CHOREOGRAPHY 9.4/9.5/
+# 9.6/9.7): the hit-variant ring rotates across drops, the opening-block
+# rule rotates the deck on same-arc drops, and LED strobe seconds bill
+# the room budget at LED_STROBE_WEIGHT — separately from the lamps.
+# ══════════════════════════════════════════════════════════════════════
+def group_18_v42(g: Group) -> None:
+    bpm = 124.0
+    beat_s = 60.0 / bpm
+    bar_s = 4.0 * beat_s
+
+    # (a) hit-variant ring: four planned drops wear >= 3 distinct hits
+    # (the ring actually yields all four), one stable variant per drop,
+    # and drop_hit sits at '' on every out-of-envelope frame.
+    drops = [256, 384, 512, 640]
+    sb, sp = v4_artifacts(bpm, drops, profile="dubstep_bass",
+                          section_after=64, ceremony=1,
+                          arcs=["wub", "chase", "wub", "chase"],
+                          escalations=[0, 1, 1, 2], strobe_budget=14.0)
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    t0 = time.perf_counter() + 160000.0
+    lock = V4Lock(sb, sp, t0, 256 * beat_s - 4.0 * bar_s)
+    d.attach_songlock(lock)
+    seconds = (4.0 + (640 - 256) / 4.0 + 16.0 + 10.0) * bar_s
+    rows = v4_drive(d, shared, t0, seconds, bpm)
+    seen: dict = {}
+    off_env_bad = 0
+    for r in rows:
+        f = r["f"]
+        hv = str(getattr(f, "drop_hit", ""))
+        if f.drop_phase in ("hit", "burst"):
+            if hv:
+                seen.setdefault(f.drop_count, set()).add(hv)
+        elif f.drop_phase == "none" and hv:
+            off_env_bad += 1
+    g.check(off_env_bad == 0,
+            "drop_hit published on %d out-of-envelope frames (identity: "
+            "the variant rides only a live envelope)" % off_env_bad)
+    g.check(len(seen) >= 4,
+            "only %d of 4 planned drops carried a hit variant" % len(seen))
+    g.check(all(len(v) == 1 for v in seen.values()),
+            "a drop's hit variant CHANGED mid-envelope: %r" % (seen,))
+    distinct = {x for v in seen.values() for x in v}
+    g.check(len(distinct) >= 3,
+            "4 drops wore only %r - the 9.5 ring must show >= 3 distinct "
+            "hits" % (sorted(distinct),))
+
+    # (b) the opening-block rule: two consecutive drops FORCED onto the
+    # same arc must publish different deck offsets (the second drop may
+    # not open on the block family the first one opened on).
+    sb, sp = v4_artifacts(bpm, [256, 384], profile="dubstep_bass",
+                          section_after=64, ceremony=1,
+                          arcs=["wub", "wub"], escalations=[1, 1],
+                          strobe_budget=14.0)
+    shared = StubShared()
+    d = Director(shared)
+    d.set_night_arc(0.5)
+    t0 = time.perf_counter() + 165000.0
+    lock = V4Lock(sb, sp, t0, 256 * beat_s - 4.0 * bar_s)
+    d.attach_songlock(lock)
+    rows = v4_drive(d, shared, t0, (4.0 + 32.0 + 16.0 + 10.0) * bar_s, bpm)
+    offs: dict = {}
+    for r in rows:
+        f = r["f"]
+        if f.drop_phase == "sustain" and getattr(f, "drop_arc", ""):
+            offs.setdefault(f.drop_count,
+                            set()).add(int(getattr(f, "drop_block_off", 0)))
+    g.check(len(offs) >= 2, "the second same-arc drop never sustained "
+                            "(%r)" % (sorted(offs),))
+    g.check(all(len(v) == 1 for v in offs.values()),
+            "drop_block_off changed mid-drop: %r" % (offs,))
+    if len(offs) >= 2:
+        vals = [next(iter(offs[k])) for k in sorted(offs)][:2]
+        g.check(vals[0] != vals[1],
+                "two consecutive drops on ONE arc published the same deck "
+                "offset %r - the opening-block rule (9.5) is not enforced"
+                % (vals,))
+
+    # (c) LED strobe weight billing: the identical drop, run at weight
+    # 0.0 vs 0.5, must deplete strobe_budget_left ~0.5 * (hit+burst)
+    # faster — the ceiling's promoted wall bills the room budget at half
+    # the lamp cost, in the ONE metering path (9.4).
+    def run_weight(w: float) -> float:
+        had = hasattr(cfg, "LED_STROBE_WEIGHT")
+        saved = getattr(cfg, "LED_STROBE_WEIGHT", None)
+        cfg.LED_STROBE_WEIGHT = w
+        try:
+            sbw, spw = v4_artifacts(bpm, [256], profile="big_room",
+                                    section_after=32, ceremony=1,
+                                    arcs=["strobe"], escalations=[1],
+                                    strobe_budget=10.0)
+            sh = StubShared()
+            dw = Director(sh)
+            dw.set_night_arc(0.5)
+            tw = time.perf_counter() + 170000.0 + w * 3600.0
+            dw.attach_songlock(V4Lock(sbw, spw, tw,
+                                      256 * beat_s - 4.0 * bar_s))
+            rws = v4_drive(dw, sh, tw, (4.0 + 8.0) * bar_s, bpm)
+            slam = next((r["f"].last_drop_t for r in rws
+                         if r["f"].drop_phase == "hit"), None)
+            if slam is None:
+                return float("nan")
+            return next((float(getattr(r["f"], "strobe_budget_left", -1.0))
+                         for r in rws if r["now"] >= slam + 3.0),
+                        float("nan"))
+        finally:
+            if had:
+                cfg.LED_STROBE_WEIGHT = saved
+            else:
+                try:
+                    delattr(cfg, "LED_STROBE_WEIGHT")
+                except AttributeError:
+                    pass
+    left0, left5 = run_weight(0.0), run_weight(0.5)
+    g.check(left0 == left0 and left5 == left5,
+            "weight-billing runs never slammed (left0=%r left5=%r)"
+            % (left0, left5))
+    if left0 == left0 and left5 == left5:
+        delta = left0 - left5
+        g.check(0.8 <= delta <= 1.8,
+                "LED weight billing off: budget delta %.2f s between "
+                "weight 0.0 and 0.5 across a ~2.6 s hit+burst (want "
+                "~1.3 = 0.5 x the promoted-wall seconds)" % delta)
+
+
 def main() -> int:
     t_start = time.perf_counter()
     frames_per_combo = int(os.environ.get("SHOW_SIM_FRAMES", "200"))
@@ -4745,6 +4876,16 @@ def main() -> int:
     g17.check(not errors, "production code logged %d error(s) during group "
                           "17; first: %s"
                           % (len(errors), errors[0] if errors else ""))
+    g18 = Group(18, "v4.2 binary grammar: hit ring, opening-block rule, "
+                    "LED strobe weight (CHOREOGRAPHY 9.4/9.5/9.7)")
+    try:
+        group_18_v42(g18)
+    except Exception as e:                                    # noqa: BLE001
+        g18.check(False, "group 18 raised %r" % e)
+    errors = SINK.drain()
+    g18.check(not errors, "production code logged %d error(s) during group "
+                          "18; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
 
     # Group 12 deliberately INJECTS faults, so it runs last and drains the
     # error sink itself — its expected output is exactly the errors every
@@ -4766,6 +4907,7 @@ def main() -> int:
     ok = g15.report("patch-independent") and ok
     ok = g16.report("patch-independent") and ok
     ok = g17.report("12-head patch") and ok
+    ok = g18.report("patch-independent") and ok
     ok = g12.report("patch-independent") and ok
     print("")
     print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "

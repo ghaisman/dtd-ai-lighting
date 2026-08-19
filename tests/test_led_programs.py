@@ -783,6 +783,74 @@ def main() -> int:
             "afterglow_embers blipped DURING the tail (extra %.0f)" % extra)
     ok &= g.report()
 
+    # ── group 13: v4.2 strobe-forward drops (CHOREOGRAPHY 9.4) ─────────
+    g = Group(13, "v4.2 promoted wall in hit+burst (A/B) + full-room fill")
+    # (a) the PROMOTION: shockwave's hit+burst STROBE on arcs A/B —
+    # white/accent alternating rows through the budgeted gate, <= 10 Hz
+    # in any 1 s window, never a black frame, always inside the hull.
+    for arc in ("A", "B", "chase", "strobe"):
+        wled, _h, ts = run_show(
+            int(2.4 * 72), 72,
+            lambda now, _a=arc: make_frame(now, led_program="shockwave",
+                                           profile="edm", palette="dusk",
+                                           drop_t=T0, drop_arc=_a))
+        e = max_edges_per_second(wled.frames, ts, 72)
+        g.check(5 <= e <= 10,
+                "promoted wall arc %r: %d edges/s (want 5..10 - the "
+                "ceiling is the room's brightest strobe surface)" % (arc, e))
+        g.check(min(int(f.max()) for f in wled.frames) >= 2,
+                "promoted wall arc %r painted a black frame" % arc)
+        hot = max(int(np.median(f.max(axis=2))) for f in wled.frames[:30])
+        g.check(hot >= 250,
+                "promoted wall arc %r never reached FULL brightness "
+                "(peak median %d)" % (arc, hot))
+        v = max(hull_violation(f, facets_by_pal["dusk"])
+                for f in wled.frames[::6])
+        g.check(v <= 3.0, "promoted wall arc %r left the hull by %.1f"
+                % (arc, v))
+    # (b) budget soft-stop: a spent room budget silences the promotion.
+    wled, _h, ts = run_show(
+        int(2.0 * 72), 72,
+        lambda now: make_frame(now, led_program="shockwave", profile="edm",
+                               drop_t=T0, drop_arc="B",
+                               strobe_budget_left=0.0))
+    e = max_edges_per_second(wled.frames, ts, 72)
+    g.check(e <= 4, "promoted wall strobed %d edges/s on a SPENT budget" % e)
+    # (c) identity: no arc (and non-promoted arcs) keep the v3 solid hit —
+    # byte-identical between '' and 'C' through hit+burst.
+    caps = {}
+    for arc in ("", "C"):
+        wled, _h, _ts = run_show(
+            40, 72, lambda now, _a=arc: make_frame(
+                now, led_program="shockwave", profile="edm", drop_t=T0,
+                **({"drop_arc": _a} if _a else {})))
+        caps[arc] = wled.frames
+    g.check(all(np.array_equal(a, b)
+                for a, b in zip(caps[""], caps["C"])),
+            "a non-promoted arc changed the hit/burst - promotion is A/B "
+            "ONLY (9.4)")
+    g.check(all(int(f.min()) >= 150 for f in caps[""][:30]),
+            "the arc-less hit lost its solid wall (identity)")
+    # (d) the FULL-ROOM bar: arcs A/D strobe their ODD block's fill (one
+    # bar per 16), and stay un-chopped on even blocks' fills.
+    for arc in ("A", "D"):
+        for block, want in ((0, False), (1, True)):
+            wled, _h, ts = run_show(
+                int(2.0 * 72), 72,
+                lambda now, _a=arc, _b=block: sustain_frame(
+                    now, arc=_a, block=_b, fill=0.6, esc=1))
+            e = max_edges_per_second(wled.frames, ts, 72)
+            if want:
+                g.check(5 <= e <= 10,
+                        "arc %s block %d fill: %d edges/s - the full-room "
+                        "bar (per 16 bars) is not strobing" % (arc, block, e))
+            else:
+                g.check(e <= 5,
+                        "arc %s block %d fill strobed (%d edges/s) - only "
+                        "the odd block's fill is the full-room bar"
+                        % (arc, block, e))
+    ok &= g.report()
+
     print("\n%s — test_led_programs" % ("ALL GREEN" if ok else "FAILURES"))
     return 0 if ok else 1
 

@@ -207,10 +207,52 @@ inside `labels`, so the trainer cannot see it — by construction, not by a flag
 - The trainer logs drop-label provenance counts every run, e.g.
   `drop-label provenance: auto/bass-slam-v1=573` plus the number of
   `hand_drop` taps held out.
-- `NN_DROP_THRESHOLD` **stays `None`** (probe-only, the heuristic stays in
-  charge) until `eval_drops` beats the heuristic on held-out songs. The
-  baseline it has to beat is weak — P 0.18 / R 0.33, firing 3–10 s late — but
-  it must be beaten on *held-out* songs, not in-sample.
+- `NN_DROP_THRESHOLD` **is `0.99` as of 2026-08-18** — it stayed `None`
+  (probe-only) until `eval_drops` beat the heuristic on held-out songs, and
+  now it has. See §4c.
+
+## 4c. The drop head went live — 2026-08-18
+
+`eval_drops.py` was rewritten as **eval_drops-v2** first, because the old
+harness could not have gated anything: it scored against the operator's hand
+taps, which mark the RISER CREST, not the slam. That is where "P 0.18 / R 0.33,
+firing 3–10 s late" came from. Against the objective bass slam
+(`songbrain.json` `drops[]`, `confidence == "high"`) the shipping heuristic
+fires at **+0.57 s**, and it is the SLAM that arrives late — a library-wide
+median 2.4 s after the crest.
+
+v2 splits on the checkpoint's own `val_sessions` and refuses to print a blended
+number. On the 34 held-out songs that carry high-confidence slams
+(124.1 min, 101 slams, match window [slam−4 s, slam+10 s]):
+
+| detector | P | R | F1 | FP/min | median latency |
+|---|---|---|---|---|---|
+| heuristic (the old shipping detector) | 0.500 | 0.218 | 0.303 | 0.18 | +0.57 s |
+| heuristic + attack gate ≥ 6 dB | 0.611 | 0.218 | 0.321 | 0.11 | +1.11 s |
+| **NN 0.99 / 16 s + attack ≥ 4 dB (SHIPPED)** | **0.720** | **0.356** | **0.477** | **0.11** | +0.83 s |
+| union of both on one bus (REJECTED) | 0.558 | 0.475 | 0.513 | 0.31 | +0.87 s |
+
+Paired bootstrap over songs, shipped vs heuristic: **ΔF1 +0.173, 95% CI
+[+0.011, +0.325], P(Δ>0) 0.979**, ΔFP/min **−0.064**.
+
+Three things that are easy to get wrong and are settled here:
+
+1. **The checkpoint's calibrated `drop: 0.9` is far too low for live use** —
+   0.93 false fires per minute, five times the heuristic's rate. F1 peaks near
+   0.93 but F1 is the wrong objective: a false fire costs a bogus sustained arc
+   of up to 90 s. The operating point is chosen on precision and FP/min.
+2. **The head OWNS the drop bus while it is armed.** OR-ing it with the
+   heuristic triples false fires (0.31 vs 0.11 FP/min) because `drop_prob`
+   averages ~0.28 everywhere — the two detectors are correlated, not
+   independent evidence. The heuristic is the FALLBACK: what runs when no head
+   is loaded or `NN_DROP_THRESHOLD` goes back to `None`.
+3. **The head does not anticipate.** At 0.99 the fire lands +0.33 s after the
+   slam (+0.83 s with the attack interlock's confirm window) — punctual, not
+   early, despite a 7 s receptive field and an anticipatory target. Known songs
+   remain the only path to real anticipation.
+
+**After any retrain, re-run `python eval_drops.py`.** A retrain invalidates
+every number above; the threshold has to be re-earned, not inherited.
 
 ## 4b. The v3 retrain flow — `scripts\retrain_v3.bat`
 

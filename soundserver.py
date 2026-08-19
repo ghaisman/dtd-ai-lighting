@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import queue
 import socket
 import struct
@@ -35,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 
 import config as cfg
 from beatclock import BeatClock
-from structure import StructureTracker
+from structure import AttackGate, StructureTracker
 from effects import EFFECTS, AudioState
 
 # Heavy imports done lazily so the module can at least be imported on Linux
@@ -108,6 +109,12 @@ def build_v2_packet(state: AudioState) -> bytes:
 # Frequency-band edges (log scale 40 Hz → 20 kHz, 16 bands)
 # ──────────────────────────────────────────────────────────────────────
 BAND_EDGES = np.logspace(np.log10(40), np.log10(20000), cfg.FFT_BANDS + 1)
+
+# How long the trained drop head's confidence keeps ripening after a fire
+# (see AudioAnalyzer._process). Not a tuning knob — it only has to outlast the
+# longest profile burst (4.0 s, dnb), which is the window the Director can still
+# act on. Held-out band separation is the same at 1 s and at 4 s.
+DROP_CONF_WINDOW_S = 4.0
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -619,6 +626,14 @@ class AudioAnalyzer(threading.Thread):
         self._structure = StructureTracker(frame_rate)
         self._frame_dt = cfg.HOP_SIZE / cfg.SAMPLE_RATE
         self._last_drop_t = 0.0
+        self._last_drop_conf = 0.0
+        self._prev_drop_prob = 0.0
+        self._drop_conf_until = 0.0
+        # Attack interlock in front of the trained drop head — the same causal
+        # gate the tracker runs on its own slam, with its own threshold and its
+        # own ring so the two candidates never share a pending slot.
+        self._nn_attack = AttackGate(
+            frame_rate, min_db=getattr(cfg, "NN_DROP_ATTACK_DB", 0.0))
 
         # Live level normalization for the NN input. All training audio is
         # peak-normalized to 0.9, but WASAPI loopback captures POST-volume
@@ -1039,22 +1054,64 @@ class AudioAnalyzer(threading.Thread):
         # Raw (pre-AGC) sums — AGC flattens exactly the trends this needs.
         raw_low = float(np.sum(raw_bands[0:3]))
         raw_high = float(np.sum(raw_bands[10:16]))
-        is_drop = self._structure.update(raw_low, raw_high, rms,
-                                         is_energy_beat, is_kick,
-                                         self._frame_dt)
-        # Trained drop head can also fire — only when NN_DROP_THRESHOLD is
-        # set (None = probe-only: probability on the dashboard, no firing).
-        # Manual "D" trigger always forces a drop.
+        heur_drop = self._structure.update(raw_low, raw_high, rms,
+                                           is_energy_beat, is_kick,
+                                           self._frame_dt)
+        # ── One drop bus, one owner ───────────────────────────────────────
+        # The trained head fires only when NN_DROP_THRESHOLD is set (None =
+        # probe-only: probability on the dashboard, no firing). While it is
+        # armed it OWNS the bus and the heuristic's own slam is not published:
+        # the plan measured the union and it is strictly worse than the head
+        # alone (0.31 vs 0.11 FP/min held out) because the two detectors are
+        # correlated, not independent evidence. The tracker still runs every
+        # frame — section / build_intensity / bar position are unaffected.
+        # Manual "D" trigger always forces a drop, past every gate.
+        low_db = 10.0 * math.log10(max(raw_low, 0.0) + 1e-9)
+        # `BeatNet._peak` fires on the PREVIOUS frame once it can be seen to
+        # have been a local maximum, so the probability that actually crossed
+        # the threshold is last frame's, not this one's. Grading ceremony on
+        # `drop_prob` here would systematically UNDER-state the head's
+        # confidence (this frame is by construction <= the peak) and demote
+        # full-arc drops to soft ones.
+        prev_drop_prob, self._prev_drop_prob = self._prev_drop_prob, drop_prob
+        nn_drop, nn_conf = self._nn_attack.update(low_db, nn_drop,
+                                                 prev_drop_prob)
+        head_armed = (self._beatnet is not None
+                      and getattr(self._beatnet, "has_drop", False)
+                      and getattr(cfg, "NN_DROP_THRESHOLD", None) is not None)
+        if head_armed:
+            heur_drop = False
         manual_drop = self._manual_drop
         self._manual_drop = False
-        is_drop = is_drop or nn_drop or manual_drop
+        is_drop = heur_drop or nn_drop or manual_drop
         if is_drop:
             # Timestamp latch: is_drop lives for one 11.6 ms analyzer frame,
             # which 20 fps effect/WS consumers can miss — they react to the
-            # age of last_drop_t instead.
+            # age of last_drop_t instead. The confidence rides alongside it:
+            # > 0 means "the trained head fired this and this is how sure it
+            # was", which is what the Director grades ceremony on. A heuristic
+            # or manual drop publishes 0.0 — no NN opinion, full drop path.
             self._last_drop_t = now
-            log.info("STRUCTURE: drop detected (section=%s, bpm=%.0f)",
-                     self._structure.section, bpm)
+            self._last_drop_conf = (float(nn_conf) if (nn_drop and not
+                                    manual_drop and nn_conf is not None)
+                                    else 0.0)
+            self._drop_conf_until = (now + DROP_CONF_WINDOW_S
+                                     if self._last_drop_conf > 0.0 else 0.0)
+            log.info("STRUCTURE: drop detected (section=%s, bpm=%.0f, "
+                     "src=%s, conf=%.3f)", self._structure.section, bpm,
+                     "manual" if manual_drop else ("nn" if nn_drop else "heur"),
+                     self._last_drop_conf)
+        elif now < self._drop_conf_until:
+            # The head's confidence RIPENS. At the fire instant the probability
+            # has only just crossed the threshold (measured: it never reaches
+            # 0.995 there), and the band that earns a sustained arc is defined
+            # on the peak the run reaches — held out, peak-in-1 s splits the
+            # fires into P 0.63 below 0.995 and P 0.81 at or above it, while the
+            # firing frame's own value splits nothing. So the confidence keeps
+            # climbing for DROP_CONF_WINDOW_S and the Director upgrades a SOFT
+            # impact to the full path if it clears the bar while the burst is
+            # still speaking. Downgrades never happen — it is a running max.
+            self._last_drop_conf = max(self._last_drop_conf, float(drop_prob))
 
         # ── Spectrum extras ───────────────────────────────────────────────
         fft_magnitude = float(np.sum(raw_bands))
@@ -1112,6 +1169,7 @@ class AudioAnalyzer(threading.Thread):
             build_intensity=self._structure.build_intensity,
             is_drop=is_drop,
             last_drop_t=self._last_drop_t,
+            last_drop_conf=self._last_drop_conf,
             beat_in_bar=self._structure.beat_in_bar,
             bar_phase=self._structure.bar_phase(beat_phase),
             kick_prob=kick_prob,
@@ -2956,6 +3014,11 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                     "kick_prob": s.kick_prob,
                     "hat_prob": s.hat_prob,
                     "drop_prob": s.drop_prob,
+                    # What the head thought of the LAST drop (0 = it wasn't the
+                    # head's — heuristic or manual). This is the number the
+                    # Director grades ceremony on, so it has to be visible
+                    # while confirming the head on the live path (gate G8).
+                    "last_drop_conf": s.last_drop_conf,
                     "energy_low": s.energy_low,
                     "energy_mid": s.energy_mid,
                     "energy_high": s.energy_high,

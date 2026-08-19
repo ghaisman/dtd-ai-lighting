@@ -170,7 +170,12 @@ _F32 = ("sample_raw", "sample_smth", "fft_magnitude", "fft_major_peak",
         "grid_confidence", "next_beat_eta_s", "build_intensity",
         "last_drop_t", "last_pulse_t", "pulse_level", "pulse_rate",
         "wub", "wub_rate_hz", "energy_low", "energy_mid", "energy_high",
-        "bar_phase", "kick_prob", "hat_prob", "drop_prob")
+        "bar_phase", "kick_prob", "hat_prob", "drop_prob",
+        # The trained drop head's confidence in the last drop. Without it the
+        # replay hands the Director 0.0 for every fire, which is "no NN
+        # opinion" — the graduated response would never be exercised here and
+        # the unknown-path sustain gate would be measuring the old machine.
+        "last_drop_conf")
 _BOOL = ("sample_peak", "is_beat", "is_aubio_beat", "is_kick", "is_snare",
          "is_hat", "is_energy_beat", "is_predicted_beat", "is_drop")
 _SECTIONS = ("steady", "build", "drop", "breakdown")
@@ -341,7 +346,11 @@ class CachedAudio:
         z = np.load(path)
         self.fps = float(z["fps"])
         self.n = int(z["n"])
-        self.cols = {k: z[k] for k in _F32}
+        # Caches built before a field existed simply read as zeros — which is
+        # that field's own "absent" value — so an old sweep still replays.
+        self.cols = {k: (z[k] if k in z.files
+                         else np.zeros(int(z["n"]), np.float32))
+                     for k in _F32}
         self.bools = {k: z[k] for k in _BOOL}
         self.section = z["section"]
         self.bands = z["fft_bands"]

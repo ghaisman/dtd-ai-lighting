@@ -17,6 +17,32 @@ from .base import (LedProgram, _WHITE, _beat_s, _clip01, _dt, _ease, _mix,
                    _now, _peak_energy, arc_id)
 
 
+def wall_strobe_promo(prog: LedProgram, ctx, f, prof: dict, buf: np.ndarray,
+                      rows: np.ndarray, d: np.ndarray,
+                      gate_age: float) -> np.ndarray:
+    """v4.2 (CHOREOGRAPHY 9.4) — strobe_wall PROMOTED into the impact
+    HIT + BURST for arcs A/B: the WLED strips are the room's brightest
+    strobe surface, so the drop OPENS on them. Full-brightness WHITE and
+    accent ALTERNATING rows, chopped by the ONE budgeted wall-clock gate
+    (house 10 Hz ceiling and the strobe_budget_left soft-stop both live
+    in LedProgram._gate; the Director bills these ceiling seconds at
+    LED_STROBE_WEIGHT — half the lamp cost). The OFF half-cycle keeps a
+    full accent wall — the impact stays full-brightness; the chop is the
+    strobe, never a blackout."""
+    n = len(d)
+    hz = float(prof.get("strobe_hz", 8.0))
+    lit = prog._gate(gate_age, hz)
+    idx = np.rint(d * (n - 1)).astype(np.int32)
+    cyc = int(gate_age * max(0.5, hz)) % 2
+    grp = (idx % 2 == cyc).astype(np.float32)[:, None]
+    if lit:
+        front = _WHITE[None, :] * grp + ctx.accent[None, :] * (1.0 - grp)
+        return prog._paint(buf, front, np.ones(n, np.float32))
+    # off half-cycle (or budget spent): the accent wall, still bright
+    front = _mix(rows, ctx.accent[None, :], 0.7)
+    return prog._paint(buf, front, np.full(n, 0.45, np.float32))
+
+
 def wall_strobe_fill(prog: LedProgram, ctx, f, prof: dict, buf: np.ndarray,
                      rows: np.ndarray, d: np.ndarray, gate_age: float,
                      env: float) -> np.ndarray:

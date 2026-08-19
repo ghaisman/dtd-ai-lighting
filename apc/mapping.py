@@ -315,6 +315,10 @@ _MOVER_A = ("drift", "line_wave", "crossover", "phrase_fan",
 # up later, they may never move"); every existing pad keeps its cell.
 _MOVER_B = ("drop_ride", "lazy_ballyhoo", "pod_work", "beam_ladder",
             "ping_pong", "ballyhoo", "prism_rake")
+# v4.2 (CHOREOGRAPHY §9.2/9.3): bank B's mover row is FULL (7 programs +
+# AUTO), so the sanctioned growth path continues onto bank C — new pads
+# light up in previously-empty cells; every existing pad keeps its cell.
+_MOVER_C = ("scatter_chase", "down_matrix")
 
 # ── ROW 7 — MOMENTS, white ─────────────────────────────────────────────
 _MOMENT_A = ("room_wave", "unison_hit", "spotlight", "call_response",
@@ -421,6 +425,10 @@ def _pad_row(row: int, bank: int) -> Tuple[PadSpec, ...]:
             specs.append(_auto("auto", "mover", "set_mover_override", "scene",
                                "mover_override", C_AMBER))
             return fill(specs)
+        if bank == 2:                              # v4.2 growth (bank C)
+            return fill([_latch(m, "mover", "set_mover_override", "scene", m,
+                                "mover_active", "mover_override", C_AMBER)
+                         for m in _MOVER_C])
         return fill([])
     if row == 6:                                   # r7 MOMENTS
         names = _MOMENT_A if bank == 0 else (_MOMENT_B if bank == 1 else ())

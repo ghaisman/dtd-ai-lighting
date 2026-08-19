@@ -64,6 +64,12 @@ class AudioState:
                                        # miss it; use last_drop_t instead)
     last_drop_t: float = 0.0           # perf_counter of the most recent drop
                                        # (0 = never). Effects react to its age.
+    last_drop_conf: float = 0.0        # the trained head's confidence in that
+                                       # drop, latched with last_drop_t.
+                                       # 0.0 = NO NN opinion (heuristic or
+                                       # manual fire) and therefore the full
+                                       # drop path; below NN_DROP_ARC_THRESHOLD
+                                       # the Director renders a SOFT impact.
     beat_in_bar: int = 0               # 0..3 position within the bar
     bar_phase: float = 0.0             # 0..1 position within the bar
 
@@ -131,6 +137,7 @@ class AudioState:
             build_intensity=self.build_intensity,
             is_drop=self.is_drop,
             last_drop_t=self.last_drop_t,
+            last_drop_conf=self.last_drop_conf,
             beat_in_bar=self.beat_in_bar,
             bar_phase=self.bar_phase,
             kick_prob=self.kick_prob,

@@ -2,6 +2,22 @@
 Asset/capability inventory verified by direct command execution. Headlines: (1) The machine is CPU-ONLY â€” torch 2.12.0+cpu, cuda_available False, integrated AMD Radeon, no discrete GPU; every training/labeling estimate is CPU-bound. (2) The music library is a MOVING TARGET â€” 263 WAVs at session start, 300 at last count, because a `fetch_songs.py songs_party.txt --no-label` job (97 queued party tracks) is running RIGHT NOW; 37 files are currently unlabeled. (3) The single biggest data gap is drops: 15 drop labels total across 7 hand-recorded clips, and the shipped checkpoint's drop F1 of 0.56 was measured IN-SAMPLE (train_model.py logged the warning itself). (4) A major v3 asset already exists on disk: beat_this beat+downbeat grids for 278 songs, plus 321k kick / 408k hat onsets with salience. (5) SongBrain is greenfield â€” grep for fingerprint|chromaprint|song_id|acoustid|shazam across all *.py/*.md returns zero files. (6) TRAINING.md's advertised scoreboard is STALE by a wide margin (claims flux 0.84/0.74, NN 0.85/0.92; actual reproduced numbers are flux 0.35/0.44, NN 0.77/0.76). (7) Live headroom is tight: the NN eats 5.74 ms of the 11.61 ms analyzer frame budget. (8) A verified latent data bug: the salience clip floor pins 65% of kick labels at 0.25, which desynchronizes the trainer's target set from its own F1 truth set.
 
 FINDINGS:
+CORRECTION 2026-08-18 (docs/DROP_DETECTION_PLAN.md 1.3) - the two EVAL_DROPS
+findings below are RETRACTED as stated. They were measured against the operator's
+hand taps with the v1 harness. Hand taps mark the RISER CREST, not the bass slam,
+and R3 measured them at sd 3.83 s with three taps per drop and one negative offset.
+Re-measured by eval_drops-v2 against the objective slam (songbrain.json drops[],
+confidence=high) over 34 held-out songs / 101 slams:
+
+  * the heuristic fires at slam +0.57 s (median), NOT '3-10 s late'. That figure
+    is real but it is +3.0 s against the CREST, and the crest-to-slam lead is
+    itself a library-wide median 2.4 s. The detector is on time for the slam and
+    has no anticipation - a different problem with a different fix.
+  * P 0.18 / R 0.33 becomes P 0.500 / R 0.218 / F1 0.303 at 0.18 false fires per
+    minute. The 'spurious fires cluster' observation stands.
+  * the shipped replacement (NN drop head 0.99/16 s + attack gate, enabled
+    2026-08-18) scores P 0.720 / R 0.356 / F1 0.477 at 0.11 FP/min.
+
 - MUSIC LIBRARY (c:/Users/gmhai/Downloads/files/music) â€” GROWING DURING INVENTORY: 263 files at session start -> 285 -> 295 -> 300 at last count. 100% .wav, 16-bit, stereo; 48000 Hz for all but one file (44100 Hz). 12.37 GB decimal (11.5 GiB) at 285 files. True total duration 17.98 h at 287 files (via soundfile); median song 215.6 s, mean 225.5 s.
 - MUSIC NAMING IS FULLY PARSEABLE: 100% match 'Artist - Title.wav' (spotDL template `music/{artists} - {title}.{output-ext}` in fetch_songs.py guarantees it). Of the original 263: 219 have exactly one ' - ' separator, 44 have two (remix suffix, e.g. 'A, B - Title - X Remix'). Zero files without a ' - '.
 - CORRUPT WAV HEADER â€” 'music/HAARPER - The Alchemist.wav': RIFF size field is 0xFFFFFFFF (unbounded ffmpeg/Lavf61.1 stream header). Python `wave` reports nframes=1073741823 => 22369.6 s (6.2 h); soundfile reports the truth: 49.15 s / 2359276 frames. Header bytes verified: `52 49 46 46 ff ff ff ff 57 41 56 45`. Use soundfile/librosa for all decoding; never the `wave` module.

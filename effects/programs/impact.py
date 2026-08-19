@@ -36,7 +36,11 @@ import config as cfg
 
 from .base import (LedProgram, _WHITE, _beat_s, _clip01, _dt, _ease, _mix,
                    _now, _wave, arc_id)
-from .peaks import wall_strobe_fill
+from .peaks import wall_strobe_fill, wall_strobe_promo
+
+# v4.2 (CHOREOGRAPHY 9.4): one full-room strobe bar per this many bars —
+# the odd block's FILL joins the movers' unison bar on the same clock.
+_FULL_ROOM_BARS = max(8, int(getattr(cfg, "FULL_ROOM_STROBE_BARS", 16)))
 
 
 class Shockwave(LedProgram):
@@ -72,10 +76,22 @@ class Shockwave(LedProgram):
         age = (now - f.last_drop_t) if f.last_drop_t > 0.0 else -1.0
 
         if phase == "hit" and age >= 0.0:
+            # v4.2 (9.4): strobe-forward drops — arcs A/B open on the
+            # PROMOTED strobe wall (white/accent alternating rows, <= 10
+            # Hz wall-clock, budget-metered at LED_STROBE_WEIGHT). No arc
+            # ('' and every other id) keeps the v3 solid wall bit-exact.
+            if arc_id(f.drop_arc) in ("A", "B"):
+                return wall_strobe_promo(self, ctx, f, prof, buf, rows,
+                                         d, age)
             buf[:] = _mix(ctx.accent, _WHITE, 0.7)
             return buf
 
         if phase == "burst" and age >= 0.0:
+            if arc_id(f.drop_arc) in ("A", "B"):
+                # 9.4: the promotion carries through the whole burst —
+                # the ceiling IS the impact's strobe surface on these arcs.
+                return wall_strobe_promo(self, ctx, f, prof, buf, rows,
+                                         d, age)
             hit_s = float(getattr(cfg, "DROP_HIT_S", 0.5))
             bar_s = 4.0 * self._step_beat_s(f, prof)
             house = bool(prof.get("crest_rate", 1.0) <= 1.0
@@ -138,6 +154,15 @@ class Shockwave(LedProgram):
         fill = _clip01(f.drop_fill)
         esc = max(0, min(2, int(f.drop_escalation)))
         n = len(d)
+
+        # ── v4.2 (9.4): the FULL-ROOM strobe bar — once per
+        # _FULL_ROOM_BARS the odd block's fill joins the movers' unison
+        # strobe bar with the same budgeted wall voice arc B's fills run.
+        blocks_per = max(1, int(round(_FULL_ROOM_BARS / 8.0)))
+        if (arc in ("A", "D") and fill > 0.0 and age >= 0.0
+                and block % blocks_per == blocks_per - 1):
+            return wall_strobe_fill(self, ctx, f, prof, buf, rows, d,
+                                    age, env)
 
         if arc == "A":
             # CHASE — fast depth waves; the block's ONE switch dimension is

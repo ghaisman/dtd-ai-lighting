@@ -550,24 +550,25 @@ def group_6_ceremony(g: Group) -> None:
 
 
 def group_7_budget(g: Group) -> None:
-    """dnb strobe budget (6 s/song) is metered locally in the sustain."""
+    """dnb strobe budget (v4.2 §9.4: raised 6 -> 9 s/song) is metered
+    locally in the sustain."""
     prog = MOVER_PROGRAMS["drop_slam"]()
     ctx = Ctx(8, 4)
     prog.enter(ctx)
     early = late = 0.0
-    for t, _ in run(prog, ctx, 9.0,
+    for t, _ in run(prog, ctx, 12.0,
                     lambda now, t: frame(now, profile="dnb",
                                          drop_phase="sustain", drop_env=0.8,
                                          last_drop_t=BASE_T)):
         s = sum(h.strobe for h in ctx.heads)
         if t < 3.0:
             early += s
-        elif t > 7.0:
+        elif t > 10.0:
             late += s
     g.check(early > 0.0, "dnb sustain chains never strobed at all")
     g.check(late == 0.0,
-            "strobe budget not enforced: still strobing %.1f after 7 s of a "
-            "6 s/song budget" % late)
+            "strobe budget not enforced: still strobing %.1f after 10 s of "
+            "a 9 s/song budget" % late)
     # And the default profile is unmetered (v2): no budget ever silences it.
     prog2 = MOVER_PROGRAMS["drop_slam"]()
     ctx2 = Ctx(8, 4)
@@ -704,7 +705,7 @@ def group_10_arc_budget(g: Group) -> None:
     profile budget, and the fill bars are the only strobe windows."""
     bar_s = 4.0 * BEAT_S
 
-    def run_arc(profile: str, esc: int = 2) -> tuple:
+    def run_arc(profile: str, esc: int = 2, bars: float = 32.0) -> tuple:
         prog = MOVER_PROGRAMS["drop_ride"]()
         ctx = Ctx(8, 4)
         prog.enter(ctx)
@@ -719,7 +720,7 @@ def group_10_arc_budget(g: Group) -> None:
                          drop_fill=max(0.0, bib - 7.0), drop_escalation=esc)
         strobe_s = 0.0
         off_fill = 0
-        for t, _ in run(prog, ctx, 32.0 * bar_s, arc_frame):
+        for t, _ in run(prog, ctx, bars * bar_s, arc_frame):
             hot = any(h.strobe > 0.0 for h in ctx.heads)
             for h in ctx.heads:
                 h.snap = False
@@ -729,15 +730,17 @@ def group_10_arc_budget(g: Group) -> None:
                     off_fill += 1
         return strobe_s, off_fill
 
-    spent, off_fill = run_arc("dubstep_bass")     # 10 s budget
+    spent, off_fill = run_arc("dubstep_bass")     # 14 s budget (v4.2 §9.4)
     g.check(spent > 2.0, "STROBE arc never strobed (%.1f s)" % spent)
-    g.check(spent <= 10.0 + 2 * DT,
-            "dubstep arc spent %.2f s of a 10 s budget" % spent)
+    g.check(spent <= 14.0 + 2 * DT,
+            "dubstep arc spent %.2f s of a 14 s budget" % spent)
     g.check(off_fill == 0,
             "%d strobe frames landed OUTSIDE fill bars" % off_fill)
-    spent, _ = run_arc("dnb")                     # 6 s budget < fill demand
-    g.check(spent <= 6.0 + 2 * DT,
-            "dnb arc spent %.2f s of a 6 s budget - the local meter is not "
+    # dnb: 9 s budget (v4.2) against a 48-bar arc's ~12 s of fill demand —
+    # the local meter must still BIND under the raised number.
+    spent, _ = run_arc("dnb", bars=48)
+    g.check(spent <= 9.0 + 2 * DT,
+            "dnb arc spent %.2f s of a 9 s budget - the local meter is not "
             "binding" % spent)
     # E never strobes, escalation or not.
     prog = MOVER_PROGRAMS["drop_ride"]()
@@ -759,14 +762,20 @@ def group_10_arc_budget(g: Group) -> None:
 
 
 def group_11_apron(g: Group) -> None:
-    """8.6 — APRON: unavailable (the shipped default) renders no in-zone
-    frame anywhere; the fixture clamp enforces the caps structurally."""
+    """8.6 — APRON discipline, updated for two facts on the ground: the
+    user's calibration session ARMED the zone (config 2026-08-18), and
+    v4.2's down_matrix (§9.3) legitimately authors low tilt inside the
+    calibrated window. So (a) asserts the AUTHOR-side discipline instead
+    of unavailability: any commanded tilt below the crowd band carries
+    the in-zone caps (dim <= DOWN_ZONE_DIM_CAP, strobe 0, prism off) —
+    and with APRON UNAVAILABLE nothing may aim below the down band's own
+    floor; (b) keeps the structural fixture-clamp checks verbatim."""
     import dmx.mover_programs as mp
     from dmx.fixtures import MovingHead, apron_available
 
-    # (a) shipped config: unavailable, and the CANOPY arc + crowd dip
-    # never author a tilt below the crowd band.
-    g.check(not apron_available(), "APRON is AVAILABLE in shipped config")
+    # (a) the CANOPY arc (which now carries scatter/down deck rows) obeys
+    # the low-tilt author discipline on every below-band frame.
+    avail = apron_available()
     bar_s = 4.0 * BEAT_S
     prog = MOVER_PROGRAMS["drop_ride"]()
     ctx = Ctx(8, 4)
@@ -778,14 +787,24 @@ def group_11_apron(g: Group) -> None:
                      drop_phase="sustain", drop_env=0.8, last_drop_t=BASE_T,
                      drop_arc="C", drop_block=int(bar // 8.0), drop_bar=bar,
                      drop_fill=max(0.0, bar % 8.0 - 7.0), drop_escalation=2)
-    low = 0
+    bad = 0
+    saw_low = 0
     for t, _ in run(prog, ctx, 16.0 * bar_s, c_frame):
-        low += sum(1 for h in ctx.heads if h.tilt < mp.TILT_FLOOR - 1e-6)
         for h in ctx.heads:
+            if h.tilt < mp.TILT_FLOOR - 1e-6:
+                saw_low += 1
+                ok = (h.dim <= mp.DOWN_DIM_CAP + 1e-6
+                      and h.strobe == 0.0 and not h.prism)
+                if not ok or (not avail
+                              and h.tilt < mp.DOWN_TILT_LO - 1e-6):
+                    bad += 1
             h.snap = False
-    g.check(low == 0,
-            "CANOPY arc authored %d below-band tilt frames while APRON is "
-            "unavailable" % low)
+    g.check(bad == 0,
+            "CANOPY arc authored %d below-band frames outside the in-zone "
+            "discipline (dim cap / no strobe / no prism%s)"
+            % (bad, "" if avail else " / APRON unavailable"))
+    g.check(saw_low > 0,
+            "the C deck never reached its down_matrix row (9.3)")
 
     # (b) fixture clamp: with a zone recorded, flag OFF lifts the wire out
     # of the zone; flag ON caps dim/strobe/prism and auto-lifts on dwell.
@@ -1280,6 +1299,370 @@ def group_15_rehit_moment_clock(g: Group) -> None:
             "the bpm-table fallback stopped self-expiring moments")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4.2 groups (CHOREOGRAPHY §9 — the binary grammar; §9.7 regression)
+# ══════════════════════════════════════════════════════════════════════
+def _flip_gaps(prog, ctx: Ctx, seconds: float, frame_fn) -> dict:
+    """Per-head ON/OFF flip timestamps over a run -> {head: [t, ...]}."""
+    state: dict = {}
+    flips: dict = {}
+    for t, _ in run(prog, ctx, seconds, frame_fn):
+        for h in ctx.heads:
+            on = h.dim > 0.05
+            if h.name in state and state[h.name] != on:
+                flips.setdefault(h.name, []).append(t)
+            state[h.name] = on
+            h.snap = False
+    return flips
+
+
+def group_16_binary_gate(g: Group) -> None:
+    """9.7 — the binary gestures' per-head gate stays <= 10 Hz wall-clock
+    at 124 AND 174 BPM (min gap between a head's state flips >= half a
+    cycle at BINARY_GATE_MAX_HZ), and crossover's 9.1 cut variant: HARD
+    0/1 levels above energy 0.75, the untouched analog melt below."""
+    import dmx.mover_programs as mp
+    min_gap = 0.5 / mp.BIN_GATE_HZ - DT - 1e-6
+    for name in ("scatter_chase", "down_matrix"):
+        for bpm, prof in ((124.0, "default"), (174.0, "dnb")):
+            prog = MOVER_PROGRAMS[name]()
+            ctx = Ctx(8, 4)
+            prog.enter(ctx)
+            flips = _flip_gaps(prog, ctx, 8.0,
+                               lambda now, t, b=bpm, p=prof: frame(
+                                   now, look="peak", energy=0.85, bpm=b,
+                                   profile=p))
+            flipped = sum(len(v) for v in flips.values())
+            g.check(flipped > 8,
+                    "%s@%.0f: heads never cycled ON/OFF (%d flips)"
+                    % (name, bpm, flipped))
+            worst = min((b - a for v in flips.values()
+                         for a, b in zip(v, v[1:])), default=1e9)
+            g.check(worst >= min_gap,
+                    "%s@%.0f: a head flipped %.0f ms after its last flip - "
+                    "the 10 Hz per-head gate is broken (9.1)"
+                    % (name, bpm, worst * 1000.0))
+    # crossover 9.1: hard cut above the threshold...
+    prog = MOVER_PROGRAMS["crossover"]()
+    ctx = Ctx(8)
+    prog.enter(ctx)
+    mid = 0
+    for t, _ in run(prog, ctx, 8.0,
+                    lambda now, t: frame(now, energy=0.9)):
+        if t < 0.5:
+            continue
+        for h in ctx.heads:
+            if 0.05 < h.dim < 0.85:
+                mid += 1
+    g.check(mid == 0,
+            "crossover at energy 0.9 authored %d ANALOG dim frames - the "
+            "cut variant must be fully binary (9.1)" % mid)
+    # ...and the melt below it is untouched (intermediate levels exist).
+    prog = MOVER_PROGRAMS["crossover"]()
+    ctx = Ctx(8)
+    prog.enter(ctx)
+    mid = 0
+    for t, _ in run(prog, ctx, 6.0,
+                    lambda now, t: frame(now, energy=0.5)):
+        mid += sum(1 for h in ctx.heads if 0.40 < h.dim < 0.88)
+    g.check(mid > 50,
+            "crossover at energy 0.5 lost its melt (%d intermediate "
+            "frames) - the hard cut must NOT be global (9.1)" % mid)
+
+
+def group_17_down_matrix(g: Group) -> None:
+    """9.7 — down_matrix: commanded tilt inside [DOWN_ZONE_TILT_LO, 0.15],
+    dimmer <= DOWN_ZONE_DIM_CAP with no strobe/prism in the zone, pattern
+    cycling alive; the breakdown variant cycles per BAR at dim <= 0.4."""
+    import dmx.mover_programs as mp
+    prog = MOVER_PROGRAMS["down_matrix"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    bad_tilt = bad_zone = 0
+    on_seen = off_seen = 0
+    for t, _ in run(prog, ctx, 10.0,
+                    lambda now, t: frame(now, look="peak", energy=0.8)):
+        if t < 2.0:                      # governor glide-in from the pose
+            for h in ctx.heads:
+                h.snap = False
+            continue
+        for h in ctx.heads:
+            if not (mp.DOWN_TILT_LO - 1e-6 <= h.tilt
+                    <= mp.DOWN_TILT_BAND + 1e-6):
+                bad_tilt += 1
+            if h.dim > mp.DOWN_DIM_CAP + 1e-6 or h.strobe > 0.0 or h.prism:
+                bad_zone += 1
+            if h.dim > 0.05:
+                on_seen += 1
+            else:
+                off_seen += 1
+            h.snap = False
+    g.check(bad_tilt == 0,
+            "down_matrix authored %d frames outside the tilt band "
+            "[%.2f, %.2f] (9.3)" % (bad_tilt, mp.DOWN_TILT_LO,
+                                    mp.DOWN_TILT_BAND))
+    g.check(bad_zone == 0,
+            "down_matrix broke the in-zone caps on %d frames "
+            "(dim <= %.2f, no strobe, no prism)" % (bad_zone,
+                                                    mp.DOWN_DIM_CAP))
+    g.check(on_seen > 100 and off_seen > 100,
+            "down_matrix never CYCLED (on %d / off %d head-frames)"
+            % (on_seen, off_seen))
+    # the breakdown variant: per-bar cycling at dim 0.4
+    prog = MOVER_PROGRAMS["down_matrix"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    hi = 0
+    flips = _flip_gaps(prog, ctx, 12.0,
+                       lambda now, t: frame(now, look="deep",
+                                            section="breakdown"))
+    for t, _ in run(prog, ctx, 4.0,
+                    lambda now, t: frame(now, look="deep",
+                                         section="breakdown"), t0=12.0):
+        hi += sum(1 for h in ctx.heads if h.dim > 0.4 + 1e-6)
+    g.check(hi == 0,
+            "breakdown down_matrix exceeded dim 0.4 on %d frames" % hi)
+    gap = min((b - a for v in flips.values() for a, b in zip(v, v[1:])),
+              default=1e9)
+    bar_s = 4.0 * BEAT_S
+    g.check(gap >= 0.8 * bar_s,
+            "breakdown down_matrix cycled every %.2f s - the variant is "
+            "PER BAR (%.2f s)" % (gap, bar_s))
+
+
+def group_18_scatter_license(g: Group) -> None:
+    """9.7 — scatter_chase lit-motion tier compliance WHILE FLASHING: the
+    motion license binds the MOVING heads even when unlit between flashes
+    (the dark-move exemption is snap frames only), at all three tiers —
+    and the ellipse travel genuinely runs under the binary walk."""
+    cases = (
+        ("groove", 0.5, lambda now, t: frame(now, look="groove",
+                                             energy=0.5)),
+        ("peak", 0.9, lambda now, t: frame(now, look="peak", energy=0.85)),
+    )
+    for tname, ceil_arc, fn in cases:
+        prog = MOVER_PROGRAMS["scatter_chase"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        worst = 0.0
+        snaps = 0
+        travel = 0.0
+        flashing = moving_dark = 0
+        prev = {}
+        for t, _ in run(prog, ctx, 12.0, fn):
+            any_dark = False
+            any_moving = False
+            for h in ctx.heads:
+                p = prev.get(h.name)
+                if p is not None and t >= 0.5:
+                    rate = max(abs(h.pan - p[0]), abs(h.tilt - p[1])) / DT
+                    # EVERY head is rate-checked, lit or not (9.7)
+                    worst = max(worst, rate)
+                    if rate >= 0.03:
+                        any_moving = True
+                    if h.name == "mh0":
+                        travel += abs(h.pan - p[0])
+                if h.dim <= 0.05:
+                    any_dark = True
+                if h.snap:
+                    snaps += 1
+                prev[h.name] = (h.pan, h.tilt)
+                h.snap = False
+            if t >= 0.5 and any_dark:
+                flashing += 1
+                if any_moving:
+                    moving_dark += 1
+        g.check(snaps == 0,
+                "scatter_chase %s SNAPPED %d times - it may never claim "
+                "the dark-move exemption (9.7)" % (tname, snaps))
+        g.check(worst <= ceil_arc + 0.02,
+                "scatter_chase %s authored %.3f arc/s (ceiling %.2f) on a "
+                "head - unlit heads are NOT exempt from the license"
+                % (tname, worst, ceil_arc))
+        g.check(travel >= 0.5,
+                "scatter_chase %s: outer head travelled %.2f arc in 11.5 s "
+                "- the ellipse travel is not running" % (tname, travel))
+        g.check(flashing > 100 and moving_dark >= 0.9 * flashing,
+                "scatter_chase %s: heads stop travelling between flashes "
+                "(%d/%d flashing frames moving) - the point IS continuous "
+                "travel while binary flashing" % (tname, moving_dark,
+                                                  flashing))
+    # drop-block tier: the Drop Kit's scatter row rides the impact license
+    prog = MOVER_PROGRAMS["drop_ride"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    worst = 0.0
+    fast = 0
+    prev = {}
+    for t, _ in run(prog, ctx, 8.0,
+                    lambda now, t: frame(now, profile="big_room",
+                                         look="impact", drop_phase="sustain",
+                                         drop_env=0.8, last_drop_t=BASE_T,
+                                         drop_arc="A", drop_block=3,
+                                         drop_bar=27.0, drop_fill=0.0,
+                                         drop_escalation=1)):
+        for h in ctx.heads:
+            p = prev.get(h.name)
+            if p is not None and t >= 0.5 and not h.snap:
+                rate = max(abs(h.pan - p[0]), abs(h.tilt - p[1])) / DT
+                worst = max(worst, rate)
+                if rate > 0.55:
+                    fast += 1
+            prev[h.name] = (h.pan, h.tilt)
+            h.snap = False
+    g.check(fast > 100,
+            "the A-deck scatter block never used its impact license "
+            "(%d fast head-frames)" % fast)
+    g.check(worst <= 1.15 + 0.02,
+            "the A-deck scatter block authored %.3f arc/s - above the "
+            "impact ceiling (slew-clip territory)" % worst)
+
+
+def _hit_signature(hv: str, drop_count: int = 2) -> tuple:
+    """Render 0.4 s of a DropSlam hit under variant `hv`; returns
+    (heads_snapshot, per-frame records) for distinctness checks."""
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    recs = []
+    for t, _ in run(prog, ctx, 0.4,
+                    lambda now, t: frame(now, look="impact",
+                                         drop_phase="hit", drop_env=1.0,
+                                         last_drop_t=BASE_T, drop_count=2,
+                                         drop_hit=hv)):
+        recs.append([(h.pan, h.tilt, h.dim, h.color, h.gobo, h.strobe,
+                      h.prism) for h in ctx.heads])
+        for h in ctx.heads:
+            h.snap = False
+    return ctx.front(), recs
+
+
+def group_19_variants(g: Group) -> None:
+    """9.7 — the hit-variant surface half + ride diversity:
+    (a) the four hits render DISTINCT looks and '' stays byte-identical
+        to a frame that never heard of drop_hit;
+    (b) hit texture alternates ONE dimension per drop (gray code);
+    (c) tail variants render distinct ride-outs, T1 at '' untouched;
+    (d) the deck tables draw >= 3 gesture families across ANY 4
+        consecutive blocks, cyclically (the sequencer-enforced rule)."""
+    import dmx.mover_programs as mp
+
+    # (a) distinctness
+    front_wall, recs_wall = _hit_signature("wall")
+    front_down, _ = _hit_signature("down")
+    front_scat, _ = _hit_signature("scatter")
+    front_cross, _ = _hit_signature("cross")
+    g.check(max(h.tilt for h in front_down) <= mp.DOWN_TILT_BAND + 1e-6,
+            "H2 DOWN SLAM did not aim into the down band (max tilt %.3f)"
+            % max(h.tilt for h in front_down))
+    g.check(max(h.dim for h in front_down) <= mp.DOWN_DIM_CAP + 1e-6,
+            "H2 DOWN SLAM ignored DOWN_ZONE_DIM_CAP")
+    pans_s = [h.pan for h in front_scat]
+    mono = (all(pans_s[i] <= pans_s[i + 1] for i in range(len(pans_s) - 1))
+            or all(pans_s[i] >= pans_s[i + 1]
+                   for i in range(len(pans_s) - 1)))
+    g.check(max(pans_s) - min(pans_s) > 0.2 and not mono,
+            "H3 SCATTER HIT aims are not scattered (pan spread %.3f, "
+            "monotonic=%s)" % (max(pans_s) - min(pans_s), mono))
+    pans = [h.pan for h in front_cross]
+    alt = all((pans[i] - 0.5) * (pans[i + 1] - 0.5) < 0
+              for i in range(len(pans) - 1))
+    g.check(alt, "H4 CROSS slam did not open on the X")
+    wall_pans = [h.pan for h in front_wall]
+    g.check(all(wall_pans[i] < wall_pans[i + 1]
+                for i in range(len(wall_pans) - 1)),
+            "H1 wall hit is no longer the FAN")
+    # '' identity: byte-equal to a frame with no drop_hit field at all
+    def run_hit(kw):
+        prog = MOVER_PROGRAMS["drop_slam"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        recs = []
+        for t, _ in run(prog, ctx, 0.4,
+                        lambda now, t: frame(now, look="impact",
+                                             drop_phase="hit", drop_env=1.0,
+                                             last_drop_t=BASE_T, **kw)):
+            recs.append([(h.pan, h.tilt, h.dim, h.color, h.gobo, h.strobe,
+                          h.prism) for h in ctx.heads])
+            for h in ctx.heads:
+                h.snap = False
+        return recs
+    g.check(run_hit({"drop_hit": "", "drop_count": 3}) == run_hit({}),
+            "drop_hit=='' hit is NOT identical to the pre-9.5 hit - the "
+            "identity gate is broken")
+
+    # (b) texture gray code: consecutive drops change exactly ONE of
+    # (colour, gobo) on the variant hits.
+    tex = []
+    for dc in range(4):
+        prog = MOVER_PROGRAMS["drop_slam"]()
+        f0 = frame(BASE_T, look="impact", drop_phase="hit", drop_env=1.0,
+                   last_drop_t=BASE_T, drop_count=dc, drop_hit="wall")
+        prog._hit_var = "wall"
+        tex.append(prog._hit_texture(
+            mp._Frame(drop_count=dc, drop_hit="wall"), "red"))
+    changes = [sum(1 for a, b in zip(tex[i], tex[i + 1]) if a != b)
+               for i in range(3)]
+    g.check(all(c == 1 for c in changes),
+            "hit texture must change exactly ONE dimension per drop "
+            "(gray code); got %r over %r" % (changes, tex))
+
+    # (c) tail variants distinct
+    def run_tail(hv):
+        prog = MOVER_PROGRAMS["drop_slam"]()
+        ctx = Ctx(8, 4)
+        prog.enter(ctx)
+        lit_counts = []
+        tilts2 = []
+        motion = 0.0
+        prev = {}
+        for t, _ in run(prog, ctx, 6.0,
+                        lambda now, t: frame(
+                            now, look="afterglow", drop_phase="tail",
+                            drop_env=max(0.0, 0.6 * (1.0 - t / 6.0)),
+                            last_drop_t=BASE_T - 4.0, drop_count=2,
+                            drop_hit=hv)):
+            if t < 0.5:
+                for h in ctx.heads:
+                    prev[h.name] = (h.pan, h.tilt)
+                    h.snap = False
+                continue
+            lit_counts.append(sum(1 for h in ctx.heads if h.dim > 0.05))
+            tilts2.extend(h.tilt for h in ctx.front())
+            for h in ctx.heads:
+                p = prev[h.name]
+                motion += abs(h.pan - p[0])
+                prev[h.name] = (h.pan, h.tilt)
+                h.snap = False
+        avg_lit = sum(lit_counts) / max(1, len(lit_counts))
+        return avg_lit, (sum(tilts2) / max(1, len(tilts2))), motion
+    lit_t1, _tl1, _m1 = run_tail("")
+    lit_t2, _tl2, _m2 = run_tail("cross")
+    _lit3, tl_t3, _m3 = run_tail("down")
+    _lit4, _tl4, m_t4 = run_tail("scatter")
+    g.check(lit_t2 <= 2.5 < lit_t1,
+            "T2 walking flash-out is not a walk (avg lit %.1f vs T1 %.1f)"
+            % (lit_t2, lit_t1))
+    g.check(tl_t3 <= mp.DOWN_TILT_BAND + 0.35,
+            "T3 down_matrix tail never went low (mean tilt %.2f)" % tl_t3)
+    g.check(m_t4 > 3.0,
+            "T4 scatter tail does not keep travelling (%.1f arc total)"
+            % m_t4)
+
+    # (d) ride diversity: >= 3 gesture families in ANY 4 consecutive
+    # blocks of every deck, cyclically — the 9.6 sequencer rule.
+    for arc in "ABCDE":
+        table = getattr(mp.DropSlam, "_ARC_" + arc)
+        rows = [gest.split(":")[0] for gest, _pose in table]
+        n = len(rows)
+        for start in range(n):
+            fams = {rows[(start + k) % n] for k in range(4)}
+            g.check(len(fams) >= 3,
+                    "deck %s window @%d draws only %r - rides must span "
+                    ">= 3 gesture families per 4 blocks (9.6)"
+                    % (arc, start, sorted(fams)))
+
+
 def main() -> int:
     groups = [
         (1, "profile modulation: dnb halftime clocks", group_1_halftime),
@@ -1300,6 +1683,14 @@ def main() -> int:
          group_14_scissor_hero),
         (15, "v4 re-hit accent renders + moment-clock authority",
          group_15_rehit_moment_clock),
+        (16, "v4.2 binary gate <= 10 Hz + crossover hard cut (9.1)",
+         group_16_binary_gate),
+        (17, "v4.2 down_matrix: tilt band, dim cap, breakdown bar (9.3)",
+         group_17_down_matrix),
+        (18, "v4.2 scatter_chase: license binds unlit travel (9.2)",
+         group_18_scatter_license),
+        (19, "v4.2 hit/tail variants + deck ride diversity (9.5/9.6)",
+         group_19_variants),
     ]
     ok = True
     for num, title, fn in groups:

@@ -50,6 +50,21 @@ _HIT_S = float(getattr(cfg, "DROP_HIT_S", 0.5))
 _BURST_S = float(getattr(cfg, "DROP_BURST_S", getattr(cfg, "BERSERK_DROP_S", 2.6)))
 _TAIL_S = float(getattr(cfg, "DROP_TAIL_S", 8.0))
 
+# v4.2 strobe-forward drops (CHOREOGRAPHY §9.4): the bass genres' per-song
+# mover strobe budgets RISE (dubstep 10->14, big_room 8->11, dnb 6->9).
+# config.STROBE_BUDGET_RAISES is the knob; these numbers are its contract
+# defaults. The house 10 Hz cap and every structural fixture cap are
+# untouched — a budget prices SECONDS, never rate.
+_RAISES = dict(getattr(cfg, "STROBE_BUDGET_RAISES",
+                       {"dubstep_bass": 14.0, "big_room": 11.0, "dnb": 9.0}))
+
+
+def _budget(name: str, default: float) -> float:
+    try:
+        return float(_RAISES.get(name, default))
+    except (TypeError, ValueError):
+        return default
+
 
 @dataclass(frozen=True)
 class GenreProfile:
@@ -156,7 +171,7 @@ PROFILES: dict[str, GenreProfile] = {
             name="dnb", label="Drum & Bass",
             cruise_dim=0.55, trench_depth=0.25,
             motion_scale=0.9, glide_period_s=8.0,
-            strobe_budget_s=6.0, strobe_max_hz=10.0,
+            strobe_budget_s=_budget("dnb", 9.0), strobe_max_hz=10.0,
             drop_hit_s=0.4, drop_burst_s=2.8,           # ~2 bars at 172 BPM
             drop_sustain_level=0.75, drop_tail_s=6.0,
             palette_family=("ocean", "ultra", "mono"),  # cold / electric
@@ -172,7 +187,8 @@ PROFILES: dict[str, GenreProfile] = {
             name="dubstep_bass", label="Dubstep / Bass",
             cruise_dim=0.55, trench_depth=0.12,         # 0.10-0.15 per R4
             motion_scale=1.0, glide_period_s=6.0,
-            strobe_budget_s=10.0, strobe_max_hz=10.0,   # prefer SPATIAL strobes
+            # v4.2 (§9.4): 10 -> 14 s; SPATIAL strobes still preferred
+            strobe_budget_s=_budget("dubstep_bass", 14.0), strobe_max_hz=10.0,
             drop_hit_s=0.5, drop_burst_s=2.6,
             drop_sustain_level=0.8, drop_tail_s=8.0,    # hold until section end
             palette_family=("bloodmoon", "mono", "toxic", "voltage"),
@@ -190,7 +206,7 @@ PROFILES: dict[str, GenreProfile] = {
             name="big_room", label="Big Room",
             cruise_dim=0.62, trench_depth=0.30,
             motion_scale=1.0, glide_period_s=6.0,
-            strobe_budget_s=8.0, strobe_max_hz=10.0,
+            strobe_budget_s=_budget("big_room", 11.0), strobe_max_hz=10.0,
             drop_hit_s=_HIT_S, drop_burst_s=_BURST_S,
             # v4 (CHOREOGRAPHY 8.3 / RC rec 4): the corpus contradicts the
             # old "v2 shape, no sustain" — big_room has the LONGEST drops

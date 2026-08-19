@@ -208,6 +208,22 @@ STRUCT_BUILD_HIGH_RATIO = 1.08    # high-band fast/slow ratio to enter a build
 # (train_model.py, NN_DROP_* below) is the path forward; the simple energy
 # heuristic above remains as the placeholder until it has enough labels.
 
+# ── Drop attack gate (docs/DROP_DETECTION_PLAN.md Phase 2) ────────────
+# A causal attack-normalized confirm in front of the heuristic's build → drop
+# slam:  mean(low_db[t+0.05 .. t+0.55]) - mean(low_db[t-2.5 .. t-0.3]) >= _DB.
+# Held out over 34 songs / 101 high-confidence slams it removes 8 of 22 false
+# fires at ZERO true-positive cost: P 0.500 → 0.611, FP/min 0.18 → 0.11, recall
+# unchanged (paired bootstrap ΔF1 +0.018, 95% CI [+0.007, +0.032], P(Δ>0) 1.000).
+# Cost: _POST_S of fire latency, negligible beside the 2.4 s crest→slam lead the
+# detector already gives away. Set _DB = 0.0 to disable the gate entirely and
+# get the pre-2026-08-18 detector back verbatim.
+# NOT a rolling loudness percentile: that variant looked best in-sample and
+# collapsed on held-out songs (see the plan §1.5) — it is measured by
+# eval_drops.py on every run so the trap stays visible.
+STRUCT_DROP_ATTACK_DB = 6.0       # causal low-band jump required at the slam
+STRUCT_DROP_ATTACK_PRE_S = (2.5, 0.3)   # trailing baseline window (s before)
+STRUCT_DROP_ATTACK_POST_S = 0.5         # confirm window (= the fire latency)
+
 # ── Strobe burst durations (drop effects) ─────────────────────────────
 STROBE_DROP_BURST_S = 6.0         # strobe_drop's post-drop burst length
 BUILD_STROBE_BURST_S = 8.0        # build_strobe's full drop sequence length
@@ -316,14 +332,46 @@ NN_HAT_THRESHOLD = None
 NN_KICK_REFRACTORY_S = 0.09       # matches KICK_REFRACTORY_S
 NN_HAT_REFRACTORY_S = 0.04        # matches HAT_REFRACTORY_S
 
-# Trained drop head (train_model.py adds it automatically when drop labels
-# exist in the library; ~100+ labeled drops needed before it's trustworthy).
-# NN_DROP_THRESHOLD: None = the head's probability is exposed on the
-# dashboard (NN D) but does NOT fire is_drop — the heuristic stays in
-# charge. Set a value (e.g. 0.7) to let the net fire drops once it's earned
-# trust; the calibrated value baked into the checkpoint is a starting point.
-NN_DROP_THRESHOLD = None
-NN_DROP_REFRACTORY_S = 8.0        # matches the heuristic's drop cooldown
+# ── Trained drop head (docs/DROP_DETECTION_PLAN.md Phase 3) ───────────
+# ENABLED 2026-08-18 on held-out evidence, not on the checkpoint's calibration.
+# The checkpoint's calibrated 0.9 is far too low for live use (0.93 false fires
+# per minute, five times the heuristic's rate); F1 peaks near 0.93 but F1 is the
+# wrong objective — a false fire costs a ~90 s bogus sustained arc (plan §1.7),
+# so the operating point is chosen on PRECISION and FP/min.
+#
+# NN_DROP_THRESHOLD: None = probe-only (probability on the dashboard as "NN D",
+# no firing) and the heuristic owns the drop bus. A value ARMS the head, and
+# while it is armed the head OWNS the bus outright — soundserver suppresses the
+# heuristic's own fire. That is deliberate: the plan measured the hybrid and it
+# is the worst option (AND collapses recall to 0.149; OR triples false fires to
+# 0.61/min) because `drop_prob` averages ~0.28 everywhere, so the two detectors
+# are correlated, not independent evidence. Re-measured on the shipped stack:
+# OR-ing them costs 0.31 FP/min vs 0.11 for the head alone. The heuristic (with
+# the attack gate above) is the FALLBACK — what runs when no drop head is
+# loaded, or when this knob goes back to None.
+#
+# Held out, 34 songs / 124.1 min / 101 high-confidence slams, window [-4s,+10s]:
+#   heuristic baseline  P 0.500  R 0.218  F1 0.303  FP/min 0.18
+#   NN 0.99/16 + 4 dB   P 0.720  R 0.356  F1 0.477  FP/min 0.11
+#   paired bootstrap ΔF1 +0.174, 95% CI [+0.020, +0.323], P(Δ>0) 0.986
+# Re-run `python eval_drops.py` after ANY retrain: a retrain invalidates every
+# number above and the thresholds must be re-earned, not inherited.
+NN_DROP_THRESHOLD = 0.99          # was None (probe-only) until 2026-08-18
+NN_DROP_REFRACTORY_S = 16.0       # was 8.0; 0.98/12 buys +0.09 recall for +71%
+                                  # more false fires and its F1 edge is not
+                                  # significant — take the quieter point
+NN_DROP_ARC_THRESHOLD = 0.995     # >= this earns the FULL drop path (sustained
+                                  # arc, up to 48 bars). Below it the Director
+                                  # renders a SOFT impact instead: hit+burst,
+                                  # no plateau, no promotion. Held-out precision
+                                  # by band: [0.99,0.995) 0.64 → soft,
+                                  # [0.995,1.0] 0.73 → arc. Only the top band
+                                  # may start a 90 s ceremony-free sustain.
+NN_DROP_ATTACK_DB = 4.0           # attack interlock on the head's fires, same
+                                  # causal gate as STRUCT_DROP_ATTACK_DB above.
+                                  # Measured ~neutral (it is the head's sanity
+                                  # check against gain/level drift, not a
+                                  # precision lever); 0.0 disables it.
 
 # Log-mel feature front-end shared by the collector, trainer, and inference.
 # These MUST be identical across all three or the model sees different inputs;
@@ -402,7 +450,7 @@ MH_PAN_TILT_SWAP = False         # set True only if the fixture physically moves
 MH_PAN_MIN = 0.525
 MH_PAN_MAX = 0.785
 MH_TILT_MIN = 0.0
-MH_TILT_MAX = 0.2
+MH_TILT_MAX = 0.07
 MH_STROBE_MIN = 20               # ch7 value where the fixture's strobe begins
                                  # (0 = open/no strobe); recalibrate to yours
 
@@ -696,12 +744,12 @@ DROP_RIDE_SWEEP_S = 8.0
 # auto-lift) are STRUCTURAL — enforced in MovingHead.finalize(), never in
 # cues — because a beam at chest height is an eye-safety adjacency (RC).
 # Lasers are NEVER part of the down-tilt grammar; their Y floor stands.
-MH_APRON_AVAILABLE = False       # hard OFF until real tdown values exist
-MH_APRON_PAN_LO = -1.0           # pan band of the safe strip (raw fracs)
-MH_APRON_PAN_HI = -1.0
-MH_APRON_TILT_LO = -1.0          # tilt band of the down-tilt zone (raw fracs)
-MH_APRON_TILT_HI = -1.0
-MH_APRON_TILT = -1.0             # the wash aim itself, recorded on the bench
+MH_APRON_AVAILABLE = True   # arms the feature — review the values before pasting
+MH_APRON_PAN_LO = 0.5
+MH_APRON_PAN_HI = 0.815
+MH_APRON_TILT_LO = 0.4
+MH_APRON_TILT_HI = 0.7
+MH_APRON_TILT = 0.5           # the wash aim itself, recorded on the bench
 MH_APRON_DIM_MAX = 0.4           # structural in-zone dimmer ceiling
 MH_APRON_DWELL_S = 3.9           # ~2 bars at 124 BPM — wall-clock, per the
                                  # house rule (a fixture knows no bar clock);
@@ -1191,3 +1239,39 @@ APC_RESCAN_S = 2.0             # hot-plug probe while disconnected (WinMM has
 APC_ARM_CONFIRM_MS = 3000      # ARM two-step window IN THE BRIDGE: the Director
                                # arms instantly, so the surface owns the
                                # interlock (BUSKING §3 — every surface, always)
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM B — v4.2 BINARY GRAMMAR (CHOREOGRAPHY.md §9; user feedback
+# 2026-08-18, normative). Every key is read through getattr with the same
+# default, so an older config still loads; removing this block degrades
+# the room to v4.1 behaviour (analog crossover melt everywhere, no
+# down-zone authoring, LED strobe billed at lamp weight, v4.1 budgets).
+# The structural caps (10 Hz house rule, fixture strobe/slew clamps) are
+# hard-coded in the surfaces — nothing here can raise them.
+# ══════════════════════════════════════════════════════════════════════
+
+# ── 9.1 hard-cut intensity mode ───────────────────────────────────────
+BINARY_CUT_ENERGY = 0.75     # crossover's odd/even melt becomes a hard 0<->1
+                             # cut above this frame energy (peak-energy variant)
+BINARY_GATE_MAX_HZ = 10.0    # per-head on/off CYCLE ceiling for every binary
+                             # gesture, wall-clock; may only LOWER the
+                             # structural 10 Hz in dmx/mover_programs.py
+
+# ── 9.3 down_matrix — heads down, cycling on/off ──────────────────────
+# The tilt band is PROGRAM space inside the user-calibrated window
+# (MH_TILT_MIN/MAX) — beams into the crowd airspace, NOT the APRON
+# floor-wash (which stays raw-calibrated + structurally clamped).
+DOWN_ZONE_TILT_LO = 0.02
+DOWN_ZONE_TILT_HI = 0.12
+DOWN_ZONE_DIM_CAP = 0.85     # dimmer cap while a head's commanded tilt < 0.15
+
+# ── 9.4 strobe-forward drops ──────────────────────────────────────────
+LED_STROBE_WEIGHT = 0.5      # ceiling strobe-seconds bill the room strobe
+                             # budget at this weight — metered separately
+                             # from the lamps (the ceiling is the room's
+                             # brightest strobe surface; use it as such)
+# Mover strobe budget raises (show/profiles.py consumes; per-song seconds).
+STROBE_BUDGET_RAISES = {"dubstep_bass": 14.0, "big_room": 11.0, "dnb": 9.0}
+FULL_ROOM_STROBE_BARS = 16   # blocks may schedule ONE full-room strobe bar
+                             # (movers + ceiling) per this many bars, within
+                             # budget — the odd block's fill bar

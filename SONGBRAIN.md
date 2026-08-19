@@ -180,6 +180,44 @@ ceremonies refuse to schedule a gasp while wled_builtin is active (R4 risk).
    hand taps as sanity set) beats the heuristic on held-out songs; then enable.
 4. Correct TRAINING.md's stale scoreboard (real numbers: flux 0.35/0.44, NN 0.77/0.76).
 
+### 6.3 — DONE 2026-08-18: the drop head is live
+
+`eval_drops.py` is now **eval_drops-v2** (truth = `songbrain.json` high-confidence
+slams, split-aware on the checkpoint's `val_sessions`, both detectors, FP/min,
+paired-bootstrap CI, writes `logs/eval_drops_v2.json`), and the head cleared it on
+34 held-out songs / 124.1 min / 101 slams:
+
+| detector | P | R | F1 | FP/min | med latency |
+|---|---|---|---|---|---|
+| heuristic (was shipping) | 0.500 | 0.218 | 0.303 | 0.18 | +0.57 s |
+| **NN 0.99/16 s + attack ≥4 dB (shipped)** | **0.720** | **0.356** | **0.477** | **0.11** | +0.83 s |
+
+ΔF1 +0.173, 95% CI [+0.011, +0.325], P(Δ>0) 0.979; ΔFP/min −0.064. Config:
+`NN_DROP_THRESHOLD = 0.99`, `NN_DROP_REFRACTORY_S = 16.0`,
+`NN_DROP_ARC_THRESHOLD = 0.995`, `NN_DROP_ATTACK_DB = 4.0`,
+`STRUCT_DROP_ATTACK_DB = 6.0`.
+
+Three shape changes go with it:
+
+- **One drop bus, one owner.** While the head is armed `soundserver` does not
+  publish the heuristic's slam. OR-ing them was measured and is strictly worse
+  (0.31 vs 0.11 FP/min) — `drop_prob` sits near 0.28 everywhere, so the two
+  detectors are correlated, not independent. The heuristic + its attack gate is
+  the fallback path, one config line away.
+- **Attack-normalized confirm** (`structure.AttackGate`) in front of both: a
+  causal low-band jump measured against a 2.5 s trailing baseline, confirmed
+  0.5 s later. It is what a loudness threshold cannot be, because 84% of the
+  false fires are real energy events at the wrong moment.
+- **Graduated response** in the Director: a reactive drop below
+  `NN_DROP_ARC_THRESHOLD` is a SOFT impact — hit + burst + tail, no plateau, and
+  `_update_sustain` may not promote it. Held out, the ≥0.995 band is 0.77
+  precise and the band below it 0.67, so only the top band may start a 48-bar
+  sustain. A drop carrying NO head confidence (heuristic, manual) is unchanged:
+  that is the v2/v3 fallback identity, asserted by test_timeline group 16.
+
+The retired `breakdown → drop` branch: 2.2% state occupancy, ZERO fires across
+130 min of held-out audio. Every live fire came through `build → drop`.
+
 ## 7. Data jobs (background, tonight, in order)
 
 J1 autolabel the new party corpus (fetch already running; ~37+ files × ~3.2 min demucs)

@@ -108,7 +108,7 @@ class StubShared:
 
 def audio(now: float, t0: float, *, bpm: float = BPM, level: float = 120.0,
           mag: float = 400.0, drop_t: float = 0.0, grid: float = 0.9,
-          section: str = "steady") -> AudioState:
+          section: str = "steady", drop_conf: float = 0.0) -> AudioState:
     """One analyzer frame with a live, trusted beat grid (eta valid so
     beat_lead_ok holds — the gasp's beat-error gate)."""
     t = max(0.0, now - t0)
@@ -119,7 +119,7 @@ def audio(now: float, t0: float, *, bpm: float = BPM, level: float = 120.0,
         beat_phase=phase, bpm=bpm, grid_confidence=grid,
         next_beat_eta_s=(1.0 - phase) * 60.0 / bpm,
         beat_in_bar=int(beats) % 4, section=section,
-        last_drop_t=drop_t,
+        last_drop_t=drop_t, last_drop_conf=drop_conf,
         energy_low=0.6 * level, energy_mid=0.5 * level,
         energy_high=0.4 * level,
     )
@@ -1401,6 +1401,215 @@ def group_15(g: Group) -> None:
             "tail end (%r)" % phase_seq(rows2))
 
 
+def group_16(g: Group) -> None:
+    """GRADUATED RESPONSE (docs/DROP_DETECTION_PLAN.md option (e)).
+
+    The trained drop head fires at 0.99 but only the >= 0.995 band is precise
+    enough (0.77 held out) to be allowed to start a 48-bar sustain. Below it a
+    reactive drop is a SOFT impact: hit + burst + tail, no plateau, and
+    _update_sustain may not promote it — the same room state group 12 promotes
+    at conf 0.0. Audited here:
+
+      a) soft never promotes, in a room loud enough that group 12 does;
+      b) conf 0.0 (heuristic / manual — no NN opinion) is byte-identical to
+         group 12: the v3 fallback identity is untouched by this feature;
+      c) a soft impact whose confidence RIPENS past the bar during its burst
+         upgrades and promotes after all (the live head's probability crosses
+         0.995 a beat or two after the fire, not at it);
+      d) the same ripening AFTER the burst is too late — no resurrection
+         under a decaying tail;
+      e) a sustain-profile soft drop gets no plateau at the latch either.
+    """
+    arc_thr = float(getattr(cfg, "NN_DROP_ARC_THRESHOLD", 0.995) or 0.995)
+    soft_conf = arc_thr - 0.005
+    tail_end = 2.6 + 5.4                  # the default profile's v2 envelope
+
+    def loud_run(conf, ripen_to=None, ripen_at=None, profile_lock=None,
+                 seconds=55.0):
+        t0 = time.perf_counter() + random.uniform(20000.0, 60000.0)
+        d = make_director(profile_lock)
+        drop_at = t0 + 10.0
+
+        def state(now):
+            c = conf
+            if (ripen_to is not None and now >= drop_at + ripen_at):
+                c = ripen_to
+            return audio(now, t0, mag=400.0,
+                         drop_t=(drop_at if now >= drop_at else 0.0),
+                         drop_conf=(c if now >= drop_at else 0.0))
+        return d, drop_at, run(d, t0, seconds, state_fn=state)
+
+    # (a) soft impact: no plateau, no promotion, no arc — in a LOUD room
+    _, drop_at, rows = loud_run(soft_conf)
+    seq = phase_seq(rows)
+    g.check(seq == ["hit", "burst", "tail", "none"],
+            "soft impact keeps the v2 envelope in a loud room (%r)" % seq)
+    g.check(all(f.drop_phase != "sustain" for _, f, _ in rows),
+            "soft impact never reaches a sustain plateau")
+    g.check(all(f.drop_arc == "" for _, f, _ in rows),
+            "soft impact never starts an arc")
+    g.check(rows[-1][1].drop_count == 1,
+            "soft impact still counts as one drop (count %d)"
+            % rows[-1][1].drop_count)
+
+    # (b) identity: no NN opinion at all -> exactly the group-12 promotion
+    _, drop_at, rows0 = loud_run(0.0)
+    proms = [(now, f) for now, f, _ in rows0 if f.drop_phase == "sustain"]
+    if g.check(bool(proms),
+               "conf 0.0 must still promote — the v3 fallback identity"):
+        t_prom, f_prom = proms[0]
+        g.check(abs((t_prom - drop_at) - tail_end) <= 0.8 + 2 * DT,
+                "conf 0.0 promotes at the tail end exactly as before "
+                "(t+%.2f s)" % (t_prom - drop_at))
+        g.check(abs(f_prom.drop_env - 0.6) < 1e-6,
+                "conf 0.0 plateau still rides at 0.6 (got %.2f)"
+                % f_prom.drop_env)
+
+    # (c) the confidence ripens INSIDE the burst -> upgrade, then promote
+    _, drop_at, rows_up = loud_run(soft_conf, ripen_to=arc_thr + 0.002,
+                                   ripen_at=1.0)
+    proms = [f for _, f, _ in rows_up if f.drop_phase == "sustain"]
+    g.check(bool(proms),
+            "a soft impact that clears the bar during its burst upgrades "
+            "and promotes")
+
+    # (d) ripening after the burst is too late
+    _, drop_at, rows_late = loud_run(soft_conf, ripen_to=arc_thr + 0.002,
+                                     ripen_at=4.0)
+    g.check(all(f.drop_phase != "sustain" for _, f, _ in rows_late),
+            "confidence arriving after the burst does NOT resurrect a "
+            "plateau under a decaying tail")
+
+    # (e) a sustain profile's soft drop is latched flat too
+    t0 = time.perf_counter() + 90000.0
+    sb, sp = arc_artifacts(120.0, [4000], profile="dubstep_bass",
+                           section_after=128, arcs=["wub"])
+    lock = FakeLock(sb, sp, t0, pos0_s=10.0)      # locked, but no slam near
+    d = make_director(lock)
+    drop_at = t0 + 6.0
+    rows_p = run(d, t0, 30.0,
+                 state_fn=lambda now: audio(
+                     now, t0, mag=400.0,
+                     drop_t=(drop_at if now >= drop_at else 0.0),
+                     drop_conf=(soft_conf if now >= drop_at else 0.0)))
+    g.check(all(f.drop_phase != "sustain" for _, f, _ in rows_p),
+            "a sustain-profile soft drop gets no plateau at the latch "
+            "(phases %r)" % phase_seq(rows_p))
+
+
+def group_17(g: Group) -> None:
+    """The DETECTOR side of the same plan: structure.AttackGate (Phase 2).
+
+    The gate is what stops a third of the heuristic's false fires, and it is
+    the one piece of this work that changes what `is_drop` means. Its contract:
+    disabled it is the identity function (the pre-2026-08-18 detector, which is
+    what the sim's synthetic timelines and the fallback path rely on); enabled
+    it defers publication by exactly the confirm window and suppresses
+    candidates whose low band did not actually jump. Also asserted: the
+    breakdown -> drop branch is gone (zero fires in 130 min of held-out audio,
+    2.2% state occupancy — it was untestable dead weight)."""
+    import numpy as np
+    from structure import AttackGate, StructureTracker
+
+    fr = 86.13
+    post = float(getattr(cfg, "STRUCT_DROP_ATTACK_POST_S", 0.5))
+    lag = 0.05 + post
+
+    def drive(gate, levels, cand_at):
+        """Push `levels` (dB) one frame at a time, arming at frame cand_at.
+        Returns the frame the gate published on, or -1."""
+        for i, v in enumerate(levels):
+            fired, _ = gate.update(v, i == cand_at)
+            if fired:
+                return i
+        return -1
+
+    n = int(20.0 * fr)
+    cand = int(10.0 * fr)
+    # a real slam: +12 dB from the frame after the candidate
+    loud = np.full(n, 40.0)
+    loud[cand + 1:] = 52.0
+    # a fizzle: the level never moves
+    flat = np.full(n, 40.0)
+
+    off = AttackGate(fr, min_db=0.0)
+    g.check(drive(off, loud, cand) == cand,
+            "disabled gate is the identity function (same frame, no latency)")
+    off2 = AttackGate(fr, min_db=0.0)
+    g.check(drive(off2, flat, cand) == cand,
+            "disabled gate passes a candidate with no jump at all")
+
+    on = AttackGate(fr, min_db=6.0)
+    fired_at = drive(on, loud, cand)
+    g.check(fired_at > 0, "enabled gate never confirmed a real +12 dB slam")
+    if fired_at > 0:
+        g.check(abs((fired_at - cand) / fr - lag) <= 2.0 / fr,
+                "confirm latency is the configured window (%.3f s, want "
+                "%.3f s)" % ((fired_at - cand) / fr, lag))
+    on2 = AttackGate(fr, min_db=6.0)
+    g.check(drive(on2, flat, cand) == -1,
+            "enabled gate suppresses a candidate the lows never followed")
+    on3 = AttackGate(fr, min_db=6.0)
+    g.check(drive(on3, loud, 0) == -1,
+            "gate fails CLOSED with no trailing history (song start)")
+
+    # ── tracker level: the gate filters publication, not belief ───────
+    def synth():
+        """steady -> a high-band build starving the lows -> a bass slam."""
+        rows = []
+        for i in range(int(30.0 * fr)):
+            t = i / fr
+            if t < 8.0:                       # steady
+                lo, hi = 1.0, 1.0
+            elif t < 16.0:                    # build: highs swell, lows starve
+                lo, hi = 0.6, 1.0 + 1.6 * (t - 8.0) / 8.0
+            else:                             # slam
+                lo, hi = 9.0, 1.2
+            rows.append((lo, hi))
+        return rows
+
+    def replay(attack_db, slam_scale=1.0):
+        st = StructureTracker(fr, attack_db=attack_db)
+        fires, sections = [], []
+        for i, (lo, hi) in enumerate(synth()):
+            t = i / fr
+            lo = lo * slam_scale if t >= 16.0 else lo
+            onset = (i % int(fr / 2)) == 0
+            if st.update(lo, hi, 0.5 + 0.05 * lo, onset, onset, 1.0 / fr):
+                fires.append(i / fr)
+            sections.append(st.section)
+        return fires, sections
+
+    raw_fires, raw_sect = replay(0.0)
+    gated_fires, gated_sect = replay(6.0)
+    if g.check(bool(raw_fires), "the synthetic build/slam never fired at all"):
+        g.check(raw_sect == gated_sect,
+                "the gate changes what the room is TOLD, never what the "
+                "tracker believes (section trajectories differ)")
+        if g.check(bool(gated_fires),
+                   "the gate swallowed an unambiguous synthetic slam"):
+            g.check(abs((gated_fires[0] - raw_fires[0]) - lag) <= 3.0 / fr,
+                    "the gated fire is the raw fire plus the confirm window "
+                    "(%.3f s)" % (gated_fires[0] - raw_fires[0]))
+
+    # ── the retired breakdown -> drop branch ──────────────────────────
+    st = StructureTracker(fr, attack_db=0.0)
+    fired = False
+    for i in range(int(30.0 * fr)):
+        t = i / fr
+        if t < 6.0:
+            lo, loud_v, onset = 1.0, 1.0, (i % int(fr / 2)) == 0
+        elif t < 12.0:                        # breakdown: quiet, no onsets
+            lo, loud_v, onset = 0.05, 0.05, False
+        else:                                 # the lows come roaring back
+            lo, loud_v, onset = 6.0, 1.4, (i % int(fr / 2)) == 0
+        if st.update(lo, 1.0, loud_v, onset, onset, 1.0 / fr):
+            fired = True
+    g.check(not fired,
+            "breakdown -> drop is retired: a bass slam out of a breakdown "
+            "no longer fires is_drop")
+
+
 def main() -> int:
     groups = [Group(1, "full ceremony: trench -> gasp -> slam -> sustain"),
               Group(2, "gasp gate: conf 0.8 = level 2, no gasp"),
@@ -1416,7 +1625,10 @@ def main() -> int:
               Group(12, "auto-extend: promotion + loudness-hold (unlocked)"),
               Group(13, "BIG DROP: extend/escalate/switch + full fire"),
               Group(14, "second wind: paired drops keep PEAK"),
-              Group(15, "drop_arc=='' identity (no arc = v3 exactly)")]
+              Group(15, "drop_arc=='' identity (no arc = v3 exactly)"),
+              Group(16, "graduated response: soft impact never promotes"),
+              Group(17, "drop detector: attack gate + retired breakdown "
+                        "branch")]
     group_1(groups[0])
     group_2(groups[1])
     group_3(groups[2])
@@ -1432,6 +1644,8 @@ def main() -> int:
     group_13(groups[12])
     group_14(groups[13])
     group_15(groups[14])
+    group_16(groups[15])
+    group_17(groups[16])
     ok = True
     for grp in groups:
         ok = grp.report() and ok
