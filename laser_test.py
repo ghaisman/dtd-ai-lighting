@@ -60,6 +60,14 @@ v4 bench-verify session (CHOREOGRAPHY 8.5 / RB — run all five, then 'tags'):
     tags            print the LASER_PATTERN_TAGS / LASER_EXTENT_RULE paste
                     block for config.py
 
+v4.4 bench-verify additions (RB2 — the gradient license + carrier swap):
+    segtest         CH2 16/32-seg READABILITY on the line: walk bytes
+                    153/186/232 at sizes 0.40/0.55/0.80 with forward flow;
+                    nudge the band centres, tag seg16_color/seg32_color
+    carrier         beat_step's NEW edge-fan carrier: step the 4 mirrored
+                    (x, angle) pose marks with the accent pop, eyeball the
+                    swap that retired the geo 0.50 "weird shape" byte
+
 BEFORE YOU ARM: aim both units at a wall or ceiling ABOVE head height, clear the
 room downrange, remove mirrors/glass from the beam path, and wear the glasses.
 The show's safety band exists so cues cannot point output at people — this tool
@@ -313,6 +321,10 @@ class LaserBench:
             self.yflip_test()
         elif cmd == "whiptest":
             self.whip_test()
+        elif cmd == "segtest":
+            self.seg_test()
+        elif cmd == "carrier":
+            self.carrier_test()
         elif cmd == "tags":
             self.print_tags()
         elif cmd == "show":
@@ -627,6 +639,84 @@ class LaserBench:
                 las.on(False)
         self.tags["whip_x_lo"], self.tags["whip_x_hi"] = lo, hi
         print("tagged whip travel %.2f-%.2f" % (lo, hi))
+
+    def seg_test(self) -> None:
+        """RB2 bench items (a)+(b): do CH2 bytes 153/186/232 land in the
+        8/16/32-segment bands on THIS clone, and how does each read on the
+        line at the sizes the cues actually use? A band-edge miss lands in
+        the neighbour count (ugly, never unsafe — colour bytes carry no
+        motion). Ends by tagging seg16_color / seg32_color / seg_verified."""
+        if not self._need_armed():
+            return
+        s16 = _clampi(self.tags.get("seg16_color", 186), 0, 255)
+        s32 = _clampi(self.tags.get("seg32_color", 232), 0, 255)
+        cases = [("8-seg (153, drop burst / colour chase)", 153, 0.55),
+                 ("16-seg (%d, gradient_line A)" % s16, s16, 0.55),
+                 ("16-seg (%d) small - expect blocks" % s16, s16, 0.40),
+                 ("32-seg (%d, gradient_line B)" % s32, s32, 0.80),
+                 ("32-seg (%d) SMALL - expect pastel wash" % s32, s32, 0.40)]
+        try:
+            for label, byte, size in cases:
+                for las in self.selected:
+                    las.reset_defaults()
+                    las.color(byte, 40)            # forward flow, mid speed
+                    las.pattern("geo", 0.03)       # the LINE
+                    las.size(size)
+                    las.rotate_angle(0.0)
+                    las.pos(0.5, 0.62)
+                    las.on(True)
+                print("  %s at size %.2f - watch: smooth gradient / colour"
+                      " blocks / washed-out?" % (label, size))
+                _ask("Enter for the next case", "")
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        a = _ask("Did 186 read as ~16 narrow bands and 232 as ~32 (smooth "
+                 "at size 0.8)? [y/n]", "n")[:1].lower()
+        if a == "y":
+            self.tags["seg_verified"] = True
+        else:
+            s16 = _clampi(_ask("byte that gave ~16 segments", str(s16)),
+                          0, 255)
+            s32 = _clampi(_ask("byte that gave ~32 segments (or the "
+                               "smoothest big gradient)", str(s32)), 0, 255)
+            self.tags["seg_verified"] = _ask(
+                "verified at those bytes? [y/n]", "n")[:1].lower() == "y"
+        self.tags["seg16_color"], self.tags["seg32_color"] = s16, s32
+        print("tagged seg16_color=%d seg32_color=%d verified=%r. Run 'tags' "
+              "for the paste block." % (s16, s32, self.tags["seg_verified"]))
+
+    def carrier_test(self) -> None:
+        """RB2 C2 eyeball check: the beat_step carrier swap — the verified
+        edge fan stepping the 4 mirrored (x, angle) pose marks with the
+        accent pop, in the 2-seg statement colour. This is what replaced the
+        geo 0.50 byte (the retired "weird shape"); if a pose mark reads
+        badly in the room, the marks live in dmx/laser.py BeatStep.POSES."""
+        if not self._need_armed():
+            return
+        poses = ((0.50, 0.06), (0.38, 0.10), (0.62, 0.10), (0.50, 0.14))
+        print("Stepping the 4 pose marks, one bar each (~2 s), size pop on "
+              "the 'beat' (2 Hz stand-in). Ctrl-style: Enter after each "
+              "cycle, 'q' to stop.")
+        try:
+            while True:
+                for x, ang in poses:
+                    for k in range(4):             # 4 'beats' per pose
+                        pop = 1.18 if k == 0 else 1.0
+                        for las in self.selected:
+                            las.color(102, 20)     # SEG2 + slow forward flow
+                            las.pattern("edge", 0.20)
+                            las.size(min(1.0, 0.55 * pop))
+                            las.rotate_angle(ang)
+                            las.pos(x, 0.65)
+                            las.on(True)
+                        time.sleep(0.5)
+                if _ask("again? [Enter=yes / q=quit]", "").lower() == "q":
+                    break
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        print("carrier check done (nothing to tag - the marks are code).")
 
     def extent_test(self) -> None:
         """ROTATION EXTENT TEST (RB bench list c): how far does a rotated

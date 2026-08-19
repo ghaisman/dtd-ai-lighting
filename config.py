@@ -1116,6 +1116,21 @@ LASER_PATTERN_TAGS = {
                                #   (assumed clean; 'yfliptest' verifies)
     "whip_x_lo": 0.15,         # M2 whip travel; bench 'whiptest' halves this
     "whip_x_hi": 0.85,         #   to 0.30-0.70 if CH13 stepping is visible
+    # ── RB2 (laser vocabulary v2) bench-gated bytes ────────────────────
+    # CH2 seg-band centres for the gradient license (16-seg = the smooth
+    # moving gradient, 32-seg = the big statement, size >= 0.7 only). A
+    # clone whose band edges drift turns "16-seg gradient" into "8-seg
+    # blocks" — ugly, never unsafe. Bench 'segtest' verifies/retunes.
+    "seg16_color": 186,        # CH2 16-segment band centre (162-209). GUESS.
+    "seg32_color": 232,        # CH2 32-segment band centre (210-255). GUESS.
+    "seg_verified": False,     # flipped by the bench 'segtest' command
+    # Dot-pattern selects: every dot cue ships on the ONE field-verified
+    # byte (dots 51 = 0.20); if a bench session ever tags distinct grid /
+    # scatter patterns, dot_scan and matrix_pop stop wearing the same field
+    # (until then motion differentiates them — RB2 prices that acceptable).
+    "dot_grid_sel": 0.20,      # dot_scan's field (verified dots byte)
+    "dot_scatter_sel": 0.20,   # matrix_pop's field (same byte until tagged)
+    "dots_verified": False,
 }
 
 # ── Extent rule table (CHOREOGRAPHY 8.5: size ceiling vs rotation) ────

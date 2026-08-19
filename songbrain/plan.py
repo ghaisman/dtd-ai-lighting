@@ -349,7 +349,18 @@ def compile_plan(sb: dict) -> dict:
         "opening_look": pp.get("opening", "groove"),
         "cast": {
             "mover_programs": cast_movers,
-            "laser_cues": lasers[:3],
+            # v4.4 (RB2 laser vocabulary v2): 5 names, up from 3 — the same
+            # RD R5 width rule the movers already follow ("cast wide enough
+            # that ring INTERSECT cast keeps >= 2 members"). The castable
+            # laser pool grew from 4 to 9 and the peak/groove rings to 5
+            # members; a 3-name cast intersected those rings down to 2 (or
+            # to the full-ring fallback), which on 2-member songs handed
+            # beat_step 50 % of peak again — the exact dominance RB2's ring
+            # rebalance exists to kill. Measured on the v4.3 laser gate's
+            # 3-song mini-night: beat_step 44 % of peak+afterglow with
+            # 3-name casts; 31 % with 5 alone; 13 % with 5 plus the
+            # Director's >= 3-member laser-intersection floor (_cast_ring).
+            "laser_cues": lasers[:5],
             "led_programs": leds[:3],
         },
         "sections": sections,

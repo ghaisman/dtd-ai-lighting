@@ -4530,6 +4530,176 @@ def group_16_laser_moments(g: Group) -> None:
             "drop 2 under a live arc did not take the CROSS SLAM variant - "
             "repeated drops replay (M7)")
 
+    # ══ E. RB2 v4.4 — the vocabulary round's own gates ══════════════════
+    from show.director import LOOKS
+
+    # E1. RING COMPOSITION (RB2 rec 2 — Director policy, asserted so a
+    # future recast is a deliberate contract change, not drift). Peak 5-
+    # member with beat_step at exactly 20%; groove gains the two winners;
+    # afterglow 3-member rotating EVERY phrase — the "always beat_step" fix.
+    peak_ring = ("beat_step", "fan_wipe", "dot_scan", "mirror_cross",
+                 "gradient_line")
+    groove_ring = ("ambient_lines", "sky_fan", "converge_diverge",
+                   "dot_scan", "gradient_line")
+    after_ring = ("beat_step", "matrix_pop", "gradient_line")
+    g.check(LOOKS["peak"].lasers == peak_ring
+            and LOOKS["peak"].laser_phrases == 5,
+            "peak laser ring %r @ %d - RB2 prescribes %r @ 5"
+            % (LOOKS["peak"].lasers, LOOKS["peak"].laser_phrases, peak_ring))
+    share = (peak_ring.count("beat_step") / float(len(peak_ring)))
+    g.check(abs(share - 0.20) < 1e-9,
+            "beat_step holds %.0f%% of the peak ring (RB2 caps it at 20%%)"
+            % (100.0 * share))
+    g.check(LOOKS["groove"].lasers == groove_ring,
+            "groove laser ring %r - RB2 prescribes %r"
+            % (LOOKS["groove"].lasers, groove_ring))
+    g.check(LOOKS["afterglow"].lasers == after_ring
+            and LOOKS["afterglow"].laser_phrases == 1,
+            "afterglow laser ring %r @ %d - RB2 prescribes %r @ 1"
+            % (LOOKS["afterglow"].lasers, LOOKS["afterglow"].laser_phrases,
+               after_ring))
+    exits = [LOOKS["afterglow"].laser_at(p) for p in (7, 8, 9)]
+    g.check(len(set(exits)) == 3,
+            "3 consecutive afterglow phrases landed %r - the post-drop exit "
+            "must ROTATE (every drop funnels through this ring)" % (exits,))
+    # unchanged rings: deep/lift/impact/idle keep their v2/v4 cast.
+    for lname, want in (("deep", ("breakdown_dots",)),
+                        ("lift", ("build_spin",)),
+                        ("impact", ("drop_burst",)), ("idle", ("off",))):
+        g.check(LOOKS[lname].lasers == want,
+                "look %s laser ring changed to %r (RB2 keeps it %r)"
+                % (lname, LOOKS[lname].lasers, want))
+
+    # E2. THE GRADIENT LICENSE, ring side: <= 2 gradient-licensed cues per
+    # ring (the guard that ships WITH the amendment — CHOREOGRAPHY 4 v4.4).
+    licensed = {"gradient_line", "mirror_cross", "drop_burst"}
+    for lname, look in LOOKS.items():
+        n = sum(1 for c in look.lasers if c in licensed)
+        g.check(n <= 2,
+                "look %s carries %d gradient-licensed cues - the license "
+                "caps 2 per ring" % (lname, n))
+
+    # E3. THE GRADIENT LICENSE, wire side: the 16/32-seg CH2 bytes reach
+    # the wire ONLY from the licensed cues (same gate style as the CH4<192
+    # anim check). Swept hot: peak look, live arc, even drop_count — the
+    # exact conditions that make drop_burst's SEG16 variant fire, so the
+    # check demonstrably has teeth.
+    s16 = int(tags.get("seg16_color", 186))
+    s32 = int(tags.get("seg32_color", 232))
+    COLOR_CH = ZQ03251Laser.COLOR
+    grad_seen: dict = {}
+    for cname in CUE_ORDER:
+        if cname == "off":
+            continue
+
+        def seg_frame(now, i, _c=cname):
+            phase, env = phases[(i // 24) % len(phases)]
+            return mk_frame(
+                t=now, bpm=BPM, beat_reliable=True,
+                beat_count=i // 19, pulse_count=i // 19,
+                bar_count=i // 76, beat_in_bar=(i // 19) % 4,
+                phrase_count=i // 120, phrase_pos=(i % 120) / 120.0,
+                energy=0.7, drop_count=2, last_drop_t=now - 1.0,
+                drop_phase=phase, drop_env=env, look="peak",
+                drop_arc="B", wub=0.5,
+                drop_bar=(4.0 if phase == "sustain" else -1.0),
+                drop_block=(0 if phase == "sustain" else -1),
+                palette=palettes.DEFAULT_PALETTE, laser_armed=True,
+                grand_master=1.0)
+        rows_e = sweep_cue(cname, 260, seg_frame, "seg/%s" % cname)
+        seen = {raw[COLOR_CH] for _fr, rr, _cue in rows_e
+                for raw in rr if raw[0] > 0}
+        grad_seen[cname] = sorted(seen & {s16, s32})
+    offenders = {c: b for c, b in grad_seen.items()
+                 if b and c not in ("gradient_line", "drop_burst")}
+    g.check(not offenders,
+            "CH2 gradient bytes escaped the license: %r (licensed: "
+            "gradient_line, drop_burst's burst)" % (offenders,))
+    g.check(bool(grad_seen.get("gradient_line")),
+            "gradient_line never wrote a 16/32-seg byte - the license "
+            "check has no teeth")
+    g.check(s16 in (grad_seen.get("drop_burst") or ()),
+            "drop_burst under a live arc / even drop_count never fired the "
+            "SEG16 gradient-burst variant (RB2 C8)")
+
+    # E4. ONE FAST VOICE x fan_wipe: the 1-beat wipes fire on bar-4/bar-8
+    # turnarounds while the movers hold, and NEVER while a mover snaps —
+    # the same real-DMXShow harness as the whip check above.
+    class _M16eSnap:
+        name = "m16e_snapper"
+
+        def enter(self, ctx):
+            pass
+
+        def render(self, ctx):
+            for h in ctx.heads:
+                h.set_dimmer(0.6)
+                h.set_pan(0.2 if int(ctx.now * 4.0) % 2 else 0.8)
+                h.snap = True
+
+    class _M16eHold:
+        name = "m16e_holder"
+
+        def enter(self, ctx):
+            pass
+
+        def render(self, ctx):
+            for h in ctx.heads:
+                h.set_dimmer(0.6)
+                h.set_pan(0.5)
+                h.set_tilt(0.55)
+
+    MOVER_PROGRAMS["m16e_snapper"] = _M16eSnap
+    MOVER_PROGRAMS["m16e_holder"] = _M16eHold
+    dmx_show.ArtNetLink = FakeLink
+    try:
+        for prog, want_wipe in (("m16e_snapper", False),
+                                ("m16e_holder", True)):
+            lz.DUTY.reset()
+            lz._MOVER_WATCH.clear()
+            shared = StubShared()
+            stub = StubDirector(None)
+            show = DMXShow(shared, director=stub)
+            t0 = 900000.0 if want_wipe else 910000.0
+            lit_fast = 0
+            prev = {}
+            for i in range(700):
+                now = t0 + i * dt
+                beats = i // 4               # a bar every 16 frames -> the
+                fr = mk_frame(               # bar-4 turnaround inside the run
+                    t=now, bpm=BPM, beat_reliable=True,
+                    beat_count=beats, pulse_count=beats,
+                    bar_count=beats // 4, beat_in_bar=beats % 4,
+                    look="peak", phrase_count=beats // 32,
+                    phrase_pos=(beats % 32) / 32.0, energy=0.7,
+                    mover_override=prog, laser_override="fan_wipe",
+                    laser_armed=True, grand_master=1.0,
+                    palette=palettes.DEFAULT_PALETTE)
+                stub.frame = fr
+                show._frame(shared.snapshot(), fr, now)
+                for las in show.lasers:
+                    raw = las_bytes(show._buffers, las)
+                    p = prev.get(las.name)
+                    if (p is not None and p[0] > 0 and raw[0] > 0
+                            and abs(raw[PX] - p[1]) >= 3):
+                        lit_fast += 1
+                    prev[las.name] = (raw[0], raw[PX])
+            inst = show._cue_cache.get("fan_wipe")
+            started = inst is not None and inst._whip_t0 > 0.0
+            if want_wipe:
+                g.check(started and lit_fast > 0,
+                        "movers held across a bar-4 turnaround but fan_wipe "
+                        "never wiped (started=%r, fast lit CH13 frames=%d)"
+                        % (started, lit_fast))
+            else:
+                g.check(not started and lit_fast == 0,
+                        "fan_wipe wiped DURING mover snap frames (started="
+                        "%r, fast lit CH13 frames=%d) - one fast voice"
+                        % (started, lit_fast))
+    finally:
+        MOVER_PROGRAMS.pop("m16e_snapper", None)
+        MOVER_PROGRAMS.pop("m16e_holder", None)
+
     lz.DUTY.reset()
     lz._MOVER_WATCH.clear()
 
@@ -4649,6 +4819,46 @@ def group_17_busk_render(g: Group) -> None:
     g.check(all(head_bytes(show._buffers, h)[h.DIMMER] == 0
                 for h in show.heads),
             "BLINDER out-shouted PANIC - blackout must win outright")
+
+    # (f) deviation #69 closure, laser side: a held STROBE-GATE gates CH1
+    # over the cue's emission; a spent budget / zeroed rate renders the
+    # cue's steady emission (never a gate the meter is not counting).
+    import dmx.laser as _lz
+    _lz.DUTY.reset()
+    show = run_frames(mk(busk_hold=("strobe_gate",)), seconds=2.0,
+                      t0=220000.0)
+    sw = las_switch(show)
+    g.check(any(v == 0 for v in sw) and any(v != 0 for v in sw),
+            "a held STROBE-GATE did not gate the laser CH1 (the r7 pad is "
+            "still the deviation-#69 neutral)")
+    # (skip the cue's own 1-beat entry gap — v4.4 arrivals land dark)
+    n_gap = 2 * (int(BEAT_S / DT) + 2)
+    show = run_frames(mk(busk_hold=("strobe_gate",),
+                         strobe_budget_left=0.0), seconds=2.0, t0=221000.0)
+    g.check(all(v != 0 for v in las_switch(show)[n_gap:]),
+            "STROBE-GATE kept gating on an exhausted room budget")
+    show = run_frames(mk(busk_hold=("strobe_gate",), strobe_rate=0.0),
+                      seconds=2.0, t0=222000.0)
+    g.check(all(v != 0 for v in las_switch(show)[n_gap:]),
+            "STROBE-RATE 0 did not neutralise the held STROBE-GATE")
+
+    # (g) deviation #69 closure: the FAN WIPE one-shot (moment) flies over
+    # whatever cue is cast — CH14 dives and returns inside its beat.
+    _lz.DUTY.reset()
+    _lz._MOVER_WATCH.clear()
+    t0g = 223000.0
+    show = run_frames(mk(moment="fan_wipe", moment_t0=t0g), seconds=1.5,
+                      t0=t0g)
+    ys = []
+    for universe, data in show._link.sent:
+        for las in show.lasers:
+            if las.universe == universe and data[las.addr - 1 + SWITCH] > 0:
+                ys.append(data[las.addr - 1 + POS_Y])
+    g.check(ys and (max(ys) - min(ys)) >= 12,
+            "the fan_wipe moment never flew (CH14 span %r) - the r3 pad is "
+            "still the deviation-#69 neutral"
+            % ((max(ys) - min(ys)) if ys else None))
+    _lz.DUTY.reset()
 
 
 def run_suite(frames_per_combo: int) -> tuple:

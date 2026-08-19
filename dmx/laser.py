@@ -72,6 +72,32 @@ MOMENTS on top of the v2 statement grammar, which stays the DEFAULT:
     LASER_SUPPORT_DUTY_MAX of the night. Heroes enter AND exit through the
     1-beat dark gap.
 
+v4.4 (docs/research/RB2-laser; CHOREOGRAPHY section 4 amendment, user
+feedback 2026-08-19 — NORMATIVE, it supersedes the v2 rainbow ban exactly
+this far): the vocabulary round. Five NEW cues — gradient_line (the classic
+rainbow-gradient line: CH2 16/32-seg bands + CH3 forward flow on the parked
+horizontal line), dot_scan (the dots winner promoted: eased glides in
+groove, the mirrored converge-scan at peak), matrix_pop (the beat-reactive
+dots voice: size pops + yflip cuts on the accent schedule), fan_wipe (fast
+fans as a held cue: X wipes and flyovers on bar-4/bar-8 turnarounds),
+mirror_cross (mirrored fan crossings alternating with the 8-seg colour
+chase). Three internals upgraded — beat_step's carrier swaps from the
+unidentified geo 0.50 pose byte to the verified edge fan (the pulse
+machinery the user praised is untouched); breakdown_dots gains the starfield
+drift; drop_burst's burst alternates SEG8 <-> SEG16 by drop_count parity
+(arc-licensed). GEO 0.50 (clone byte 127) is RETIRED as a statement carrier;
+its extent tag stays. Guards shipped WITH the license: <= 2 gradient cues
+per ring, ONE-MOVING-DIMENSION (when the colour flows the geometry is
+parked, and vice versa), flow tiering by section, rainbow-7 still drop-hit
+only. Every new look rides the existing setters and field-verified bytes
+(edge 51 / dots 51 / geo 7); no new safety code, no new fixture writes.
+
+v4.3 deviation #69 closure (BUSKING section 5): the two laser-side busk
+carriers render here — a held STROBE-GATE gates CH1 over whatever the
+active cue drew (billed through the cue's _strobe_grant, the one strobe
+path), and the FAN WIPE one-shot moment fires the flyover over any cue,
+walking the same one-fast-voice + duty gates as every fast gesture.
+
 Config keys from the wave-2 block are read through getattr defaults, so this
 module imports cleanly before that block exists. Every v4 field (drop_arc,
 drop_block, drop_fill, drop_escalation, timeline_conf) is read through
@@ -111,10 +137,17 @@ GROUP_BANDS = {
 
 # CH2 segment-band values (SHOW_ARCHITECTURE 0.1 personality table), written
 # at band CENTRES for the same clone-boundary reason as GROUP_BANDS:
-#   2-segment = 95-109  -> 102 : beat_step's statement colour;
-#   8-segment = 146-161 -> 153 : drop_burst's burst colour.
+#   2-segment  =  95-109 -> 102 : beat_step's statement colour;
+#   8-segment  = 146-161 -> 153 : drop_burst's burst / mirror_cross's chase;
+#   16-segment = 162-209 -> 186 : the RB2 gradient license (narrow bands
+#                                 read as a smooth moving gradient >= 0.5);
+#   32-segment = 210-255 -> 232 : the big-statement gradient (size >= 0.7
+#                                 ONLY — below ~0.4 the segments approach
+#                                 scan resolution and wash toward pastel).
 SEG2_COLOR = 102
 SEG8_COLOR = 153
+SEG16_COLOR = 186
+SEG32_COLOR = 232
 
 _FALLBACK_COLOR = FIXED_COLORS["white"]
 _FALLBACK_FLOW = 0
@@ -753,6 +786,34 @@ def _circle_sel() -> float:
     return _clip01(_tag_f("circle_sel", 0.28))
 
 
+def _seg16() -> int:
+    """CH2 16-seg band byte (RB2 gradient license). Band CENTRE ships;
+    the bench 'segtest' command retunes it if the clone's bands drift.
+    Wrong is ugly (blocks instead of gradient), never unsafe — colour
+    bytes carry no motion."""
+    return _clampi(_tag("seg16_color", SEG16_COLOR), 0, 255)
+
+
+def _seg32() -> int:
+    """CH2 32-seg band byte — the big-statement gradient (size >= 0.7 only,
+    see the SEG32_COLOR note). Bench 'segtest' retunes."""
+    return _clampi(_tag("seg32_color", SEG32_COLOR), 0, 255)
+
+
+def _dot_grid_sel() -> float:
+    """CH5 select for dot_scan's field. Ships on the ONE field-verified
+    dots byte (51 = 0.20); the bench 'dottest'/tags flow may differentiate
+    grid vs scatter once the wheel is mapped."""
+    return _clip01(_tag_f("dot_grid_sel", 0.20))
+
+
+def _dot_scatter_sel() -> float:
+    """CH5 select for matrix_pop's field — same verified byte until the
+    bench tags a distinct scatter pattern (motion differentiates them
+    meanwhile, which RB2 prices as acceptable)."""
+    return _clip01(_tag_f("dot_scatter_sel", 0.20))
+
+
 # ══════════════════════════════════════════════════════════════════════
 # Coordination law (CHOREOGRAPHY 8.5 / RB): support by default, lead in
 # exactly four places, one fast voice, duty + novelty budgets
@@ -1348,7 +1409,12 @@ class AmbientLines(LaserCue):
     def enter(self, ctx):
         super().enter(ctx)
         self._stmt = 0
-        self._dark_until = -1.0
+        # Entering IS a statement change (ring rotations included), so it
+        # lands behind the 1-beat dark gap like every arrival (CHOREOGRAPHY
+        # 4) — and a rotation can never flip a lit statement while a mover
+        # is the fast voice (v4.4: the rings rotate more, so the seam is
+        # now common enough to need the gap structurally).
+        self._dark_until = _now(ctx) + _beat_s(ctx)
         self._stmt_n = 0
         self._draw_until = -1e9
 
@@ -1392,7 +1458,7 @@ class SkyFan(LaserCue):
     def enter(self, ctx):
         super().enter(ctx)
         self._wide = False
-        self._dark_until = -1.0
+        self._dark_until = _now(ctx) + _beat_s(ctx)   # an arrival, as always
         self._stmt_n = 0
         self._draw_until = -1e9
 
@@ -1423,17 +1489,26 @@ class SkyFan(LaserCue):
 
 
 class BeatStep(LaserCue):
-    """v2 peak: a geo pattern whose rotation angle steps once per BAR through
-    8 poses — one full cycle per phrase; size pops +12 % on each beat and
-    decays; colour is the 2-segment band on a slow forward flow. Steady-on,
-    except the LAST bar of each phrase, where CH1 gates on the quarter notes:
-    4 clean hits announcing the turnaround."""
+    """v2 peak, carrier REPLACED by RB2 (registry name kept — the project's
+    stated convention): the canonical pulsing FAN (verified edge byte 51)
+    instead of the unidentified geo 0.50 pose byte the user called "weird".
+    The pose walk steps once per BAR through 4 mirrored (x, angle) marks —
+    instant galvo repositions, mirror opposing L/R; size pops +18 % on each
+    beat and decays (a fan pop reads as SPREAD — stronger carrier, same
+    energy); colour is the 2-segment band on a slow forward flow. Steady-on,
+    except the LAST bar of each phrase, where CH1 gates on the quarter
+    notes: 4 clean hits announcing the turnaround. The pulse machinery the
+    user praised — accent scheduling, halftime divider, last-bar gate, whip/
+    stairs/yflip, the drop-tail size floor — is untouched."""
     name, label = "beat_step", "Beat Step"
-    STEPS = 8                     # 8 poses per phrase = one step per bar
+    # RB2 C2: the 4 mirrored (x, angle) pose marks, one step per bar.
+    POSES = ((0.50, 0.06), (0.38, 0.10), (0.62, 0.10), (0.50, 0.14))
+    STEPS = len(POSES)
     _i = 0
     _pop_t = -1e9
     _seen_bar = None
     _acc_n = 0                    # accents seen (halftime pop divider)
+    _step_due = False             # a bar turned while the movers were fast
     _bs_stairs_on = False         # M9 latch: stairs own the whole fill bar
     _bs_gap_until = -1e9          # the base look's re-arrival gap after them
 
@@ -1443,11 +1518,21 @@ class BeatStep(LaserCue):
         self._pop_t = -1e9
         self._seen_bar = None      # adopted on the first render (the halftime
         self._acc_n = 0            # divider is only knowable with a frame)
+        self._step_due = False
         self._whip_t0 = -1e9
         self._whip_phrase = -1
         self._yf = False
         self._bs_stairs_on = False
-        self._bs_gap_until = -1e9
+        # v4.4: entering is an arrival — the 1-beat dark gap, like every
+        # statement cue. The afterglow ring now ROTATES (RB2), so a ring
+        # step can land this cue while a mover is the fast voice; the gap
+        # makes "a lit statement flip under a fast mover" structurally
+        # impossible at the seam. This also gives the impact -> afterglow
+        # handoff one beat of darkness before the floored tail re-arrives —
+        # uniform with the other two afterglow members, and the arrival
+        # grammar the room already speaks. (drop_burst's own tail rendering
+        # of this look calls _render directly and never sees this gap.)
+        self._bs_gap_until = _now(ctx) + _beat_s(ctx)
 
     def render(self, ctx):
         self._overlay(ctx)
@@ -1520,8 +1605,15 @@ class BeatStep(LaserCue):
         if self._seen_bar is None:
             self._seen_bar = bar
         if bar != self._seen_bar:               # once per BAR, never per beat
-            self._i = (self._i + 1) % self.STEPS
             self._seen_bar = bar
+            self._step_due = True
+        # RB2 carrier: the pose step is now an instant CH13 reposition, so
+        # it is a (tiny) statement change — ONE FAST VOICE says it defers
+        # while the movers are the fast voice, and lands the moment they
+        # hold again. Deferring keeps the walk's order; nothing is skipped.
+        if self._step_due and _movers_held(ctx):
+            self._i = (self._i + 1) % self.STEPS
+            self._step_due = False
         # Each beat: the +12 % size pop. SCHEDULED (SONGBRAIN 1.2) — the pop is
         # an ACCENT, so it is issued LASER_BEAT_LEAD_S ahead of the grid line
         # and lands with the beat instead of a DMX frame behind it. `_steps`
@@ -1542,8 +1634,12 @@ class BeatStep(LaserCue):
         # decays out of the burst the way every other surface does.
         tail = (_clip01(_frame(ctx, "drop_env", 0.0))
                 if str(_frame(ctx, "drop_phase", "none")) == "tail" else 0.0)
-        size = max((0.42 + 0.22 * energy) * (1.0 + 0.12 * pop),
+        # RB2 C2: the accent pop rises +12 % -> +18 % with the carrier swap
+        # (a fan pop reads as the aperture SPREADING on the hit); the decay
+        # (0.30 s) and every clock feeding `pop` are unchanged.
+        size = max((0.42 + 0.22 * energy) * (1.0 + 0.18 * pop),
                    0.45 + 0.55 * tail) * g
+        pose_x, pose_a = self.POSES[self._i]
         # Halftime gates on the half notes instead of the quarters — the
         # pulse the genre counts. Still far under every cap.
         gate_hz = 1.0 / ((2.0 if ht else 1.0) * _beat_s(ctx))
@@ -1551,10 +1647,11 @@ class BeatStep(LaserCue):
             # SEG2_COLOR = 102: CH2 2-segment band centre (95-109), on a slow
             # FORWARD flow — the statement colour the doc names for this cue.
             las.color(SEG2_COLOR, _flow_forward(0.06))
-            las.pattern("geo", 0.50)
+            las.pattern("edge", 0.20)     # RB2: the verified fan carrier —
+            #                               geo 0.50 (byte 127) is RETIRED
             las.size(self._size_fx(_clip01(size)))
-            las.rotate_angle(self._i / self.STEPS)
-            las.pos(0.5, 0.55 + 0.25 * energy)
+            las.rotate_angle(pose_a)      # mirror opposes the pair for free
+            las.pos(pose_x, 0.55 + 0.25 * energy)
             las.wave(0.0)
             las.yflip(1.0 if self._yf else 0.0)   # M11 (0 = the v2 byte)
             if g <= 0.05 or self._ov_dark:
@@ -1861,10 +1958,18 @@ class DropBurst(LaserCue):
             # regardless'); the fixture's own caps still sit underneath.
             hz = self._strobe_grant(ctx, self.STROBE_HZ) if first_bar else 0.0
             cone_burst = self._variant(ctx) == 2      # M5 as burst variant
+            # RB2 C8: the GRADIENT BURST variant — burst colour alternates by
+            # drop_count parity, SEG8 (the v2 byte) <-> SEG16. LICENSED like
+            # the whole variant ring: drop_arc '' always renders SEG8, so the
+            # arc-less drop stays byte-identical. The hit stays WHITE — the
+            # slam is an accent, not a colour.
+            seg = (_seg16() if (self._arc_letter(ctx)
+                                and _iframe(ctx, "drop_count", 1) % 2 == 0)
+                   else SEG8_COLOR)
             for las in _lasers(ctx):
-                # SEG8_COLOR = 153: CH2 8-segment band centre (146-161), on a
-                # fast flow held inside CH3's FORWARD band.
-                las.color(SEG8_COLOR, _flow_forward(0.90))
+                # SEG8/SEG16: CH2 segment band centres, on a fast flow held
+                # inside CH3's FORWARD band.
+                las.color(seg, _flow_forward(0.90))
                 if cone_burst:
                     # Twin volumetric cones over the booth — the second-drop
                     # variant (and arc D's voice). Grinding slow spin, never
@@ -2008,10 +2113,12 @@ class DropBurst(LaserCue):
 
 class BreakdownDots(LaserCue):
     """v2 breakdown: distant stars. The dot group, tiny (0.15-0.25), palette
-    colour on a barely-moving flow, a STATIC angle, y parked at 0.5. Every 4
-    bars the field takes a 2 s glide to a new mirrored x offset — the only
-    motion there is, and slow enough to be felt rather than seen. Emptiness
-    is the tension; these must never compete with it."""
+    colour on a barely-moving flow, a STATIC angle. Every 4 bars the field
+    takes a 2 s glide to a new mirrored x offset — plus, since RB2 (C7), a
+    STARFIELD DRIFT: y triangles 0.46 -> 0.54 over 8 bars and the size
+    alternates 0.15 <-> 0.22 per offset-glide, so the field breathes across
+    visits without ever being caught moving. Emptiness is the tension;
+    these must never compete with it (dot_scan is the loud sibling)."""
     name, label = "breakdown_dots", "Breakdown Dots"
     X_OFFSETS = (0.35, 0.58, 0.44, 0.65)   # mirrored by pos(), so L/R agree
     GLIDE_S = 2.0
@@ -2040,12 +2147,20 @@ class BreakdownDots(LaserCue):
             self._glide_t0 = now
         energy = _clip01(_frame(ctx, "energy", 0.2))
         color, flow = palette_laser(ctx)
+        # RB2 C7: the size base alternates per offset-glide (0.15 <-> 0.22,
+        # energy adds <= 0.03 so the v2 0.15-0.25 "tiny" band still holds),
+        # and y drifts a shallow 8-bar triangle around the old 0.50 park.
+        base = 0.22 if self._xi % 2 else 0.15
+        beat = _beat_s(ctx)
+        period = 32.0 * beat                    # 8 bars out and back
+        ph = (now % period) / period
+        tri = 2.0 * ph if ph < 0.5 else 2.0 * (1.0 - ph)
         for las in _lasers(ctx):
             las.color(color, min(flow, 16))     # barely-moving crawl at most
             las.pattern("dots", 0.20)
-            las.size(self._size_fx(0.15 + 0.10 * energy))  # 0.15-0.25: tiny
-            las.rotate_angle(0.0)               # static angle — no drift
-            las.pos(self._x_at(now), 0.50)
+            las.size(self._size_fx(base + 0.03 * energy))
+            las.rotate_angle(0.0)               # static angle — no spin
+            las.pos(self._x_at(now), 0.46 + 0.08 * tri)
             las.wave(0.0)
             las.on(not self._ov_dark)
 
@@ -2236,6 +2351,495 @@ class DuelingPillars(LaserCue):
                 las.on(now >= self._dark_until and not self._ov_dark)
 
 
+# ══════════════════════════════════════════════════════════════════════
+# RB2 vocabulary round — the five new cues (CHOREOGRAPHY 4 as amended).
+# Every one rides the existing setters and the field-verified bytes
+# (edge 51 / dots 51 / geo 7); the gradient license and its guards
+# (one-moving-dimension, flow tiering) are authored INTO the recipes.
+# ══════════════════════════════════════════════════════════════════════
+class GradientLine(LaserCue):
+    """RB2 C1 — the user's classic: ONE parked horizontal line wearing a
+    MOVING rainbow gradient (CH2 segmented bands + CH3 forward flow — the
+    colour pattern travels along the pattern; zero new motion). COLOUR IS
+    THE SHOW and the geometry stays parked (one-moving-dimension).
+    Statements alternate per 2 phrases behind the 1-beat dark gap:
+    A = 16-seg at size 0.55, B = 32-seg at size 0.80 (the 32-seg byte only
+    ever at size >= 0.7 — below ~0.4 it washes toward pastel, RB2 risk);
+    write-on every 2nd change. Peak tier: the flow becomes a chase (0.30)
+    and the accent adds a subtle +8 % pop. Deep tier: 16-seg at 0.42 on a
+    liquid 0.06 crawl. This is liquid sky wearing the rainbow."""
+    name, label = "gradient_line", "Gradient Line"
+    _big = False                  # statement B (32-seg / 0.80)
+    _dark_until = -1.0
+    _pop_t = -1e9
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._big = False
+        self._dark_until = _now(ctx) + _beat_s(ctx)   # an arrival, as always
+        self._pop_t = -1e9
+        self._stmt_n = 0
+        self._draw_until = -1e9
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        if self._phrase_edge(ctx) and self._seen_phrase % 2 == 0:
+            # Statement change: 1-beat dark, the alternate seg band arrives
+            # (write-on every 2nd change, like every v2 statement cue).
+            self._big = not self._big
+            self._dark_until = now + _beat_s(ctx)
+            self._writeon_arm(ctx, self._dark_until)
+        energy = _clip01(_frame(ctx, "energy", 0.35))
+        look = str(_frame(ctx, "look", "") or "")
+        peak = look == "peak"
+        if peak and self.accent_due(now, getattr(ctx, "show", None),
+                                    LASER_BEAT_LEAD_S):
+            self._pop_t = now
+        pop = _clip01(1.0 - (now - self._pop_t) / 0.30) if peak else 0.0
+        # Flow tiering (RB2 cadence rules): 0.06-0.14 liquid in groove/deep,
+        # 0.25-0.30 chase at peak; the burst tier (0.90) belongs to
+        # drop_burst alone.
+        if look == "deep":
+            col, flow, size = _seg16(), _flow_forward(0.06), 0.42
+        elif self._big:
+            col = _seg32()
+            flow = _flow_forward(0.30 if peak else 0.14)
+            size = 0.80
+        else:
+            col = _seg16()
+            flow = _flow_forward(0.30 if peak else 0.10)
+            size = 0.55
+        for las in _lasers(ctx):
+            las.color(col, flow)
+            las.pattern("geo", 0.03)            # the line (verified byte 7)
+            las.size(self._size_fx(_clip01(size * (1.0 + 0.08 * pop))))
+            las.rotate_angle(0.0)               # PARKED — the gradient is
+            las.pos(0.5, 0.62)                  # the only moving dimension
+            las.wave(0.08 + 0.05 * energy)      # liquid
+            las.draw(self._draw_byte(ctx, now))
+            las.on(now >= self._dark_until and not self._ov_dark)
+
+
+class DotScan(LaserCue):
+    """RB2 C3 — the winner look promoted out of breakdowns. The verified
+    dot field in the palette colour, y 0.60. TWO TIERS: groove = eased
+    2-bar X glides 0.30 <-> 0.70 (felt, slow-voice legal — the
+    breakdown_dots family run brighter); peak = the SCAN — 8 instant X
+    steps per bar on the stairs cadence, mirrored so the two fields
+    converge-scan and cross. The stepped tier latches per bar and only
+    while the movers hold (ONE FAST VOICE) inside the duty budget; it
+    yields mid-bar by going DARK, never by flipping the statement while
+    lit, and everything else degrades to the eased glide. Per 2 phrases:
+    1-beat dark, size alternates 0.40 <-> 0.52."""
+    name, label = "dot_scan", "Dot Scan"
+    GLIDES = (0.30, 0.70)
+    _dark_until = -1.0
+    _big = False
+    _gl_from = 0.30
+    _gl_x = 0.30
+    _gl_i = 0
+    _gl_t0 = -1e9
+    _gl_seen = None               # 2-bar glide groups
+    _sc_bar = None                # stepped-tier per-bar latch
+    _sc_on = False
+    _sc_was = False               # for the exit re-arrival gap
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._dark_until = _now(ctx) + _beat_s(ctx)   # an arrival, as always
+        self._big = False
+        self._gl_from = self._gl_x = self.GLIDES[0]
+        self._gl_i = 0
+        self._gl_t0 = -1e9
+        self._gl_seen = None
+        self._sc_bar = None
+        self._sc_on = False
+        self._sc_was = False
+        self._stair_k = 0
+        self._stair_t = -1e9
+        self._stair_half = True
+
+    def _x_glide(self, ctx, now: float) -> float:
+        grp = _bar_index(ctx) // 2              # a new target every 2 bars
+        if self._gl_seen is None:
+            self._gl_seen = grp
+        elif grp != self._gl_seen:
+            self._gl_seen = grp
+            self._gl_from = self._gl_x         # glide FROM wherever we are
+            self._gl_i = (self._gl_i + 1) % len(self.GLIDES)
+            self._gl_t0 = now
+        t = _clip01((now - self._gl_t0) / (8.0 * _beat_s(ctx)))
+        t = t * t * (3.0 - 2.0 * t)             # eased — felt, not seen
+        self._gl_x = (self._gl_from
+                      + (self.GLIDES[self._gl_i] - self._gl_from) * t)
+        return self._gl_x
+
+    def _x_step(self, ctx, now: float) -> float:
+        """The stairs math (M9 cadence) on the dot field: 8 instant X marks
+        per bar, half-beat cadence, converging 0.30 -> 0.70 (the mirror
+        makes the two fields cross)."""
+        if self.accent_due(now, getattr(ctx, "show", None),
+                           LASER_BEAT_LEAD_S):
+            self._stair_k += 1
+            self._stair_t = now
+            self._stair_half = False
+        elif not self._stair_half and now - self._stair_t >= 0.5 * _beat_s(ctx):
+            self._stair_k += 1
+            self._stair_half = True
+        return 0.30 + 0.40 * ((self._stair_k % 8) / 7.0)
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        if self._phrase_edge(ctx) and self._seen_phrase % 2 == 0:
+            self._big = not self._big
+            self._dark_until = now + _beat_s(ctx)
+        peak = str(_frame(ctx, "look", "") or "") == "peak"
+        if peak:
+            bar = _bar_index(ctx)
+            if bar != self._sc_bar:             # the tier latches per bar
+                self._sc_bar = bar
+                self._sc_on = _movers_held(ctx) and DUTY.allow_gesture(now)
+        else:
+            self._sc_on = False
+        if self._sc_was and not self._sc_on:
+            # leaving the stepped tier: the glide re-arrives through a gap
+            self._dark_until = max(self._dark_until, now + _beat_s(ctx))
+        self._sc_was = self._sc_on
+        if self._sc_on and not _movers_held(ctx):
+            # ONE FAST VOICE mid-bar: yield by going dark, never by
+            # flipping the statement while lit (the stairs' own doctrine).
+            DUTY.mark_gesture()
+            for las in _lasers(ctx):
+                las.on(False)
+            return
+        if self._sc_on:
+            DUTY.mark_gesture()
+            x = self._x_step(ctx, now)
+        else:
+            x = self._x_glide(ctx, now)
+        energy = _clip01(_frame(ctx, "energy", 0.4))
+        color, flow = palette_laser(ctx)
+        size = (0.52 if self._big else 0.40) + 0.15 * energy
+        for las in _lasers(ctx):
+            las.color(color, min(flow, 16))
+            las.pattern("dots", _dot_grid_sel())
+            las.size(self._size_fx(_clip01(size)))
+            las.rotate_angle(0.0)
+            las.pos(x, 0.60)
+            las.wave(0.0)
+            las.on(now >= self._dark_until and not self._ov_dark)
+
+
+class MatrixPop(LaserCue):
+    """RB2 C4 — the beat-reactive dots voice: the dots answer to "the audio
+    reactivity is good". Same accent scheduling as beat_step (halftime
+    divider, last-bar quarter gate inherited), different family: size base
+    0.32 POPS to 0.55 on the accent (0.25 s decay) AND the field yflips per
+    accent — the free zero-motion editorial cut, so the matrix "jumps"
+    left-right on the beat while popping. X steps per bar through mirrored
+    marks; NO strobe budget spent (the last-bar gate is beat_step's own
+    licensed CH1 accent, unbilled there and unbilled here)."""
+    name, label = "matrix_pop", "Matrix Pop"
+    MARKS = (0.40, 0.60, 0.50, 0.35)
+    _i = 0
+    _pop_t = -1e9
+    _seen_bar = None
+    _acc_n = 0
+    _step_due = False
+    _dark_until = -1.0
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._i = 0
+        self._pop_t = -1e9
+        self._seen_bar = None
+        self._acc_n = 0
+        self._step_due = False
+        self._yf = False
+        self._dark_until = _now(ctx) + _beat_s(ctx)   # an arrival, as always
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        ht = bool(_ctx_knobs(ctx).get("halftime", False))
+        bar = _bar_index(ctx) // 2 if ht else _bar_index(ctx)
+        if self._seen_bar is None:
+            self._seen_bar = bar
+        elif bar != self._seen_bar:
+            self._seen_bar = bar
+            self._step_due = True
+        if self._step_due and _movers_held(ctx):
+            # the mark step is an instant reposition — it defers while the
+            # movers are the fast voice, exactly like beat_step's poses
+            self._i = (self._i + 1) % len(self.MARKS)
+            self._step_due = False
+        if self.accent_due(now, getattr(ctx, "show", None),
+                           LASER_BEAT_LEAD_S):
+            self._acc_n += 1
+            if not ht or self._acc_n % 2 == 0:
+                self._pop_t = now
+                self._yflip_flip()              # M11: the editorial cut
+        pop = _clip01(1.0 - (now - self._pop_t) / 0.25)
+        pp = _clip01(_frame(ctx, "phrase_pos", 0.0))
+        gate_hz = 1.0 / ((2.0 if ht else 1.0) * _beat_s(ctx))
+        color, _flow = palette_laser(ctx)
+        for las in _lasers(ctx):
+            las.color(color, 0)                 # palette FIXED — the pop is
+            las.pattern("dots", _dot_scatter_sel())  # the moving dimension
+            las.size(self._size_fx(0.32 + 0.23 * pop))
+            las.rotate_angle(0.0)
+            las.pos(self.MARKS[self._i], 0.58)
+            las.wave(0.0)
+            las.yflip(1.0 if self._yf else 0.0)
+            if self._ov_dark or now < self._dark_until:
+                las.on(False)
+            elif pp > 0.875:
+                # last bar of the phrase: the inherited quarter-note gate
+                las.strobe(gate_hz, now)
+            else:
+                las.on(True)
+
+
+class FanWipe(LaserCue):
+    """RB2 C5 — "fast moving fans" as a held cue: a quiet parked fan
+    between gestures, and on the bar-4/bar-8 turnarounds ONE 1-beat
+    gesture, alternating: (a) the X WIPE — the M2 whip's eased sweep
+    0.2 <-> 0.8, direction alternating, the mirror making the two fans
+    wipe toward and THROUGH each other, exiting through the whip's 1-beat
+    dark gap; (b) the FLYOVER — an eased 1-beat y round-trip
+    0.90 -> 0.58 -> 0.90 (the fan dives over the room and returns — pure
+    CH14 inside the calibrated band, galvo-instant, a gesture the movers
+    physically cannot make). Both walk the _whip_start gate (movers held +
+    the duty ledger) and cut to the dark beat if a mover snaps mid-sweep;
+    the bar-4/bar-8 schedule IS the <= 2 gestures/phrase cap."""
+    name, label = "fan_wipe", "Fan Wipe"
+    _fw_kind = 0                  # 0 = X wipe, 1 = flyover (alternating)
+    _fw_dir = False
+    _fw_bar = None
+    _dark_until = -1.0
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._fw_kind = 0
+        self._fw_dir = False
+        self._fw_bar = None
+        self._dark_until = _now(ctx) + _beat_s(ctx)   # an arrival, as always
+        self._whip_t0 = -1e9
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        if self._fw_render(ctx, now):           # a gesture in flight owns
+            return                              # the frame
+        bar = _bar_index(ctx)
+        if self._fw_bar is None:
+            self._fw_bar = bar
+        elif bar != self._fw_bar:
+            self._fw_bar = bar
+            # the bar-4 / bar-8 turnarounds of the 8-bar phrase; launch
+            # through the whip gate (ONE FAST VOICE + duty), alternating
+            # the gesture and the wipe direction.
+            if bar % 4 == 0 and self._whip_start(ctx):
+                self._fw_kind ^= 1
+                self._fw_dir = not self._fw_dir
+                if self._fw_render(ctx, now):
+                    return
+        color, _flow = palette_laser(ctx)
+        for las in _lasers(ctx):                # the held fan — quiet when
+            las.color(color, 0)                 # pinned, palette fixed
+            las.pattern("edge", 0.20)
+            las.size(self._size_fx(0.48))
+            las.rotate_angle(0.06)
+            las.pos(0.5, 0.68)
+            las.wave(0.0)
+            las.on(now >= self._dark_until and not self._ov_dark)
+
+    def _fw_render(self, ctx, now: float) -> bool:
+        """Render the in-flight gesture; True when it owned the frame.
+        The wipe is 1 beat of sweep + 1 beat of dark (the whip grammar);
+        the flyover is a 1-beat round trip that hands straight back to the
+        held fan. A mover turning fast mid-gesture cuts BOTH to the dark
+        beat (ONE FAST VOICE) — never a statement flip while lit."""
+        beat = _beat_s(ctx)
+        age = now - self._whip_t0
+        fly = self._fw_kind == 1
+        span = beat if fly else 2.0 * beat
+        if not 0.0 <= age < span:
+            return False
+        if age < beat and not _movers_held(ctx):
+            self._whip_t0 = now - beat          # cut to the dark exit beat
+            self._dark_until = max(self._dark_until, now + beat)
+            DUTY.mark_gesture()
+            for las in _lasers(ctx):
+                las.on(False)
+            return True
+        DUTY.mark_gesture()
+        if age >= beat:                         # the wipe's exit gap
+            for las in _lasers(ctx):
+                las.on(False)
+            return True
+        t = age / beat
+        e = t * t * (3.0 - 2.0 * t)             # eased, felt not switched
+        color, _flow = palette_laser(ctx)
+        if fly:
+            yt = 2.0 * t if t < 0.5 else 2.0 * (1.0 - t)  # out and back
+            ye = yt * yt * (3.0 - 2.0 * yt)
+            x, y = 0.5, 0.90 - 0.32 * ye        # 0.90 -> 0.58 -> 0.90
+        else:
+            lo, hi = (0.2, 0.8) if self._fw_dir else (0.8, 0.2)
+            x, y = lo + (hi - lo) * e, 0.68
+        for las in _lasers(ctx):
+            las.color(color, 0)
+            las.pattern("edge", 0.20)
+            las.size(self._size_fx(0.48))
+            las.rotate_angle(0.06)
+            las.pos(x, y)
+            las.wave(0.0)
+            las.on(not self._ov_dark)
+        return True
+
+
+class MirrorCross(LaserCue):
+    """RB2 C6 — mirrored fan crossings + the colour chase, alternating
+    PHRASE statements behind the dark gap, one moving dimension at a time
+    EVER: PHRASE A (geometry moves) — palette fixed colour, x stepping per
+    half-bar through a triangle 0.35 -> 0.65 -> 0.35 over 4 bars (8
+    instant marks; the mirror makes the fans step INTO each other and
+    cross at center); PHRASE B (colour moves) — x parked at the crossed
+    pose, the 8-seg band on a 0.25 forward flow: the colour chase running
+    along the crossed blades (the ONE chase-tier license outside the drop
+    machinery). No spin, no strobe."""
+    name, label = "mirror_cross", "Mirror Cross"
+    # the 4-bar triangle, one mark per half-bar (8 marks)
+    MARKS = (0.35, 0.425, 0.50, 0.575, 0.65, 0.575, 0.50, 0.425)
+    _color_phase = False
+    _dark_until = -1.0
+    _i = 0
+    _hb_seen = None
+    _step_due = False
+
+    def enter(self, ctx):
+        super().enter(ctx)
+        self._color_phase = False
+        self._dark_until = _now(ctx) + _beat_s(ctx)
+        self._i = 0
+        self._hb_seen = None
+        self._step_due = False
+
+    @staticmethod
+    def _half_bar(ctx) -> int:
+        """Half-bar counter on the same authority as _bar_index."""
+        if bool(_frame(ctx, "beat_reliable", False)):
+            return int(_frame(ctx, "beat_count", 0)) // 2
+        return int(_frame(ctx, "pulse_count", 0)) // 2
+
+    def render(self, ctx):
+        now = _now(ctx)
+        self._overlay(ctx)
+        if self._phrase_edge(ctx):
+            # the statement alternates per phrase, behind the dark gap
+            self._color_phase = not self._color_phase
+            self._dark_until = now + _beat_s(ctx)
+        color, _flow = palette_laser(ctx)
+        if self._color_phase:
+            x = 0.50                            # parked at the crossed pose;
+            col, flow = SEG8_COLOR, _flow_forward(0.25)   # the COLOUR moves
+        else:
+            hb = self._half_bar(ctx)
+            if self._hb_seen is None:
+                self._hb_seen = hb
+            elif hb != self._hb_seen:
+                self._hb_seen = hb
+                self._step_due = True
+            if self._step_due and _movers_held(ctx):
+                # instant galvo marks defer while the movers are the fast
+                # voice — the same one-fast-voice posture as every step
+                self._i = (self._i + 1) % len(self.MARKS)
+                self._step_due = False
+            x = self.MARKS[self._i]             # the GEOMETRY moves;
+            col, flow = color, 0                # colour parked
+        for las in _lasers(ctx):
+            las.color(col, flow)
+            las.pattern("edge", 0.20)
+            las.size(self._size_fx(0.55))
+            las.rotate_angle(0.10)              # parked; mirror opposes
+            las.pos(x, 0.62)
+            las.wave(0.0)
+            las.on(now >= self._dark_until and not self._ov_dark)
+
+
+# ══════════════════════════════════════════════════════════════════════
+# v4.3 busk carriers, laser side (BUSKING §5 / SHOW_ARCHITECTURE 11.5
+# deviation #69 closure; RB2 busking hooks)
+# ══════════════════════════════════════════════════════════════════════
+# The FLYOVER one-shot (the r3 FAN WIPE pad / the fan_wipe MOMENT): module-
+# level state on purpose — the gesture belongs to the ROOM, whatever cue is
+# active when the operator taps it, and a moment_t0 is one moment however
+# many cue instances render around it.
+_FLY = {"t0": -1e9, "seen": -1.0, "dark": False}
+
+
+def _busk_flyover(cue, ctx) -> bool:
+    """The fan_wipe MOMENT: one immediate 1-beat flyover over whatever cue
+    is active — the crowd-pleaser button. Launches through the same gates
+    as every fast gesture (movers held + the duty ledger); a refusal is a
+    missing gesture, never a wrong one (deviation #69 doctrine). Returns
+    True when the flyover owned this frame."""
+    now = _now(ctx)
+    beat = _beat_s(ctx)
+    if str(_frame(ctx, "moment", "") or "") == "fan_wipe":
+        t0 = float(_frame(ctx, "moment_t0", 0.0) or 0.0)
+        if t0 > 0.0 and t0 != _FLY["seen"]:
+            _FLY["seen"] = t0
+            if _movers_held(ctx) and DUTY.allow_gesture(now):
+                _FLY["t0"] = now
+                _FLY["dark"] = False
+    age = now - _FLY["t0"]
+    if not 0.0 <= age < beat:
+        return False
+    if not _FLY["dark"] and not _movers_held(ctx):
+        _FLY["dark"] = True                     # ONE FAST VOICE: cut dark
+    DUTY.mark_gesture()
+    if _FLY["dark"]:
+        for las in _lasers(ctx):
+            las.on(False)
+        return True
+    t = age / beat
+    yt = 2.0 * t if t < 0.5 else 2.0 * (1.0 - t)
+    ye = yt * yt * (3.0 - 2.0 * yt)
+    color, _flow = palette_laser(ctx)
+    for las in _lasers(ctx):
+        las.color(color, 0)
+        las.pattern("edge", 0.20)
+        las.size(0.48)
+        las.rotate_angle(0.06)
+        las.pos(0.5, 0.90 - 0.32 * ye)          # the dive, and back
+        las.wave(0.0)
+        las.on(True)
+    return True
+
+
+def _busk_gate(cue, ctx) -> None:
+    """The held STROBE-GATE (r7): gate CH1 over whatever the cue just drew.
+    Billed through the ACTIVE cue's _strobe_grant — the one strobe path —
+    so the operator's STROBE-RATE, the profile caps and the room budget
+    all bind exactly as they do for the show's own strobes; the fixture's
+    structural caps (LASER_STROBE_MAX_HZ, 10 Hz) still sit underneath.
+    A spent budget renders the cue's steady emission, never a free gate."""
+    held = _frame(ctx, "busk_hold", ()) or ()
+    if "strobe_gate" not in held:
+        return
+    hz = cue._strobe_grant(ctx, 9.0)
+    if hz <= 0.0:
+        return
+    now = _now(ctx)
+    for las in _lasers(ctx):
+        if las.ch[las.SWITCH] > 0:
+            las.strobe(hz, now)
+
+
 def render_cue(cue, ctx) -> bool:
     """Run a cue under invariant 1's exception rule: if it raises, this frame is
     DARK rather than whatever half-written state it left behind. DMXShow should
@@ -2253,7 +2857,10 @@ def render_cue(cue, ctx) -> bool:
     except Exception:  # noqa: BLE001
         pass
     try:
-        cue.render(ctx)
+        # v4.3 deviation #69: the fan_wipe MOMENT (busk one-shot) owns its
+        # beat over whatever cue is cast; neutral frames never reach it.
+        if not _busk_flyover(cue, ctx):
+            cue.render(ctx)
     except Exception as e:  # noqa: BLE001
         log.exception("laser cue render error: %s", e)
         for las in _lasers(ctx):
@@ -2263,6 +2870,12 @@ def render_cue(cue, ctx) -> bool:
                 pass
         ok = False
     try:
+        # v4.3 deviation #69: the held STROBE-GATE gates whatever emission
+        # survived above (billed via the cue's _strobe_grant — never free).
+        _busk_gate(cue, ctx)
+    except Exception:  # noqa: BLE001 — a busk overlay must never tear a frame
+        pass
+    try:
         lit = any(las.ch[las.SWITCH] > 0 for las in _lasers(ctx))
         DUTY.commit(_now(ctx), _dt(ctx), lit)
     except Exception:  # noqa: BLE001 — metering must never darken a frame
@@ -2270,13 +2883,17 @@ def render_cue(cue, ctx) -> bool:
     return ok
 
 
-# Registry — order defines the dashboard / cue-list ordering.
+# Registry — order defines the dashboard / cue-list ordering. RB2: the
+# 15-name registry (5 new cues; every v2/v4 name kept STABLE so dashboard
+# chips and busking pads survive; geo 0.50 retired as a carrier, not a name).
 LASER_CUES: dict = {
     c.name: c for c in (
-        Off, AmbientLines, SkyFan, ConvergeDiverge, BeatStep,
+        Off, AmbientLines, SkyFan, ConvergeDiverge, GradientLine, DotScan,
+        BeatStep, MatrixPop, FanWipe, MirrorCross,
         ScissorPhrase, BuildSpin, DropBurst, BreakdownDots, DuelingPillars,
     )
 }
 CUE_ORDER = ["off", "ambient_lines", "sky_fan", "converge_diverge",
-             "beat_step", "scissor", "build_spin", "drop_burst",
-             "breakdown_dots", "pillars"]
+             "gradient_line", "dot_scan", "beat_step", "matrix_pop",
+             "fan_wipe", "mirror_cross", "scissor", "build_spin",
+             "drop_burst", "breakdown_dots", "pillars"]

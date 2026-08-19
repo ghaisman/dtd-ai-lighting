@@ -1194,9 +1194,12 @@ def group_14_scissor_hero(g: Group) -> None:
     g.check(all(f.look == "peak" for _n, f in hero),
             "hero fired outside the peak look")
     # released after the phrase: ring cue back, moment gone, room_dim 1.0
+    # (the ring is v4.4's 5-member peak cast — RB2 rec 2)
     t_end = hero[-1][0]
+    peak_ring = ("beat_step", "fan_wipe", "dot_scan", "mirror_cross",
+                 "gradient_line")
     after = [f for now, f in rows if now > t_end + 0.2]
-    g.check(bool(after) and all(f.laser_cue in ("beat_step", "sky_fan")
+    g.check(bool(after) and all(f.laser_cue in peak_ring
                                 and f.moment != "scissor_hero"
                                 and f.room_dim == 1.0 for f in after),
             "the hero did not release cleanly (cue/moment/room_dim)")

@@ -2678,7 +2678,12 @@
     off:            "lasers dark (CH1 = 0)",
     ambient_lines:  "one slow line, gentle wave — the liquid sky",
     sky_fan:        "beam fan held high, L/R counter-rotating",
-    beat_step:      "pattern angle steps on every beat, size breathes with energy",
+    gradient_line:  "rainbow gradient flowing along a parked line (RB2)",
+    dot_scan:       "dot field glides in groove, converge-scans at peak",
+    beat_step:      "pulsing fan steps mirrored poses per bar, pops on the beat",
+    matrix_pop:     "dot matrix pops + mirror-cuts on the beat",
+    fan_wipe:       "held fan; fast wipes and flyovers on the turnarounds",
+    mirror_cross:   "mirrored fans cross / 8-seg colour chase, alternating",
     build_spin:     "rotation and size ramp with the build",
     drop_burst:     "rainbow slam into a gate-strobe, then settles",
     breakdown_dots: "small near-static dots, slow colour flow",
@@ -3772,11 +3777,13 @@
     fill8([bigdropSpec(), momSpec("gasp"), momentSpec("room_wave"),
            momentSpec("sheet_drop"), crowdDip, momentSpec("scissor_arm"),
            momentSpec("unison_hit"), jamClearSpec()]),
-    // r3 LASERS + palettes
+    // r3 LASERS + palettes (v4.4 RB2: the latches carry the new
+    // vocabulary — GRAD LINE = gradient_line, DOTS = dot_scan; mirror of
+    // apc.mapping._LASER_LATCHES)
     fill8([Object.assign(momentSpec("beam_whip"), { label: "WHIP" }),
-           Object.assign(laserSpec("ambient_lines"), { label: "GRAD LINE" }),
+           Object.assign(laserSpec("gradient_line"), { label: "GRAD LINE" }),
            Object.assign(momentSpec("fan_wipe"), { label: "FAN WIPE" }),
-           Object.assign(laserSpec("breakdown_dots"), { label: "DOTS" }),
+           Object.assign(laserSpec("dot_scan"), { label: "DOTS" }),
            momSpec("lasers_dark"),
            autoSpec("laser", "laser", "laser_override")]
           .concat(palPair(2))),

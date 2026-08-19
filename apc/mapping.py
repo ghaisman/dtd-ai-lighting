@@ -343,8 +343,12 @@ _STRIP_LATCHES = ("depth_wave", "beat_bloom")
 # r7 STROBE OPTIONS (all budget-metered; HOLD except chase A's block latch).
 _STROBE_HOLDS = ("strobe_front", "strobe", "led_strobe", "strobe_gate",
                  "strobe_bar")
-# r3 LASERS.
-_LASER_LATCHES = {"gradient": "ambient_lines", "dots": "breakdown_dots"}
+# r3 LASERS. v4.4 (RB2 busking hooks, user order — the map grew this week):
+# the latching pads now carry the NEW vocabulary — GRAD LINE pins the real
+# rainbow-gradient line (gradient_line, not its palette sibling
+# ambient_lines) and DOTS pins the scanning field (dot_scan, not the
+# breakdown starfield). Same row grammar, same routes (set_laser_override).
+_LASER_LATCHES = {"gradient": "gradient_line", "dots": "dot_scan"}
 
 # The COLOR SCHEMES block (cols 7-8, r3-r8): 11 palettes + AUTO, read
 # top-down the way §5 lists it (r8 col7 first, AUTO bottom-right at r3 col8).

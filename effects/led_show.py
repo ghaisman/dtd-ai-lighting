@@ -140,6 +140,9 @@ class LedShow(Effect):
         # ── Ceremony consumption + ambient floor ───────────────────────
         out = self._apply_ceremony(out, ctx, frame, state, now)
 
+        # ── v4.3 deviation #69 closure (RB2): the r8 WHITE POP one-shot ──
+        out = self._white_pop(out, frame, now)
+
         # ── Depth plumbing: within-row reversal, then the ONE send ─────
         self._out = out
         self._last_max = float(out.max()) if out.size else 0.0
@@ -214,6 +217,36 @@ class LedShow(Effect):
         if loud is None:
             loud = g(frame, "energy", 0.0)
         return self._ambient_floor(out, ctx, float(loud), dim)
+
+    def _white_pop(self, out, frame, now: float):
+        """The WHITE POP busk moment (BUSKING §5 r8; deviation #69 closure —
+        RB2 names the voice): ONE clean white ceiling pop. Full white for a
+        blink (the ceremony blink width, so the two whites read as one
+        vocabulary), then easing out inside its beat. White stays licensed
+        only at the drop hit, the final-bar blinks and THIS sanctioned
+        moment; the blend is convex toward the hull's white vertex, so the
+        realism group's hull gate still holds. Neutral (no moment, no
+        Director) is byte-identical by construction."""
+        if frame is None:
+            return out
+        if str(getattr(frame, "moment", "") or "") != "white_pop":
+            return out
+        t0 = float(getattr(frame, "moment_t0", 0.0) or 0.0)
+        if t0 <= 0.0:
+            return out
+        bpm = float(getattr(frame, "bpm", 0.0) or 0.0)
+        beat = (60.0 / bpm
+                if bool(getattr(frame, "beat_reliable", False)) and bpm > 0.0
+                else 0.5)
+        age = now - t0
+        if not 0.0 <= age < beat:
+            return out
+        if age < _BLINK_S:
+            w = 1.0
+        else:
+            w = 1.0 - _clip01((age - _BLINK_S) / max(1e-3, beat - _BLINK_S))
+            w *= w                   # eased OUT — a pop, not a swell
+        return _mix(out, _WHITE, w)
 
     def _ambient_floor(self, out, ctx, loud: float, dim: float = 1.0):
         """No all-black ceiling while the room is loud (outside the gasp):

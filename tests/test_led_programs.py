@@ -851,6 +851,41 @@ def main() -> int:
                         % (arc, block, e))
     ok &= g.report()
 
+    # ── group 14: WHITE POP (BUSKING §5 r8; deviation #69 closure, RB2) ──
+    # One clean white ceiling pop: full white for the ceremony-blink width,
+    # eased out INSIDE its beat; a neutral moment field is byte-identical.
+    g = Group(14, "white_pop moment: one clean white pop (deviation #69)")
+    m_t0 = T0 + 1.0
+    beat = 60.0 / BPM
+    wled, _h, ts = run_show(
+        int(2.5 * 72), 72,
+        lambda now: make_frame(now, led_program="breathe",
+                               moment="white_pop", moment_t0=m_t0))
+    blink = [int(f.min()) for f, t in zip(wled.frames, ts)
+             if 0.02 <= t - m_t0 <= 0.10]
+    g.check(blink and min(blink) == 255,
+            "the pop's blink is not FULL white (min channel %r)"
+            % (min(blink) if blink else None))
+    after = [int(f.min()) for f, t in zip(wled.frames, ts)
+             if t - m_t0 > beat + 0.05]
+    g.check(after and max(after) < 100,
+            "the pop never expired inside its beat (min-channel %r after)"
+            % (max(after) if after else None))
+    mid = [int(f.min()) for f, t in zip(wled.frames, ts)
+           if 0.15 <= t - m_t0 <= 0.5 * beat]
+    g.check(mid and max(mid) < 255,
+            "the pop holds full white past the blink - it must EASE out, "
+            "not latch")
+    w2, _h2, _t2 = run_show(
+        60, 72, lambda now: make_frame(now, led_program="breathe"))
+    w3, _h3, _t3 = run_show(
+        60, 72, lambda now: make_frame(now, led_program="breathe",
+                                       moment="", moment_t0=0.0))
+    g.check(len(w2.frames) == len(w3.frames)
+            and all((a == b).all() for a, b in zip(w2.frames, w3.frames)),
+            "a neutral moment field changed the ceiling bytes (identity)")
+    ok &= g.report()
+
     print("\n%s — test_led_programs" % ("ALL GREEN" if ok else "FAILURES"))
     return 0 if ok else 1
 

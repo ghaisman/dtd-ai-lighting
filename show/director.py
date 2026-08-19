@@ -534,10 +534,15 @@ LOOKS: dict[str, Look] = {
         # v4.2 (CHOREOGRAPHY 9.2): scatter_chase joins the groove ring in
         # its slow tier — the user's favourite effect must not be a
         # drops-only look.
+        # v4.4 RING REBALANCE (RB2 rec 2, user feedback — the "always
+        # defaults to beat_step" fix, laser side): the two winner looks
+        # (dot_scan, gradient_line) reach groove without displacing the v2
+        # idle grammar.
         Look("groove", "Groove",
              ("line_wave", "crossover", "phrase_fan",
               "lazy_ballyhoo", "pod_work", "beam_ladder", "scatter_chase"),
-             ("ambient_lines", "sky_fan", "converge_diverge"),
+             ("ambient_lines", "sky_fan", "converge_diverge",
+              "dot_scan", "gradient_line"),
              leds=("depth_wave", "row_tide", "starfield"),
              mover_phrases=2, laser_phrases=5, led_phrases=3, palette_phrases=4),
         # peak: line_wave here is the same program run hot (it reads `energy`).
@@ -554,10 +559,16 @@ LOOKS: dict[str, Look] = {
         # v4.2 (9.2/9.3): the binary voices join the peak ring — scatter
         # at the 0.9 tier with the 8th-note walk, down_matrix cycling on
         # the beat with the tilt-low band.
+        # v4.4 (RB2 rec 2, THE "always beat_step" fix): peak's laser ring
+        # grows to 5 members — beat_step falls from ~50 % of peak to 20 %,
+        # ring repeat = 25 phrases (~6.5 min at 124 BPM), still prime-
+        # decoupled from mover 2 / led 3. sky_fan leaves peak (it still
+        # lives in groove and as scissor's support pose).
         Look("peak", "Peak",
              ("center_bloom", "line_wave", "ballyhoo",
               "prism_rake", "ping_pong", "scatter_chase", "down_matrix"),
-             ("beat_step", "sky_fan"),
+             ("beat_step", "fan_wipe", "dot_scan", "mirror_cross",
+              "gradient_line"),
              leds=("beat_bloom", "depth_wave"),
              mover_phrases=2, laser_phrases=5, led_phrases=3,
              palette_phrases=4),
@@ -565,8 +576,17 @@ LOOKS: dict[str, Look] = {
              leds=("charge",), immediate=True),
         Look("impact", "Impact", ("drop_slam",), ("drop_burst",),
              leds=("shockwave",), immediate=True),
-        Look("afterglow", "Afterglow", ("center_bloom",), ("beat_step",),
-             leds=("afterglow_embers",)),
+        # v4.4 (RB2 rec 2, THE key fix): the post-drop look ROTATES per
+        # phrase_count (laser_phrases=1), so consecutive drops stop landing
+        # on the same exit — every drop in the night funnels through this
+        # ring, which is why afterglow was the biggest share of the
+        # "always defaults to beat_step" feeling. (The DropBurst tail still
+        # renders the beat_step look for its sub-bar handoff — RB2's
+        # OPTIONAL tail-reads-the-ring change deliberately does NOT ship in
+        # the same wave as the ring change: two moving pieces on one seam.)
+        Look("afterglow", "Afterglow", ("center_bloom",),
+             ("beat_step", "matrix_pop", "gradient_line"),
+             leds=("afterglow_embers",), laser_phrases=1),
     )
 }
 LOOK_ORDER: list[str] = ["idle", "deep", "groove", "peak",
@@ -4487,7 +4507,19 @@ class Director(threading.Thread):
         if not cast:
             return items
         inter = tuple(x for x in items if x in cast)
-        if len(inter) < 2:
+        # v4.4 (RB2 rec 2, the "always defaults to beat_step" fix, cast
+        # side): a LASER intersection of 2 turns the rebalanced 5-member
+        # rings back into a coin flip — a song whose cast intersects peak
+        # to {beat_step, X} hands beat_step 50 % of that song's peak, the
+        # exact dominance the ring rebalance exists to kill (measured on
+        # the v4.3 laser gate's 3-song mini-night: 44 % of peak+afterglow
+        # with narrow 3-name casts binding, 31 % with 5-name casts alone,
+        # 13 % once 2-member intersections fall back to the full ring).
+        # So the laser rings keep a cast only when it still ROTATES
+        # (>= 3 members); movers/leds keep the v4.1 threshold — their
+        # rings are 7 wide and their dominance risk never existed.
+        min_keep = 3 if kind == "laser_cues" else 2
+        if len(inter) < min_keep:
             return items
         off = self._model.cast_seed % len(inter)
         return inter[off:] + inter[:off]

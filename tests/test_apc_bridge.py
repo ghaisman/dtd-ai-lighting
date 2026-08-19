@@ -211,9 +211,11 @@ def group_1_map(g: Group) -> None:
                         "crowd_dip", "scissor_arm", "unison_hit",
                         "jam_clear"],
             "r2 MOMENTS row wrong: %r" % (moments,))
+    # v4.4 (RB2 busking hooks): the two latches carry the NEW vocabulary —
+    # GRAD LINE pins gradient_line, DOTS pins dot_scan. Row grammar frozen.
     lasers = [M.PADS[0][LASER_ROW][c].name for c in range(6)]
-    g.check(lasers == ["beam_whip", "ambient_lines", "fan_wipe",
-                       "breakdown_dots", "lasers_dark", "auto"],
+    g.check(lasers == ["beam_whip", "gradient_line", "fan_wipe",
+                       "dot_scan", "lasers_dark", "auto"],
             "r3 LASERS row wrong: %r" % (lasers,))
     g.check([M.PADS[0][BOOTH_LO_ROW][c].name for c in range(4)]
             == ["booth1", "booth2", "booth3", "booth4"]
@@ -395,7 +397,7 @@ def group_5_dispatch(g: Group) -> None:
     r.press(M.pad_note(LASER_ROW, 1))             # gradient-line latch
     r.tick()
     g.check(r.cmds == [{"type": "set_laser_override",
-                        "cue": "ambient_lines"}],
+                        "cue": "gradient_line"}],   # v4.4: the RB2 cue
             "laser latch pad: %r" % (r.cmds,))
     r.cmds.clear()
     r.press(M.pad_note(MOMENT_ROW, 0))            # BIG DROP
