@@ -467,3 +467,77 @@ under lock-loss at every block boundary, re-slam cases); one-fast-voice
 invariant; extent rule across cues×phases; license-tier coherence checks.
 eval_show: sustain coverage ≥0.9 locked / ≥0.6 unlocked; switch-up count =
 floor(bars/8)−1; every RD target above as a scored column.
+
+## 9. v4.2 — THE BINARY GRAMMAR (user feedback 2026-08-18, normative)
+
+User verdict on v4.1: better, but drops need MORE STROBE (the WLED strips can
+strobe very brightly), more VARIATION (hit is always the same white-gobo fan
+sweep-out; ride is always alternate-brightness beams), and a new intensity
+flavor: fixtures cycling fully ON/OFF — binary cuts, not full-vs-dim. Two
+requested signature effects. Goal remains a Levity-grade bass show.
+
+### 9.1 Binary intensity mode
+A HARD-CUT intensity grammar (0 ↔ 1, no easing) joins the analog one as a
+deliberate flavor — used by the gestures below and as a peak-energy variant of
+crossover's odd/even flip (hard cut replaces the 0.35/0.9 melt when
+energy > 0.75). NOT global: texture layers/breathing stay analog. Per-head
+gate rate stays ≤ 10 Hz structural, always wall-clock.
+
+### 9.2 scatter_chase — the user's favorite (new program + drop block)
+Movers CONTINUOUSLY MOVING while binary alternate-flashing between heads —
+beams thrown in all directions. Base motion: per-head ellipses (ballyhoo
+family, phases scattered, detune ≤ 15%); flash pattern: 1–2 heads lit at a
+time walking the line (L→R, R→L, blue-noise), or odd/even hard flips.
+Tiers: groove (slow travel 0.10–0.2 arc/s, per-beat walk), peak (0.5–0.9
+arc/s, 8th-note walk), drop block (impact license 1.15, 8th–16th walk;
+per-head rate stays ≤ 10 Hz). Register in MOVER_PROGRAMS + groove/peak rings
++ Drop Kit deck. Floor line joins a half-beat late (echo law).
+
+### 9.3 down_matrix — heads down, cycling on/off (new program + drop block)
+All heads tilt to the LOW end of the calibrated window (tilt 0.02–0.12 —
+"beams into the crowd airspace"; this is inside the user-calibrated safe band,
+NOT the APRON floor-wash), pan spread FAN_TIGHT, position static or drifting
+≤ 0.05 arc/s. Heads cycle fully ON/OFF: patterns rotate per 4 bars — blue-noise
+random (no repeat till all fired), L→R / R→L runs, odd/even, center-out,
+pairs. Rate: per-beat in groove/peak, 8ths in drop blocks. Color: palette or
+white per the block's one-dimension rule. DOWN_ZONE_DIM_CAP (default 0.85)
+caps dimmer while tilt < 0.15. Registered in peak ring + Drop Kit deck +
+a slow breakdown variant (per-bar cycling at dim 0.4).
+
+### 9.4 Strobe-forward drops
+- LED ceiling: strobe_wall PROMOTED into impact hit + burst for arcs A/B
+  (full-brightness white/accent alternating rows, ≤ 10 Hz, wall-clock); the
+  ceiling is the room's brightest strobe surface — use it as such on drops.
+- LED strobe spend is metered separately from lamps: LED_STROBE_WEIGHT
+  (default 0.5) — ceiling strobe-seconds bill the room budget at half cost.
+- Mover strobe budgets rise: dubstep 10→14 s, big_room 8→11 s, dnb 6→9 s
+  (config; house 10 Hz cap and structural caps unchanged).
+- Burst bar 1 stays the sanctioned pile-on; blocks may now schedule ONE
+  full-room strobe bar (movers+ceiling+laser gate) per 16 bars within budget.
+
+### 9.5 Drop-hit variants (kills "always the same")
+The hit rotates through ≥ 4 variants via the reveal ring, per drop:
+H1 white wall snap (current); H2 DOWN SLAM — snap to down_matrix pose,
+all-ON binary, peel up over the first bar; H3 SCATTER HIT — snap to
+blue-noise scattered aims, unison flash-on, then scatter_chase; H4 CROSS
+slam (existing pose). Hits vary texture too: gobo on/off and white vs
+palette-accent alternate per the one-dimension rule. The arc's block deck
+must NOT open every drop with the same block family two drops in a row
+(extend the never-same-arc rule down one level to the opening block).
+
+### 9.6 Dynamic ride-out
+Tail (RESOLVE) gains variants cycled with the hit variant: T1 unison pulse
+decay (current); T2 walking flash-out — the binary walk slows 8ths→quarters→
+bars as drop_env decays, last head fades analog; T3 down_matrix decelerating;
+T4 scatter_chase with travel slowing to lazy tier. Ride blocks (sustain)
+must draw from ≥ 3 gesture families across any 4 consecutive blocks
+(sequencer-enforced) so no ride is a single texture.
+
+### 9.7 Regression
+Sim additions: binary gestures' per-head gate ≤ 10 Hz at 124+174 BPM;
+down_matrix tilt within [0.02, 0.15]+cap and dim ≤ DOWN_ZONE_DIM_CAP in-zone;
+scatter_chase lit-motion tier compliance while flashing (motion license
+applies to the MOVING heads even when unlit between flashes — dark-move
+exemption applies only to snap frames); hit-variant ring rotates (4 drops =
+≥ 3 distinct hits); ride diversity rule; LED strobe weight billing.
+eval_show: hit-variant distinctness column; ride gesture-family count.
