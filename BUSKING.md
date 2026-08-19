@@ -80,3 +80,55 @@ budget-metered flash strobes, drop-seq endpoints fire the right arcs, busk
 block reflects every override source (WS, REST, MIDI) identically. Dashboard
 structural checks per house pattern. Hardware bench = RE's checklist (user +
 APC tomorrow); orientation flip is one line (pad_note()).
+
+## 5. JAM MAP v2 (user-ordered remap, 2026-08-19 — REPLACES the §1/RE frozen map)
+
+The user unfroze the 8x8 by direct order. New semantic map (rows top r8 → bottom
+r1; columns 1-6 = functions, columns 7-8 = COLOR SCHEMES spanning r3-r8 — 12
+slots: 11 palettes + AUTO; rows r1-r2 span all 8 columns):
+
+| Row | Function (cols 1-6) |
+|---|---|
+| r8 top | WLED STRIPS: led programs/gestures — depth_wave, beat_bloom, white-pop (tap), strobe_wall (HOLD), strips-dark (HOLD), AUTO |
+| r7 | STROBE OPTIONS: chase A (tap-latch block), spatial front/floor (HOLD), all-12 unison (HOLD), ceiling wall (HOLD), laser gate (HOLD), full-room bar (HOLD) — all budget-metered |
+| r6 | MIDDLE 4 MOVERS: per-fixture pads mid1-4 (TAP = quantized flash, HOLD = solo-hold) + floor-line flash + floor-solo toggle |
+| r5 | BOOTH MOVERS 1-4 (per-fixture, same tap/hold grammar) |
+| r4 | BOOTH MOVERS 5-8 (per-fixture) |
+| r3 | LASERS: whip (tap), gradient-line (latch), fan-wipe (tap), dots-scan (latch), laser-dark (HOLD), AUTO |
+| r2 | MOMENTS (full 8): BIG DROP, gasp-safe, room_wave, sheet_drop, crowd-dip (apron), scissor-arm, unison_hit, jam-clear |
+| r1 bottom | **JAM ROW** (full 8): the semi-auto instrument — see 5.1 |
+
+Per-fixture pad grammar: TAP = a beat-quantized flash pop on THAT head (current
+palette, white on downbeats), HOLD = solo-hold it lit while the show dims 0.3
+around it. Safety unchanged: strobe-class = hold-only + budget; PANIC/ARM rules
+unchanged; the dashboard BUSK grid mirrors this map exactly (same source table).
+
+### 5.1 JAM MODE — the semi-auto instrument
+
+The jam row is played like a drum: each pad is an IMPACT ALTITUDE, 1 (subtle)
+→ 8 (full room). The operator plays RHYTHM + DYNAMICS; the system orchestrates
+WHAT fires:
+
+- Every tap is quantized to the nearest 16th on the live grid and dispatched by
+  a JamConductor in the Director: altitude → an orchestration drawn from the
+  current look/energy/phrase context (alt 1-2: single-head/strip texture
+  accents; 3-4: pod/row gestures; 5-6: line-wide accents + laser pop; 7: room
+  unison hit; 8: mini-slam — one-bar drop-grade accent, budget-priced).
+  Variety ring ensures consecutive same-altitude taps orchestrate differently.
+- HOLD = the altitude's sustained form (wash/held pose/strobe-chase per
+  altitude, dead-man rules apply).
+- **JAM ECHO (the semi-auto):** if the tap pattern repeats for ≥2 bars
+  (inter-tap intervals matching within ±80 ms after quantization), the
+  conductor LOCKS the loop and keeps playing it — quantized, orchestration
+  auto-varied per phrase — until a new pattern is taught, jam-clear (r2 col8)
+  is hit, or a drop envelope takes the room (echo yields to drops, resumes
+  after RESOLVE). Jam pads pulse on-beat while an echo runs (LED feedback).
+- Jam taps NEVER violate budgets/safety (altitude 7-8 spend from the same
+  meters as auto); a starved budget degrades the altitude, never silences it.
+
+### 5.2 Regression
+Map-parity tests regenerate from the ONE table (apc/mapping.py stays the
+source; dashboard mirrors). Jam: quantization ±½ frame at 124+174 BPM, echo
+lock/teach/clear/yield-to-drop, altitude orchestration table renders on every
+look, budget respect at alt 7-8, per-fixture flash quantization, solo-hold dims
+the rest, LED pulse-on-echo.

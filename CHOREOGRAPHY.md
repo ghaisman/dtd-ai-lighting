@@ -541,3 +541,25 @@ applies to the MOVING heads even when unlit between flashes — dark-move
 exemption applies only to snap frames); hit-variant ring rotates (4 drops =
 ≥ 3 distinct hits); ride diversity rule; LED strobe weight billing.
 eval_show: hit-variant distinctness column; ride gesture-family count.
+
+## 10. v4.3 — APRON IN THE SHOW + build_rise integrity (2026-08-19)
+
+APRON is calibrated and available but the auto show never deploys it — fix by
+deployment, not by waiting: (1) crowd-dip joins the peak moment-fallback
+rotation (priced ≤3/night as before) AND ceremony convergence at level ≥2
+alternates FOCUS ↔ apron-dip on the reveal ring; (2) arc C (canopy/depth) fills
+use apron washes NOW (the gate that kept them stubbed is dead); ensure arc C
+actually enters rotation (add to big_room/house secondary cycles); (3) hit
+variant H2 (down-slam) deepens to the true apron zone when available; (4) a
+breakdown apron-searchlight variant (one head slowly washing the front floor,
+30 s period, ≤0.4 dim). Eval: an "apron appearances per set" column; target
+≥1 per 30 min at night_arc ≥0.5.
+
+build_rise freeze (user report): diagnose with the flight-recorder lead
+(logs/dmx_flight.json shows a watchdog restart on 'sweep' 2026-08-18 23:47, no
+exception — possibly a second mode) AND the wedge hypothesis: build_rise holds
+its glide when build_intensity stalls/flaps (structure heuristic), reading as
+frozen. Whatever the cause: build_rise gains a liveness floor (the texture
+layer + nod must run throughout builds — a build may never render < 95%
+any-head-moving), and the fix is regression-locked at 124+174 BPM with
+build_intensity flap patterns.
