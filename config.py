@@ -1455,6 +1455,40 @@ TIMECODE_CONFIRM_MOVE_MIN = 0.004  # v1.1: how much better than STAYING PUT
                                   # clears this easily: 40 ms off the same
                                   # anchor costs 0.015 of score.
 
+# ── Per-anchor live-convention calibration (v1.2, gate2 residual) ─────
+#
+# The offline expectation is built from the analyzer's RAW band magnitudes;
+# what the room actually publishes is those bands after the AGC envelope and
+# a uint8 truncation. Over a pad the two are the same shape and the anchor's
+# alignment peak sits on zero. At a SHARP attack they are not: the AGC's
+# scale_ref jumps on the transient frame, the truncation rounds the quiet
+# bands differently either side of it, and the peak of the similarity curve
+# moves — measured, up to +20 ms (Angst's 105.769 one-bar kill) while every
+# Overthinker anchor stays inside +-1 ms.
+#
+# That skew is a CONSTANT of the anchor, not a live error, so it is measured
+# once at precompute (build_expectations -> AnchorExpectations.skew) and
+# subtracted by AnchorMatcher.confirm(). The designer never has to know which
+# of their instants are attack-sensitive.
+TIMECODE_CAL_SCAN_HALF_S = 0.12   # how far either side of the authored
+                                  # instant the calibration scan looks
+                                  # (~10 analyzer frames; every measured
+                                  # skew to date is inside +-20 ms)
+TIMECODE_CAL_STEP_S = 0.001       # calibration resolution. Finer than the
+                                  # matcher's 10 ms search on purpose: this
+                                  # is a measurement, not a search, and the
+                                  # argmax plateau's MIDPOINT is the estimate
+TIMECODE_CAL_MAX_S = 0.040        # a skew larger than ~3.5 analyzer frames
+                                  # is not a transient-response mismatch, it
+                                  # is a bad anchor. Refused (calibration 0)
+                                  # and reported by the validator.
+TIMECODE_CAL_MIN_SLOPE = 0.0      # resolvability floor: an anchor whose own
+                                  # curve is flatter than this across the
+                                  # scan cannot measure its own skew, so it
+                                  # gets none. 0 = use CONFIRM_MOVE_MIN, the
+                                  # same bar confirm() uses to decide the
+                                  # anchor may move the position at all.
+
 TIMECODE_ANCHOR_WEAK_RIVAL = 0.97  # validate/anchors flag anchors whose own
                                   # source answers this well a second away
 TIMECODE_BAND_BUFFER_S = 10.0     # live band ring: must cover the re-seed

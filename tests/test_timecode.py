@@ -35,10 +35,16 @@ non-negotiable.
   group 8  missed-cue policy: nothing retroactive after a late lock, state
            cues re-asserted from the latest one <= position, a backward
            nudge that cannot re-fire, and the bench preview.
-  group 9  the verified annexes on the real WAVs: the offline expectation
-           and the LIVE ring agree about WHEN a band frame is (v1.1's
-           timestamp convention), anchors confirm on the authored instant,
-           and ambiguous ones refuse to re-seed.
+  group 9  the verified annexes on the real WAVs, over the stream the
+           analyzer actually PUBLISHES — post-AGC, truncated to uint8 — at
+           two room levels: steady, and with the front-of-house fader
+           wandering +-6 dB before the AGC. Anchors confirm on the authored
+           instant, the sidecar's per-anchor skew calibration lands the
+           published evidence within one Director frame of it, the engine
+           moves a correct position by NOTHING (v1.2's gate2 residual), the
+           fader changes no answer, and ambiguous anchors refuse to re-seed.
+           Both timestamp bugs — v1's window-START index and v1.1's round()
+           — fail this group loudly if put back.
   group 10 v1.1 look semantics: `auto` releases a look/palette pin, and
            the drop envelope's structural promotion overlays a pinned look
            under a hard lock — and only under one.
@@ -1101,67 +1107,192 @@ def group_9(g: Group) -> None:
 
             # ── the LIVE half, on the live chain's own clock ───────────
             #
-            # frame_i(pos) is the analyzer frame whose 4096-sample window
-            # ENDED at song position `pos` (LIVE_LAG_S, derived above from
-            # config, not from show.timecode). Until v1.1 this line read
-            # `int(round(pos * fr))` — the OFFLINE index, the same one the
-            # expectations were built with — so the two sides of every
-            # check below shared one convention by construction and this
-            # group could not see an 80-90 ms bias between them. It can
-            # now: put the offline index back and the wide-scan check
-            # below reports a peak at +85 ms and fails.
+            # frame_i(pos) is the analyzer frame the room HAS BY song
+            # position `pos`: the newest one whose 4096-sample window has
+            # already ENDED (LIVE_LAG_S, derived above from config, not
+            # from show.timecode). Three ways to get this line wrong, and
+            # this suite has shipped two of them:
+            #
+            #   int(round(pos * fr))            -- the v1 bug: the OFFLINE
+            #     index, the same one the expectations were built with, so
+            #     both sides of every check shared one convention by
+            #     construction and an 80-90 ms bias was invisible. Put it
+            #     back and the wide scan below reports +85 ms and fails.
+            #   int(round((pos - LIVE_LAG_S) * fr))  -- v1.1: the right
+            #     frame to within half a hop, which is not good enough.
+            #     round() serves the frame NEAREST pos, and half the time
+            #     that frame's window has not finished yet — the ring gets
+            #     up to 5.8 ms of the future, and every skew this group
+            #     measures reads that much early. It is why the published
+            #     feed below had to be checked against floor(), not round().
+            #   floor(...)                      -- what the analyzer does.
             def frame_i(pos: float) -> int:
                 return max(0, min(frames.shape[0] - 1,
-                                  int(round((pos - LIVE_LAG_S) * fr))))
+                                  int(np.floor((pos - LIVE_LAG_S) * fr))))
 
-            def live(pos: float, gain: float) -> np.ndarray:
-                v = frames[frame_i(pos)]
-                mx = float(v.max())
-                if mx <= 0.0:
-                    return np.zeros(16, np.uint8)
-                return np.clip(v / mx * gain, 0, 255).astype(np.uint8)
+            # What the room is HANDED is not `frames`. `frames` is the
+            # analyzer's raw band magnitudes, which is what the expectation
+            # is measured from; `fft_bands` is those magnitudes after the
+            # AGC envelope and a uint8 truncation
+            # (show.timecode.analyzer_published_bands — verified bit-for-bit
+            # against a real AudioAnalyzer sweep of both these WAVs). Until
+            # v1.2 every live feed in this group was synthesised from
+            # `frames` by re-gaining each row to its own peak, which is not
+            # the room and is not even a fair caricature of it: a per-frame
+            # peak normalisation is an infinitely fast AGC, and it flattens
+            # exactly the level step across an attack that the real AGC's
+            # 1.4 s envelope preserves. So the group could not see the gate2
+            # residual, and did not: Angst's 105.769 one-bar kill peaks
+            # +20 ms on the published stream and +0 ms on a re-gained raw
+            # copy, and that +20 ms walked the hard lock through 43
+            # late-song cues under a green suite.
+            #
+            # Both feeds below are therefore the PUBLISH path. They differ
+            # only in what the front-of-house fader is doing.
+            #
+            #   `published`  — the room at a steady level.
+            #   `published_g`— the same room with the fader wandering +-6 dB
+            #                  on a 25 s cycle. LEVEL INVARIANCE, measured
+            #                  where it actually has to hold: the gain goes
+            #                  in BEFORE the AGC (a louder room is louder
+            #                  bands), the AGC divides its own rolling max
+            #                  back out, and only 8% of the published rows
+            #                  survive bit-identical — so if the patch were
+            #                  not a pure shape, this feed would say so.
+            published = tc.analyzer_published_bands(frames)
+            _t = np.arange(frames.shape[0], dtype=np.float64) / fr
+            _fader = np.power(10.0, (6.0 * np.sin(2.0 * np.pi * _t / 25.0))
+                              / 20.0).astype(np.float32)
+            published_g = tc.analyzer_published_bands(frames * _fader[:, None])
 
             g.check(abs(tc.LIVE_FRAME_LAG_S - LIVE_LAG_S) < 1e-9,
                     "%s: the engine's LIVE_FRAME_LAG_S (%.1f ms) is the "
                     "analyzer's own FFT_CHUNK/SAMPLE_RATE (%.1f ms)"
                     % (song, tc.LIVE_FRAME_LAG_S * 1000.0,
                        LIVE_LAG_S * 1000.0))
+            g.check(published.shape == frames.shape
+                    and published.dtype == np.uint8
+                    and int(published.max()) <= 255,
+                    "%s: the published-band model is one uint8 row per "
+                    "analyzer frame (%s %s)"
+                    % (song, published.shape, published.dtype))
+            _same = float((np.abs(published.astype(np.int16)
+                                  - published_g.astype(np.int16)).max(axis=1)
+                           == 0).mean())
+            g.check(_same < 0.5,
+                    "%s: the +-6 dB fader really does perturb the published "
+                    "stream (only %.0f%% of rows survive bit-identical) — a "
+                    "level-invariance feed that changed nothing would prove "
+                    "nothing" % (song, 100.0 * _same))
 
             weak = float(getattr(cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.97))
+            min_slope = tc.cal_min_slope()
+            # THE BAR: one Director frame (10 ms) — the same "+-1 frame of
+            # its authored instant" the gate holds every fired cue to. The
+            # old bar here was two ANALYZER frames (23.2 ms), and a +20 ms
+            # skew walked under it while the full render failed.
+            SKEW_BAR = 0.010
+            caught_uncalibrated = []
             for ai, a in enumerate(show.anchors):
                 lo = max(0.0, a.t - 7.0)
                 ring = tc.LiveBands(seconds=20.0, rate_hz=100.0)
+                gring = tc.LiveBands(seconds=20.0, rate_hz=100.0)
                 n = int(min(15.0, show.duration_s - lo) * 100.0)
                 base = 5000.0
                 # 100 Hz pushes over an 86 Hz producer, deduped by the
                 # ANALYZER's frame counter — the Director's own feed, not a
                 # resampled copy of the offline matrix.
                 for i in range(n):
-                    pos = lo + i * 0.01
-                    gain = 80.0 + 120.0 * abs(np.sin(0.011 * i))
-                    ring.push(base + i * 0.01, live(pos, gain), frame_i(pos))
+                    j = frame_i(lo + i * 0.01)
+                    ring.push(base + i * 0.01, published[j], j)
+                    gring.push(base + i * 0.01, published_g[j], j)
                 wall_true = base + (a.t - lo)
-                # THE BLOCKER 1 GUARD: scan far outside the confirm window
-                # and demand the alignment peak sit ON the authored instant.
-                # With the offline convention on either side it sits at
-                # +80..+95 ms — outside +-tol_ms, which is why anchors used
-                # to confirm at the window edge and drag the position ~80 ms
-                # late (and, through a real mic chain, never confirm at all).
-                # The bar is two analyzer frames: the samplers quantise to
-                # the 11.6 ms frame grid, so nothing finer is measurable.
-                pk, pk_s, _ = m._scan(ring, wall_true, 0.25,
-                                      exp.sig[ai], 0.005)
-                g.check(abs(pk) <= 2.0 / fr,
-                        "%s anchor %d (%.3f s): live/offline alignment peak "
-                        "on ZERO (%+.1f ms, score %.3f; bar %.1f ms)"
-                        % (song, ai, a.t, pk * 1000.0, pk_s, 2000.0 / fr))
+                cal = float(exp.skew[ai])
+
+                # ── (1) THE MEASUREMENT: WHEN and WHAT, in one scan ───────
+                #
+                # Scan far outside the confirm window and demand the
+                # alignment peak sit on the instant the sidecar says this
+                # anchor's evidence will peak — the authored instant plus
+                # its measured calibration.
+                #
+                # This one check carries both timestamp bugs. Put the v1
+                # OFFLINE index back in frame_i and the peak moves to
+                # +80..+95 ms: outside +-tol_ms, which is why anchors used
+                # to confirm at the scan edge, drag the position ~80 ms late
+                # and, through a real mic chain, never confirm at all. Zero
+                # the v3 calibration and Angst's 105.769 moves to +20 ms and
+                # 113.500 to +11 ms: inside the confirm window, sloped
+                # enough to clear the move threshold, and therefore a nudge
+                # the room wears for the rest of the song.
+                #
+                # An anchor that cannot resolve 10 ms in the first place is
+                # exempt from the peak POSITION, and that is not a loophole:
+                # its argmax is the top of a plateau and means nothing
+                # (Overthinker's t=5.335 pad wanders to +50 ms across a
+                # curve flat to 0.0023). It is the same `cal_min_slope()`
+                # bar build_expectations used to refuse to calibrate it, and
+                # confirm()'s own move threshold refuses to act on it. Such
+                # an anchor is still held to (2) below, with no exemption.
+                pd = np.arange(-0.25, 0.25 + 1e-9, 0.005)
+                ps = np.array([tc.sig_score(exp.sig[ai], ring.signature_at(
+                    wall_true + cal + float(x))) for x in pd])
+                ptop = float(ps.max())
+                win = pd[ps >= ptop - 1e-9]
+                ppk = float(0.5 * (float(win.min()) + float(win.max())))
+                pslope = ptop - float(ps[int(np.argmin(np.abs(pd)))])
+                g.check(pslope < min_slope or abs(ppk) <= SKEW_BAR,
+                        "%s anchor %d (%.3f s): live-PUBLISH evidence peaks "
+                        "on the calibrated instant (%+.1f ms off it, slope "
+                        "%.4f, sidecar cal %+.1f ms; bar %.0f ms)"
+                        % (song, ai, a.t, ppk * 1000.0, pslope, cal * 1000.0,
+                           SKEW_BAR * 1000.0))
+
+                # ── (2) THE OPERATION: what the ENGINE does with it ───────
+                #
+                # At a position that is exactly right, on the feed the room
+                # actually produces. Any answer but "nothing" is a nudge the
+                # hard lock keeps: 43 of Angst's 92 live cues wore +20.0 ms
+                # of one. There is no exemption from this check.
                 r = m.confirm(ai, ring, wall_true)
                 g.check(r.outcome == tc.CONFIRM
-                        and abs(r.offset_s) <= show.tol_ms / 1000.0,
-                        "%s anchor %d (%.3f s): CONFIRM at the authored time "
-                        "(%s, %+.0f ms, score %.3f)"
+                        and abs(r.offset_s) <= SKEW_BAR,
+                        "%s anchor %d (%.3f s): on the live PUBLISH feed the "
+                        "engine does NOT move a correct position (%s, "
+                        "%+.1f ms, score %.3f; bar %.0f ms)"
                         % (song, ai, a.t, r.outcome, r.offset_s * 1000.0,
-                           r.score))
+                           r.score, SKEW_BAR * 1000.0))
+
+                # ── (3) LEVEL INVARIANCE, through the real AGC ────────────
+                #
+                # Same anchor, same instant, front-of-house fader wandering
+                # +-6 dB underneath. The patch is a SHAPE, so the answer has
+                # to be the same answer — not merely a confirm, the SAME
+                # offset and the same score.
+                gr = m.confirm(ai, gring, wall_true)
+                g.check(gr.outcome == tc.CONFIRM
+                        and abs(gr.offset_s) <= SKEW_BAR
+                        and abs(gr.score - r.score) <= 0.02,
+                        "%s anchor %d (%.3f s): a +-6 dB fader move changes "
+                        "nothing (%s, %+.1f ms vs %+.1f, score %.3f vs %.3f)"
+                        % (song, ai, a.t, gr.outcome, gr.offset_s * 1000.0,
+                           r.offset_s * 1000.0, gr.score, r.score))
+
+                # ... and (1) and (2) are only worth their runtime if this
+                # audio can still trip them. Re-run the same confirm through
+                # a matcher whose calibration has been zeroed — the v2
+                # engine, exactly — and remember whether it moved.
+                if abs(cal) > 0.0:
+                    flat_exp = tc.AnchorExpectations(
+                        t=exp.t, sig=exp.sig, rival=exp.rival,
+                        skew=np.zeros(len(exp)), skew_raw=exp.skew_raw,
+                        skew_slope=exp.skew_slope)
+                    ur = tc.AnchorMatcher(show, flat_exp).confirm(
+                        ai, ring, wall_true)
+                    if abs(ur.offset_s) > SKEW_BAR:
+                        caught_uncalibrated.append(
+                            "%s@%.3f %+.0f ms" % (song, a.t,
+                                                  ur.offset_s * 1000.0))
                 if float(exp.rival[ai]) > weak:
                     g.check(not m.reseed(ai, ring, wall_true + 2.5).reseed,
                             "%s anchor %d is AMBIGUOUS in its own source "
@@ -1174,6 +1305,27 @@ def group_9(g: Group) -> None:
                             "%s anchor %d re-seeds a 2.5 s error to %+.3f s "
                             "(score %.3f)"
                             % (song, ai, r2.offset_s, r2.score))
+            # THE SENSITIVITY PROOF. Every calibrated anchor in this annex
+            # was just re-run through a matcher with the calibration taken
+            # back out. At least one of them has to have moved the position
+            # further than the bar — otherwise the two feed-B checks above
+            # are passing on audio that could not have failed them, and a
+            # green group 9 would mean nothing again. (Angst carries this:
+            # 105.769 moves +20 ms uncalibrated. Overthinker has no
+            # attack-sensitive anchor, so it is exempt by having no
+            # calibration to remove.)
+            n_cal = int(np.count_nonzero(exp.skew))
+            g.check(n_cal == 0 or caught_uncalibrated,
+                    "%s: with the calibration removed the live-PUBLISH check "
+                    "FAILS on %d calibrated anchor(s) — the guard has teeth "
+                    "on this audio (%s)"
+                    % (song, n_cal, ", ".join(caught_uncalibrated) or "NONE"))
+            if n_cal:
+                print("        %s: %d anchor(s) calibrated, %d trip the "
+                      "guard when it is removed (%s)"
+                      % (song, n_cal, len(caught_uncalibrated),
+                         ", ".join(caught_uncalibrated)))
+
             # the cross-check the designers will lean on
             _, warns = tc.validate_file(show.path, timeline=tl)
             bad = [w for w in warns if "does not match" in w

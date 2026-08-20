@@ -73,12 +73,21 @@ except ImportError:                                    # pragma: no cover
 log = logging.getLogger("timecode")
 
 SCHEMA_VERSION = 1
-SIG_VERSION = 2                 # bump = every sidecar recomputes
+SIG_VERSION = 3                 # bump = every sidecar recomputes
 #
 # v1 -> v2 (2026-08-20, gate blocker 1): the offline sampler indexed frames
 # by their window START while the live analyzer stamps them at their window
 # END, so every authored cue landed ~85 ms late. Every v1 sidecar measured
 # the wrong 4096 samples and is refused (see LIVE_FRAME_LAG_S).
+#
+# v2 -> v3 (2026-08-20, gate2 residual): v2 got the frame's TIME right but
+# still compared the analyzer's raw band magnitudes against what the room
+# actually publishes, which is those magnitudes after the AGC envelope and a
+# uint8 truncation. At a sharp attack the two disagree by up to two analyzer
+# frames, so ONE anchor per show could confirm off its own instant and walk
+# the hard lock. v3 measures that per-anchor skew at precompute
+# (AnchorExpectations.skew) and subtracts it in confirm(); a v2 sidecar has
+# no skew column and is refused.
 
 
 class TimecodeError(ValueError):
@@ -751,6 +760,82 @@ def band_frames_from_wav(path, *, sr: int = SR, hop: int = HOP,
     return out, float(sr) / float(hop)
 
 
+# ── THE PUBLISH CONVENTION (gate2 residual, v1.2) ─────────────────────
+#
+# LIVE_FRAME_LAG_S got the frame's TIME right. This gets its VALUE right.
+#
+# `band_frames_from_wav` reproduces `AudioAnalyzer._process`'s `raw_bands`
+# exactly — same 4096-sample window, same hop, same log-spaced edges, same
+# per-band mean. But raw_bands is not what the room ever sees. The analyzer
+# publishes `fft_bands`, which is raw_bands after two more steps
+# (soundserver.py, the "16-band aggregation" block):
+#
+#     current_max = raw_bands.max()
+#     _agc_max   *= AGC_DECAY                       # ~1.4 s half-life
+#     if current_max > _agc_max:                    # instant-ish attack
+#         _agc_max += (current_max - _agc_max) * AGC_ATTACK
+#     published   = uint8(clip(raw_bands / max(_agc_max, AGC_FLOOR)
+#                              * AGC_TARGET * 2, 0, 255))
+#
+# `band_shape` divides the AGC's GAIN out — that was always the point, and
+# it is exactly why a room's volume knob is invisible to the lock. What it
+# cannot divide out is the uint8 truncation UNDERNEATH that gain: floor() of
+# a scaled vector is not a scaling of floor(), so when scale_ref jumps on a
+# transient frame the quiet bands round differently either side of the
+# attack and the patch's SHAPE moves. Over a pad the jump is small and the
+# effect is nil (all 12 Overthinker anchors measure within +-1 ms). At a
+# one-bar kill it is up to two analyzer frames.
+#
+# So the expectation is measured against this stream, not against
+# raw_bands. Verified bit-for-bit against the real analyzer's own sweep over
+# both WAVs (23076/23076 Overthinker rows identical, 17413 Angst rows with a
+# worst single-band disagreement of 1 LSB) — this is not a model of the
+# analyzer, it IS the analyzer's publish path, minus the parts that cannot
+# touch fft_bands.
+def analyzer_published_bands(frames: np.ndarray) -> np.ndarray:
+    """Raw band matrix -> the uint8 stream the analyzer actually publishes.
+
+    Same indexing as `frames`: row j is still the window ending at
+    j/frame_rate + LIVE_FRAME_LAG_S. The AGC is a one-pole envelope over the
+    whole file, so it must be run from the first frame; its ~1.4 s half-life
+    means the analyzer's 7 zero-padded start-up frames (which this does not
+    reproduce, and which no anchor can reach) are long forgotten by the
+    earliest instant an anchor may be authored at.
+    """
+    f = np.asarray(frames, dtype=np.float32)
+    n = f.shape[0]
+    if n == 0:
+        return np.zeros(f.shape, np.uint8)
+    dec = float(getattr(cfg, "AGC_DECAY", 0.995))
+    att = float(getattr(cfg, "AGC_ATTACK", 0.1))
+    tgt = float(getattr(cfg, "AGC_TARGET", 128.0)) * 2.0
+    flo = float(getattr(cfg, "AGC_FLOOR", 1e-3))
+    if not bool(getattr(cfg, "AGC_ENABLED", True)):
+        # The analyzer's other branch: a rolling max over `_band_history`,
+        # which is a deque of maxlen 50*AGC_HISTORY_SECONDS that the current
+        # frame has already been appended to. Not the shipped path
+        # (AGC_ENABLED is True), but the same truncation sits underneath it,
+        # so it is reproduced properly rather than approximated.
+        win = max(1, int(50 * float(getattr(cfg, "AGC_HISTORY_SECONDS", 2.0))))
+        cur = f.max(axis=1).astype(np.float64)
+        ref = np.empty(n, np.float64)
+        for i in range(n):
+            ref[i] = float(cur[max(0, i - win + 1):i + 1].max())
+        ref = np.maximum(ref, flo)
+    else:
+        cur = f.max(axis=1)
+        ref = np.empty(n, np.float64)
+        agc = 1e-3                       # AudioAnalyzer._agc_max at boot
+        for i in range(n):
+            agc *= dec
+            c = float(cur[i])
+            if c > agc:
+                agc += (c - agc) * att
+            ref[i] = agc
+        ref = np.maximum(ref, flo)
+    return np.clip(f / ref[:, None] * tgt, 0, 255).astype(np.uint8)
+
+
 def _frames_sampler(frames: np.ndarray, fr: float, t: float,
                     lag_s: float = None):
     """`sample(a, b)` over a dense frame matrix (offline).
@@ -780,8 +865,20 @@ class AnchorExpectations:
     t: np.ndarray                # (n,) anchor instants
     sig: np.ndarray              # (n, SIG_DIM) patches
     rival: np.ndarray            # (n,) best score elsewhere in the source
+    skew: "np.ndarray | None" = None       # (n,) applied calibration, seconds
+    skew_raw: "np.ndarray | None" = None   # (n,) as measured, before gating
+    skew_slope: "np.ndarray | None" = None  # (n,) score(peak) - score(0)
     source: str = ""
     version: int = SIG_VERSION
+
+    def __post_init__(self) -> None:
+        n = int(self.t.shape[0])
+        for name in ("skew", "skew_raw", "skew_slope"):
+            v = getattr(self, name)
+            if v is None or np.asarray(v).shape[:1] != (n,):
+                setattr(self, name, np.zeros(n, np.float64))
+            else:
+                setattr(self, name, np.asarray(v, np.float64))
 
     def __len__(self) -> int:
         return int(self.t.shape[0])
@@ -791,6 +888,82 @@ class AnchorExpectations:
             if abs(float(tv) - float(t)) <= tol:
                 return i
         return -1
+
+
+# ── calibration policy (part of the cache key: change it, rebuild) ────
+CAL_SCAN_HALF_S = float(getattr(cfg, "TIMECODE_CAL_SCAN_HALF_S", 0.12))
+CAL_STEP_S = float(getattr(cfg, "TIMECODE_CAL_STEP_S", 0.001))
+CAL_MAX_S = float(getattr(cfg, "TIMECODE_CAL_MAX_S", 0.040))
+
+
+def cal_min_slope() -> float:
+    """How much an anchor's own curve has to slope before its skew is a
+    MEASUREMENT rather than noise. Defaults to the same bar confirm() uses
+    to decide the anchor may move the position at all — an anchor that
+    cannot resolve 10 ms cannot resolve its own bias either, and the one it
+    reports would be the argmax of a plateau."""
+    v = float(getattr(cfg, "TIMECODE_CAL_MIN_SLOPE", 0.0) or 0.0)
+    if v > 0.0:
+        return v
+    return max(0.0, float(getattr(cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.004)))
+
+
+def measure_skew(want, published: np.ndarray, fr: float, t: float) -> tuple:
+    """(peak offset, slope) of one anchor against the PUBLISHED band stream.
+
+    This is the whole calibration: build the patch the live room will
+    actually see at `t + d` for d across +-CAL_SCAN_HALF_S, and report where
+    the similarity to the authored expectation peaks. A peak at +20 ms means
+    "when the position is right, this anchor's evidence looks best 20 ms
+    late" — a property of the attack and the analyzer, identical on every
+    play, and therefore a constant to subtract rather than a live error to
+    chase.
+
+    The estimate is the MIDPOINT of the argmax plateau, not its left edge:
+    the sampler quantises to the 11.6 ms frame grid, so the top of the curve
+    is a tread, and taking its first grid point biases every reading low by
+    up to half a tread.
+
+    `slope` is score(peak) - score(0) — how much the anchor can actually
+    resolve. A flat anchor reports a peak too, and it means nothing.
+    """
+    half, step = CAL_SCAN_HALF_S, CAL_STEP_S
+    ds = np.arange(-half, half + 1e-9, step)
+    ss = np.empty(ds.shape[0], np.float64)
+    for i, d in enumerate(ds):
+        ss[i] = sig_score(want, signature(
+            _frames_sampler(published, fr, t + float(d))))
+    top = float(ss.max())
+    if top <= -1.0 + 1e-9:
+        return 0.0, 0.0                 # nothing measurable this near the edge
+    win = ds[ss >= top - 1e-9]
+    mid = float(0.5 * (float(win.min()) + float(win.max())))
+    zero = ss[int(np.argmin(np.abs(ds)))]
+    return mid, top - float(zero)
+
+
+def _gate_skew(raw: float, slope: float) -> tuple:
+    """(applied calibration, why-it-was-refused). Two refusals:
+
+    * a skew past CAL_MAX_S is not an analyzer artefact — three and a half
+      analyzer frames of disagreement means the authored instant is not the
+      instant the anchor's own audio marks. Calibrating that away would hide
+      a mis-authored anchor behind a plausible-looking constant. Checked
+      FIRST, and reported even when the anchor is also too flat to act on:
+      a flat anchor's skew cannot move a CONFIRMED position (the move
+      threshold holds it), but a RE-SEED has no such threshold — it takes
+      the argmax of a wide search — so it will hand back a position that far
+      out. Measured: Overthinker's t=5.335 (+52 ms, flat to 0.0023) is the
+      show's first anchor, and a -3 s mis-seed that lands on it under the
+      live publish convention settles ~50 ms late.
+    * a curve flatter than `cal_min_slope()` did not measure anything, so
+      there is nothing to subtract.
+    """
+    if abs(raw) > CAL_MAX_S:
+        return 0.0, "over-cap"
+    if slope < cal_min_slope():
+        return 0.0, "flat"
+    return float(raw), ""
 
 
 def _cache_key(show: TimecodeShow, src: Path) -> str:
@@ -803,7 +976,18 @@ def _cache_key(show: TimecodeShow, src: Path) -> str:
                      "%d" % NFFT, "%d" % NBANDS,
                      "%.6f" % LIVE_FRAME_LAG_S,
                      ",".join("%.4f" % a.t for a in show.anchors),
-                     ",".join("%.3f,%.3f" % w for w in SIG_WINDOWS)])
+                     ",".join("%.3f,%.3f" % w for w in SIG_WINDOWS),
+                     # the calibration is measured data: its policy and the
+                     # analyzer's publish parameters belong in the key, or a
+                     # changed AGC would be read back out of a stale sidecar
+                     "cal:%.4f,%.4f,%.4f,%.5f" % (CAL_SCAN_HALF_S, CAL_STEP_S,
+                                                  CAL_MAX_S, cal_min_slope()),
+                     "agc:%d,%.5f,%.5f,%.3f,%.6f"
+                     % (int(bool(getattr(cfg, "AGC_ENABLED", True))),
+                        float(getattr(cfg, "AGC_DECAY", 0.995)),
+                        float(getattr(cfg, "AGC_ATTACK", 0.1)),
+                        float(getattr(cfg, "AGC_TARGET", 128.0)),
+                        float(getattr(cfg, "AGC_FLOOR", 1e-3)))])
     return hashlib.sha1(body.encode("utf-8")).hexdigest()
 
 
@@ -814,12 +998,23 @@ def build_expectations(show: TimecodeShow, *, write: bool = True,
                        frames=None, frame_rate: float = 0.0
                        ) -> AnchorExpectations:
     """Measure every anchor's signature in the SOURCE file, plus the best
-    rival score anywhere else within the re-seed search window.
+    rival score anywhere else within the re-seed search window, plus its
+    live-publish self-skew.
 
     The rival is not diagnostics: it is the number that decides whether an
     anchor may ever MOVE the position. An anchor whose own file answers
     "0.996, and also 0.996 a second away" cannot tell the matcher where it
     is; it can only agree that a position we already believe looks right.
+
+    Neither is the SKEW. The patch above is measured on the analyzer's raw
+    bands; the room is handed those bands post-AGC and truncated to uint8,
+    and at a sharp attack the truncation moves the patch's shape (see
+    `analyzer_published_bands`). So every anchor is immediately re-scored
+    against the stream the room will actually publish, and where its peak
+    lands is recorded. confirm() searches around THAT instant instead of the
+    authored one — which turns a per-anchor transient-response mismatch from
+    a live position error into a measured constant, with nothing for the
+    show designer to know or author around.
     """
     src = show.source_path()
     if frames is None:
@@ -831,6 +1026,10 @@ def build_expectations(show: TimecodeShow, *, write: bool = True,
     n = len(show.anchors)
     sig = np.zeros((n, SIG_DIM), np.float32)
     rival = np.zeros(n, np.float32)
+    skew = np.zeros(n, np.float64)
+    skew_raw = np.zeros(n, np.float64)
+    skew_slope = np.zeros(n, np.float64)
+    published = analyzer_published_bands(frames)
     span = frames.shape[0] / fr
     for i, a in enumerate(show.anchors):
         s = signature(_frames_sampler(frames, fr, a.t))
@@ -853,19 +1052,40 @@ def build_expectations(show: TimecodeShow, *, write: bool = True,
                     best = max(best, sig_score(s, o))
             d += step
         rival[i] = max(0.0, best)
+        raw, slope = measure_skew(s, published, fr, a.t)
+        skew_raw[i], skew_slope[i] = raw, slope
+        skew[i], why = _gate_skew(raw, slope)
+        if why == "over-cap":
+            log.warning("timecode: %s anchor %d (%.3f s) measures a %+.1f ms "
+                        "live-publish skew — past the %.0f ms cap, so it is "
+                        "NOT calibrated. Re-author the anchor onto the "
+                        "instant its own audio marks, or do not let a "
+                        "re-seed land on it.", show.song, i, a.t,
+                        raw * 1000.0, CAL_MAX_S * 1000.0)
+        elif abs(skew[i]) > 0.0:
+            log.info("timecode: %s anchor %d (%.3f s) calibrated %+.1f ms "
+                     "(slope %.4f)", show.song, i, a.t, skew[i] * 1000.0,
+                     slope)
     exp = AnchorExpectations(t=np.array([a.t for a in show.anchors], np.float64),
-                             sig=sig, rival=rival, source=str(src))
+                             sig=sig, rival=rival, skew=skew,
+                             skew_raw=skew_raw, skew_slope=skew_slope,
+                             source=str(src))
     if write:
         try:
             np.savez_compressed(
                 str(show.sidecar_path()), t=exp.t, sig=exp.sig,
-                rival=exp.rival,
+                rival=exp.rival, skew=exp.skew, skew_raw=exp.skew_raw,
+                skew_slope=exp.skew_slope,
                 meta=np.array([json.dumps({
                     "key": _cache_key(show, src), "source": str(src),
                     "version": SIG_VERSION, "sr": SR, "hop": HOP,
                     "nfft": NFFT, "bands": NBANDS,
                     "frame_lag_s": LIVE_FRAME_LAG_S,
                     "windows": [list(w) for w in SIG_WINDOWS],
+                    "cal_scan_half_s": CAL_SCAN_HALF_S,
+                    "cal_step_s": CAL_STEP_S,
+                    "cal_max_s": CAL_MAX_S,
+                    "cal_min_slope": cal_min_slope(),
                     "song": show.song})]))
         except OSError as e:                           # pragma: no cover
             log.warning("timecode: could not write %s (%s)",
@@ -896,11 +1116,18 @@ def load_expectations(show: TimecodeShow) -> "AnchorExpectations | None":
                 log.info("timecode: %s is stale (source or anchors changed) "
                          "— it will be rebuilt", p.name)
                 return None
-            exp = AnchorExpectations(t=np.asarray(z["t"], np.float64),
-                                     sig=np.asarray(z["sig"], np.float32),
-                                     rival=np.asarray(z["rival"], np.float32),
-                                     source=str(meta.get("source", "")),
-                                     version=int(meta.get("version", 0)))
+            exp = AnchorExpectations(
+                t=np.asarray(z["t"], np.float64),
+                sig=np.asarray(z["sig"], np.float32),
+                rival=np.asarray(z["rival"], np.float32),
+                # v3 columns. The version check above already refuses any
+                # sidecar that predates them, so a KeyError here would mean
+                # a truncated file — which is what the except catches.
+                skew=np.asarray(z["skew"], np.float64),
+                skew_raw=np.asarray(z["skew_raw"], np.float64),
+                skew_slope=np.asarray(z["skew_slope"], np.float64),
+                source=str(meta.get("source", "")),
+                version=int(meta.get("version", 0)))
     except (OSError, KeyError, ValueError) as e:
         log.warning("timecode: unreadable sidecar %s (%s) — it will be rebuilt",
                     p, e)
@@ -1052,6 +1279,24 @@ class AnchorMatcher:
         self.move_min = max(0.0, float(getattr(
             cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.004)))
 
+    def calibration_for(self, ei: int) -> float:
+        """This anchor's measured live-publish self-skew, in seconds.
+
+        Where the anchor's evidence peaks when the position is RIGHT. Zero
+        for every anchor that is not attack-sensitive (all 12 Overthinker
+        anchors, four of Angst's six), and never larger than CAL_MAX_S — the
+        clamp is belt-and-braces over the same cap build_expectations
+        already applied, so a hand-edited sidecar cannot move the search
+        further than a precompute would have.
+        """
+        sk = getattr(self.exp, "skew", None)
+        if sk is None or not 0 <= ei < len(sk):
+            return 0.0
+        v = float(sk[ei])
+        if not math.isfinite(v):
+            return 0.0
+        return max(-CAL_MAX_S, min(CAL_MAX_S, v))
+
     def floor_for(self, ei: int) -> float:
         """The score THIS anchor must beat to say anything at all.
 
@@ -1106,7 +1351,16 @@ class AnchorMatcher:
         if want is None or not self.ready(bands, wall_t):
             return AnchorResult(UNREADY, anchor_i, a.t)
         tol = self.show.tol_ms / 1000.0
-        d, s, _ = self._scan(bands, wall_t, tol, want, self.step_s)
+        # Search around where this anchor's evidence is EXPECTED to peak,
+        # not around the authored instant. For a pad the two are the same
+        # instant; at a sharp attack the analyzer's own publish path moves
+        # the peak by a measured, constant amount (see measure_skew), and
+        # searching around the authored instant would read that constant as
+        # a live position error every single play. `offset_s` therefore
+        # stays exactly what it always was — how far the position is out —
+        # and the Director needs no change.
+        cal = self.calibration_for(ei)
+        d, s, _ = self._scan(bands, wall_t + cal, tol, want, self.step_s)
         rival = float(self.exp.rival[ei])
         if s >= self.floor_for(ei):
             # ... but the position only MOVES over a peak that is better
@@ -1119,8 +1373,8 @@ class AnchorMatcher:
             # the re-seed's two bars: refusing to move is always cheaper
             # than moving to the wrong place. A real error is not flat
             # (40 ms off costs ~0.015 of score on the same anchor).
-            if d != 0.0 and (s - sig_score(want, bands.signature_at(wall_t))) \
-                    < self.move_min:
+            if d != 0.0 and (s - sig_score(
+                    want, bands.signature_at(wall_t + cal))) < self.move_min:
                 d = 0.0
             return AnchorResult(CONFIRM, anchor_i, a.t, offset_s=d, score=s,
                                 rival=rival)
@@ -1146,14 +1400,16 @@ class AnchorMatcher:
         if want is None:
             return AnchorResult(UNREADY, anchor_i, a.t)
         lo, hi = bands.span
+        cal = self.calibration_for(ei)      # same expected peak as confirm()
+        centre = wall_t + cal
         half = min(self.reseed_window_s,
-                   max(0.0, wall_t - SIG_PRE_S - lo),
-                   max(0.0, hi - SIG_POST_S - wall_t))
+                   max(0.0, centre - SIG_PRE_S - lo),
+                   max(0.0, hi - SIG_POST_S - centre))
         own_rival = float(self.exp.rival[ei])
         if half < 0.25:
             return AnchorResult(INCONCLUSIVE, anchor_i, a.t, offset_s=0.0,
                                 score=-1.0, rival=own_rival, reseed=False)
-        d2, s2, riv = self._scan(bands, wall_t, half, want,
+        d2, s2, riv = self._scan(bands, centre, half, want,
                                  max(self.step_s, 0.02))
         # Two independent bars, and the position moves only over BOTH: the
         # winner must be good enough for this anchor (its own recorded
@@ -1162,7 +1418,7 @@ class AnchorMatcher:
         floor = max(self.floor_for(ei), own_rival + self.reseed_margin)
         if s2 >= floor and s2 >= riv + self.reseed_margin:
             # refine around the coarse winner at full resolution
-            d3, s3, _ = self._scan(bands, wall_t + d2, 0.05, want, self.step_s)
+            d3, s3, _ = self._scan(bands, centre + d2, 0.05, want, self.step_s)
             return AnchorResult(MISS, anchor_i, a.t, offset_s=d2 + d3,
                                 score=s3, rival=riv, reseed=True)
         return AnchorResult(INCONCLUSIVE, anchor_i, a.t, offset_s=0.0,
@@ -1536,6 +1792,33 @@ def validate_file(path, *, build: bool = False,
                              "source (rival %.3f): it can confirm a position "
                              "but will never re-seed one"
                              % (i, a.t, float(exp.rival[j])))
+            if j < 0:
+                continue
+            raw = float(exp.skew_raw[j])
+            slope = float(exp.skew_slope[j])
+            applied = float(exp.skew[j])
+            if abs(raw) > CAL_MAX_S:
+                warns.append("anchor %d (%.3f s) has a %+.0f ms live-publish "
+                             "skew, past the %.0f ms cap — it is NOT "
+                             "calibrated. %s A RE-SEED that lands on it has "
+                             "no such threshold and will place the position "
+                             "%+.0f ms out. The authored instant is not the "
+                             "instant this anchor's own audio marks: "
+                             "re-author it, or do not make it the anchor a "
+                             "fresh play seeks first."
+                             % (i, a.t, raw * 1000.0, CAL_MAX_S * 1000.0,
+                                ("Its curve is too flat to move a CONFIRMED "
+                                 "position (the move threshold holds it at "
+                                 "+0.0 ms)." if slope < cal_min_slope()
+                                 else "It will pull a confirmed position that "
+                                 "far every play."), raw * 1000.0))
+            elif abs(applied) > 0.0:
+                warns.append("anchor %d (%.3f s) is attack-sensitive: its "
+                             "evidence peaks %+.0f ms off the authored "
+                             "instant through the analyzer's publish path "
+                             "(slope %.4f). Calibrated in the sidecar — "
+                             "nothing to re-author."
+                             % (i, a.t, applied * 1000.0, slope))
     else:
         warns.append("no anchor expectations cached -- run `python -m "
                      "show.timecode precompute %s` before the show"
@@ -1747,8 +2030,19 @@ def _cli_anchors(paths, build: bool) -> int:
             bar, b16 = show.grid_at(a.t)
             flag = "  <-- AMBIGUOUS" if riv > float(getattr(
                 cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.97)) else ""
-            print("  %d  t=%9.3f  bar %5d.%04.1f  rival %.3f%s"
-                  % (i, a.t, bar, b16, riv, flag))
+            cal = float(exp.skew[j]) if j >= 0 else 0.0
+            slope = float(exp.skew_slope[j]) if j >= 0 else 0.0
+            raw = float(exp.skew_raw[j]) if j >= 0 else 0.0
+            if abs(cal) > 0.0:
+                cal_s = "cal %+5.1f ms" % (cal * 1000.0)
+            elif slope < cal_min_slope():
+                cal_s = "cal    -      (flat, %.4f)" % slope
+            elif abs(raw) > CAL_MAX_S:
+                cal_s = "cal REFUSED (%+.0f ms over cap)" % (raw * 1000.0)
+            else:
+                cal_s = "cal   0.0 ms"
+            print("  %d  t=%9.3f  bar %5d.%04.1f  rival %.3f  %s%s"
+                  % (i, a.t, bar, b16, riv, cal_s, flag))
             if a.note:
                 print("       %s" % a.note[:110])
     return rc
