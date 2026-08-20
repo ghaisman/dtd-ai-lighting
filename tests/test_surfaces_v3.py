@@ -2119,6 +2119,264 @@ def _apron_deploy_checks(g: Group, mp) -> None:
         cfg.MH_APRON_AVAILABLE = saved
 
 
+# ══════════════════════════════════════════════════════════════════════
+# v4.4 groups — the DROP liveness floor (CHOREOGRAPHY 10, drop side)
+# ══════════════════════════════════════════════════════════════════════
+HIT_S = float(getattr(cfg, "DROP_HIT_S", 0.5))
+BURST_S = float(getattr(cfg, "DROP_BURST_S", 2.6))
+
+
+def _drop_frame(bpm: float, env, *, arc: str = "", profile: str = "default",
+                sustain_s: float = 40.0, poison: dict | None = None, **kw):
+    """A full drop timeline at an arbitrary bpm: hit -> burst -> sustain ->
+    tail, with `env` (scalar or callable) as drop_env. Counters derive from
+    THAT tempo, for the same reason the build harness does it."""
+    beat = 60.0 / bpm
+
+    def phase_at(t: float) -> str:
+        if t < HIT_S:
+            return "hit"
+        if t < BURST_S:
+            return "burst"
+        if t < BURST_S + sustain_s:
+            return "sustain"
+        return "tail"
+
+    def fn(now, t):
+        d = dict(bpm=bpm, beat_reliable=True, section="drop", look="impact",
+                 drop_phase=phase_at(t), drop_arc=arc, profile=profile,
+                 drop_env=(env(t) if callable(env) else env),
+                 energy=0.8, drop_count=1, last_drop_t=BASE_T,
+                 drop_block=0, drop_escalation=1, drop_fill=0.0,
+                 beat_count=int(t / beat), bar_count=int(t / (4.0 * beat)),
+                 phrase_pos=(t % (32.0 * beat)) / (32.0 * beat))
+        d.update(kw)
+        # `poison` lands LAST and by name, so a test can NaN a field the
+        # harness itself derives its clocks from (bpm, the counters)
+        # without the harness's own arithmetic being the thing that blows
+        # up — the point is what the PROGRAM does with a bad frame.
+        d.update(poison or {})
+        return frame(now, **d)
+    fn.phase_at = phase_at
+    return fn
+
+
+def _phase_liveness(prog, ctx: Ctx, seconds: float, frame_fn, want,
+                    heads=None):
+    """_liveness restricted to the frames whose drop_phase is in `want` —
+    so the HIT's authored stillness cannot be charged against the RIDE, and
+    the RIDE's floor cannot be propped up by the tail."""
+    total = moving = streak = worst_streak = 0
+    worst_rate = 0.0
+    for t, rows in _track_motion(prog, ctx, seconds, frame_fn, settle=0.5):
+        if frame_fn.phase_at(t) not in want:
+            continue
+        sel = [r for r in rows if heads is None or r[0].name in heads]
+        total += 1
+        for _h, rate, lit, snap in sel:
+            if lit and not snap:
+                worst_rate = max(worst_rate, rate)
+        if any(rate >= 0.01 for _h, rate, _l, _s in sel):
+            moving += 1
+            streak = 0
+        else:
+            streak += 1
+            worst_streak = max(worst_streak, streak)
+    return (100.0 * moving / max(1, total), worst_streak * DT, worst_rate,
+            total)
+
+
+def group_22_drop_liveness(g: Group) -> None:
+    """CHOREOGRAPHY 10 (drop side) — the DROP LIVENESS FLOOR, the reported
+    "drop slam also freezes... movers are just statically pointed in a fan".
+
+    Root cause, measured on this harness before the fix: the arc-less
+    SUSTAIN plateau (_render_sustain — the path the Director takes for
+    EVERY reactive drop, i.e. every drop in a song that never locked)
+    authored a pure-constant pose, _fan/_fan_tight at a fixed tilt, with
+    only the dimmer riding the energy. 0.0-0.5 % any-head-moving with one
+    continuous still streak of 40-44 s across 124 and 174 BPM and all four
+    profiles, bounded only by SUSTAIN_MAX_S = 60 s. The T1/T2 tail and the
+    soft drop's post-bloom hold were the same shape (0.0 %). The arc'd ride
+    was already 90-92 %, which is why this only ever showed on drops the
+    Director had no plan for.
+
+    Locked below at the same >= 95 % floor the build programs guarantee.
+    The HIT and the BURST are EXCLUDED by name, not by luck: they are the
+    file's two explicitly authored holds ("stillness sells it"; "position
+    stays FROZEN while the strobe chase carries all the speed"), they are
+    bounded by DROP_HIT_S/DROP_BURST_S, and the last check here proves they
+    are still holds."""
+    nan = float("nan")
+    pats = [
+        ("env 1.0 (saturated)", 1.0),
+        ("env stalled 0.6", 0.6),
+        ("env NaN", nan),
+        ("env sawtooth", lambda t: (t / 16.0) % 1.0),
+        ("env flap 0.2<->0.9", lambda t: 0.2 if int(t / 1.0) % 2 == 0 else 0.9),
+        ("env decaying", lambda t: max(0.0, 1.0 - t / 50.0)),
+    ]
+    profs = ("default", "dnb", "dubstep_bass", "house_melodic")
+
+    # ── (a) the RIDE: the plateau and the arc'd sequencer both ────────
+    for bpm in (124.0, 174.0):
+        for name, env in pats:
+            for prof in profs:
+                for arc in ("", "A"):
+                    prog = MOVER_PROGRAMS["drop_slam"]()
+                    ctx = Ctx(8, 4)
+                    prog.enter(ctx)
+                    fn = _drop_frame(bpm, env, arc=arc, profile=prof)
+                    pct, still, worst, n = _phase_liveness(
+                        prog, ctx, 45.0, fn, ("sustain",))
+                    tag = "%s @%.0f/%s arc=%s" % (name, bpm, prof, arc or "-")
+                    g.check(n > 1000, "%s: ride window too short (%d)"
+                            % (tag, n))
+                    g.check(pct >= 95.0,
+                            "drop_slam RIDE %s: %.1f%% any-head-moving "
+                            "(floor 95%%) - a lit drop may never render "
+                            "still" % (tag, pct))
+                    g.check(still <= 0.25,
+                            "drop_slam RIDE %s went still for %.2f s in one "
+                            "stretch - the floor is about the WHOLE section, "
+                            "not its average" % (tag, still))
+                    g.check(worst <= 0.5 + 1e-6,
+                            "drop_slam RIDE %s authored %.3f arc/s lit - the "
+                            "plateau is unlicensed, so its liveness floor "
+                            "must stay inside the groove ceiling"
+                            % (tag, worst))
+
+    # ── (b) the TAIL, all four ride-out variants, stalled + NaN ───────
+    for hv in ("", "cross", "down", "scatter"):
+        for name, env in (("stalled 0.5", 0.5), ("NaN", nan)):
+            prog = MOVER_PROGRAMS["drop_slam"]()
+            ctx = Ctx(8, 4)
+            prog.enter(ctx)
+            fn = _drop_frame(124.0, env, sustain_s=0.0, drop_hit=hv)
+            pct, still, _w, n = _phase_liveness(prog, ctx, 10.0, fn, ("tail",))
+            tag = "T(%s) env %s" % (hv or "wall", name)
+            g.check(n > 200, "%s: tail window too short (%d)" % (tag, n))
+            g.check(pct >= 95.0,
+                    "drop_slam TAIL %s: %.1f%% moving (floor 95%%) - the "
+                    "melt is a pure function of drop_env, so a stalled one "
+                    "used to freeze the whole come-down" % (tag, pct))
+
+    # ── (c) the SOFT drop's post-bloom hold ───────────────────────────
+    # bloom saturates after 4 beats and _render_soft covers the rest of the
+    # hit AND the whole burst; restraint is a look, a frozen head is not.
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    fn = _drop_frame(124.0, 1.0, profile="house_melodic", sustain_s=0.0)
+    pct, still, worst, _n = _phase_liveness(prog, ctx, 12.0, fn,
+                                            ("hit", "burst", "tail"))
+    g.check(pct >= 95.0,
+            "soft drop: %.1f%% moving (floor 95%%) - the bloom saturates and "
+            "the pose behind it was a still picture" % pct)
+    g.check(worst <= 0.5 + 1e-6,
+            "soft drop authored %.3f arc/s lit - soft grammar glides" % worst)
+
+    # ── (d) BOTH lines alive, not just the room's average ─────────────
+    for line, names in (("front", {"mh%d" % i for i in range(8)}),
+                        ("floor", {"mid%d" % j for j in range(4)})):
+        for arc in ("", "A"):
+            prog = MOVER_PROGRAMS["drop_slam"]()
+            ctx = Ctx(8, 4)
+            prog.enter(ctx)
+            fn = _drop_frame(124.0, 0.8, arc=arc)
+            pct, _s, _w, _n = _phase_liveness(prog, ctx, 45.0, fn,
+                                              ("sustain",), heads=names)
+            g.check(pct >= 95.0,
+                    "drop_slam RIDE %s line alone (arc=%s): %.1f%% moving "
+                    "(floor 95%%)" % (line, arc or "-", pct))
+
+    # ── (e) a poisoned COUNTER may not raise, and may not freeze ──────
+    # int(NaN) raises; a raise on every frame is swallowed by the runner's
+    # per-frame catch-all and reads on the rig as exactly this freeze.
+    for fld in ("drop_block", "drop_escalation", "drop_block_off",
+                "drop_bar", "drop_count", "beat_count", "bar_count",
+                "drop_section_bars", "bpm", "motion_scale", "wub",
+                "drop_fill", "phrase_count"):
+        for arc in ("", "A"):
+            prog = MOVER_PROGRAMS["drop_slam"]()
+            ctx = Ctx(8, 4)
+            prog.enter(ctx)
+            fn = _drop_frame(124.0, 0.8, arc=arc, profile="dubstep_bass",
+                             poison={fld: nan})
+            raised = None
+            try:
+                pct, _s, _w, _n = _phase_liveness(prog, ctx, 20.0, fn,
+                                                  ("sustain",))
+            except Exception as e:  # noqa: BLE001
+                raised, pct = repr(e), 0.0
+            g.check(raised is None,
+                    "a NaN %s (arc=%s) raised out of render: %s - every "
+                    "frame raising IS the freeze" % (fld, arc or "-", raised))
+            g.check(pct >= 95.0,
+                    "a NaN %s (arc=%s) dropped the ride to %.1f%% moving - a "
+                    "poisoned field must cost its own layer, never the "
+                    "room's motion" % (fld, arc or "-", pct))
+
+    # ── (f) the CHOREOGRAPHY still reads ──────────────────────────────
+    # The floor may not swamp the look: the plateau is still a FAN (the
+    # outer heads still spread wide, and no head parks on the arc edge),
+    # and the pump OSCILLATES around one level instead of walking away.
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8, 0)
+    prog.enter(ctx)
+    spread, tilts, pans = [], [], []
+    fn = _drop_frame(124.0, 0.8)
+    for t, _c in run(prog, ctx, 45.0, fn):
+        if fn.phase_at(t) != "sustain":
+            continue
+        ps = [h.pan for h in ctx.front()]
+        spread.append(max(ps) - min(ps))
+        pans.extend(ps)
+        tilts.append(ctx.front()[0].tilt)
+    g.check(min(spread) > 0.5,
+            "the plateau stopped reading as a FAN: spread fell to %.3f arc"
+            % min(spread))
+    g.check(min(pans) > 0.01 and max(pans) < 0.99,
+            "a head parked on the mechanical edge (%.3f..%.3f) - a clipped "
+            "head is just a different way of standing still"
+            % (min(pans), max(pans)))
+    g.check(max(tilts) - min(tilts) > 0.02,
+            "the pump never moved tilt on a stalled envelope (%.4f arc)"
+            % (max(tilts) - min(tilts)))
+    g.check(max(tilts) - min(tilts) < 0.20,
+            "the 'pump' swings %.3f arc - a liveness floor that big is a "
+            "gesture, and the plateau's statement is the held pose"
+            % (max(tilts) - min(tilts)))
+
+    # ── (g) the two AUTHORED holds are still holds ────────────────────
+    # The fix must not have made the slam breathe: the hit is one snap and
+    # then stillness, and the burst's position is frozen but for its one
+    # dark CROSS snap. Measured as travel per lit, non-snap frame.
+    prog = MOVER_PROGRAMS["drop_slam"]()
+    ctx = Ctx(8, 4)
+    prog.enter(ctx)
+    fn = _drop_frame(124.0, 1.0)
+    hit_move = burst_move = 0.0
+    prev = {}
+    for t, _c in run(prog, ctx, BURST_S, fn):
+        for h in ctx.heads:
+            p = prev.get(h.name)
+            if p is not None and not h.snap:
+                d = max(abs(h.pan - p[0]), abs(h.tilt - p[1]))
+                if fn.phase_at(t) == "hit":
+                    hit_move += d
+                else:
+                    burst_move += d
+            prev[h.name] = (h.pan, h.tilt)
+            h.snap = False
+    g.check(hit_move < 0.02,
+            "the HIT is an authored hold - stillness sells it - but it "
+            "travelled %.3f arc" % hit_move)
+    g.check(burst_move < 0.30,
+            "the BURST's position is frozen but for its one dark snap; it "
+            "travelled %.3f arc" % burst_move)
+
+
 def main() -> int:
     groups = [
         (1, "profile modulation: dnb halftime clocks", group_1_halftime),
@@ -2151,6 +2409,8 @@ def main() -> int:
          group_20_build_liveness),
         (21, "v4.3 apron deployed: 5 gestures, caps, fallbacks (10.1-10.4)",
          group_21_apron_deploy),
+        (22, "v4.4 drop_slam liveness floor >=95% through IMPACT/RIDE/tail "
+             "(10)", group_22_drop_liveness),
     ]
     ok = True
     for num, title, fn in groups:

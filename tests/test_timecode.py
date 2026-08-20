@@ -35,6 +35,13 @@ non-negotiable.
   group 8  missed-cue policy: nothing retroactive after a late lock, state
            cues re-asserted from the latest one <= position, a backward
            nudge that cannot re-fire, and the bench preview.
+  group 9  the verified annexes on the real WAVs: the offline expectation
+           and the LIVE ring agree about WHEN a band frame is (v1.1's
+           timestamp convention), anchors confirm on the authored instant,
+           and ambiguous ones refuse to re-seed.
+  group 10 v1.1 look semantics: `auto` releases a look/palette pin, and
+           the drop envelope's structural promotion overlays a pinned look
+           under a hard lock — and only under one.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_timecode.py
 """
@@ -73,6 +80,26 @@ BAR_S = 4.0 * BEAT_S
 # unambiguous where it matters.
 ANCHORS = (4.0, 8.0, 12.0, 16.0, 20.0, 24.0, 28.0, 32.0, 36.0)
 WAV_S = 40.0
+
+# ── the analyzer's timestamp convention (gate blocker 1, v1.1) ────────
+#
+# Derived from config HERE, and deliberately NOT imported from
+# show.timecode: a test that reads the constant it is auditing cannot
+# catch that constant being wrong. Read AudioAnalyzer._process
+# (soundserver.py): `now = time.perf_counter()` is taken when the
+# HOP_SIZE chunk has finished arriving, and the FFT that follows covers
+# self._fft_buf — the FFT_CHUNK samples ENDING at that instant. So the
+# live frame published at song position `pos` is the offline window that
+# ENDS at `pos`, i.e. FFT_CHUNK/SAMPLE_RATE later than the index
+# band_frames_from_wav gives that same window.
+#
+# Every synthetic live feed in this file is built with THIS number, and
+# the expectations under test are built with show.timecode's. They have
+# to agree, and until v1.1 they did not: the live side was synthesised
+# from the same offline frame matrix by the same index, so both halves
+# shared the WRONG convention by construction and this suite certified an
+# 80-90 ms lateness it could not see.
+LIVE_LAG_S = float(cfg.FFT_CHUNK) / float(cfg.SAMPLE_RATE)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -232,12 +259,22 @@ class Fixture:
     def close(self) -> None:
         shutil.rmtree(self.dir, ignore_errors=True)
 
+    def frame_index(self, pos: float) -> int:
+        """Which analyzer frame the LIVE chain has just published at song
+        position `pos`: the one whose FFT_CHUNK window ENDED there.
+
+        band_frames_from_wav's frame j is x[j*HOP : j*HOP+NFFT], so its
+        audio ends at j/fr + LIVE_LAG_S — which means the frame published
+        at `pos` is j = (pos - LIVE_LAG_S) * fr. Getting this one line
+        wrong is gate blocker 1.
+        """
+        i = int(round((pos - LIVE_LAG_S) * self.fr))
+        return max(0, min(self.frames.shape[0] - 1, i))
+
     def bands_at(self, pos: float, gain: float) -> np.ndarray:
         """The analyzer's 0-255 bands at song position `pos`, under a gain
         the test wanders on purpose (the AGC's job, in one line)."""
-        i = int(round(pos * self.fr))
-        i = max(0, min(self.frames.shape[0] - 1, i))
-        v = self.frames[i]
+        v = self.frames[self.frame_index(pos)]
         m = float(v.max())
         if m <= 0.0:
             return np.zeros(16, np.uint8)
@@ -1062,13 +1099,33 @@ def group_9(g: Group) -> None:
             m = tc.AnchorMatcher(show, exp)
             song = os.path.basename(wav)
 
+            # ── the LIVE half, on the live chain's own clock ───────────
+            #
+            # frame_i(pos) is the analyzer frame whose 4096-sample window
+            # ENDED at song position `pos` (LIVE_LAG_S, derived above from
+            # config, not from show.timecode). Until v1.1 this line read
+            # `int(round(pos * fr))` — the OFFLINE index, the same one the
+            # expectations were built with — so the two sides of every
+            # check below shared one convention by construction and this
+            # group could not see an 80-90 ms bias between them. It can
+            # now: put the offline index back and the wide-scan check
+            # below reports a peak at +85 ms and fails.
+            def frame_i(pos: float) -> int:
+                return max(0, min(frames.shape[0] - 1,
+                                  int(round((pos - LIVE_LAG_S) * fr))))
+
             def live(pos: float, gain: float) -> np.ndarray:
-                i = max(0, min(frames.shape[0] - 1, int(round(pos * fr))))
-                v = frames[i]
+                v = frames[frame_i(pos)]
                 mx = float(v.max())
                 if mx <= 0.0:
                     return np.zeros(16, np.uint8)
                 return np.clip(v / mx * gain, 0, 255).astype(np.uint8)
+
+            g.check(abs(tc.LIVE_FRAME_LAG_S - LIVE_LAG_S) < 1e-9,
+                    "%s: the engine's LIVE_FRAME_LAG_S (%.1f ms) is the "
+                    "analyzer's own FFT_CHUNK/SAMPLE_RATE (%.1f ms)"
+                    % (song, tc.LIVE_FRAME_LAG_S * 1000.0,
+                       LIVE_LAG_S * 1000.0))
 
             weak = float(getattr(cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.97))
             for ai, a in enumerate(show.anchors):
@@ -1076,10 +1133,28 @@ def group_9(g: Group) -> None:
                 ring = tc.LiveBands(seconds=20.0, rate_hz=100.0)
                 n = int(min(15.0, show.duration_s - lo) * 100.0)
                 base = 5000.0
+                # 100 Hz pushes over an 86 Hz producer, deduped by the
+                # ANALYZER's frame counter — the Director's own feed, not a
+                # resampled copy of the offline matrix.
                 for i in range(n):
+                    pos = lo + i * 0.01
                     gain = 80.0 + 120.0 * abs(np.sin(0.011 * i))
-                    ring.push(base + i * 0.01, live(lo + i * 0.01, gain), i)
+                    ring.push(base + i * 0.01, live(pos, gain), frame_i(pos))
                 wall_true = base + (a.t - lo)
+                # THE BLOCKER 1 GUARD: scan far outside the confirm window
+                # and demand the alignment peak sit ON the authored instant.
+                # With the offline convention on either side it sits at
+                # +80..+95 ms — outside +-tol_ms, which is why anchors used
+                # to confirm at the window edge and drag the position ~80 ms
+                # late (and, through a real mic chain, never confirm at all).
+                # The bar is two analyzer frames: the samplers quantise to
+                # the 11.6 ms frame grid, so nothing finer is measurable.
+                pk, pk_s, _ = m._scan(ring, wall_true, 0.25,
+                                      exp.sig[ai], 0.005)
+                g.check(abs(pk) <= 2.0 / fr,
+                        "%s anchor %d (%.3f s): live/offline alignment peak "
+                        "on ZERO (%+.1f ms, score %.3f; bar %.1f ms)"
+                        % (song, ai, a.t, pk * 1000.0, pk_s, 2000.0 / fr))
                 r = m.confirm(ai, ring, wall_true)
                 g.check(r.outcome == tc.CONFIRM
                         and abs(r.offset_s) <= show.tol_ms / 1000.0,
@@ -1114,6 +1189,104 @@ def group_9(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# group 10 — v1.1 look semantics (TIMECODE.md §1 `auto`, §3 slam overlay)
+#
+# Gate blocker 2: both authored shows pinned a look and never released it,
+# and _update_look short-circuited on _forced_look — so on the real WAVs
+# every authored ceremony.drop rendered as the BUILD (mover=build_rise,
+# led=charge, laser=build_spin) and drop_slam / drop_burst / shockwave
+# never appeared in a four-minute render. Two things fix it and both are
+# contract, so both are audited here: `auto` releases a pin, and while a
+# drop envelope is live under a HARD LOCK the structural promotion
+# overlays the pin and hands it back at the tail.
+# ══════════════════════════════════════════════════════════════════════
+def group_10(g: Group) -> None:
+    # ── (a) `auto` releases the pin, on look AND palette ──────────────
+    body = show_dict(FIX.wav, cues=[
+        ({"bar": 1, "beat16": 0}, "pin the scene", "look", "look",
+         {"name": "deep"}, 0),
+        ({"bar": 1, "beat16": 4}, "pin the colour", "look", "palette",
+         {"name": "dusk"}, 0),
+        ({"bar": 2, "beat16": 0}, "hand the look back", "look", "look",
+         {"name": "auto"}, 0),
+        ({"bar": 2, "beat16": 4}, "hand the colour back", "look", "palette",
+         {"name": "auto"}, 0),
+    ])
+    show = tc.load_show(write_show(FIX.dir, "auto.timecode.json", body),
+                        expectations="off")
+    d = make_director()
+    now = time.perf_counter()
+    seen = []
+    for c in show.cues:
+        ok, why = d.timecode_dispatch(c, wall_t=now, now=now, pos=c.t_s)
+        seen.append((c.label, ok, why, d._forced_look, d._forced_palette))
+    g.check(all(row[1] for row in seen),
+            "every look/palette cue was accepted (%s)"
+            % [(r[0], r[2]) for r in seen if not r[1]])
+    g.check(seen[0][3] == "deep" and seen[1][4] == "dusk",
+            "a named look/palette cue PINS (%r/%r)" % (seen[1][3], seen[1][4]))
+    g.check(seen[2][3] is None,
+            "`look: auto` RELEASES the look pin (%r)" % (seen[2][3],))
+    g.check(seen[3][4] is None,
+            "`palette: auto` RELEASES the palette pin (%r)" % (seen[3][4],))
+    bad = tc.Cue(i=99, t_s=0.0, label="nonsense", track="look", action="look",
+                 params={"name": "no_such_look"})
+    ok, why = d.timecode_dispatch(bad, wall_t=now, now=now, pos=0.0)
+    g.check(not ok and "unknown look" in why,
+            "an unknown look name is still refused, not silently released "
+            "(%s / %r)" % (ok, why))
+
+    # ── (b) the slam OVERLAYS a pinned look, then hands it back ───────
+    # FIX.show pins `deep` at 2.0 s and fires ceremony.drop at 22.0 s. The
+    # room must reach `impact` on that slam even though the pin is held.
+    t0 = time.perf_counter()
+    lock = FakeLock(t0, pos0=1.0)
+    dd = make_director(lock, [FIX.show])
+    rows = run(dd, lock, t0, 26.0)
+    trace = []
+    for _now, pos, f in rows:
+        if not trace or trace[-1][1] != f.look:
+            trace.append((round(pos, 2), f.look, f.drop_phase))
+    if not g.check(dd._tc_state == "LOCKED_HARD",
+                   "hard lock armed before the overlay check (state %r)"
+                   % dd._tc_state):
+        return
+    slam = [x for x in trace if x[1] == "impact"]
+    g.check(slam and 21.5 <= slam[0][0] <= 24.0,
+            "the authored slam reaches `impact` THROUGH the pinned look "
+            "(%s)" % (trace,))
+    g.check(bool(slam) and any(x[1] == "deep" for x in trace
+                               if x[0] > slam[0][0]),
+            "... and the authored pin is handed back after the slam (%s)"
+            % (trace,))
+    g.check(dd._forced_look == "deep",
+            "the overlay never touched the PIN itself — it is still %r"
+            % dd._forced_look)
+
+    # ── (c) unreachable without a hard lock (the byte-identity gate) ──
+    d3 = make_director()
+    d3.force_look("deep")
+    d3._cur_drop_phase = "hit"
+    g.check(d3._tc_slam_overlay("impact") is False,
+            "with no timecode lock the promotion NEVER overlays a pin — "
+            "which is what keeps a non-timecoded session byte-identical")
+    d3._tc_state = "LOCKED_HARD"
+    g.check(d3._tc_slam_overlay("impact") is True,
+            "under a hard lock, hit/burst promotes to impact over the pin")
+    g.check(d3._tc_slam_overlay("groove") is False,
+            "only the DROP promotion overlays: a steady want does not")
+    d3._cur_drop_phase = "sustain"
+    g.check(d3._tc_slam_overlay("peak") is True,
+            "a sustained drop promotes to peak over the pin")
+    d3._cur_drop_phase = "tail"
+    g.check(d3._tc_slam_overlay("afterglow") is False,
+            "the tail hands the pin back — the author owns the aftermath")
+    d3._cur_drop_phase = "none"
+    g.check(d3._tc_slam_overlay("peak") is False,
+            "outside the envelope the pin is the scene, full stop")
+
+
+# ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     global FIX
     print("=" * 70)
@@ -1133,6 +1306,8 @@ def main() -> int:
             (7, "cue timing +-1 frame and the accent's leads", group_7),
             (8, "missed-cue policy, re-assert, preview", group_8),
             (9, "the verified annexes, on the real WAVs (§4)", group_9),
+            (10, "v1.1 look semantics: `auto` releases, the slam overlays",
+             group_10),
         ]
         ok = True
         for num, title, fn in groups:

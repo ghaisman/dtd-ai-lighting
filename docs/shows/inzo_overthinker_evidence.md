@@ -307,15 +307,28 @@ from a 512-point STFT at 1.45 ms hop unless noted. **Stems** are demucs `htdemuc
 
 ## 4. Fingerprint landmarks (position-refinement locks)
 
-Six acoustically distinctive instants, spread across the song:
+Twelve acoustically distinctive instants, spread across the song. The original six were
+chosen 2026-08-19; six more (marked `+`) were promoted from the verified landmark table
+on 2026-08-20 for hard-lock coverage (gate blocker 3: the 118.4→181.2 and 202.7→250.0
+anchor deserts stalled mid-song locks for up to 110 s). **No new analysis** — every added
+time and every number below is the §2/§3 landmark, verbatim; each candidate was measured
+at precompute and kept only on a discriminative rival (48.0 and 226.662 were tried and
+dropped at rival 0.989 / 0.973; 159.997, rival 0.976, is kept as a documented
+CONFIRM-ONLY anchor because it is the only verified instant inside 140–170 s).
 
 | t (s) | why it is unique |
 |---|---|
 | **5.335** | Low band steps **+71.78 dB** in one frame out of an a cappella opening. Largest low-band step in the track **by 50 dB**. |
+| **26.667** + | Sub-bass groove entry **under continuing speech**: bass stem +38.64 dB swell into the bar-10 line. The only groove onset under a voice. |
 | **69.335** | First slam: drums 14.65 → 40.91 dB and high 17.52 → 38.71 dB inside one 1.45 ms frame, after a 0.3 s starve. Only slam in the first half. |
+| **90.668** + | DROP 1B's kick-driven slam: drums 20.25 → 40.37 dB in one frame with the bass patch **gone** (31.2 → 4.8 dB) while the low band holds 34.5 dB. The only slam whose sub is the kick alone. |
 | **118.372** | Speech with the rhythm section **completely absent** (drums −72.5, bass −74.0 dB) and the vocal carrying the mix (dominance −0.32 dB). |
+| **138.295** + | The interlude's last sustained word, 0.37 s before the +41.85 dB bass re-entry — the track's only voice-to-bass handover. |
+| **159.997** + | Build 2's drum re-entry (+15.80 dB step) **over an established bass groove** — build 1's 48.0 s entry rises out of sub+speech instead. |
+| **179.850** + | The final spoken line **over the build-2 climax** (dominance −0.51 dB, drums at build level). Loud speech over a full riser occurs nowhere else. |
 | **181.170** | The **0.32 s hard lowpass gate** before DROP 2: high band pinned at −29…−35 dB while broadband stays 29–35 dB. No other point in the track holds that band split. |
 | **202.728** | DROP 2B's **dragged** slam — 64 ms after its bar line while a pickup sits exactly on the preceding 16th. The off-grid signature itself disambiguates it from DROP 1B, which is exactly on the bar. |
+| **227.950** + | Outro breakdown: the music falls away **under the already-speaking voice**, mid-bar (low 32.07 → 12.10 dB). The only collapse under sustained speech. |
 | **250.000** | Deep in the lowpassed tail: 5–12 kHz at **−60…−69 dB** while low holds ~22 dB. The only passage with that extreme spectral tilt. |
 
 ---

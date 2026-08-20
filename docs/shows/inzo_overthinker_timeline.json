@@ -405,12 +405,32 @@
       "note": "Pad/sub entry out of an a cappella opening: low band (20-120 Hz) steps +71.78 dB in one frame (-50.0 -> +21.8 dB). The largest low-band step in the track by 50 dB; unmistakable and unrepeatable."
     },
     {
+      "t": 26.667,
+      "note": "Sub-bass groove entry under continuing speech: bass stem +38.64 dB swell (-14.2 -> +24.5 dB, onset 26.469) into the bar-10 line while the vocal carries on. The only groove onset under a voice. [Added 2026-08-20 for lock coverage; verified section landmark, verbatim.]"
+    },
+    {
       "t": 69.335,
       "note": "First slam. Drums stem 14.65 -> 40.91 dB and high band 17.52 -> 38.71 dB inside one 1.45 ms frame, preceded by a ~0.3 s drum starve. Only slam in the first half of the track."
     },
     {
+      "t": 90.668,
+      "note": "DROP 1B's kick-driven slam: drums stem 20.25 -> 40.37 dB and broadband 33.50 -> 42.09 dB in one 1.45 ms frame, with the bass patch GONE (bass stem 31.2 -> 4.8 dB while the low band holds 34.5 dB). The only slam whose sub is carried by the kick alone. [Added 2026-08-20 for lock coverage; times and evidence are the verified DROP 1B landmark above, verbatim.]"
+    },
+    {
       "t": 118.372,
       "note": "Speech re-entry in the breakdown with the rhythm section completely absent (drums -72.5 dB, bass -74.0 dB) and the vocal carrying the mix (dominance -0.32 dB). Unique speech-over-silence spectral signature."
+    },
+    {
+      "t": 138.295,
+      "note": "The speech interlude's last sustained word, 0.37 s before the bass re-enters (+41.85 dB step at 138.664 lands inside the signature's post-window). The only voice-to-bass handover in the track. [Added 2026-08-20 for lock coverage; verified speech_end landmark, verbatim.]"
+    },
+    {
+      "t": 159.997,
+      "note": "Build 2's drum re-entry out of a drumless groove: drums stem +15.80 dB step at 160.039 s (6.37 -> 22.17 dB), section median -22.4 -> +0.7 dB. The only drum entry that arrives OVER an established bass groove (build 1's 48.0 s entry rises out of sub+speech instead). [Added 2026-08-20 for lock coverage; verified build_start landmark, verbatim.]"
+    },
+    {
+      "t": 179.850,
+      "note": "The final spoken line OVER the build-2 climax: vocal dominance -0.51 dB while the drums still sit at build level. Loud speech over a full riser occurs nowhere else; 1.2 s later the 0.32 s lowpass gate begins. [Added 2026-08-20 for lock coverage; verified speech_start landmark, verbatim.]"
     },
     {
       "t": 181.170,
@@ -419,6 +439,10 @@
     {
       "t": 202.728,
       "note": "DROP 2B's dragged slam - lands 64 ms after its own bar line while a pickup hit sits exactly on the preceding 16th. The off-grid signature is itself the fingerprint and disambiguates it from DROP 1B, which is exactly on the bar."
+    },
+    {
+      "t": 227.95,
+      "note": "Outro breakdown: the music falls away UNDER the already-speaking voice, mid-bar (low band 32.07 dB at 227.38 -> 12.10 dB at 228.07, drums section median 26.6 -> -18.8 dB). The only collapse in the track that happens under sustained speech. [Added 2026-08-20 for lock coverage; verified breakdown landmark, verbatim.]"
     },
     {
       "t": 250.0,

@@ -3432,6 +3432,35 @@ class Director(threading.Thread):
             want = "peak"
         return want
 
+    def _tc_slam_overlay(self, want: str) -> bool:
+        """TIMECODE v1.1 (gate blocker 2): may the structural promotion
+        OVERLAY an authored look pin right now?
+
+        A hand-authored show pins a look to state the scene, and before
+        v1.1 that pin also silenced the drop envelope's own promotion —
+        `_update_look` short-circuited on `_forced_look`, so an authored
+        `ceremony.drop` rendered with whatever the pin said (measured on
+        both INZO shows: every slam came out as mover=build_rise /
+        led=charge / laser=build_spin, and drop_slam / drop_burst /
+        shockwave never appeared in a four-minute render).
+
+        The division of labour, in one line: **an authored look states the
+        scene BETWEEN slams; the slam machinery owns the slam.** While the
+        drop envelope is live the structural want (`impact` on hit/burst,
+        `peak` on sustain) wins; at the TAIL — the instant the engine would
+        ask for `afterglow` — the pin is handed straight back, because the
+        author's scene is what the room returns to.
+
+        Reachable ONLY under LOCKED_HARD. A session with no timecode lock
+        (which is every non-timecoded song, and every operator look pin
+        outside an authored show) takes the same short-circuit it always
+        did, byte for byte — the gate hashes 120 s of a studied session
+        with the show registry attached and empty to keep that true.
+        """
+        return (self._tc_state == "LOCKED_HARD"
+                and self._cur_drop_phase in ("hit", "burst", "sustain")
+                and want in ("impact", "peak"))
+
     def _update_look(self, want: str, phrase_edge: bool, now: float) -> None:
         if self._look_since > now:
             # Clock base moved under us (a simulated timeline, a consumer
@@ -3439,7 +3468,7 @@ class Director(threading.Thread):
             self._look_since = now
         with self._lock:
             forced = self._forced_look
-        if forced is not None:
+        if forced is not None and not self._tc_slam_overlay(want):
             self._enter_look(forced, now)
             return
         if want == self._look:
@@ -4853,10 +4882,16 @@ class Director(threading.Thread):
         pos_beats = ((pos - self._tc_show.downbeat0_s) / max(1e-6, period)
                      if self._tc_show is not None else self._tl_pos_beats)
         if t == "look":
+            # "auto" RELEASES the pin, exactly as it does on every other
+            # track (movers/lasers/ceiling already spelled it this way).
+            # Without it a show file had no way to hand a look back: it
+            # pinned once and the structural engine was mute for the rest
+            # of the song, which is half of gate blocker 2.
+            name = str(p["name"])
             if a == "look":
-                ok = self.force_look(str(p["name"]))
+                ok = self.force_look(None if name in ("auto", "") else name)
                 return ok, "" if ok else "unknown look"
-            ok = self.force_palette(str(p["name"]))
+            ok = self.force_palette(None if name in ("auto", "") else name)
             return ok, "" if ok else "unknown palette"
         if t == "movers":
             if a == "program":

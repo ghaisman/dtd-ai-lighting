@@ -184,6 +184,30 @@ FULL_ROOM_BARS = max(8, int(getattr(cfg, "FULL_ROOM_STROBE_BARS", 16)))
 # 0.01 arc/s "is it moving" meter at every BPM the room sees.
 BUILD_NOD_ARC = min(0.20, max(0.02, float(getattr(cfg, "BUILD_NOD_ARC",
                                                   0.07))))
+# ── v4.4 DROP liveness floor (CHOREOGRAPHY 10, extended to the drop) ──
+# Same doctrine as BUILD_NOD_ARC, for the other pure-function-of-an-envelope
+# render path: the arc-less SUSTAIN plateau, the T1/T2 tail and the soft
+# drop's post-bloom hold. Two layers on two clocks — a per-bar tilt PUMP
+# (bar-integrated, linear recovery leg = constant non-zero rate by
+# construction) and the RD R1 pan counter-sweep — so neither can be the
+# only thing moving. Sized to sit inside the GROOVE license (0.5 arc/s):
+# the pump's steepest leg is ~0.22 arc/s at 174 BPM, the sweep's ~0.25.
+RIDE_PUMP_ARC = min(0.20, max(0.02, float(getattr(cfg, "DROP_RIDE_PUMP_ARC",
+                                                  0.06))))
+# RD R1's shipped ride amplitude — the GESTURE the Drop Kit rides (a wide
+# accordion that deliberately opens and closes the fan). Unchanged.
+RIDE_SWEEP_ARC = min(0.45, max(0.02, float(getattr(cfg, "DROP_RIDE_SWEEP_ARC",
+                                                   0.32))))
+# The FLOOR's own pan half-swing, and it is deliberately a quarter of the
+# gesture's: a liveness floor must not restate the pose it is keeping
+# alive. At 0.08 the FAN and the X both still read (spread changes by at
+# most 0.16 arc of 0.70-0.85) while the sweep peaks at ~0.06 arc/s — six
+# times the "is it moving" meter, a tenth of the groove ceiling.
+RIDE_LIVE_SWEEP = min(RIDE_SWEEP_ARC, max(0.02, float(
+    getattr(cfg, "DROP_RIDE_LIVE_SWEEP", 0.08))))
+# _texture's own pan amplitude, mirrored here so the headroom budget below
+# can scale the drift instead of letting _clip01 flatten it at the edge.
+TEX_PAN_ARC = 0.05
 # The APRON's own dimmer ceiling, mirrored author-side. finalize() is the
 # authority (it binds on the WIRE, expired dwell included); this is the
 # polite half of the double bind, so a cue never asks for what the fixture
@@ -212,6 +236,43 @@ def _clip01(v: float) -> float:
     return 0.0 if v < 0.0 else 1.0 if v > 1.0 else float(v)
 
 
+def _ival(v, default: int = 0) -> int:
+    """int() that cannot throw — the counter-half of _clip01.
+
+    Same live lesson, different operator: _clip01 exists because NaN walks
+    through every comparison, and this exists because NaN walks INTO int()
+    and raises. `int(float('nan'))` is a ValueError, and the Director's
+    block/escalation counters are derived numbers (a beat count divided by
+    a wall period). One poisoned frame field therefore used to raise inside
+    _render_arc on EVERY frame, and the runner's per-frame catch-all turns
+    a repeating exception into exactly the reported symptom: movers held on
+    their last commanded pose, lit, forever. A bad count must cost its own
+    layer (the frozen default), never the room's motion."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    if f != f or f in (float("inf"), float("-inf")):     # NaN / ±inf
+        return default
+    return int(f)
+
+
+def _finite(v, default: float = 0.0) -> float:
+    """float() that cannot return NaN/inf — the unbounded partner of
+    _clip01, for the frame fields that are NOT 0..1 (bpm, wall-clock
+    timestamps, bar counters). A NaN here does not raise, it SPREADS: every
+    comparison against it is False, so a NaN bpm silently turns every beat
+    gate off and the room's whole clock-driven layer stops. The frozen
+    default is the state the show already knows how to render."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return float(default)
+    if f != f or f in (float("inf"), float("-inf")):
+        return float(default)
+    return f
+
+
 def _ease(x: float) -> float:
     """Smoothstep — formations accelerate out of the old shape and settle into
     the new one instead of ramping linearly like a machine."""
@@ -228,6 +289,19 @@ def _swing(phase: float) -> float:
     """Sine -1..+1 from a 0..1 phase — the symmetric partner of _wave(), for
     offsets that must stay centred on where the beam already points."""
     return math.sin(2.0 * math.pi * phase)
+
+
+def _tri(phase: float) -> float:
+    """Triangle -1..+1 from a 0..1 phase — _swing's constant-rate twin.
+
+    A sine's rate goes to ZERO at both turning points, so any drift small
+    enough to stay under a rate ceiling spends part of every cycle under
+    the 0.01 arc/s "is it moving" meter as well. A triangle of the same
+    amplitude and period has ONE rate, everywhere but the turn instants:
+    that is the difference between a layer that is usually alive and a
+    layer that is alive by construction."""
+    p = phase % 1.0
+    return 4.0 * p - 1.0 if p < 0.5 else 3.0 - 4.0 * p
 
 
 def _pos(i: int, n: int) -> float:
@@ -841,6 +915,10 @@ class _MoverProgram(Scene):
         self._stab_snapped = -1
         self._gobo_i = 0               # rank 21 gobo morph ring position
         self._wub_seen_t = -1e9        # last time frame.wub was live
+        self._ride_ph_t = None         # frame memo for the ride sweep phase
+        self._ride_ph = 0.0            #   (advanced once per frame, not /head)
+        self._live_t = None            # frame memo for the drop liveness floor
+        self._live_v = (0.0, 0.0, 0.0)  #   (texture dp/dtilt, pump phase)
         self._arc_block = None         # Drop Kit: last seen 8-bar block
         self._arc_reveal = 0           # reveal-variant ring position
         self._arc_dir = 1.0            # per-block direction alternation
@@ -861,17 +939,28 @@ class _MoverProgram(Scene):
 
     # ── Show state ────────────────────────────────────────────────────
     def _read_show(self, ctx) -> _Frame:
+        """The ONE door every published frame walks through — and therefore
+        the one place a poisoned field can be made harmless for every
+        program at once.
+
+        Every count below goes through _ival, not int(). int(NaN) RAISES,
+        and the Director's counters are derived numbers (beat counts from a
+        wall period, block indices from a division): one NaN reaching here
+        used to raise on EVERY frame, which the runner's per-frame catch-all
+        swallows into precisely the reported symptom — heads lit and held on
+        their last pose while the fault counter climbs. A bad field must
+        cost its own layer's frozen default, never the room."""
         show = getattr(ctx, "show", None)
         if show is None:
             return self._fallback(ctx)
         g = getattr
         return _Frame(
-            beat_count=int(g(show, "beat_count", 0)),
-            pulse_count=int(g(show, "pulse_count", 0)),
-            next_beat_t=float(g(show, "next_beat_t", 0.0) or 0.0),
+            beat_count=_ival(g(show, "beat_count", 0)),
+            pulse_count=_ival(g(show, "pulse_count", 0)),
+            next_beat_t=_finite(g(show, "next_beat_t", 0.0) or 0.0),
             beat_lead_ok=bool(g(show, "beat_lead_ok", False)),
-            bar_count=int(g(show, "bar_count", 0)),
-            phrase_count=int(g(show, "phrase_count", 0)),
+            bar_count=_ival(g(show, "bar_count", 0)),
+            phrase_count=_ival(g(show, "phrase_count", 0)),
             phrase_pos=_clip01(float(g(show, "phrase_pos", 0.0))),
             section=str(g(show, "section", "steady")),
             build_intensity=_clip01(float(g(show, "build_intensity", 0.0))),
@@ -879,43 +968,45 @@ class _MoverProgram(Scene):
             drop_phase=str(g(show, "drop_phase", "none")),
             drop_env=_clip01(float(g(show, "drop_env", 0.0))),
             palette=str(g(show, "palette", "")),
-            bpm=float(g(show, "bpm", 0.0)),
+            bpm=_finite(g(show, "bpm", 0.0)),
             beat_reliable=bool(g(show, "beat_reliable", False)),
             profile=str(g(show, "profile", "default") or "default"),
             timeline_conf=_clip01(float(g(show, "timeline_conf", 0.0) or 0.0)),
-            bars_to_drop=float(g(show, "bars_to_drop", -1.0)
-                               if g(show, "bars_to_drop", None) is not None
-                               else -1.0),
-            drop_ceremony=int(g(show, "drop_ceremony", 0) or 0),
+            bars_to_drop=_finite(g(show, "bars_to_drop", -1.0)
+                                 if g(show, "bars_to_drop", None) is not None
+                                 else -1.0, -1.0),
+            drop_ceremony=_ival(g(show, "drop_ceremony", 0) or 0),
             moment=str(g(show, "moment", "") or ""),
-            moment_t0=float(g(show, "moment_t0", 0.0) or 0.0),
-            moment_until=float(g(show, "moment_until", 0.0) or 0.0),
+            moment_t0=_finite(g(show, "moment_t0", 0.0) or 0.0),
+            moment_until=_finite(g(show, "moment_until", 0.0) or 0.0),
             wub=_clip01(float(g(show, "wub", 0.0) or 0.0)),
-            strobe_left=float(g(show, "strobe_budget_left", -1.0)
-                              if g(show, "strobe_budget_left", None) is not None
-                              else -1.0),
+            strobe_left=_finite(g(show, "strobe_budget_left", -1.0)
+                                if g(show, "strobe_budget_left", None)
+                                is not None else -1.0, -1.0),
             song_id=str(g(show, "song_id", "") or ""),
             look=str(g(show, "look", "") or ""),
-            drop_bar=float(g(show, "drop_bar", -1.0)
-                           if g(show, "drop_bar", None) is not None else -1.0),
-            drop_section_bars=float(g(show, "drop_section_bars", -1.0)
-                                    if g(show, "drop_section_bars", None)
-                                    is not None else -1.0),
-            drop_block=int(g(show, "drop_block", -1)
-                           if g(show, "drop_block", None) is not None else -1),
+            drop_bar=_finite(g(show, "drop_bar", -1.0)
+                             if g(show, "drop_bar", None) is not None
+                             else -1.0, -1.0),
+            drop_section_bars=_finite(g(show, "drop_section_bars", -1.0)
+                                      if g(show, "drop_section_bars", None)
+                                      is not None else -1.0, -1.0),
+            drop_block=_ival(g(show, "drop_block", -1)
+                             if g(show, "drop_block", None) is not None
+                             else -1, -1),
             drop_fill=_clip01(float(g(show, "drop_fill", 0.0) or 0.0)),
             drop_arc=str(g(show, "drop_arc", "") or ""),
-            drop_escalation=int(g(show, "drop_escalation", 0) or 0),
-            drop_count=int(g(show, "drop_count", 0) or 0),
+            drop_escalation=_ival(g(show, "drop_escalation", 0) or 0),
+            drop_count=_ival(g(show, "drop_count", 0) or 0),
             drop_hit=str(g(show, "drop_hit", "") or ""),
-            drop_block_off=int(g(show, "drop_block_off", 0) or 0),
+            drop_block_off=_ival(g(show, "drop_block_off", 0) or 0),
             ceremony_pose=str(g(show, "ceremony_pose", "") or ""),
-            strobe_rate=max(0.0, float(g(show, "strobe_rate", 1.0)
-                                       if g(show, "strobe_rate", None)
-                                       is not None else 1.0)),
-            motion_scale=float(g(show, "motion_scale", 1.0)
-                               if g(show, "motion_scale", None) is not None
-                               else 1.0),
+            strobe_rate=max(0.0, _finite(g(show, "strobe_rate", 1.0)
+                                         if g(show, "strobe_rate", None)
+                                         is not None else 1.0, 1.0)),
+            motion_scale=_finite(g(show, "motion_scale", 1.0)
+                                 if g(show, "motion_scale", None) is not None
+                                 else 1.0, 1.0),
             busk_hold=tuple(g(show, "busk_hold", ()) or ()),
             busk_flash=tuple(g(show, "busk_flash", ()) or ()),
             busk_flash_white=bool(g(show, "busk_flash_white", False)),
@@ -1878,13 +1969,125 @@ class _MoverProgram(Scene):
             return False
         return 0.0 <= now - self._last_accent_t < 0.07
 
+    def _ride_phase(self, ctx) -> float:
+        """The ride sweep's integrated phase, advanced EXACTLY ONCE per
+        rendered frame however many heads read it.
+
+        _phase_s integrates on each call, and every caller of _ride_off()
+        reads it from inside a per-head loop — so on the 8-head booth line
+        the "6-10 s" sweep was really running at ~1 s, permanently pinned
+        against the lit-rate governor instead of breathing under the
+        gesture. Memoised on ctx.now: the value is a property of the frame,
+        not of how many fixtures happen to be patched."""
+        now = _now(ctx)
+        if self._ride_ph_t != now:
+            per = max(2.0, float(getattr(cfg, "DROP_RIDE_SWEEP_S", 8.0)))
+            self._ride_ph_t = now
+            self._ride_ph = self._phase_s(ctx, "ride", per)
+        return self._ride_ph
+
     def _ride_off(self, ctx, i: int) -> float:
         """RD R1 — the sustain ride's odd/even counter-sweep: pan ±0.32 arc
         on a 6-10 s period (0.19-0.37 arc/s — inside the groove lit rate,
         yet reading fast because the whole line agrees, halves opposed)."""
-        per = max(2.0, float(getattr(cfg, "DROP_RIDE_SWEEP_S", 8.0)))
-        x = _swing(self._phase_s(ctx, "ride", per))
-        return 0.32 * x * (1.0 if i % 2 == 0 else -1.0)
+        x = _swing(self._ride_phase(ctx))
+        return RIDE_SWEEP_ARC * x * (1.0 if i % 2 == 0 else -1.0)
+
+    def _ride_live(self, ctx, f: _Frame, i: int, n: int, pan: float,
+                   zone: str = "front", scale: float = 1.0) -> tuple:
+        """CHOREOGRAPHY 10 — the DROP LIVENESS FLOOR: (pan, dtilt) for head
+        i, the motion a lit drop renders under no matter what the envelope
+        is doing. The drop-side twin of _build_live, and it exists for the
+        identical measured reason.
+
+        Why it exists (measured, v4.4): the reported freeze was "drop slam
+        freezes... movers are just statically pointed in a fan", and on this
+        harness the arc-less SUSTAIN plateau renders 0.0-0.5 % any-head-
+        moving for its ENTIRE duration — up to SUSTAIN_MAX_S (60 s) of a
+        lit, motionless fan, at 124 and 174 BPM, on every profile. The
+        plateau's pose is a pure constant (_fan / _fan_tight at a fixed
+        tilt) and only the DIMMER rides the energy, so there is nothing for
+        a stalled, saturated or NaN envelope to stall: it was authored
+        still. The T1/T2 tail and the soft drop's post-bloom hold are the
+        same shape — position is a pure function of drop_env, which
+        saturates and, on the reactive path, can sit flat for the whole
+        come-down. The arc'd ride was already immune (90-92 %), which is
+        exactly why this only ever showed up on drops the Director had no
+        plan for: an unrecognised song reaches the plateau by design.
+
+        Two layers, deliberately on two different clocks so neither can be
+        the only thing moving:
+
+          * the RD R1 PAN COUNTER-SWEEP — the ride sweep the Drop Kit
+            already rides, halves opposed, TAPERED per head by its distance
+            to the arc edge so the outer beams of a full FAN breathe
+            instead of parking on the clip (a head pinned at 0.0 or 1.0 is
+            just a different way of standing still);
+          * the PUMP — every head pushes tilt RIDE_PUMP_ARC on the downbeat
+            and settles back over the rest of the bar (2 bars under
+            halftime), the floor line half a cycle behind (the echo rule).
+            The push eases, the recovery is LINEAR: a linear leg has a
+            constant, non-zero rate, so ~3/4 of every bar is moving by
+            construction rather than by luck.
+
+        Same three guarantees as the build's nod: the pump's clock is an
+        INTEGRATED per-bar phase (advances on dt alone — no accent, no
+        trusted grid, no drop_env), it re-zeroes onto the downbeat whenever
+        the grid IS trusted, and `scale` is a per-CALL-SITE constant (the
+        tail and the soft drop ask for less) — never a live signal, because
+        a floor a stalled input can scale to zero is not a floor."""
+        # Both clocks are FRAME properties: _texture and _phase integrate on
+        # every call, and this runs once per head, so memoise on ctx.now or
+        # an 8-head line would run the whole floor 8x fast (the bug this
+        # method's own _ride_phase note describes, one layer up).
+        now = _now(ctx)
+        if self._live_t != now:
+            self._live_t = now
+            dp, dtl = self._texture(ctx, f)
+            bars = 2.0 if self._halftime() else 1.0
+            ph = self._phase(ctx, f, "ride_pump", bars)
+            if self._accent and f.beat_reliable and \
+                    self._accent_i % (8 if self._halftime() else 4) == 0:
+                ph = 0.0                  # land the push ON the downbeat
+                self._ph["ride_pump"] = 0.0
+            self._live_v = (dp, dtl, ph)
+        dp, dtl, ph = self._live_v
+        if zone != "front":
+            ph += 0.5                     # the floor answers half a cycle late
+
+        def push(p: float) -> float:
+            p = p % 1.0
+            return _ease(p / 0.25) if p < 0.25 else 1.0 - (p - 0.25) / 0.75
+
+        # Pan: both layers share ONE headroom budget, measured from this
+        # head's own authored pan to the arc edge, and both are SCALED into
+        # it rather than clipped at it. Clipping is not a smaller move, it
+        # is a stopped one: a head pinned at 0.0 or 1.0 for half a cycle is
+        # standing still by another name, which is the very failure mode
+        # this method exists to remove.
+        base = _clip01(pan)
+        room = max(0.0, min(base, 1.0 - base) - 0.02)
+        amp = min(RIDE_LIVE_SWEEP * scale, 0.7 * room)
+        sweep = amp * _swing(self._ride_phase(ctx)) * (1.0 if i % 2 == 0
+                                                       else -1.0)
+        tex = dp * min(1.0, (0.3 * room) / TEX_PAN_ARC)
+        return base + sweep + tex, dtl + RIDE_PUMP_ARC * scale * push(ph)
+
+    def _canopy_live(self, ctx, f: _Frame, j: int, nm: int,
+                     scale: float = 0.5) -> tuple:
+        """(pan, tilt) for the floor line's CROSSING CANOPY, breathing.
+
+        The canopy is a statement — the two lines crossing in an X over the
+        dancefloor — and the Drop Kit's gestures all held it perfectly
+        still while the front line rode. Measured: with an arc live, the
+        FLOOR LINE ALONE renders 0.0 % any-head-moving for the whole
+        32-bar section. The any-head meter never noticed because the front
+        was carrying it, which is exactly why the build fix checks each
+        line on its own. Half scale: the canopy answers, it does not
+        compete."""
+        pan, dtl = self._ride_live(ctx, f, j, nm, _fan_tight(j, nm)[0],
+                                   zone="floor", scale=scale)
+        return pan, CANOPY_TILT + dtl
 
     # ══════════════════════════════════════════════════════════════════
     # v4 GESTURE CATALOG (CHOREOGRAPHY 8.2; annex RA ranks 1-22, skipping
@@ -2030,7 +2233,7 @@ class _MoverProgram(Scene):
                     pan, tilt = _fan(i, n_line)
                     pan += self._ride_off(ctx, i)
                 else:
-                    pan, tilt = _fan_tight(i, n_line)[0], CANOPY_TILT
+                    pan, tilt = self._canopy_live(ctx, f, i, n_line)
                 self._aim(ctx, h, pan, tilt)
                 dx = abs(i - pos)
                 crest = max(0.0, math.cos(0.5 * math.pi * min(1.0, dx / width)))
@@ -2079,7 +2282,7 @@ class _MoverProgram(Scene):
             _strobe(h, srate if d > 0.5 else 0.0)
             h.set_prism(False)
         for j, h in enumerate(floor):
-            self._aim(ctx, h, _fan_tight(j, nm)[0], CANOPY_TILT)
+            self._aim(ctx, h, *self._canopy_live(ctx, f, j, nm))
             d, fxw = self._fx(FLOOR_ECHO * dim * 0.6, j, nm, zone="floor")
             h.set_dimmer(d)
             h.set_color("white" if fxw else color)
@@ -2800,7 +3003,13 @@ class _MoverProgram(Scene):
         kind = self._DOWN_PATTERNS[
             ((f.bar_count // 4) if f.beat_reliable
              else int(now / 8.0)) % len(self._DOWN_PATTERNS)]
-        drift = 0.03 * _swing(self._phase_s(ctx, "dm_drift", 12.0))
+        # v4.4: TRIANGLE, not sine. down_matrix authors "static or drifting
+        # <= 0.05 arc/s" and the flashing walk is the gesture — but a 0.03
+        # sine over 12 s spends its turns under the liveness meter, which is
+        # how the T3 ride-out measured 60 % moving with 2.6 s still streaks
+        # on a stalled envelope. Same amplitude, same ceiling (0.015 arc/s,
+        # a third of the gesture's own limit), one constant rate.
+        drift = 0.03 * _tri(self._phase_s(ctx, "dm_drift", 8.0))
         span = DOWN_TILT_HI - DOWN_TILT_LO
         for line, n_line, zone in ((front, nf, "front"),
                                    (floor, nm, "floor")):
@@ -2911,12 +3120,17 @@ class _MoverProgram(Scene):
             level = 0.0
         if level <= 0.0:
             level = float(getattr(cfg, "SUSTAIN_LEVEL_DEFAULT", 0.75))
-        if f.wub > 0.0:
+        # NaN-safe: `nan > 0.0` is False so a poisoned wub never re-arms the
+        # latch, but a NaN arriving INSIDE a live second would have carried
+        # straight into the dimmer and blacked both lines. Clamp at the
+        # read — the follower loses that frame's modulation, not the room.
+        wub = _clip01(f.wub)
+        if wub > 0.0:
             self._wub_seen_t = now
         use_wub = (bool(self._knobs.get("wub_follow", False))
                    and (now - self._wub_seen_t) < 1.0)
         wfloor = _clip01(float(getattr(cfg, "SUSTAIN_WUB_FLOOR", 0.25)))
-        return (wfloor + (1.0 - wfloor) * f.wub) if use_wub else level
+        return (wfloor + (1.0 - wfloor) * wub) if use_wub else level
 
     # ── THE DROP KIT (CHOREOGRAPHY 8.3; annexes RA rank 3 + RC) ────────
     # Block tables per arc, indexed by drop_block % len. Each row is
@@ -2974,14 +3188,18 @@ class _MoverProgram(Scene):
         color = _mover_color(f)
         arc = _arc_id(f.drop_arc)
         table = getattr(self, "_ARC_" + arc)
-        block = max(0, int(f.drop_block))
-        esc = max(0, min(2, int(f.drop_escalation)))
+        # NaN-safe counters (_ival): int(NaN) RAISES, and a raise on every
+        # frame is indistinguishable on the rig from the freeze this whole
+        # section exists to prevent — the runner's catch-all swallows it and
+        # the heads hold their last pose, lit, until the watchdog notices.
+        block = max(0, _ival(f.drop_block))
+        esc = max(0, min(2, _ival(f.drop_escalation)))
         fill = _clip01(f.drop_fill)
         # 9.5 opening-block rule: the Director rotates a per-drop deck
         # offset (drop_block_off) so two consecutive drops on the same arc
         # never OPEN with the same block family. 0 (the frozen default)
         # reads the tables exactly as authored.
-        off = max(0, int(getattr(f, "drop_block_off", 0) or 0))
+        off = max(0, _ival(getattr(f, "drop_block_off", 0) or 0))
         gest, pose = table[(block + off) % len(table)]
         soft = bool(self._knobs.get("soft_drop", False))
 
@@ -3163,7 +3381,7 @@ class _MoverProgram(Scene):
             h.set_strobe(0.0)
             h.set_prism(False)
         for j, h in enumerate(floor):
-            self._aim(ctx, h, _fan_tight(j, nm)[0], CANOPY_TILT)
+            self._aim(ctx, h, *self._canopy_live(ctx, f, j, nm))
             d, fxw = self._fx(FLOOR_ECHO * (0.30 + 0.55 * blm), j, nm,
                               zone="floor")
             h.set_dimmer(d)
@@ -3875,9 +4093,16 @@ class DropSlam(_MoverProgram):
         nf, nm = len(front), len(floor)
         color = _mover_color(f)
         bloom = _ease(_clip01((now - self._soft_t0) / (4.0 * _beat_s(f))))
+        # v4.4 LIVENESS FLOOR at a third scale: the bloom SATURATES after
+        # four beats and this branch renders the rest of the hit AND the
+        # whole burst, so past that instant the soft drop was a still
+        # picture too. Restraint is a look; a frozen head is a fault
+        # report, so the floor here is the smallest one in the file —
+        # sub-perceptual travel, still an order of magnitude over the meter.
         for i, h in enumerate(front):
             pan, _t = _fan(i, nf)
-            self._aim(ctx, h, pan, 0.52)         # lit glide, never a snap
+            pan, dtl = self._ride_live(ctx, f, i, nf, pan, scale=0.34)
+            self._aim(ctx, h, pan, 0.52 + dtl)   # lit glide, never a snap
             dim, _w = self._fx(0.30 + 0.70 * bloom, i, nf)
             h.set_dimmer(dim)
             h.set_strobe(0.0)
@@ -3886,7 +4111,9 @@ class DropSlam(_MoverProgram):
             h.set_gobo("open")
         for j, h in enumerate(floor):
             pan, _t = _fan_tight(j, nm)
-            self._aim(ctx, h, pan, CANOPY_TILT)  # canopy GLIDE, not snap
+            pan, dtl = self._ride_live(ctx, f, j, nm, pan, zone="floor",
+                                       scale=0.34)
+            self._aim(ctx, h, pan, CANOPY_TILT + dtl)  # canopy GLIDE, not snap
             dim, _w = self._fx(0.30 + 0.70 * bloom, j, nm, zone="floor")
             h.set_dimmer(dim)
             h.set_strobe(0.0)
@@ -3920,7 +4147,12 @@ class DropSlam(_MoverProgram):
         for i, h in enumerate(front):
             pan, _t = (_cross(i, nf) if self._pose_now == "cross"
                        else _fan(i, nf))
-            self._aim(ctx, h, pan, 0.52)
+            # v4.4: the LIVENESS FLOOR. The plateau's statement is still
+            # "position holds the burst's pose, the energy carries the
+            # section" — the sweep and pump only keep that pose breathing,
+            # which is what separates a held pose from a wedged program.
+            pan, dtl = self._ride_live(ctx, f, i, nf, pan)
+            self._aim(ctx, h, pan, 0.52 + dtl)
             lit = ((group == 0) if spatial else ((i % 2) == group)) if ht \
                 else True
             dim = base if lit else 0.45 * base
@@ -3932,7 +4164,8 @@ class DropSlam(_MoverProgram):
             h.set_gobo("open")
         for j, h in enumerate(floor):
             pan, _t = _fan_tight(j, nm)
-            self._aim(ctx, h, pan, CANOPY_TILT)
+            pan, dtl = self._ride_live(ctx, f, j, nm, pan, zone="floor")
+            self._aim(ctx, h, pan, CANOPY_TILT + dtl)
             lit = (group == 1) if ht else True
             dim = base if lit else 0.45 * base
             dim, _w = self._fx(dim, j, nm, zone="floor")
@@ -4213,7 +4446,11 @@ class DropSlam(_MoverProgram):
                                else _fan(k, n_line))
                     tl = ((0.52 + 0.10 * melt2) if zone == "front"
                           else (CANOPY_TILT - 0.10 * melt2))
-                    self._aim(ctx, h, pan, tl)
+                    # v4.4: T2's walk is INTENSITY — the pose underneath it
+                    # is as frozen as T1's, so it takes the same floor.
+                    pan, dtl = self._ride_live(ctx, f, k, n_line, pan,
+                                               zone=zone, scale=0.5)
+                    self._aim(ctx, h, pan, tl + dtl)
                     if env >= 0.12:
                         on = self._bin("tw%d" % i, i == w_hold, now)
                         lvl = (0.25 + 0.60 * env) if on else 0.0
@@ -4227,6 +4464,11 @@ class DropSlam(_MoverProgram):
                     h.set_color(color)
                     h.set_gobo("open")
                 return
+            # T1 — the unison pulse decay. `env` is the SANITISED envelope
+            # from here down (the 'cross' branch above already did this):
+            # a NaN drop_env used to poison every dimmer expression below
+            # and _clip01 them all to 0.0, so the whole come-down cut to
+            # black instead of costing only the envelope's own term.
             tau = 0.30 * _beat_s(f)
             decay = math.exp(-_dt(ctx) / max(1e-3, tau))
             self._pulse_env *= decay
@@ -4238,14 +4480,20 @@ class DropSlam(_MoverProgram):
                     and now - self._last_accent_t >= 0.5 * _beat_s(f)):
                 self._echo_i = self._accent_i
                 self._floor_pulse = 1.0
-            melt = _clip01(1.0 - f.drop_env / 0.65)          # 0 → 1 over the tail
+            melt = _clip01(1.0 - env / 0.65)                 # 0 → 1 over the tail
             for i, h in enumerate(front):
                 pan, _t = (_cross(i, nf) if self._pose_now == "cross"
                            else _fan(i, nf))
-                self._aim(ctx, h, pan, 0.52 + 0.10 * melt)
-                dim, _w = self._fx(_clip01(0.20 + 0.50 * f.drop_env
+                # v4.4 LIVENESS FLOOR at half scale: the melt is a pure
+                # function of drop_env, and a stalled/saturated envelope
+                # (the reactive path's normal state) froze the whole
+                # come-down. A come-down is quieter than a ride, so it
+                # takes a smaller floor — but a CONSTANT one.
+                pan, dtl = self._ride_live(ctx, f, i, nf, pan, scale=0.5)
+                self._aim(ctx, h, pan, 0.52 + 0.10 * melt + dtl)
+                dim, _w = self._fx(_clip01(0.20 + 0.50 * env
                                            + 0.30 * self._pulse_env
-                                           * f.drop_env), i, nf)
+                                           * env), i, nf)
                 h.set_dimmer(dim)
                 h.set_strobe(0.0)
                 h.set_prism(False)
@@ -4253,11 +4501,13 @@ class DropSlam(_MoverProgram):
                 h.set_gobo("open")
             for j, h in enumerate(floor):
                 pan, _t = _fan_tight(j, nm)
+                pan, dtl = self._ride_live(ctx, f, j, nm, pan, zone="floor",
+                                           scale=0.5)
                 # The canopy un-crosses: both tilts melt toward 0.62.
-                self._aim(ctx, h, pan, CANOPY_TILT - 0.10 * melt)
-                dim, _w = self._fx(_clip01(0.20 + 0.50 * f.drop_env
+                self._aim(ctx, h, pan, CANOPY_TILT - 0.10 * melt + dtl)
+                dim, _w = self._fx(_clip01(0.20 + 0.50 * env
                                            + 0.30 * self._floor_pulse
-                                           * f.drop_env), j, nm, zone="floor")
+                                           * env), j, nm, zone="floor")
                 h.set_dimmer(dim)
                 h.set_strobe(0.0)
                 h.set_prism(False)

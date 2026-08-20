@@ -1,8 +1,12 @@
 {
   "_README": [
-    "INZO - Overthinker: hand-authored timecode show (TIMECODE.md v1).",
+    "INZO - Overthinker: hand-authored timecode show (TIMECODE.md v1.1).",
     "Every instant traces to docs/shows/inzo_overthinker_timeline.json (verified",
     "landmark table, NORMATIVE) or to the verified 90.000 BPM constant grid.",
+    "v1.1 (2026-08-20): confirm_n 3 -> 1 and six anchors added (coverage blocker -",
+    "rationale recorded in `notes`); `look: auto` released at DROP 1 and DROP 2 so",
+    "the slam machinery owns the slams and the tail never snaps back to build_rise.",
+    "The lift pins now state the BUILDS only; palettes are never overlaid and stand.",
     "Design doctrine: craft brief (timecode-analysis results[2]) + CHOREOGRAPHY.md.",
     "The four slams get four different treatments: DROP 1 = WUB arc (melodic",
     "dubstep grind), DROP 1B = CHASE (the kick carries the sub, so the light",
@@ -18,7 +22,7 @@
   "source_file": "music/INZO - Overthinker.wav",
   "duration_s": 268.0,
   "profile": "dubstep_bass",
-  "notes": "Hand-authored v1. 118 cues / 13 sections. Speech = trench; drop 2B off-grid at 202.728 s is the show's thesis statement.",
+  "notes": "Hand-authored v1.1 (coverage + look-release fix, 2026-08-20). 120 cues / 13 sections. Speech = trench; drop 2B off-grid at 202.728 s is the show's thesis statement. confirm_n is 1, deliberately (was 3, which armed LOCKED_HARD at 118.9 s and silently skipped 51 of 118 cues - both first-half drops included - on EVERY fresh play): anchor 0 (5.335, the +71.8 dB pad/sub step) measures rival 0.718 under the v1.1 evidence convention, the strongest anchor in either INZO file (Angst's confirm_n 1 was justified on 0.845). REFINING is already gated on a confident songlock incumbent (TIMECODE_REFINE_MIN_CONF), the per-anchor rival floor still binds every confirm, and v1.1's confirm move-threshold means a temporally flat anchor can arm the lock without dragging the position - one strong confirm of an unambiguous anchor is the second independent verification, not the first. Anchor density: six anchors added at verified annex landmarks (26.667, 90.668, 138.295, 159.997, 179.850, 227.950) to kill the 118.4->181.2 and 202.7->250.0 deserts; a mid-song start now meets an anchor within at most ~28 s everywhere past DROP 1 (worst remaining gap 26.7->69.3 s, where the only verified candidate, 48.0, measured rival 0.989 = ambiguous and was dropped). 159.997 measured rival 0.976: kept CONFIRM-ONLY, documented, because it is the only verified instant inside 140-170 s and it is what arms a 140 s mid-song start inside 30 s; it can never re-seed (the matcher refuses), and re-seed authority around it belongs to 138.295 (0.918) and 179.850 (0.646).",
 
   "grid": {
     "_": "Verbatim from the annex bpm block. 90.000 BPM constant, verified by 4 independent methods (phase slip 1.1 ms over 112 s).",
@@ -29,15 +33,28 @@
   },
 
   "hard_lock": {
-    "_": "The annex's six fingerprint_landmarks, verbatim.",
-    "confirm_n": 3,
+    "_": ["The annex's fingerprint_landmarks, verbatim - the original six plus six",
+          "added 2026-08-20 (gate blocker 3): the 118.4->181.2 and 202.7->250.0 anchor",
+          "deserts are why a mid-song start stalled for 110 s. Every added instant is a",
+          "verified high-confidence landmark from the same annex; every candidate was",
+          "precomputed and kept only on a discriminative measured rival (48.0 and",
+          "226.662 were tried and dropped at 0.989 / 0.973; 227.95 replaced 226.662).",
+          "159.997 (0.976) is the one deliberate confirm-only exception - see notes.",
+          "confirm_n 1 (was 3): see top-level notes for the recorded justification."],
+    "confirm_n": 1,
     "tol_ms": 60,
     "anchors": [
       {"t": 5.335, "feature_note": "pad/sub entry out of an a cappella opening: low band steps +71.8 dB in one frame - largest low-band step in the track by 50 dB"},
+      {"t": 26.667, "feature_note": "sub-bass groove entry under continuing speech: bass stem +38.6 dB swell into the bar-10 line - the only groove onset under a voice"},
       {"t": 69.335, "feature_note": "first slam: drums 14.7 -> 40.9 dB and high band 17.5 -> 38.7 dB inside one 1.45 ms frame, after a 0.3 s starve"},
+      {"t": 90.668, "feature_note": "DROP 1B's kick-driven slam: drums 20.3 -> 40.4 dB in one frame with the bass patch GONE (bass stem 31.2 -> 4.8 dB, low band holds 34.5) - the only slam whose sub is the kick alone"},
       {"t": 118.372, "feature_note": "speech re-entry with the rhythm section completely absent (drums -72.5 dB, bass -74.0 dB), vocal dominance -0.32 dB"},
+      {"t": 138.295, "feature_note": "the interlude's last sustained word, 0.37 s before the +41.9 dB bass re-entry lands inside the signature's post-window - the only voice-to-bass handover in the track"},
+      {"t": 159.997, "feature_note": "build 2's drum re-entry out of a drumless groove (drums +15.8 dB step over an established bass bed) - build 1's entry at 48.0 rises out of sub+speech instead"},
+      {"t": 179.85, "feature_note": "the final spoken line OVER the build-2 climax (dominance -0.51 dB, drums at build level) - loud speech over a full riser occurs nowhere else"},
       {"t": 181.17, "feature_note": "the 0.32 s hard lowpass gate before DROP 2: high band pinned -29..-35 dB under a 29-35 dB broadband - nothing else in the track holds that split"},
       {"t": 202.728, "feature_note": "DROP 2B's dragged slam - 64 ms after its own bar line; the off-grid signature IS the fingerprint"},
+      {"t": 227.95, "feature_note": "outro breakdown: the music falls away UNDER the already-speaking voice mid-bar (low band 32.1 -> 12.1 dB across one frame pair) - the only collapse that happens under sustained speech"},
       {"t": 250.0, "feature_note": "lowpassed tail: 5-12 kHz at -60..-69 dB while the low band holds ~22 dB (AMBIGUOUS: confirms, never re-seeds)"}
     ]
   },
@@ -107,6 +124,8 @@
      "track": "ceiling", "action": "dim", "params": {"level": 1.0}},
     {"at": {"bar": 26, "beat16": 0}, "label": "lasers full - drop bar 1 is the sanctioned pile-on",
      "track": "lasers", "action": "dim", "params": {"level": 1.0}},
+    {"at": {"bar": 26, "beat16": 0}, "label": "release the lift pin - the slam owns the slam, the wub engine owns the body (v1.1: an unreleased pin snaps back at the tail)",
+     "track": "look", "action": "look", "params": {"name": "auto"}},
     {"at": {"bar": 26, "beat16": 0}, "label": "DROP 1 - white wall, wub arc, first slam of the night",
      "track": "ceremony", "action": "drop",
      "params": {"arc": "wub", "escalation": 0, "hit": "wall", "reveal": "unison_pop"}},
@@ -225,6 +244,8 @@
      "track": "ceiling", "action": "dim", "params": {"level": 1.0}},
     {"at": {"bar": 68, "beat16": 0}, "label": "lasers full",
      "track": "lasers", "action": "dim", "params": {"level": 1.0}},
+    {"at": {"bar": 68, "beat16": 0}, "label": "release the lift pin - the canopy body and the tail's afterglow belong to the engine, not to build_rise",
+     "track": "look", "action": "look", "params": {"name": "auto"}},
     {"at": {"bar": 68, "beat16": 0}, "label": "DROP 2 - the biggest slam: crossing canopy, first bright thing in 40 bars",
      "track": "ceremony", "action": "drop",
      "params": {"arc": "canopy", "escalation": 2, "hit": "cross", "reveal": "ripple_lr", "gasp": true}},

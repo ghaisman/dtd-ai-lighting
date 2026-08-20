@@ -73,7 +73,12 @@ except ImportError:                                    # pragma: no cover
 log = logging.getLogger("timecode")
 
 SCHEMA_VERSION = 1
-SIG_VERSION = 1                 # bump = every sidecar recomputes
+SIG_VERSION = 2                 # bump = every sidecar recomputes
+#
+# v1 -> v2 (2026-08-20, gate blocker 1): the offline sampler indexed frames
+# by their window START while the live analyzer stamps them at their window
+# END, so every authored cue landed ~85 ms late. Every v1 sidecar measured
+# the wrong 4096 samples and is refused (see LIVE_FRAME_LAG_S).
 
 
 class TimecodeError(ValueError):
@@ -610,6 +615,47 @@ NFFT = int(getattr(cfg, "FFT_CHUNK", 4096))
 NBANDS = int(getattr(cfg, "FFT_BANDS", 16))
 BAND_EDGES = np.logspace(np.log10(40), np.log10(20000), NBANDS + 1)
 
+# ── THE TIMESTAMP CONVENTION (gate blocker 1, v1.1) ───────────────────
+#
+# The two halves of the anchor comparison have to agree about what time a
+# band frame IS, and until v1.1 they did not. Read AudioAnalyzer._process
+# (soundserver.py) and the capture beside it:
+#
+#   AudioCapture opens the stream with frames_per_buffer=cfg.HOP_SIZE, so
+#   one queue item is exactly HOP samples. _process takes its timestamp
+#   FIRST — `now = time.perf_counter()`, the instant that hop finished
+#   arriving — then shifts the hop into `self._fft_buf` (the most recent
+#   FFT_CHUNK samples) and runs ONE rfft over it. So the window a live
+#   frame carries is the NFFT samples that END at its own timestamp:
+#
+#       live frame stamped t  <->  audio [t - NFFT/SR, t]
+#
+#   band_frames_from_wav, by contrast, builds frame j from x[j*HOP :
+#   j*HOP + NFFT] and _frames_sampler indexed it at j/frame_rate — the
+#   window's START:
+#
+#       offline frame j (v1)  <->  audio [j/fr, j/fr + NFFT/SR]
+#
+# Same audio, two names for its instant, NFFT/SR = 92.9 ms apart. The
+# offline expectation therefore described audio 92.9 ms in the anchor's
+# FUTURE, the confirm scan only searches +-tol_ms (60 ms), and the true
+# alignment sat outside the search window: anchors confirmed at the window
+# edge, dragged the position 30-50 ms per confirm, and settled ~80 ms late
+# (measured on all 12 anchors of both INZO shows). Through a real speaker
+# -> mic chain the same anchors fall outside +-60 ms altogether and the
+# hard lock never arms at all, which is exactly what the user saw.
+#
+# One number fixes it: an offline frame is stamped at its window END, like
+# the analyzer's. LIVE_FRAME_LAG_S is that offset, and _frames_sampler
+# subtracts it before indexing. It is part of the sidecar cache key, so a
+# build with a different FFT size can never read a stale patch.
+#
+# NOT included here, deliberately: the speaker -> mic -> capture latency of
+# the real room. It is a constant added to BOTH the fingerprint's position
+# estimate and the band ring (they are the same microphone), so it cancels
+# in the anchor comparison, which only ever measures live-vs-position.
+LIVE_FRAME_LAG_S = float(NFFT) / float(SR)
+
 # The patch: five windows around the anchor instant. Two before (the state
 # the music was in), three after (the attack, its first 150 ms and its
 # settle) — an EDGE is what the annexes chose their anchors for, and an edge
@@ -665,6 +711,16 @@ def band_frames_from_wav(path, *, sr: int = SR, hop: int = HOP,
     and the same "mean magnitude per band" as AudioAnalyzer._process — the
     live comparison is only meaningful if both sides measure the same thing.
     The AGC is NOT reproduced: band_shape() divides it out.
+
+    Frame j is the window x[j*hop : j*hop + nfft], i.e. the audio that has
+    ENDED by (j*hop + nfft)/sr. Callers index frames through
+    _frames_sampler, which applies LIVE_FRAME_LAG_S so that stamp is the
+    analyzer's, not the window's left edge.
+
+    The file is resampled to `sr` when it does not already match (INZO -
+    Overthinker ships at 48 kHz; the capture chain delivers 44.1 kHz), with
+    the same soxr HQ pass the eval sweep uses — so the two sides of the
+    comparison see the same samples, not two resamplers' opinions.
     """
     import soundfile as sf
     x, file_sr = sf.read(str(path), dtype="float32", always_2d=True)
@@ -695,13 +751,23 @@ def band_frames_from_wav(path, *, sr: int = SR, hop: int = HOP,
     return out, float(sr) / float(hop)
 
 
-def _frames_sampler(frames: np.ndarray, fr: float, t: float):
-    """`sample(a, b)` over a dense frame matrix (offline)."""
+def _frames_sampler(frames: np.ndarray, fr: float, t: float,
+                    lag_s: float = None):
+    """`sample(a, b)` over a dense frame matrix (offline).
+
+    The window [t+a, t+b] is asked for in LIVE time — the time the analyzer
+    would have stamped those frames — so the index is taken LIVE_FRAME_LAG_S
+    earlier: offline frame j carries the audio that ends at j/fr + lag, and
+    the live ring's frame at instant T carries the audio that ends at T.
+    This one subtraction is the whole of gate blocker 1; without it the
+    expectation describes the anchor's future by NFFT/SR = 92.9 ms.
+    """
     n = frames.shape[0]
+    lag = LIVE_FRAME_LAG_S if lag_s is None else float(lag_s)
 
     def sample(a, b):
-        i0 = int(round((t + a) * fr))
-        i1 = int(round((t + b) * fr))
+        i0 = int(round((t + a - lag) * fr))
+        i1 = int(round((t + b - lag) * fr))
         if i0 < 0 or i1 > n or i1 <= i0:
             return None
         return frames[i0:i1].mean(axis=0)
@@ -735,6 +801,7 @@ def _cache_key(show: TimecodeShow, src: Path) -> str:
         stamp = "missing"
     body = "|".join([stamp, "%d" % SIG_VERSION, "%d" % SR, "%d" % HOP,
                      "%d" % NFFT, "%d" % NBANDS,
+                     "%.6f" % LIVE_FRAME_LAG_S,
                      ",".join("%.4f" % a.t for a in show.anchors),
                      ",".join("%.3f,%.3f" % w for w in SIG_WINDOWS)])
     return hashlib.sha1(body.encode("utf-8")).hexdigest()
@@ -771,7 +838,10 @@ def build_expectations(show: TimecodeShow, *, write: bool = True,
             raise TimecodeError("%s: anchor at %.3f s is too close to the "
                                 "file's edge to measure (needs %.2f s before "
                                 "and %.2f s after; file is %.2f s)"
-                                % (show.path, a.t, SIG_PRE_S, SIG_POST_S, span))
+                                % (show.path, a.t,
+                                   SIG_PRE_S + LIVE_FRAME_LAG_S,
+                                   max(0.0, SIG_POST_S - LIVE_FRAME_LAG_S),
+                                   span))
         sig[i] = s
         best = -1.0
         step = 0.02
@@ -794,6 +864,7 @@ def build_expectations(show: TimecodeShow, *, write: bool = True,
                     "key": _cache_key(show, src), "source": str(src),
                     "version": SIG_VERSION, "sr": SR, "hop": HOP,
                     "nfft": NFFT, "bands": NBANDS,
+                    "frame_lag_s": LIVE_FRAME_LAG_S,
                     "windows": [list(w) for w in SIG_WINDOWS],
                     "song": show.song})]))
         except OSError as e:                           # pragma: no cover
@@ -810,6 +881,17 @@ def load_expectations(show: TimecodeShow) -> "AnchorExpectations | None":
     try:
         with np.load(str(p), allow_pickle=False) as z:
             meta = json.loads(str(z["meta"][0]))
+            # Version FIRST, and on its own: a sidecar written by an older
+            # engine measured a different 4096 samples per frame (v1 used
+            # the window's start instead of the analyzer's stamp). Its key
+            # can still match by accident if it was written by a patched
+            # tree that forgot to bump — refusing on the version number is
+            # what makes "bump SIG_VERSION" actually mean "recompute".
+            if int(meta.get("version", 0)) != SIG_VERSION:
+                log.warning("timecode: %s was built by signature v%s (this "
+                            "build is v%d) — it will be rebuilt", p.name,
+                            meta.get("version", "?"), SIG_VERSION)
+                return None
             if meta.get("key") != _cache_key(show, show.source_path()):
                 log.info("timecode: %s is stale (source or anchors changed) "
                          "— it will be rebuilt", p.name)
@@ -967,6 +1049,8 @@ class AnchorMatcher:
             cfg, "TIMECODE_RESEED_MARGIN", 0.03))
         self.reseed_window_s = float(reseed_window_s or RESEED_WINDOW_S)
         self.step_s = float(getattr(cfg, "TIMECODE_MATCH_STEP_S", 0.01))
+        self.move_min = max(0.0, float(getattr(
+            cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.004)))
 
     def floor_for(self, ei: int) -> float:
         """The score THIS anchor must beat to say anything at all.
@@ -1025,6 +1109,19 @@ class AnchorMatcher:
         d, s, _ = self._scan(bands, wall_t, tol, want, self.step_s)
         rival = float(self.exp.rival[ei])
         if s >= self.floor_for(ei):
+            # ... but the position only MOVES over a peak that is better
+            # than staying put. Both samplers quantise to the analyzer's
+            # 11.6 ms frame grid, so the top of a confirm scan is a
+            # plateau, and an anchor over a slow passage can be flat to
+            # 0.002 across the whole +-tol window — taking its argmax
+            # applies measurement noise as a position correction, and each
+            # one drags the next anchor's search with it. Same doctrine as
+            # the re-seed's two bars: refusing to move is always cheaper
+            # than moving to the wrong place. A real error is not flat
+            # (40 ms off costs ~0.015 of score on the same anchor).
+            if d != 0.0 and (s - sig_score(want, bands.signature_at(wall_t))) \
+                    < self.move_min:
+                d = 0.0
             return AnchorResult(CONFIRM, anchor_i, a.t, offset_s=d, score=s,
                                 rival=rival)
         return AnchorResult(MISS, anchor_i, a.t, offset_s=0.0, score=s,
@@ -1408,6 +1505,27 @@ def validate_file(path, *, build: bool = False,
     else:
         warns.append("no verified timeline annex found beside this show file "
                      "-- grid and anchors could not be cross-checked")
+    # ── how much show is generative on a FRESH play (gate blocker 3) ──
+    #
+    # confirm_n is a per-FILE choice, not a house constant: the hard lock
+    # cannot arm before the confirm_n-th anchor has been heard, and every
+    # cue before that instant is generative on every single play. That cost
+    # is invisible in the cue sheet, so the validator prices it.
+    if show.anchors and show.cues:
+        arm_t = (float(show.anchors[min(show.confirm_n,
+                                        len(show.anchors)) - 1].t)
+                 + SIG_POST_S)
+        missed = [c for c in show.cues if c.t_s < arm_t]
+        share = len(missed) / float(len(show.cues))
+        if share > 0.10:
+            warns.append("COVERAGE: with confirm_n %d the hard lock cannot "
+                         "arm before %.3f s (anchor %d of %d), so %d of %d "
+                         "cues (%.0f%%) never fire on a fresh play. Lower "
+                         "confirm_n, or author an early anchor PAIR close "
+                         "together so %d confirms are cheap."
+                         % (show.confirm_n, arm_t, show.confirm_n,
+                            len(show.anchors), len(missed), len(show.cues),
+                            100.0 * share, show.confirm_n))
     exp = show.expectations
     if exp is not None:
         for i, a in enumerate(show.anchors):

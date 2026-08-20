@@ -1441,6 +1441,20 @@ TIMECODE_RESEED_MARGIN = 0.03     # a re-seed must beat BOTH the anchor's
                                   # ambiguous anchor may confirm a position
                                   # but never move one
 TIMECODE_MATCH_STEP_S = 0.01      # search resolution (10 ms)
+TIMECODE_CONFIRM_MOVE_MIN = 0.004  # v1.1: how much better than STAYING PUT
+                                  # the winning offset must score before a
+                                  # confirm is allowed to move the position.
+                                  # The samplers quantise to the analyzer's
+                                  # 11.6 ms frame grid, so the last few ms
+                                  # of a confirm scan are a plateau — and an
+                                  # anchor over a slow pad (Overthinker's
+                                  # t=5.335) is flat to 0.002 across +-50 ms.
+                                  # Taking the argmax there applied noise as
+                                  # a correction and dragged the position
+                                  # 30-50 ms per confirm. A REAL error still
+                                  # clears this easily: 40 ms off the same
+                                  # anchor costs 0.015 of score.
+
 TIMECODE_ANCHOR_WEAK_RIVAL = 0.97  # validate/anchors flag anchors whose own
                                   # source answers this well a second away
 TIMECODE_BAND_BUFFER_S = 10.0     # live band ring: must cover the re-seed
