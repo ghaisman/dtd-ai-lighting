@@ -1457,6 +1457,221 @@ def group_13_jam_budget(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# 14 — TIMECODE visibility: the server half of the operator's answer to
+#      "why is the authored show not driving the room?"
+#
+# The failure this defends: a hard lock that never armed, a dashboard that
+# drew a healthy green LOCKED anyway, and three release gates that stayed
+# green while a real identity bug sat in the middle of it. Every reading
+# below is one the operator can now get from `curl` alone.
+# ══════════════════════════════════════════════════════════════════════
+def _tc_fixture(song="INZO - Overthinker", *, expectations=True,
+                anchors=(5.3, 69.3, 118.4), confirm_n=3):
+    from show import timecode as tc
+    cues = tuple(tc.Cue(i=i, t_s=t, label=lbl, track="look", action="look",
+                        params={"name": "deep"})
+                 for i, (t, lbl) in enumerate([(2.0, "intro"), (60.0, "build"),
+                                               (130.0, "slam")]))
+    return tc.TimecodeShow(
+        song=song, source_file="music/%s.wav" % song,
+        path="docs/shows/%s.timecode.json" % song.replace(" ", "_"),
+        bpm=140.0, downbeat0_s=0.0, beats_per_bar=4,
+        anchors=tuple(tc.Anchor(t=t, note="a") for t in anchors),
+        confirm_n=confirm_n, tol_ms=60.0, cues=cues, duration_s=240.0,
+        expectations=(object() if expectations else None))
+
+
+class _TcView:
+    def __init__(self, title, song_id="", state="LOCKED", conf=1.0, pos=30.0):
+        self.title, self.song_id = title, song_id
+        self.state, self.conf, self.pos_s = state, conf, pos
+
+
+class _TcLock:
+    def __init__(self, v=None):
+        self.v = v
+
+    def view(self, now):
+        return self.v
+
+
+def _tc_rig(shows, view):
+    import soundserver as ss
+    shared = StubShared()
+    d = Director(shared)
+    d.attach_timecode(shows)
+    app = ss.make_app(shared, StubRunner("show"), StubWled(), StubAnalyzer(),
+                      StubCapture(), None, None, d, _TcLock(view))
+    return d, app
+
+
+def group_14_timecode_visibility(g: Group) -> None:
+    import soundserver as ss
+
+    # ── the FastAPI declaration order the endpoints depend on ─────────
+    # /show/timecode/release must be declared BEFORE the parameterized
+    # /show/timecode/{song}/... routes: FastAPI matches in declaration
+    # order and would otherwise read "release" as a song name. Reordering
+    # them silently turns the manual exit into a 404-shaped no-op.
+    _d0, app0 = _tc_rig([], None)
+    routes = [(getattr(r, "path", ""), set(getattr(r, "methods", ()) or ()), i)
+              for i, r in enumerate(app0.routes)
+              if str(getattr(r, "path", "")).startswith("/show/timecode")]
+    names = {p for p, _m, _i in routes}
+    for want in ("/show/timecode", "/show/timecode/release",
+                 "/show/timecode/{song}/cues"):
+        g.check(want in names, "the TIMECODE endpoint %s is missing" % want)
+
+    def _shadows(param: str, literal: str) -> bool:
+        """Would `param` capture a request for `literal`? Only when the two
+        have the same shape — same segment count, every segment equal or a
+        placeholder. Differing depths never collide, which is why
+        /show/timecode/{song}/cues may sit above /show/timecode/release."""
+        a, b = param.strip("/").split("/"), literal.strip("/").split("/")
+        if len(a) != len(b):
+            return False
+        return all(x == y or (x.startswith("{") and x.endswith("}"))
+                   for x, y in zip(a, b))
+
+    literals = [(p, m, i) for p, m, i in routes if "{" not in p]
+    params = [(p, m, i) for p, m, i in routes if "{" in p]
+    for lp, lm, li in literals:
+        for pp, pm, pi in params:
+            if not _shadows(pp, lp) or not (lm & pm):
+                continue
+            g.check(li < pi,
+                    "route order broken: %s (%s) is declared before the "
+                    "literal %s and will swallow it — FastAPI matches in "
+                    "declaration order" % (pp, ",".join(sorted(pm)), lp))
+
+    # The invariant that actually matters, asserted the way Starlette
+    # decides it: walk the routes IN ORDER and see which one claims the
+    # URL. This catches a shadow the shape comparison above cannot — a
+    # future /show/timecode/{song} declared over /show/timecode/release
+    # would resolve "release" to a song name and the manual exit would
+    # quietly become a lookup for a show file called "release".
+    def _resolves_to(url: str, method: str) -> str:
+        for r in app0.routes:
+            rx = getattr(r, "path_regex", None)
+            if rx is None or not rx.match(url):
+                continue
+            methods = set(getattr(r, "methods", ()) or ())
+            if methods and method not in methods:
+                continue
+            return str(getattr(r, "path", ""))
+        return ""
+
+    for url, method, want in (
+            ("/show/timecode", "GET", "/show/timecode"),
+            ("/show/timecode/release", "POST", "/show/timecode/release"),
+            ("/show/timecode/x/cues", "GET", "/show/timecode/{song}/cues"),
+            ("/show/timecode/x/preview/1.5", "POST",
+             "/show/timecode/{song}/preview/{t}")):
+        got = _resolves_to(url, method)
+        g.check(got == want, "%s %s resolves to %r, not %r — the literal "
+                             "TIMECODE routes must win" % (method, url, got,
+                                                           want))
+
+    # ── the boot line states what each show will arm against ──────────
+    show = _tc_fixture()
+    arm = ss._tc_show_arm(show)
+    for key in ("song", "file", "key", "arms_against", "arms_normalised",
+                "armable", "cues", "anchors", "confirm_n", "first_lock_s",
+                "cues_before_lock"):
+        g.check(key in arm, "the arm state is missing %r — the boot log and "
+                            "/show/timecode both render this dict" % key)
+    g.check(show.song in arm["arms_against"],
+            "the show's own name is not in what it arms against (%s)"
+            % arm["arms_against"])
+    g.check(arm["arms_normalised"] == [ss._tc_norm(n)
+                                       for n in arm["arms_against"]],
+            "the normalised arm names do not match the raw ones — the "
+            "near-miss is only visible in these")
+    # confirm_n's price (TIMECODE.md §2 v1.1), which nothing used to print
+    g.check(abs(arm["first_lock_s"] - 118.4) < 1e-6,
+            "the earliest hard lock is the confirm_n-th anchor (got %s)"
+            % arm["first_lock_s"])
+    g.check(arm["cues_before_lock"] == 2,
+            "cues that cannot fire before the lock: expected 2, got %s"
+            % arm["cues_before_lock"])
+    g.check(ss._tc_show_arm(_tc_fixture(expectations=False))["armable"]
+            is False,
+            "a show with no anchor expectations reports itself armable")
+
+    # ── /show/timecode carries the arm state and the WHY-NOT ──────────
+    shows = [_tc_fixture(), _tc_fixture("INZO - Angst", anchors=(21.1,),
+                                        confirm_n=1)]
+    d, app = _tc_rig(shows, _TcView("Skrillex - Rumble", song_id="f" * 16))
+    r = rest_call(app, "/show/timecode")
+    g.check(r.get("ok") is True, "/show/timecode failed: %s" % r.get("error"))
+    g.check(len(r.get("shows", [])) == 2, "both shows are not listed")
+    g.check(all("arm" in s for s in r["shows"]),
+            "a show row carries no arm state")
+    g.check(r["playing"]["title"] == "Skrillex - Rumble",
+            "/show/timecode does not name what is playing (the LEFT side of "
+            "every identity comparison)")
+    g.check(r["armable"] == 2, "armable count wrong: %s" % r.get("armable"))
+    g.check(all(s["matching"] is False for s in r["shows"]),
+            "a show claims to match a song it does not")
+    g.check("why_not" in r, "/show/timecode does not hoist the WHY-NOT")
+
+    # ── severity: an unauthored song is NOT a fault ───────────────────
+    # The engine records a WHY-NOT for every song no show file claims. On a
+    # normal night that is almost every song, so this must NOT read as a
+    # mismatch or the one night it matters is buried.
+    d._tc_maybe_enter(_TcView("Skrillex - Rumble", song_id="f" * 16), 100.0)
+    blk = app.state.show_state()["timecode"]
+    g.check(blk.get("why_not") is not None,
+            "no WHY-NOT published for a song with no show file")
+    g.check(blk["why_not"]["severity"] == "info",
+            "an unauthored song is reported as severity %r — it is Tuesday, "
+            "not a fault" % blk["why_not"].get("severity"))
+    g.check(blk["why_not"]["code"] not in ("LOCKED", "DRIFTING", "HOLDING"),
+            "SongLock's state word leaked into the WHY-NOT code (%r)"
+            % blk["why_not"].get("code"))
+
+    # ── the real bug: a decorated title over a show that cannot arm ────
+    d2, app2 = _tc_rig([_tc_fixture(expectations=False)],
+                       _TcView("auto INZO - Overthinker", song_id="f" * 16))
+    d2._tc_maybe_enter(_TcView("auto INZO - Overthinker", song_id="f" * 16),
+                       100.0)
+    w = app2.state.show_state()["timecode"]["why_not"]
+    g.check(w is not None, "no WHY-NOT for a show that cannot arm")
+    if w:
+        g.check(w["severity"] == "miss",
+                "a show file that is right there and cannot arm is reported "
+                "as %r" % w["severity"])
+        g.check("Overthinker" in (w.get("show") or w.get("text") or ""),
+                "the WHY-NOT does not name the show file it is about (%s)" % w)
+        g.check(bool(w.get("text")), "the WHY-NOT carries no readable text")
+
+    # ── the states the chip draws, straight off the wire ──────────────
+    d3, app3 = _tc_rig(shows, _TcView("INZO - Angst", song_id="b" * 16))
+    d3._tc_state, d3._tc_show = "REFINING", shows[1]
+    d3._tc_confirms, d3._tc_anchor_i = 0, 0
+    b = app3.state.show_state()["timecode"]
+    g.check(b["state"] == "REFINING", "REFINING is not published")
+    for key in ("anchor_next", "confirms", "confirm_n", "anchors"):
+        g.check(key in b, "REFINING publishes no %r — the chip shows which "
+                          "anchor is next and the confirms so far" % key)
+    g.check(b.get("why_not") is None,
+            "a WHY-NOT survived into REFINING (the chip would read MISMATCH "
+            "while the layer is working)")
+    d3._tc_state = "LOCKED_HARD"
+    b = app3.state.show_state()["timecode"]
+    g.check(b["state"] == "HARD", "HARD is not published as its own word")
+    g.check(b.get("why_not") is None, "a WHY-NOT survived into HARD")
+    g.check(ss.__dict__ and app3.state.show_state()["lock_state"] == "HARD",
+            "lock_state() does not report HARD alongside the block")
+
+    # ── a rig with nothing authored stays exactly as it was ───────────
+    d4, app4 = _tc_rig([], _TcView("Skrillex - Rumble", song_id="a" * 16))
+    b4 = app4.state.show_state()["timecode"]
+    g.check(b4.get("state") == "" and b4.get("why_not") is None,
+            "a rig with no show files is not inert (%s)" % b4)
+
+
+# ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     t_start = time.perf_counter()
     groups = [
@@ -1486,6 +1701,8 @@ def main() -> int:
          group_12_echo),
         (Group(13, "JAM altitudes: table per look + budgets at 7-8"),
          group_13_jam_budget),
+        (Group(14, "TIMECODE visibility: arm state, WHY-NOT, route order"),
+         group_14_timecode_visibility),
     ]
     ok = True
     for g, fn in groups:

@@ -12,7 +12,10 @@ Three things live here, and nothing else:
      pass that turns every authored `{bar, beat16}` into absolute seconds on
      the verified grid. Off-grid cues (`{t_s}`) pass through untouched: the
      author writes to the SOUND, and the loader must never "helpfully" snap
-     them back onto the grid.
+     them back onto the grid. Plus, since v1.3, its IDENTITY: which song
+     this show file is for, resolved to the fingerprint DB's content key at
+     registry load (`resolve_song_keys`) so that recognition is a hash
+     comparison and not a display-name comparison — see `resolve_show`.
 
   2. **Anchor expectations** (`build_expectations`) — the hard lock's
      evidence. Each authored anchor instant is reduced, from the SOURCE WAV,
@@ -73,7 +76,7 @@ except ImportError:                                    # pragma: no cover
 log = logging.getLogger("timecode")
 
 SCHEMA_VERSION = 1
-SIG_VERSION = 3                 # bump = every sidecar recomputes
+SIG_VERSION = 4                 # bump = every sidecar recomputes
 #
 # v1 -> v2 (2026-08-20, gate blocker 1): the offline sampler indexed frames
 # by their window START while the live analyzer stamps them at their window
@@ -88,6 +91,26 @@ SIG_VERSION = 3                 # bump = every sidecar recomputes
 # the hard lock. v3 measures that per-anchor skew at precompute
 # (AnchorExpectations.skew) and subtracts it in confirm(); a v2 sidecar has
 # no skew column and is refused.
+#
+# v3 -> v4 (2026-08-20, the ROOM): v1-v3 were all measured, end to end, in
+# the DIGITAL domain — the library file against a replay of itself. The
+# user's rig does not work that way: the songs come out of SPEAKERS and go
+# into a MIC, and between the two sit a non-flat transfer function, the
+# room's noise floor and its reverb. v3's patch is five per-window spectral
+# SHAPES, and mean-removal over BANDS makes a shape invariant to a per-frame
+# GAIN — which is the AGC, and was always the point. It is NOT invariant to
+# a per-BAND gain: a static room EQ adds the same offset vector to all five
+# windows and rides straight into the cosine. Measured on the two annexes
+# through a modelled speaker->room->mic chain, at the brief's own worst case
+# (+-6 dB tilt, modes to +-8 dB, 15 dB SNR, RT60 0.3 s): 19 of 54
+# anchor x room confirms fell below their own bar, one to 0.03, and on two
+# anchors a position 3 s WRONG outscored the right one. v4 removes a second
+# mean — over the patch's own five windows, i.e. along TIME — so any vector
+# common to every window (which is exactly what a static transfer function
+# is) cancels on both sides before the comparison. See `signature`.
+# The score scale changes with the feature, so the confirm bar's floor,
+# ceiling and margin were re-derived from the measured rival population
+# (config TEAM T). A v3 sidecar is refused on the version number.
 
 
 class TimecodeError(ValueError):
@@ -207,6 +230,66 @@ def _norm_name(s) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(s or "").lower())
 
 
+# ── identity (v1.3) ───────────────────────────────────────────────────
+#
+# A show file has to be recognised as belonging to the song SongLock just
+# locked, and until v1.3 that recognition was a DISPLAY-NAME comparison:
+# the live title (SongLockThread._artifacts_for) normalised, tested for
+# exact membership against the show's `song` and its source stem. That is
+# a contract on name hygiene, and name hygiene is not a contract anyone
+# maintains. `_artifacts_for` starts from the WAV stem but OVERRIDES it
+# with the songbrain artifact's `name` when the song has been studied —
+# and Overthinker's artifact is named "auto INZO - Overthinker". So
+# 'autoinzooverthinker' != 'inzooverthinker', matches() said no on every
+# tick, and the hard lock was STRUCTURALLY UNREACHABLE for exactly the
+# songs the rig knows best. Three gate harnesses fed clean synthetic
+# titles and all three were blind to it.
+#
+# v1.3 makes identity layered, strongest first:
+#
+#   1. CONTENT KEY — `resolve_song_keys()` matches each show's
+#      source_file basename against the fingerprint DB's own file list at
+#      registry load and stores that row's content key. Live, `song_id`
+#      IS that key (soundserver._publish: `song_id = db.key_of(sid)`), so
+#      the comparison is a hash against a hash: exact, and immune to any
+#      display name anywhere in the chain. An authored `song_key` still
+#      overrides it.
+#   2. EXACT TITLE — the v1 rule, unchanged, for shows whose WAV is not
+#      in the DB at all.
+#   3. TOLERANT TITLE — containment either way, with a length floor, so a
+#      decorated title ("auto INZO - Overthinker", "INZO - Overthinker
+#      (radio edit)") still finds its show. Ambiguity is REFUSED: if a
+#      tolerant match would take more than one registered show, it takes
+#      none. A wrong show is worse than no show.
+#
+# `resolve_show()` below is the ONE spelling of that ladder; the Director
+# and the REST lookup both call it, and its `misses` are what the WHY-NOT
+# diagnostic publishes when nothing matched.
+
+TITLE_MIN_CHARS = max(3, int(getattr(cfg, "TIMECODE_TITLE_MIN_CHARS", 8)))
+
+
+def _tolerant(want: str, cand: str) -> bool:
+    """Is `want` the same title as `cand`, allowing DECORATION?
+
+    Two rules, and the second one was earned. Both names normalised and
+    both at least TITLE_MIN_CHARS long — so 'auto' (4) and 'zo' find
+    nothing — and one an ANCHORED prefix or suffix of the other.
+
+    Anchored, not merely contained, because decoration is added at the
+    ENDS and a truncation is not: 'auto INZO - Overthinker' and 'INZO -
+    Overthinker (radio edit)' are the same song wearing a prefix and a
+    suffix, while 'Overthink' is a BROKEN name, and a broken name is the
+    exact failure mode a tolerant rule exists to be careful about. (The
+    first draft of this function used plain containment; group 11 caught
+    'Overthink' arming the Overthinker show and this is the fix.)
+    """
+    if len(want) < TITLE_MIN_CHARS or len(cand) < TITLE_MIN_CHARS:
+        return False
+    lo, hi = (want, cand) if len(want) <= len(cand) else (cand, want)
+    return hi.startswith(lo) or hi.endswith(lo)
+
+
 # ══════════════════════════════════════════════════════════════════════
 # 2. The show file
 # ══════════════════════════════════════════════════════════════════════
@@ -285,7 +368,11 @@ class TimecodeShow:
     tol_ms: float
     cues: tuple
     duration_s: float = 0.0
-    song_key: str = ""
+    song_key: str = ""           # AUTHORED override (usually absent)
+    resolved_key: str = ""       # v1.3: filled from the fingerprint DB at
+                                 #   registry load — see resolve_song_keys()
+    key_db: str = ""             # which DB resolved_key came from (""  =
+                                 #   never resolved; makes the pass idempotent)
     profile: str = ""            # show.profiles key ("" = keep the live guess)
     notes: str = ""
     expectations: "AnchorExpectations | None" = None
@@ -332,15 +419,94 @@ class TimecodeShow:
                 latest[c.key] = c
         return sorted(latest.values(), key=lambda c: (c.t_s, c.i))
 
+    # ── identity (v1.3; see the note above TITLE_MIN_CHARS) ───────────
+    @property
+    def key(self) -> str:
+        """The content key this show belongs to: the authored `song_key`
+        when the file states one, else whatever the fingerprint DB
+        resolved from its source_file. "" when neither exists."""
+        return self.song_key or self.resolved_key
+
+    @property
+    def key_source(self) -> str:
+        return ("authored" if self.song_key
+                else ("db" if self.resolved_key else ""))
+
+    @property
+    def names(self) -> tuple:
+        """The normalised display names this show answers to."""
+        return (_norm_name(self.song), _norm_name(Path(self.source_file).stem))
+
+    def arm_names(self) -> tuple:
+        """Every string this show answers to, as a human reads them: the
+        content key first (the identity that actually decides), then the
+        display names the fallback ladder compares. Published so the boot
+        log and /show/timecode can PRINT the rule instead of reproducing
+        it — widen the rule here and every reader widens with it."""
+        out = []
+        for v in (self.key, self.song, Path(self.source_file).stem):
+            v = str(v or "").strip()
+            if v and v not in out:
+                out.append(v)
+        return tuple(out)
+
     def matches(self, title: str, song_id: str = "") -> bool:
-        """Is this the show file for the song SongLock just locked?"""
-        if song_id and self.song_key and str(song_id) == self.song_key:
+        """Is this the show file for the song SongLock just locked?
+
+        EXACT only: content key, or an exactly-equal normalised name. The
+        tolerant name rule lives in `resolve_show()`, because accepting a
+        decorated title is only safe once the whole registry has been
+        checked for a second show it would also fit.
+        """
+        k = self.key
+        if song_id and k and str(song_id) == k:
             return True
         want = _norm_name(title)
         if not want:
             return False
-        return want in (_norm_name(self.song),
-                        _norm_name(Path(self.source_file).stem))
+        return want in self.names
+
+    def title_near(self, title: str) -> bool:
+        """The tolerant name test: this show's name or its source stem is
+        an anchored prefix/suffix of the live title, or the live title is
+        one of theirs — both at least TITLE_MIN_CHARS long."""
+        want = _norm_name(title)
+        return any(_tolerant(want, c) for c in self.names if c)
+
+    def near_miss(self, title: str, song_id: str = "") -> dict:
+        """Why this show did NOT match — one JSON-safe row of the WHY-NOT
+        diagnostic. Says which of the three tests failed and with what,
+        so the answer is readable without a debugger attached."""
+        want, sid, k = _norm_name(title), str(song_id or ""), self.key
+        show_n, stem_n = self.names
+        alts = [n for n in dict.fromkeys((show_n, stem_n)) if n]
+        if not k:
+            parts = ["no song_key: %s is not in the fingerprint DB"
+                     % os.path.basename(self.source_file)]
+        elif not sid:
+            parts = ["song_key %s not compared (live song_id is empty)" % k]
+        elif sid == k:
+            parts = ["song_key %s MATCHES" % k]
+        else:
+            parts = ["song_key %s != live song_id %s" % (k, sid)]
+        if not want:
+            parts.append("the live title is empty")
+        elif want in alts:
+            parts.append("title %r matches exactly" % want)
+        elif self.title_near(title):
+            parts.append("title %r is a TOLERANT match for %s"
+                         % (want, " / ".join(repr(a) for a in alts)))
+        else:
+            parts.append("title %r is not %s"
+                         % (want, " or ".join(repr(a) for a in alts)))
+        why = "; ".join(parts)
+        return {"show": self.song,
+                "file": os.path.basename(self.path),
+                "source": os.path.basename(self.source_file),
+                "key": k, "key_source": self.key_source,
+                "show_norm": show_n, "stem_norm": stem_n,
+                "title_near": bool(self.title_near(title)),
+                "why": why}
 
     @property
     def end_s(self) -> float:
@@ -677,15 +843,31 @@ SIG_DIM = NBANDS * len(SIG_WINDOWS)
 SIG_FLOOR_DB = -48.0        # below this a band carries noise, not shape
 
 
-def band_shape(v) -> np.ndarray:
-    """One band vector -> its unit-norm dB shape (gain-invariant)."""
+def band_db(v) -> np.ndarray:
+    """One band vector -> its dB shape, mean-removed OVER BANDS.
+
+    dB relative to this window's own loudest band, floored, then the mean
+    subtracted. That subtraction is what makes the result invariant to a
+    per-frame GAIN — the AGC, the front-of-house fader, the distance to the
+    speaker — because a gain is a constant in dB and mean-removal deletes
+    constants.
+
+    Deliberately NOT unit-normed. The norm is a per-window scalar and
+    `signature` has to subtract one window vector from another, which a
+    per-window scalar would spoil (see v4 below).
+    """
     v = np.asarray(v, dtype=np.float64)
     m = float(v.max()) if v.size else 0.0
     if m <= 0.0:
         return np.zeros(v.shape, dtype=np.float64)
     db = 20.0 * np.log10(np.maximum(v / m, 1e-9))
     db = np.maximum(db, SIG_FLOOR_DB)
-    db = db - db.mean()
+    return db - db.mean()
+
+
+def band_shape(v) -> np.ndarray:
+    """One band vector -> its unit-norm dB shape (gain-invariant)."""
+    db = band_db(v)
     n = float(np.linalg.norm(db))
     return db / n if n > 1e-9 else db
 
@@ -693,14 +875,63 @@ def band_shape(v) -> np.ndarray:
 def signature(sample) -> "np.ndarray | None":
     """Build the patch from a callable `sample(a, b) -> band vector | None`
     covering the window [t+a, t+b]. None whenever any window is unavailable
-    (the buffer does not reach that far yet)."""
+    (the buffer does not reach that far yet).
+
+    ── v4: the second mean, and why the room needs it ──────────────────
+
+    `band_db` removes each window's mean over BANDS, so the patch does not
+    care how loud the room is. It still cares what SHAPE the room is. Write
+    the chain out: the speaker, the room's modes and the microphone together
+    apply a static per-band gain, so in dB the live bands are
+
+        live_w[k] = clean_w[k] + G[k]                   for every window w
+
+    and after `band_db`'s mean-removal that is `clean_w + (G - mean G)` —
+    the SAME offset vector added to all five windows. Nothing downstream of
+    a per-window normalisation can remove it, and at the brief's worst
+    realistic chain it costs up to 0.9 of cosine similarity: an anchor
+    scores 0.03 against its own instant, and on two anchors a position three
+    seconds WRONG scores higher than the right one.
+
+    So subtract a second mean, this time along TIME: the mean of the five
+    windows' own dB shapes — the anchor's own local spectrum, measured from
+    the same 0.9 s of audio the patch already samples, on whichever side of
+    the comparison it is being built. `G - mean G` is in that mean by
+    construction, so it cancels EXACTLY:
+
+        (clean_w + g) - mean_w(clean_w + g) = clean_w - mean_w(clean_w)
+
+    and what survives is precisely what the annexes chose their anchors for:
+    how each window's spectrum DEPARTS from the anchor's own average. An
+    edge is a departure. A room is not.
+
+    Two details that are the difference between working and nearly working:
+
+      * the mean is taken over the five dB SHAPES, not over the raw band
+        vectors of the same span. dB is where the room is additive; a mean
+        in the linear domain and then a log does not commute with it, and
+        measured, that version is materially worse (rival separation 0.27
+        vs 0.41 median at moderate severity).
+      * the five windows are weighted EQUALLY, not by duration. The patch's
+        job is to describe five instants, and its own average is the average
+        of those five instants.
+
+    Cost, measured on both annexes: the anchor's absolute spectral shape is
+    no longer part of the comparison, so clean true scores fall 0.997 ->
+    0.981 (median) — and RIVAL scores fall 0.906 -> 0.518, because the
+    absolute shape was most of what made a wrong position look right. The
+    bar is derived from the rival, so the whole scale moves down together
+    and the SEPARATION, which is the only thing that matters, roughly
+    quadruples.
+    """
     parts = []
     for a, b in SIG_WINDOWS:
         v = sample(a, b)
         if v is None:
             return None
-        parts.append(band_shape(v))
-    out = np.concatenate(parts)
+        parts.append(band_db(v))
+    local = np.mean(parts, axis=0)          # the anchor's own local spectrum
+    out = np.concatenate([p - local for p in parts])
     n = float(np.linalg.norm(out))
     return (out / n).astype(np.float32) if n > 1e-9 else out.astype(np.float32)
 
@@ -905,7 +1136,7 @@ def cal_min_slope() -> float:
     v = float(getattr(cfg, "TIMECODE_CAL_MIN_SLOPE", 0.0) or 0.0)
     if v > 0.0:
         return v
-    return max(0.0, float(getattr(cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.004)))
+    return max(0.0, float(getattr(cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.012)))
 
 
 def measure_skew(want, published: np.ndarray, fr: float, t: float) -> tuple:
@@ -1265,19 +1496,22 @@ class AnchorMatcher:
                  reseed_window_s: float = 0.0) -> None:
         self.show = show
         self.exp = exp
+        # Defaults are the SIG v4 scale (config TEAM T carries the same
+        # numbers and the derivation). A v3-era config that still says 0.86
+        # would refuse every anchor, so it is deliberately not the fallback.
         self.confirm_min = float(confirm_min or getattr(
-            cfg, "TIMECODE_ANCHOR_CONFIRM", 0.86))
+            cfg, "TIMECODE_ANCHOR_CONFIRM", 0.62))
         self.confirm_max = float(confirm_max or getattr(
-            cfg, "TIMECODE_ANCHOR_CONFIRM_MAX", 0.97))
+            cfg, "TIMECODE_ANCHOR_CONFIRM_MAX", 0.90))
         self.confirm_margin = float(
-            getattr(cfg, "TIMECODE_CONFIRM_MARGIN", 0.02)
+            getattr(cfg, "TIMECODE_CONFIRM_MARGIN", 0.06)
             if confirm_margin < 0.0 else confirm_margin)
         self.reseed_margin = float(reseed_margin or getattr(
-            cfg, "TIMECODE_RESEED_MARGIN", 0.03))
+            cfg, "TIMECODE_RESEED_MARGIN", 0.06))
         self.reseed_window_s = float(reseed_window_s or RESEED_WINDOW_S)
         self.step_s = float(getattr(cfg, "TIMECODE_MATCH_STEP_S", 0.01))
         self.move_min = max(0.0, float(getattr(
-            cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.004)))
+            cfg, "TIMECODE_CONFIRM_MOVE_MIN", 0.012)))
 
     def calibration_for(self, ei: int) -> float:
         """This anchor's measured live-publish self-skew, in seconds.
@@ -1787,7 +2021,7 @@ def validate_file(path, *, build: bool = False,
         for i, a in enumerate(show.anchors):
             j = exp.index_of(a.t)
             if j >= 0 and float(exp.rival[j]) > float(
-                    getattr(cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.97)):
+                    getattr(cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.84)):
                 warns.append("anchor %d (%.3f s) is AMBIGUOUS in its own "
                              "source (rival %.3f): it can confirm a position "
                              "but will never re-seed one"
@@ -1958,7 +2192,140 @@ def load_registry(directory=None, *, expectations: str = "cache") -> tuple:
             errors.append(str(e))
         except Exception as e:      # noqa: BLE001 - never fatal at boot
             errors.append("%s: %s" % (p, e))
+    resolve_song_keys(shows)
     return shows, errors
+
+
+# ══════════════════════════════════════════════════════════════════════
+# 8. Identity resolution (v1.3) — which show file is THIS song?
+# ══════════════════════════════════════════════════════════════════════
+
+def fp_db_path() -> Path:
+    """The fingerprint index the live server recognises songs against."""
+    try:
+        from songbrain import paths as sb_paths
+        p = Path(str(sb_paths.FP_DB_PATH))
+        if p.exists():
+            return p
+    except Exception:               # noqa: BLE001 - songbrain is optional
+        pass
+    return Path(__file__).resolve().parent.parent / "songbrain" / "db.npz"
+
+
+def resolve_song_keys(shows, *, db=None) -> int:
+    """Fill `resolved_key` on every show from the fingerprint DB, by file.
+
+    The DB stores one row per indexed WAV — `files` ('INZO - Overthinker
+    .wav') beside `song_keys` ('59a38abe993e55fa') — and the live
+    `song_id` is that content key verbatim. So resolving the show's own
+    `source_file` against that list, once, at registry load, converts
+    every later identity check from a name comparison into a hash
+    comparison. Returns how many shows were resolved.
+
+    Never fatal and never noisy: a missing DB, an unreadable one, or a
+    WAV that was never indexed all leave `resolved_key` empty and the
+    name ladder in charge, which is exactly the pre-v1.3 behaviour.
+
+    An AMBIGUOUS file name (two DB rows, two different keys, same
+    basename) resolves to nothing and says so — the same refusal the
+    tolerant title rule makes, for the same reason.
+    """
+    shows = [s for s in (shows or ()) if s is not None]
+    if not shows:
+        return 0
+    p = Path(db) if db is not None else fp_db_path()
+    # Idempotent, and SILENT when it is a repeat: load_registry resolves
+    # and then attach_timecode resolves again (so the guarantee holds for
+    # every caller, including a test that builds a registry by hand). The
+    # second pass must not re-narrate the boot log.
+    stamp = str(p)
+    if all(getattr(s, "key_db", "") == stamp for s in shows):
+        return sum(1 for s in shows if s.resolved_key)
+    try:
+        with np.load(str(p), allow_pickle=False) as z:
+            files = [str(x) for x in z["files"]]
+            keys = [str(x) for x in z["song_keys"]]
+    except Exception as e:          # noqa: BLE001 - the rig boots without it
+        log.info("TIMECODE identity: no fingerprint DB at %s (%s) — show "
+                 "files fall back to name matching", p, e)
+        return 0
+    by_base: dict = {}
+    by_norm: dict = {}
+    for f, k in zip(files, keys):
+        if not k:
+            continue
+        base = os.path.basename(f.replace("\\", "/")).lower()
+        by_base.setdefault(base, set()).add(k)
+        by_norm.setdefault(_norm_name(os.path.splitext(base)[0]),
+                           set()).add(k)
+    n = 0
+    for s in shows:
+        s.resolved_key = ""
+        s.key_db = stamp
+        base = os.path.basename(str(s.source_file).replace("\\", "/")).lower()
+        cand = by_base.get(base) or by_norm.get(
+            _norm_name(os.path.splitext(base)[0])) or set()
+        if len(cand) == 1:
+            s.resolved_key = next(iter(cand))
+            n += 1
+            if s.song_key and s.song_key != s.resolved_key:
+                log.warning("TIMECODE identity: %r authors song_key %s but "
+                            "%s is indexed as %s — the AUTHORED key wins "
+                            "(fix the show file if that is wrong)",
+                            s.song, s.song_key, base, s.resolved_key)
+        elif len(cand) > 1:
+            log.warning("TIMECODE identity: %r — %s is indexed under %d "
+                        "different content keys (%s); resolving none",
+                        s.song, base, len(cand), ", ".join(sorted(cand)))
+        else:
+            log.warning("TIMECODE identity: %r — %s is not in %s, so this "
+                        "show can only be recognised by NAME (run "
+                        "`python -m songbrain.build_db`)",
+                        s.song, base, p.name)
+    log.info("TIMECODE identity: %d/%d show file%s carry a content key "
+             "(%s)", n + sum(1 for s in shows if s.song_key and not
+                             s.resolved_key), len(shows),
+             "" if len(shows) == 1 else "s",
+             ", ".join("%s=%s%s" % (s.song, s.key or "-",
+                                    "" if not s.key
+                                    else "[%s]" % s.key_source)
+                       for s in shows))
+    return n
+
+
+def resolve_show(shows, title: str, song_id: str = "") -> tuple:
+    """(show, how, misses) — the ONE identity ladder.
+
+    `how` is "key" | "title" | "title~" when a show was found, and
+    "none" | "ambiguous" when none was. `misses` is the per-show
+    near-miss table, populated only on failure (it is what the Director's
+    WHY-NOT publishes) — computing it costs a few regexes and only ever
+    happens on the once-per-song failure path.
+    """
+    reg = tuple(s for s in (shows or ()) if s is not None)
+    sid = str(song_id or "")
+    if not reg:
+        return None, "none", ()
+    # 1. content key: a hash against a hash, immune to every display name
+    hits = [s for s in reg if sid and s.key and sid == s.key]
+    if len(hits) == 1:
+        return hits[0], "key", ()
+    if len(hits) > 1:
+        return None, "ambiguous", tuple(s.near_miss(title, sid) for s in reg)
+    # 2. the exact name rule (v1), for shows whose WAV is not indexed
+    hits = [s for s in reg if s.matches(title, sid)]
+    if len(hits) == 1:
+        return hits[0], "title", ()
+    if len(hits) > 1:
+        return None, "ambiguous", tuple(s.near_miss(title, sid) for s in reg)
+    # 3. the tolerant name rule — decoration allowed, ambiguity refused
+    hits = [s for s in reg if s.title_near(title)]
+    if len(hits) == 1:
+        return hits[0], "title~", ()
+    misses = tuple(s.near_miss(title, sid) for s in reg)
+    if len(hits) > 1:
+        return None, "ambiguous", misses
+    return None, "none", misses
 
 
 def _cli_validate(paths, build: bool) -> int:
@@ -2029,7 +2396,7 @@ def _cli_anchors(paths, build: bool) -> int:
             riv = float(exp.rival[j]) if j >= 0 else float("nan")
             bar, b16 = show.grid_at(a.t)
             flag = "  <-- AMBIGUOUS" if riv > float(getattr(
-                cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.97)) else ""
+                cfg, "TIMECODE_ANCHOR_WEAK_RIVAL", 0.84)) else ""
             cal = float(exp.skew[j]) if j >= 0 else 0.0
             slope = float(exp.skew_slope[j]) if j >= 0 else 0.0
             raw = float(exp.skew_raw[j]) if j >= 0 else 0.0

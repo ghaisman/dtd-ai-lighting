@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import queue
+import re
 import socket
 import struct
 import sys
@@ -2067,6 +2068,101 @@ class SongLockThread(threading.Thread):
 # ──────────────────────────────────────────────────────────────────────
 # TIMECODE registry (TIMECODE.md §1) — the hand-authored show files
 # ──────────────────────────────────────────────────────────────────────
+def _tc_norm(s) -> str:
+    """`show.timecode._norm_name`, borrowed. The identity rule lives THERE;
+    this module only ever reads it. The local spelling is the fallback for
+    an import that is not available (tests that stub the layer out)."""
+    try:
+        from show.timecode import _norm_name           # noqa: PLC0415
+        return _norm_name(s)
+    except Exception:  # noqa: BLE001
+        return re.sub(r"[^a-z0-9]+", "", str(s or "").lower())
+
+
+def _tc_arm_names(show) -> tuple:
+    """(names, derived) — every string `show` answers to, and whether we had
+    to reproduce the rule to get them.
+
+    The rule itself is `TimecodeShow.matches` in show/timecode.py, and this
+    is a READ of it, never a second copy: when the show object publishes its
+    own alias list we print THAT, so an identity fix which widens the rule
+    widens the boot line and /show/timecode with it. Only when it publishes
+    nothing do we reproduce today's rule (the show's own name, plus the
+    source WAV's stem) — and then we SAY SO, because a boot line naming the
+    wrong strings is worse than no boot line at all.
+    """
+    for attr in ("arm_names", "match_names", "match_keys", "aliases"):
+        v = getattr(show, attr, None)
+        if callable(v):
+            try:
+                v = v()
+            except Exception:  # noqa: BLE001
+                continue
+        if v and not isinstance(v, (str, bytes)):
+            try:
+                names = [str(x) for x in v if str(x).strip()]
+            except TypeError:
+                continue
+            if names:
+                return names, False
+    names = [str(getattr(show, "song", "") or "")]
+    stem = Path(str(getattr(show, "source_file", "") or "")).stem
+    if stem and stem not in names:
+        names.append(stem)
+    return [n for n in names if n], True
+
+
+def _tc_first_lock(show) -> tuple:
+    """(earliest hard-lock instant, cues that can never fire before it).
+
+    TIMECODE.md §2 v1.1 prices `confirm_n` — the lock cannot arm before the
+    confirm_n-th anchor has been HEARD, and every cue before that instant is
+    generative on every play. That price is the single most useful number
+    about a show file and nothing printed it. (-1.0, 0) when unknowable.
+    """
+    try:
+        anchors, n = list(show.anchors), int(show.confirm_n)
+        if n <= 0 or len(anchors) < n:
+            return -1.0, 0
+        t = float(anchors[n - 1].t)
+        return t, sum(1 for c in show.cues if float(c.t_s) < t)
+    except Exception:  # noqa: BLE001
+        return -1.0, 0
+
+
+def _tc_show_arm(show) -> dict:
+    """One registered show's ARM STATE: what it answers to, whether it can
+    take the room tonight, and what it costs before it can. The boot line
+    and /show/timecode are two renderings of this one dict."""
+    names, derived = _tc_arm_names(show)
+    ready = getattr(show, "expectations", None) is not None
+    first, dark = _tc_first_lock(show)
+    # `key` is the RESOLVED content key (authored song_key, else whatever the
+    # fingerprint DB matched the source WAV to) — the identity that actually
+    # decides, and the one worth printing first. Older builds carry only the
+    # authored one.
+    key = str(getattr(show, "key", "") or getattr(show, "song_key", "") or "")
+    return {
+        "song": str(getattr(show, "song", "") or ""),
+        "file": Path(str(getattr(show, "path", "") or "")).name,
+        "key": key,
+        "key_source": str(getattr(show, "key_source", "") or ""),
+        # The strings a live title is matched against, and the normalised
+        # forms the comparison actually runs on (the near-miss that hid the
+        # 'auto ' prefix bug for three gates is only visible in these).
+        "arms_against": names,
+        "arms_normalised": [_tc_norm(n) for n in names],
+        "arms_derived": bool(derived),
+        "armable": bool(ready),
+        "blocked": "" if ready else "anchor expectations not measured",
+        "cues": len(getattr(show, "cues", ()) or ()),
+        "anchors": len(getattr(show, "anchors", ()) or ()),
+        "confirm_n": int(getattr(show, "confirm_n", 0) or 0),
+        "first_lock_s": round(first, 2),
+        "cues_before_lock": int(dark),
+    }
+
+
 def _timecode_boot(director) -> int:
     """Load docs/shows/*.timecode.json and hand them to the Director.
 
@@ -2084,10 +2180,27 @@ def _timecode_boot(director) -> int:
     for e in errors:
         log.error("TIMECODE: %s", e)
     director.attach_timecode(shows)
+    # ONE LOUD LINE PER SHOW, stating what it will arm against. The identity
+    # bug that hid for three release gates ('auto INZO - Overthinker' never
+    # matching 'INZO - Overthinker') was invisible precisely because nothing
+    # ever printed the strings being compared. warning(), not info(): the
+    # operator reads this console at load-in and LOG_LEVEL is theirs to set.
+    if not shows:
+        log.warning("TIMECODE: NO show files registered — every song tonight "
+                    "is the generative show.")
     for s in shows:
-        log.info("TIMECODE: %r — %d cues, %d anchors%s", s.song, len(s.cues),
-                 len(s.anchors),
-                 "" if s.expectations is not None else " (anchors PENDING)")
+        a = _tc_show_arm(s)
+        log.warning(
+            "TIMECODE ARM %-28s <- key=%s names=%s%s | %d cues / %d anchors "
+            "/ confirm_n=%d -> no hard lock before %s (%d cues generative)%s",
+            '"%s"' % a["song"],
+            (a["key"] + ("[%s]" % a["key_source"] if a["key_source"] else ""))
+            if a["key"] else "(NONE — name matching only)",
+            a["arms_against"], "" if not a["arms_derived"] else " (derived)",
+            a["cues"], a["anchors"], a["confirm_n"],
+            "%.1fs" % a["first_lock_s"] if a["first_lock_s"] >= 0 else "?",
+            a["cues_before_lock"],
+            "" if a["armable"] else "  ** ANCHORS PENDING: cannot hard-lock **")
     pending = [s for s in shows if s.expectations is None]
     if pending:
         def _precompute() -> None:
@@ -2349,15 +2462,328 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "lock_state": lock_state(),
         }
 
+    # ── the WHY-NOT (TIMECODE visibility) ─────────────────────────────
+    # "Overthinker still not hard locking" was unanswerable from the room:
+    # the layer refuses silently, and a refusal that only exists in a log
+    # line nobody scrolled back to is not a signal. Every refusal now
+    # arrives on the same wire as the state, in one normalised shape:
+    #
+    #   {"code", "text", "detail", "song", "show", "file", "source"}
+    #
+    # `source` is "director" when the Director published it (it knows the
+    # real reason and always wins) and "server" when this layer worked it
+    # out from the registry because the Director published nothing.
+    _tc_why_cache = {"key": None, "val": None}
+    _TC_WHY_KEYS = ("why_not", "why", "not_armed", "arm_why_not",
+                    "mismatch", "why_not_armed")
+    # show/timecode.py resolve_show()'s `how` words, as the chip says them.
+    _TC_CODES = {"none": "NO SHOW FILE", "ambiguous": "AMBIGUOUS",
+                 "no anchor expectations": "ANCHORS PENDING",
+                 "key": "OK", "title": "OK", "title~": "OK"}
+    _TC_REASONS = {"none": "no show file claims this song",
+                   "ambiguous": "more than one show file would claim this "
+                                "song — refusing to guess"}
+    # The remedy for each `how`, from the identity contract's own table.
+    _TC_FIXES = {
+        "no anchor expectations":
+            "run `python -m show.timecode precompute %s`",
+        "ambiguous":
+            "needs a human: rename the show files or author a song_key",
+    }
+
+    def _tc_severity(how: str, near_hit: bool) -> str:
+        """"miss" (the chip goes RED) or "info" (the chip stays quiet).
+
+        This distinction is the difference between a useful alarm and one
+        the operator learns to ignore. The Director records a WHY-NOT for
+        EVERY song no show file claims — which, on a normal night, is
+        almost every song — and painting all of those TC MISMATCH would
+        make the one night it matters indistinguishable from the other
+        forty. A refusal is only loud when a show file was RIGHT THERE:
+        one it would have taken but for a decorated title, one it refused
+        because two files fit, or one it matched and cannot arm. "This
+        song simply is not authored" is not a fault; it is Tuesday."""
+        if how == "ambiguous" or how == "no anchor expectations":
+            return "miss"
+        if how == "none":
+            return "miss" if near_hit else "info"
+        return "info"
+
+    def _tc_why_from_director(st: dict) -> Optional[dict]:
+        """The Director's own WHY-NOT, whatever shape it publishes it in.
+
+        The identity fix lands its diagnostic through timecode_state(); this
+        reads it without dictating the spelling, so the two halves of the
+        contract can be merged in either order.
+
+        Per that contract (logs/gate/identity_fix_report.md §4b) the KEY'S
+        PRESENCE is the signal, not its truthiness — so the key is what we
+        look for."""
+        raw = None
+        for k in _TC_WHY_KEYS:
+            if k in st:
+                raw = st[k]
+                break
+        if raw is None or raw == {} or raw == "":
+            return None
+        if isinstance(raw, str):
+            return {"code": "REFUSED", "text": raw, "detail": "",
+                    "song": str(st.get("title", "") or ""),
+                    "show": str(st.get("song", "") or ""), "file": "",
+                    "severity": "miss", "source": "director"}
+        if not isinstance(raw, dict):
+            return {"code": "REFUSED", "text": str(raw), "detail": "",
+                    "song": "", "show": "", "file": "",
+                    "severity": "miss", "source": "director"}
+
+        def pick(*names) -> str:
+            for n in names:
+                v = raw.get(n)
+                if v:
+                    return str(v)
+            return ""
+
+        # The v1.3 shape (show/director.py _tc_why_not): `how` is the machine
+        # word, `reason` the sentence, and `near` the per-show near-miss
+        # table — which is where the actual evidence lives. NOT `state`: that
+        # is SongLock's state ("LOCKED"), and reading it as a code is how a
+        # refusal ends up labelled with the name of a healthy lock.
+        title = pick("title", "live_title", "playing")
+        how = pick("how")
+        code = pick("code", "kind") or _TC_CODES.get(how) or (
+            how.replace(" ", "_").upper() if how else "MISMATCH")
+        text = pick("text", "message", "msg", "summary", "reason", "why")
+        if not text:
+            body = ", ".join("%s=%s" % (k, raw[k]) for k in sorted(raw)
+                             if k not in ("code", "kind", "near", "wall"))
+            text = body or code
+        if title:
+            text = "%s: %s" % (title, text)
+
+        # The near-miss the operator is actually looking for is the show the
+        # tolerant rule would have taken (`title_near`) — that is the file
+        # that is one prefix away from arming.
+        near = raw.get("near")
+        near = [m for m in near if isinstance(m, dict)] if isinstance(
+            near, (list, tuple)) else []
+        hot = next((m for m in near if m.get("title_near")), None)
+        best = hot if hot is not None else (near[0] if near else None)
+        if how == "none" and hot is not None:
+            code = "TITLE NEAR MISS"
+        show_name = (pick("show", "show_song", "candidate", "nearest")
+                     or str((best or {}).get("show") or ""))
+        fname = pick("file", "path") or str((best or {}).get("file") or "")
+
+        # The detail line, in the order an operator needs it: what to DO,
+        # then the evidence, then the whole comparison table.
+        bits = []
+        fix = _TC_FIXES.get(how, "")
+        if fix:
+            # The remedy names the FILE — that is what the command takes.
+            bits.append(fix % fname if "%s" in fix else fix)
+        given = pick("detail", "details", "hint")
+        if given:
+            bits.append(given)
+        rows = [m for m in near if m.get("why")]
+        if len(rows) == 1:
+            bits.append(str(rows[0].get("why")))
+        elif len(rows) > 1:
+            # §4b: the near[].why lines, all of them, on hover.
+            bits.append("%d show files checked — " % len(rows) + " || ".join(
+                "%s: %s" % (m.get("show") or "?", m.get("why"))
+                for m in rows))
+        elif best is not None and best.get("why"):
+            bits.append(str(best.get("why")))
+        sid = pick("song_id")
+        if sid:
+            bits.append("live song_id %s" % sid)
+        return {"code": code, "text": text, "detail": " — ".join(bits),
+                "song": title, "show": show_name, "file": fname,
+                "severity": _tc_severity(how, hot is not None),
+                "source": "director"}
+
+    def _tc_live_id() -> tuple:
+        """(title, song_id) as the tracker names them — the LEFT side of
+        every identity comparison the timecode layer makes."""
+        if songlock is None:
+            return "", ""
+        try:
+            v = songlock.view(time.perf_counter())
+        except Exception:  # noqa: BLE001
+            return "", ""
+        if v is None or str(getattr(v, "state", "")) not in (
+                "LOCKED", "DRIFTING", "HOLDING"):
+            return "", ""
+        return (str(getattr(v, "title", "") or ""),
+                str(getattr(v, "song_id", "") or ""))
+
+    def _tc_near_miss(title: str, shows) -> Optional[dict]:
+        """The registered show closest to `title` that is NOT matching it,
+        and the reason in words. This is the diagnostic the 'auto ' prefix
+        bug needed: the comparison is normalised, so on the page the two
+        strings look identical and only the verdict differs."""
+        import difflib                                   # noqa: PLC0415
+        want = _tc_norm(title)
+        if not want:
+            return None
+        best, best_r, best_why = None, 0.0, ""
+        for s in shows:
+            for raw in _tc_arm_names(s)[0]:
+                n = _tc_norm(raw)
+                if not n or n == want:
+                    continue
+                if want.endswith(n):
+                    r, why = 0.99, "prefix"
+                elif want.startswith(n):
+                    r, why = 0.98, "suffix"
+                elif n in want or want in n:
+                    r, why = 0.97, "substring"
+                else:
+                    r, why = difflib.SequenceMatcher(None, want, n).ratio(), \
+                        "spelling"
+                if r > best_r:
+                    best, best_r, best_why = (s, raw), r, why
+        if best is None or best_r < 0.8:
+            return None
+        show, raw = best
+        extra = ""
+        if best_why == "prefix":
+            # Recover the human-readable extra from the RAW title, which is
+            # what the operator is looking at ("auto INZO - Overthinker").
+            keep = len(_tc_norm(raw))
+            for i in range(len(title) + 1):
+                if len(_tc_norm(title[i:])) == keep:
+                    extra = title[:i]
+                    break
+        detail = {
+            "prefix": ("the live title carries a leading %s the show file "
+                       "does not" % (repr(extra) if extra else "prefix")),
+            "suffix": "the live title carries a trailing extra the show file "
+                      "does not",
+            "substring": "one title contains the other but they are not the "
+                         "same string",
+            "spelling": "the two titles differ in spelling",
+        }[best_why]
+        return {"code": "TITLE_NEAR_MISS",
+                "text": "no show armed: %r does not match the show file %r"
+                        % (title, raw),
+                "detail": detail + " — identity is an EXACT match on the "
+                          "normalised name, so this show cannot arm",
+                "song": title, "show": str(getattr(show, "song", "") or ""),
+                "file": Path(str(getattr(show, "path", "") or "")).name,
+                "severity": "miss", "source": "server"}
+
+    def _tc_why_fallback(st: dict) -> Optional[dict]:
+        """WHY-NOT worked out from the registry, for a Director that does
+        not publish one. Only ever speaks when a song IS playing, show files
+        ARE registered, and nothing is conducting — the exact hole the
+        operator was staring into."""
+        if str(st.get("state", "")) or not st.get("shows"):
+            return None
+        title, song_id = _tc_live_id()
+        if not title:
+            return None
+        try:
+            shows = list(director.timecode_shows())
+        except Exception:  # noqa: BLE001
+            return None
+        if not shows:
+            return None
+        # Ask the REAL identity ladder (show/timecode.resolve_show) — the one
+        # the Director itself runs — so this layer can never accuse the
+        # registry of a miss the engine would not make. The local difflib
+        # reading is only for a build that has no ladder to ask.
+        hit, how, misses = None, "", ()
+        try:
+            from show.timecode import resolve_show      # noqa: PLC0415
+            hit, how, misses = resolve_show(shows, title, song_id)
+        except Exception:  # noqa: BLE001
+            for s in shows:
+                try:
+                    if s.matches(title, song_id):
+                        hit = s
+                        break
+                except Exception:  # noqa: BLE001
+                    continue
+        if hit is None:
+            best = next((m for m in misses if isinstance(m, dict)
+                         and m.get("title_near")), None)
+            if best is not None:
+                return {"code": _TC_CODES.get(how, "MISMATCH"),
+                        "text": "%s: %s" % (title, _TC_REASONS.get(
+                            how, "no show file claims this song")),
+                        "detail": str(best.get("why") or ""),
+                        "song": title, "show": str(best.get("show") or ""),
+                        "file": str(best.get("file") or ""),
+                        "severity": _tc_severity(how, True),
+                        "source": "server"}
+            return _tc_near_miss(title, shows)
+        if getattr(hit, "expectations", None) is None:
+            return {"code": "ANCHORS_PENDING",
+                    "text": "%r has a show file but its anchors are not "
+                            "measured" % str(getattr(hit, "song", "")),
+                    "detail": "it cannot hard-lock until they are — run "
+                              "`python -m show.timecode precompute %s`"
+                              % Path(str(getattr(hit, "path", ""))).name,
+                    "song": title, "show": str(getattr(hit, "song", "")),
+                    "file": Path(str(getattr(hit, "path", ""))).name,
+                    "severity": "miss", "source": "server"}
+        return {"code": "NOT_ENTERED",
+                "text": "%r matches a show file but the layer has not "
+                        "entered REFINING" % title,
+                "detail": "the tracker's confidence is below "
+                          "TIMECODE_MIN_CONF, the position is unknown, PANIC "
+                          "is held, or an exit cool-down is still running",
+                "song": title, "show": str(getattr(hit, "song", "")),
+                "file": Path(str(getattr(hit, "path", ""))).name,
+                # Transient by nature (a confidence still ramping), so it
+                # informs rather than alarms.
+                "severity": "info", "source": "server"}
+
+    def timecode_why_not(st: dict) -> Optional[dict]:
+        """Why the authored show is NOT driving the room, or None when it
+        is (or when there is nothing authored to drive it).
+
+        Cached on the identity being judged: this runs inside the 30 Hz
+        publish and the answer only moves when the song, the state or the
+        registry moves."""
+        try:
+            direct = _tc_why_from_director(st)
+        except Exception:  # noqa: BLE001
+            direct = None
+        if direct is not None:
+            # An unclassified refusal is shown, not swallowed: silence is the
+            # failure mode this whole layer exists to end.
+            direct.setdefault("severity", "miss")
+            return direct
+        try:
+            key = (str(st.get("state", "")), int(st.get("shows", 0) or 0),
+                   _tc_live_id())
+        except Exception:  # noqa: BLE001
+            return None
+        if key != _tc_why_cache["key"]:
+            _tc_why_cache["key"] = key
+            try:
+                _tc_why_cache["val"] = _tc_why_fallback(st)
+            except Exception:  # noqa: BLE001
+                _tc_why_cache["val"] = None
+        return _tc_why_cache["val"]
+
     def timecode_block() -> dict:
         """The authored-show layer's state, for the NOW PLAYING lock LED and
-        /show/timecode. Inert (state "") whenever nothing is conducting."""
+        /show/timecode. Inert (state "") whenever nothing is conducting.
+
+        Carries `why_not` (None when the show IS conducting): the refusal,
+        on the same wire as the state, so the chip that says TC MISMATCH can
+        also say why in the same glance."""
         if director is None or not hasattr(director, "timecode_state"):
-            return {"enabled": False, "shows": 0, "state": ""}
+            return {"enabled": False, "shows": 0, "state": "", "why_not": None}
         try:
-            return director.timecode_state()
+            st = dict(director.timecode_state())
         except Exception:  # noqa: BLE001 - never take the page down for it
-            return {"enabled": False, "shows": 0, "state": ""}
+            return {"enabled": False, "shows": 0, "state": "", "why_not": None}
+        st["why_not"] = timecode_why_not(st)
+        return st
 
     def lock_state() -> str:
         """SEARCHING | LOCKED | DRIFTING | HOLDING | LOST | HARD.
@@ -2938,13 +3364,21 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
     # ══════════════════════════════════════════════════════════════════
     @app.get("/show/timecode")
     async def show_timecode():
-        """What is loaded and what is conducting."""
+        """What is loaded, what is conducting — and, when nothing is, WHY.
+
+        Every show carries its ARM STATE: the strings it answers to (raw and
+        normalised), whether it CAN hard-lock tonight, and what confirm_n
+        costs it before it can. `matching` marks the one the live title
+        resolves to through the Director's own rule, so `curl` alone
+        distinguishes "no show for this song" from "the show is right there
+        and the names miss by a prefix"."""
         if director is None:
             return no_director()
+        title, song_id = _tc_live_id()
         shows = []
         try:
             for s in director.timecode_shows():
-                shows.append({
+                row = {
                     "song": s.song, "file": Path(s.path).name,
                     "source_file": s.source_file,
                     "bpm": s.bpm, "downbeat0_s": s.downbeat0_s,
@@ -2953,10 +3387,25 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                     "confirm_n": s.confirm_n, "tol_ms": s.tol_ms,
                     "duration_s": s.duration_s,
                     "expectations": s.expectations is not None,
-                })
+                }
+                row["arm"] = _tc_show_arm(s)
+                try:
+                    row["matching"] = bool(title) and bool(
+                        s.matches(title, song_id))
+                except Exception:  # noqa: BLE001
+                    row["matching"] = None
+                shows.append(row)
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": str(e), "show": show_state()}
-        return {"ok": True, "timecode": timecode_block(), "shows": shows}
+        tc_block = timecode_block()
+        return {"ok": True, "timecode": tc_block, "shows": shows,
+                # Hoisted out of the block so a curl reads it without
+                # digging, and so a WHY-NOT is impossible to miss here.
+                "why_not": tc_block.get("why_not"),
+                # The LEFT side of every identity comparison above.
+                "playing": {"title": title, "song_id": song_id,
+                            "normalised": _tc_norm(title)},
+                "armable": sum(1 for r in shows if r["arm"]["armable"])}
 
     @app.get("/show/timecode/{song}/cues")
     async def show_timecode_cues(song: str):

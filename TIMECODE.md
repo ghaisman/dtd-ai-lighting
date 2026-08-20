@@ -1,4 +1,33 @@
-# TIMECODE — hand-authored show contract (v1.1, 2026-08-20)
+# TIMECODE — hand-authored show contract (v1.4, 2026-08-20)
+
+> **v1.4 (2026-08-20)** — one amendment, forced by the last untested gap in
+> the chain: every gate, and every version above, verified the hard lock
+> DIGITALLY — the library file against a replay of itself. The user plays
+> songs through SPEAKERS into a MIC. Measured through a modelled
+> speaker→room→mic chain at the ordinary end of realistic (±6 dB tilt, room
+> modes to ±8 dB, 15–25 dB SNR, RT60 0.3 s), the v1.3 anchor patch lost up
+> to 0.9 of its own score, 19 of 54 anchor confirms fell below their bars,
+> and on two anchors a position three seconds WRONG outscored the right one.
+> The mechanism is arithmetic: a static transfer function adds the same dB
+> offset to every window of the patch, and nothing in v1.3 removed it.
+> **§2 now requires invariance to a static per-band gain, and states what
+> that costs.** (Recognition — the fingerprinter — was measured over the same
+> chain and needed no change: 176/176 correct locks, zero misidentifications.
+> logs/gate/roomchain_report.md.)
+
+> **v1.3 (2026-08-20)** — one amendment, forced by the first LIVE test while
+> all three release gates were green. §2 opens "when songlock's incumbent is
+> a timecoded song" and never said how the room DECIDES that. The code's
+> answer was a display-name comparison, and the live server publishes the
+> songbrain artifact's name (`auto INZO - Overthinker`) rather than the WAV
+> stem the show file is authored against — so for Overthinker the answer was
+> permanently "no", REFINING was never entered, LOCKED_HARD was structurally
+> unreachable, and not one authored cue could fire. Angst, having no
+> artifact, worked; the bug bit exactly the STUDIED songs, which is most of
+> the library from here on. Every gate harness fed synthetic titles matched
+> against show files built from those same titles, so the identity question
+> was a tautology in all three. **§2 now states the identity contract, and
+> the engine must be able to SAY when it cannot satisfy it.**
 
 > **v1.1 (2026-08-20)** — three amendments, all forced by the section 4 gate
 > run against the real WAVs (logs/timecode_gate.json). They change the
@@ -63,6 +92,74 @@ grid clock with only micro phase nudges (≤20 ms) from subsequent anchors;
 exit ONLY by manual relock, panic, song end + grace, or total silence >10 s.
 Before LOCKED_HARD the generative show runs normally — no cue fires on an
 unconfirmed position (a wrong timecode cue is worse than none).
+
+**v1.3 — IDENTITY. "A timecoded song" is decided by CONTENT, not by name.**
+A show file's identity is the fingerprint DB's **content key** for its
+`source_file`, resolved automatically at registry load
+(`show.timecode.resolve_song_keys`, matching the show's source basename
+against `songbrain/db.npz`'s own `files` list) and compared against the live
+`song_id`, which IS that key (`SongLockThread._publish`:
+`song_id = db.key_of(sid)`). A show file MAY author `song_key` to override
+the resolution; it never needs to. Display names are a FALLBACK ladder
+underneath it, in this order, and `show.timecode.resolve_show` is the single
+spelling of the whole ladder:
+
+1. **content key** — hash against hash, immune to every display name in the
+   chain;
+2. **exact normalised name** — the v1 rule, for a WAV that is not indexed;
+3. **tolerant name** — one normalised name an ANCHORED prefix or suffix of
+   the other, both ≥ `TIMECODE_TITLE_MIN_CHARS` (8). Decoration is added at
+   the ends (`auto <name>`, `<name> (radio edit)`); a truncation is not, so
+   `Overthink` must not arm the Overthinker show.
+
+**Ambiguity is refused at every rung.** A name that would fit two registered
+shows takes NEITHER, and says so. A wrong show is worse than no show.
+
+**v1.3 — the engine must be able to say WHY NOT.** When songlock's incumbent
+is LOCKED/DRIFTING/HOLDING above the REFINING confidence floor and no show
+file claims it, the Director records a **WHY-NOT** — the live title, the
+live `song_id`, and every registered show's near-miss — once per song, and
+publishes it through `timecode_state()`. The v1 code returned silently on
+that path, so the only symptom of the live failure was an ABSENCE, and an
+absence reproduces on no harness and shows on no dashboard. A recognition
+contract the room cannot report on is not verifiable, and this one now is.
+
+**v1.4 — the evidence must survive THE ROOM.** The recognition contract is
+not a digital one. The songs come out of SPEAKERS and go into a MIC, so
+between the library file and the analyzer sit a non-flat transfer function
+(speaker response + room modes + mic coloration), the room's noise floor and
+its reverb. v1–v1.3 were all verified library-file-against-itself and were
+silent about all three.
+
+The anchor patch is therefore **invariant to any static per-band gain**, not
+merely to a per-frame one. Each of the patch's five windows is a spectral
+shape with its own mean over BANDS removed (that is the AGC, and was always
+the contract); v1.4 removes a second mean, over the patch's own five windows
+— the anchor's **local spectrum** — so a transfer function, which adds the
+same dB offset vector to every window, cancels on both sides before the
+cosine. Proved as algebra, not as a tolerance: with the dB floor clear of
+the audio's own range the residual is float noise (< 1e-9).
+
+Consequences that are part of the contract:
+
+* the score scale MOVED. The absolute spectral shape of the anchor's
+  neighbourhood is no longer in the comparison — it is exactly what the room
+  corrupts — so true hits and rivals both fall, and the confirm bar's floor,
+  ceiling and margin (`TIMECODE_ANCHOR_CONFIRM`, `_MAX`, `CONFIRM_MARGIN`,
+  `RESEED_MARGIN`, `ANCHOR_WEAK_RIVAL`) are re-derived from the MEASURED
+  rival population, never carried across a `SIG_VERSION` bump. A sidecar
+  built under an older version is refused, as always.
+* the calibration's resolvability floor (`TIMECODE_CAL_MIN_SLOPE`) is no
+  longer pinned to `TIMECODE_CONFIRM_MOVE_MIN`. They answer different
+  questions — one is an offline measurement on a noiseless file, the other
+  is a live decision — and the v1.4 curve is steep enough that sharing a
+  number leaves real skews uncalibrated.
+* an anchor authored on **near-silence** is not usable through a microphone
+  and no feature can make it so: the analyzer publishes uint8, and a bar
+  whose loudest band is single digits carries the room's noise floor, not
+  the music. `python -m show.timecode anchors` prints each anchor's rival
+  and calibration; a show designer choosing between two candidate instants
+  should prefer the louder one.
 
 **v1.1 — the evidence's timestamp convention is NORMATIVE.** Both halves of
 the anchor comparison must name a band frame's instant the way
@@ -137,3 +234,14 @@ times; a deliberately mis-seeded position (±3 s) is corrected by anchors
 before any cue fires; LOCKED_HARD survives synthetic famines and rival
 injections; suites all green. The show reads on paper: a human-readable
 docs/shows/<song>_show.md cue sheet generated alongside each json.
+
+**v1.3 — a gate that feeds itself its own strings proves nothing about
+identity.** Every §2 arm check must use the strings THIS DISK will actually
+produce: the real registry, the real `songbrain/db.npz` content keys, the
+real `training_data/session_*/songbrain.json` display name, and a view built
+by the real `SongLockThread._publish` — never a friendly title invented by
+the harness and matched against a show file built from that same title. That
+tautology is what let a structurally unreachable hard lock pass three gates.
+`tests/test_timecode.py` group 11 is that gate, and it asserts up front that
+the v1 exact-name rule still REJECTS the live title, so the regression it
+guards cannot quietly stop being reproducible.

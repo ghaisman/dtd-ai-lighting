@@ -939,6 +939,95 @@
   @keyframes npSeek { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
   @keyframes npHold { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
+  /* ── TIMECODE lock states (TIMECODE.md §2) ────────────────────────────
+     A hard lock is NOT a confidence. The old chip fell through to the
+     confidence reading and drew a healthy green LOCKED whether the room was
+     being conducted by a hand-authored cue list or improvised by the
+     generative engine — the two fail in completely different ways and the
+     operator could not tell them apart. Cyan is the timecode layer's colour
+     here (nothing else in this strip is cyan), red is the refusal.
+
+     REFINING — cyan, breathing: the song is recognised and the anchors are
+     confirming. Nothing is conducting YET and no cue has fired. */
+  .np-id.refining .np-led {
+    background: #06323d; border-color: var(--cyan);
+    box-shadow: 0 0 0 2px rgba(92,224,255,0.35), 0 0 10px rgba(92,224,255,0.7);
+    animation: npRefine 1.1s ease-in-out infinite;
+  }
+  .np-id.refining .np-lock { color: var(--cyan); }
+  /* HARD — solid cyan, ringed and glowing. The authored show owns the room. */
+  .np-id.hard .np-led {
+    background: var(--cyan); border-color: #eaffff;
+    box-shadow: 0 0 0 3px rgba(92,224,255,0.45), 0 0 16px var(--cyan),
+                0 0 34px rgba(92,224,255,0.55);
+  }
+  .np-id.hard .np-lock { color: var(--cyan); text-shadow: 0 0 10px rgba(92,224,255,0.9); }
+  .np-id.hard .np-conf .bar > i {
+    background: linear-gradient(90deg, #06323d, var(--cyan));
+    box-shadow: 0 0 8px rgba(92,224,255,0.6);
+  }
+  /* MISMATCH — a timecoded song is playing and NOTHING is conducting. The
+     one state that used to be indistinguishable from an ordinary lock. */
+  .np-id.mismatch .np-led {
+    background: var(--red); border-color: var(--red);
+    box-shadow: 0 0 0 2px rgba(255,51,68,0.4), 0 0 12px rgba(255,51,68,0.85);
+    animation: npMiss 0.9s steps(1, end) infinite;
+  }
+  .np-id.mismatch .np-lock { color: var(--red); }
+  @keyframes npRefine { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  @keyframes npMiss   { 0%, 60% { opacity: 1; } 61%, 100% { opacity: 0.25; } }
+
+  /* The TIMECODE chip — the detail behind the lock word. Hidden entirely
+     unless the layer has something to say, so a rig with no show files (and
+     a pre-timecode server, which sends no `timecode` block at all) is
+     exactly the strip it has always been. */
+  .np-tc {
+    display: flex; align-items: center; gap: 9px; flex: 0 0 auto;
+    padding: 4px 12px; border: 1px solid var(--phosphor-dim);
+    background: #050a07; max-width: 100%; min-width: 0;
+  }
+  .np-tc .k {
+    font-size: 8px; letter-spacing: 0.22em; color: var(--phosphor-dim);
+    flex: 0 0 auto;
+  }
+  .np-tc .v {
+    font-size: 10px; letter-spacing: 0.12em; color: var(--phosphor);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    min-width: 0;
+  }
+  .np-tc.refining { border-color: rgba(92,224,255,0.6); }
+  .np-tc.refining .k, .np-tc.refining .v { color: var(--cyan); }
+  .np-tc.hard {
+    border-color: var(--cyan); background: #04191f;
+    box-shadow: 0 0 12px rgba(92,224,255,0.35), inset 0 0 18px rgba(92,224,255,0.12);
+  }
+  .np-tc.hard .k { color: rgba(92,224,255,0.8); }
+  .np-tc.hard .v { color: #eaffff; text-shadow: 0 0 8px rgba(92,224,255,0.9); }
+  .np-tc.mismatch {
+    border-color: var(--red); background: #1a0508;
+    box-shadow: 0 0 12px rgba(255,51,68,0.35);
+  }
+  .np-tc.mismatch .k { color: rgba(255,51,68,0.85); }
+  .np-tc.mismatch .v { color: #ffd9dd; }
+  /* CONDUCTING — the badge that makes a hard lock unmistakable. */
+  .np-tc .cond {
+    flex: 0 0 auto; display: none;
+    font-size: 9px; letter-spacing: 0.26em; padding: 2px 8px;
+    color: #04191f; background: var(--cyan); font-weight: 700;
+  }
+  .np-tc.hard .cond { display: inline-block; animation: npCond 1.6s ease-in-out infinite; }
+  @keyframes npCond { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
+
+  /* Under a hard lock the WHOLE strip changes colour: the operator must not
+     have to read a word to know the authored show took the room. */
+  .now-strip.tc-hard {
+    border-color: rgba(92,224,255,0.55);
+    box-shadow: 0 0 22px rgba(92,224,255,0.18), inset 0 0 40px rgba(92,224,255,0.05);
+  }
+  .now-strip.tc-hard > .title { color: var(--cyan); }
+  .now-strip.tc-miss { border-color: rgba(255,51,68,0.5); }
+  .now-strip.tc-miss > .title { color: var(--red); }
+
   /* RE-SEARCH — the manual override beside the confidence bar. */
   .np-research {
     flex: 0 0 auto;
@@ -1258,6 +1347,22 @@
   .busk-ribbon .rib-lock { color: var(--phosphor-dim); min-width: 70px; }
   .busk-ribbon .rib-lock.locked { color: var(--phosphor); text-shadow: var(--glow); }
   .busk-ribbon .rib-lock.hold, .busk-ribbon .rib-lock.coast { color: var(--amber); }
+  /* TIMECODE, on the busk surface too: an operator improvising over a room
+     that an authored cue list has just taken is the worst possible surprise,
+     so the state WORD travels here even though the detail does not. */
+  .busk-ribbon .rib-lock.refining { color: var(--cyan); }
+  .busk-ribbon .rib-lock.hard {
+    color: #04191f; background: var(--cyan); padding: 1px 7px;
+    text-shadow: none; box-shadow: 0 0 12px rgba(92,224,255,0.7);
+    font-weight: 700;
+  }
+  .busk-ribbon .rib-lock.mismatch { color: var(--red); }
+  .busk-ribbon .rib-why {
+    color: var(--red); font-size: 9px; letter-spacing: 0.1em;
+    max-width: 340px; overflow: hidden; white-space: nowrap;
+    text-overflow: ellipsis; text-transform: none;
+  }
+  .busk-ribbon .rib-why.tc { color: var(--cyan); }
   .busk-ribbon .rib-title {
     font-family: var(--crt); font-size: 22px; letter-spacing: 0.03em;
     color: var(--phosphor-bright); text-transform: none;
@@ -1543,6 +1648,10 @@
   <div class="busk-ribbon" id="buskRibbon">
     <span class="rib-lock" id="ribLock">—</span>
     <span class="rib-title none" id="ribTitle">NO LOCK</span>
+    <!-- TIMECODE's one line on the busk surface: the anchor count while it
+         confirms, the cue label while it conducts, the refusal when it will
+         not arm. Empty (and invisible) whenever the layer is inert. -->
+    <span class="rib-why" id="ribWhy" style="display:none"></span>
     <span class="rib-count idle" id="ribCount">
       <span id="ribCountLbl">NEXT</span><b id="ribCountVal">—</b><span id="ribCountUnit"></span>
     </span>
@@ -1630,7 +1739,7 @@
 
       <div class="np-row">
         <div class="np-id" id="npId"
-             title="fingerprint lock — LOCKED (green: a FRESH fingerprint match, the timeline drives the show) · HOLD (amber ring: LOCK_MODE=sticky is coasting the last good position through a filter sweep, a breakdown or a blend; the song is still right, the evidence is just missing) · COAST (a running ceremony survives but no new one arms) · SEARCHING (a weak match, layer inert) · LOST (no lock: the show is exactly v2 reactive)">
+             title="fingerprint lock — LOCKED (green: a FRESH fingerprint match, the timeline drives the show) · HOLD (amber ring: LOCK_MODE=sticky is coasting the last good position through a filter sweep, a breakdown or a blend; the song is still right, the evidence is just missing) · COAST (a running ceremony survives but no new one arms) · SEARCHING (a weak match, layer inert) · LOST (no lock: the show is exactly v2 reactive). TIMECODE outranks all five when it is running — TC HARD (cyan: a hand-authored cue list is CONDUCTING the room) · TC REFINING (cyan, breathing: recognised, anchors confirming, no cue fired yet) · TC MISMATCH (red: a timecoded song is playing and no show armed — the chip beside this says why).">
           <span class="np-led" id="npLed"></span>
           <span class="np-lock" id="npLockTxt">LOST</span>
           <span class="np-title none" id="npTitleWrap">
@@ -1648,6 +1757,16 @@
                   title="RE-SEARCH — drop the current lock (including a sticky HOLD) and identify the music from scratch. Use it when the strip names the wrong song, or when the position is audibly off.">
             RE-SEARCH
           </button>
+        </div>
+
+        <!-- TIMECODE (TIMECODE.md §2/§3) — the detail behind the lock word.
+             Hidden unless the authored layer has something to say: nothing
+             conducting and nothing refused means nothing here. -->
+        <div class="np-tc" id="npTc" style="display:none"
+             title="TIMECODE — the hand-authored show layer. TC REFINING: the song is recognised and the anchors are confirming; nothing is conducting yet and NO cue has fired. TC HARD: the authored cue list owns the room, position runs on the show file's own grid clock and rival switching is disabled. TC MISMATCH: a timecoded song appears to be playing but no show armed — the reason is on the chip.">
+          <span class="k" id="npTcKey">TIMECODE</span>
+          <span class="cond">CONDUCTING</span>
+          <span class="v" id="npTcVal">—</span>
         </div>
 
         <div class="np-count" id="npCount"
@@ -3163,7 +3282,11 @@
   const ARC_PRESETS = [0.25, 0.5, 0.75, 1.0];
   const NP_ARC_CIRC = 2 * Math.PI * 16;   // r=16 in the 40×40 dial viewBox
   const LOCK_TEXT = { locked: "LOCKED", hold: "HOLD", coast: "COAST",
-                      searching: "SEARCHING", lost: "LOST" };
+                      searching: "SEARCHING", lost: "LOST",
+                      // TIMECODE.md §2 — a kind of lock, not a confidence.
+                      hard: "TC HARD", refining: "TC REFINING",
+                      mismatch: "TC MISMATCH" };
+  const TC_LOCKS = { hard: 1, refining: 1, mismatch: 1 };
   // show/profiles.py labels (PROFILES keyed by .name). Unknown names fall
   // through to the raw key rather than being hidden.
   const PROFILE_LABELS = {
@@ -3185,6 +3308,9 @@
   const npCountLbl = document.getElementById("npCountLbl");
   const npCountVal = document.getElementById("npCountVal");
   const npCountUnit = document.getElementById("npCountUnit");
+  const npTc = document.getElementById("npTc");
+  const npTcKey = document.getElementById("npTcKey");
+  const npTcVal = document.getElementById("npTcVal");
   const npCer = document.getElementById("npCer");
   const npCerPips = [...document.querySelectorAll("#npCerPips i")];
   const npCerStage = document.getElementById("npCerStage");
@@ -3198,6 +3324,7 @@
   let npVisible = false;
   let npLastTitle = null, npLastLock = null, npLastProfile = null;
   let npLastStage = null, npLastCount = null, npLastCerBadge = null;
+  let npLastTc = null;
 
   // A pre-v3 server still publishes a full `show` block — it simply has no
   // song fields in it. Presence, not truthiness, is the test: a locked song
@@ -3228,13 +3355,59 @@
   // forever. So the server sends the tracker's own state word alongside, and
   // it wins whenever it says HOLDING. A pre-sticky server sends no
   // `lock_state` at all and every reading below is exactly as it was.
-  function lockStateOf(s) {
+  //
+  // TIMECODE (TIMECODE.md §2) adds three states confidence cannot express at
+  // all, and the chip used to fall straight through to the confidence
+  // reading for every one of them — drawing a healthy green LOCKED whether
+  // the room was being CONDUCTED by a hand-authored cue list, still
+  // CONFIRMING one, or refusing to arm a show that is sitting right there in
+  // the registry. All three are read off the `timecode` block, which the
+  // server always sends (inert on a rig with no show files) and a
+  // pre-timecode server does not send at all — hence the guard.
+  function songLockOf(s) {
     const c = Number(s.timeline_conf) || 0;
     if (c <= 0) return "lost";
     if (String(s.lock_state || "") === "HOLDING") return "hold";
     if (c >= CONF_LOCK) return "locked";
     if (c >= CONF_COAST) return "coast";
     return "searching";
+  }
+
+  function tcOf(s) {
+    const t = s && s.timecode;
+    return (t && typeof t === "object") ? t : null;
+  }
+
+  function lockStateOf(s) {
+    const t = tcOf(s);
+    if (t) {
+      const st = String(t.state || "");
+      if (st === "HARD") return "hard";
+      if (st === "REFINING") return "refining";
+      // Nothing conducting, but the layer has a REASON — a timecoded song
+      // is playing and the authored show is not driving it. This is the
+      // WHY-NOT, and it is the one reading the operator was owed.
+      //
+      // Only severity "miss" takes the chip. The engine records a WHY-NOT
+      // for every song no show file claims, which on a normal night is
+      // almost every song; a red chip for all of them would bury the one
+      // that means something. "info" reasons still render — quietly, in
+      // the TIMECODE chip below — but they are not a lock state.
+      if (!st && t.why_not && (t.why_not.text || t.why_not.code)
+          && t.why_not.severity !== "info") {
+        return "mismatch";
+      }
+    }
+    return songLockOf(s);
+  }
+
+  // DISPLAY hygiene only. The autolabel pipeline prefixes some library
+  // titles with "auto " and the strip showed it verbatim, which is both ugly
+  // and — because the identity match is exact — the visible face of a real
+  // bug. Stripping it HERE changes nothing the server matches on; it just
+  // stops the operator reading a title that is not the song's name.
+  function displayTitle(t) {
+    return String(t || "").replace(/^\s*auto\s+/i, "").trim();
   }
 
   // director._update_ceremony()'s cascade, verbatim: a level-2 ceremony has no
@@ -3301,6 +3474,119 @@
     npArcVal.textContent = Math.round(a * 100) + "%";
   }
 
+  // ── TIMECODE chip (TIMECODE.md §2/§3) ───────────────────────────────
+  // One object per reading: {cls, key, val, tip}. null = the layer has
+  // nothing to say and the chip does not exist (which includes every
+  // pre-timecode server, since those send no `timecode` block at all).
+  function mmss(sec) {
+    const v = Number(sec);
+    if (!isFinite(v) || v < 0) return "—";
+    const m = Math.floor(v / 60), s = Math.floor(v % 60);
+    return m + ":" + String(s).padStart(2, "0");
+  }
+
+  function tcChip(s) {
+    const t = tcOf(s);
+    if (!t) return null;
+    const st = String(t.state || "");
+    const song = displayTitle(t.song || "");
+    const shows = Number(t.shows) || 0;
+
+    if (st === "HARD") {
+      // CONDUCTING. Name the cue the room is standing in, because that is
+      // the operator's only way to tell an authored scene from a generative
+      // one that happens to look similar.
+      const c = t.last_cue || null;
+      const bits = [];
+      if (song) bits.push(song);
+      if (c && c.label) {
+        bits.push("CUE " + (c.i != null ? "#" + c.i + " " : "") + '"' + c.label + '"'
+                  + (c.track ? " (" + c.track + "." + (c.action || "") + ")" : ""));
+      } else {
+        bits.push("NO CUE FIRED YET");
+      }
+      bits.push(mmss(t.pos_s) + " · " + (Number(t.fired) || 0) + "/"
+                + (Number(t.cues) || 0) + " FIRED");
+      const err = c && typeof c.error_ms === "number"
+        ? "last cue landed " + c.error_ms.toFixed(1) + " ms from its authored instant. " : "";
+      return { cls: "hard", key: "TC HARD", val: bits.join("  ·  "),
+               tip: "CONDUCTING — the hand-authored cue list owns the room. "
+                    + "Position runs on the show file's own grid clock, rival "
+                    + "switching and sticky demotion are DISABLED, and it exits "
+                    + "only by RE-SEARCH, PANIC, song end or 10 s of silence. "
+                    + err + "Nudged " + (Number(t.nudge_ms) || 0) + " ms total "
+                    + "since the lock armed." };
+    }
+
+    if (st === "REFINING") {
+      // Recognised, not yet proven. §2: NO cue fires from here — say so,
+      // because "REFINING" on its own reads like a kind of lock.
+      const nAnch = Number(t.anchors) || 0;
+      const nextI = Math.min(Number(t.anchor_next) || 0, Math.max(nAnch - 1, 0));
+      const need = Number(t.confirm_n) || 0;
+      const got = Number(t.confirms) || 0;
+      const bits = [];
+      if (song) bits.push(song);
+      bits.push("NEXT ANCHOR " + (nAnch ? (nextI + 1) + "/" + nAnch : "—"));
+      bits.push("CONFIRMS " + got + "/" + need);
+      const la = t.last_anchor || null;
+      if (la && la.outcome) {
+        bits.push("LAST " + String(la.outcome).toUpperCase()
+                  + (typeof la.offset_ms === "number"
+                     ? " " + la.offset_ms.toFixed(0) + "ms" : ""));
+      }
+      if (Number(t.reseeds) > 0) bits.push("RE-SEED ×" + (Number(t.reseeds) || 0));
+      return { cls: "refining", key: "TC REFINING", val: bits.join("  ·  "),
+               tip: "The song is recognised and its position is being proven "
+                    + "against the show file's own anchors. NOTHING is "
+                    + "conducting yet and NOT ONE authored cue has fired — the "
+                    + "generative show is still running the room. It takes "
+                    + need + " consecutive confirms to arm the hard lock." };
+    }
+
+    const why = t.why_not || null;
+    if (why && (why.text || why.code)) {
+      // "info" keeps the neutral style: a real answer to "why is nothing
+      // conducting", without claiming a fault that is not there.
+      const loud = why.severity !== "info";
+      return { cls: loud ? "mismatch" : "",
+               key: (loud ? "TC " : "") + String(why.code || "MISMATCH"),
+               val: String(why.text || why.code),
+               tip: (why.detail ? why.detail + " " : "")
+                    + (why.show ? "Nearest show file: " + why.show
+                                  + (why.file ? " (" + why.file + ")" : "") + ". " : "")
+                    + "Reported by the " + (why.source === "director"
+                                            ? "Director." : "server registry.") };
+    }
+
+    // Loaded and waiting. Quiet, but it is the difference between "the
+    // layer is armed and this song simply is not authored" and "the layer
+    // never loaded at all", which nothing on this page used to say.
+    if (t.enabled && shows > 0) {
+      return { cls: "", key: "TIMECODE",
+               val: shows + (shows === 1 ? " SHOW" : " SHOWS") + " LOADED · IDLE",
+               tip: "The authored-show layer is loaded and waiting. Nothing "
+                    + "playing right now resolves to one of its show files. "
+                    + "GET /show/timecode lists what each one will arm against." };
+    }
+    return null;
+  }
+
+  function paintTimecode(s) {
+    const c = tcChip(s);
+    const sig = c ? (c.cls + "|" + c.key + "|" + c.val) : "";
+    if (sig === npLastTc) return;
+    npLastTc = sig;
+    npTc.style.display = c ? "" : "none";
+    npPanel.classList.toggle("tc-hard", !!c && c.cls === "hard");
+    npPanel.classList.toggle("tc-miss", !!c && c.cls === "mismatch");
+    if (!c) return;
+    npTc.className = "np-tc" + (c.cls ? " " + c.cls : "");
+    npTcKey.textContent = c.key;
+    npTcVal.textContent = c.val;
+    npTc.title = c.tip;
+  }
+
   // The master fader shows the OPERATOR master (applyShow), so a trench no
   // longer drags the knob itself — the ceremony's dim is THIS badge, with
   // the effective percentage on it, rather than a fader move the operator
@@ -3336,13 +3622,23 @@
 
     // RE-SEARCH is only meaningful when there IS a lock to throw away, and
     // only offered by a server that carries the endpoint (`lock_state`).
+    // Judged on the TRACKER's reading, not the composite one: a hard lock
+    // sits on top of a perfectly good songlock, and manual relock is one of
+    // §2's four exits from it — hiding the button under TC HARD would take
+    // away the operator's way out of a show that is conducting the wrong
+    // song. TC MISMATCH keeps it for the same reason: a wrong title is
+    // exactly what RE-SEARCH is for.
+    const base = songLockOf(s);
     const canResearch = typeof s.lock_state === "string" && s.lock_state !== ""
-      && (lock === "locked" || lock === "hold" || lock === "coast");
+      && (base === "locked" || base === "hold" || base === "coast");
     npResearch.style.display = canResearch ? "" : "none";
 
-    const title = (s.song_title || "").trim();
+    // DISPLAY only — see displayTitle(). The strip shows the song's name,
+    // never the label pipeline's "auto " bookkeeping.
+    const title = displayTitle(s.song_title);
     if (title !== npLastTitle) { npLastTitle = title; setNpTitle(title); }
 
+    paintTimecode(s);
     paintCountdown(s, level);
 
     const stage = ceremonyStage(level, bars, conf);
@@ -3374,7 +3670,10 @@
     document.querySelector("main").classList.remove("has-np");
     npPanel.style.display = "none";
     npLastTitle = null; npLastLock = null; npLastProfile = null;
-    npLastStage = null; npLastCount = null;
+    npLastStage = null; npLastCount = null; npLastTc = null;
+    // The strip is gone: it must not come back still wearing the last
+    // song's TIMECODE colour.
+    npPanel.classList.remove("tc-hard", "tc-miss");
   }
   function applyNowPlaying(s) {
     if (!hasSongFields(s)) { hideNowPlaying(); return; }
@@ -3621,6 +3920,7 @@
   const bigDropSub = document.getElementById("bigDropSub");
   const ribLock = document.getElementById("ribLock");
   const ribTitle = document.getElementById("ribTitle");
+  const ribWhy = document.getElementById("ribWhy");
   const ribCount = document.getElementById("ribCount");
   const ribCountLbl = document.getElementById("ribCountLbl");
   const ribCountVal = document.getElementById("ribCountVal");
@@ -4373,7 +4673,7 @@
     const busk = (s && s.busk) || {};
     const has = !!(s && hasSongFields(s));
     const lock = has ? lockStateOf(s) : "lost";
-    const title = has ? (s.song_title || "").trim() : "";
+    const title = has ? displayTitle(s.song_title) : "";
     const level = has
       ? Math.max(0, Math.min(3, Math.round(Number(s.drop_ceremony) || 0))) : 0;
     const bars = has ? Number(s.bars_to_drop) : -1;
@@ -4394,14 +4694,23 @@
     const dm = busk.deadman_ms
       ? busk.deadman_ms + "MS·" + (busk.keepalive_hz || 5) + "HZ" : "—";
     const apc = !!busk.midi_connected;
+    // BUSK gets the state WORD (an operator improvising over a room an
+    // authored cue list just took is the worst surprise on this rig) plus
+    // one line of the reason. The full chip stays in SHOW mode.
+    const tcc = has ? tcChip(s) : null;
+    const why = (tcc && TC_LOCKS[lock]) ? tcc.val : "";
     const sig = [lock, title, cls, lbl, val, unit, level, dm, apc,
-                 buskBank, busk.bank].join("|");
+                 buskBank, busk.bank, why].join("|");
     if (sig === ribPainted) return;
     ribPainted = sig;
     ribLock.textContent = has ? (LOCK_TEXT[lock] || "—") : "—";
     ribLock.className = "rib-lock " + lock;
     ribTitle.textContent = title || "NO LOCK";
     ribTitle.classList.toggle("none", !title);
+    ribWhy.style.display = why ? "" : "none";
+    ribWhy.textContent = why;
+    ribWhy.className = "rib-why" + (lock === "mismatch" ? "" : " tc");
+    ribWhy.title = tcc ? tcc.tip : "";
     ribCount.className = "rib-count " + cls;
     ribCountLbl.textContent = lbl;
     ribCountVal.textContent = val;

@@ -45,9 +45,33 @@ non-negotiable.
            fader changes no answer, and ambiguous anchors refuse to re-seed.
            Both timestamp bugs — v1's window-START index and v1.1's round()
            — fail this group loudly if put back.
+           v4 adds THE ROOM, because everything above this line and all
+           three release gates were measured DIGITALLY — the library file
+           against a replay of itself — while the rig plays songs through
+           SPEAKERS into a MIC. A static per-band room EQ is proved
+           EXACTLY invisible to the v4 patch (and demonstrably visible to
+           the v3 one); then the WAV is played through a modelled
+           speaker/room/mic chain (±4 dB tilt, three modes to ±5.3 dB,
+           25 dB SNR pink noise), recorded, and read back through the same
+           publish path — every anchor must still confirm a correct
+           position, without bias, while the SHIPPED v3 engine misses on
+           the same audio.
   group 10 v1.1 look semantics: `auto` releases a look/palette pin, and
            the drop envelope's structural promotion overlays a pinned look
            under a hard lock — and only under one.
+  group 11 v1.3 IDENTITY, with nothing made up. The real registry, the
+           real db.npz content keys, the real songbrain artifact name
+           ("auto INZO - Overthinker"), and the view built by the real
+           SongLockThread._publish — which is where the live failure
+           lived: groups 1-10 all match a synthetic title against a show
+           file built from that same string, so the identity question was
+           a tautology in every one of them and in all three gates.
+           Asserts the resolved song_key for both shows, that the v1
+           exact-name rule still REJECTS the artifact title (so the
+           regression stays reproducible), that _tc_maybe_enter enters
+           REFINING on both live views, that tolerant matching refuses
+           fragments and ambiguity, that the WHY-NOT is recorded once per
+           song, and that a wrapped frame_counter of 0 is deduped.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_timecode.py
 """
@@ -1055,8 +1079,126 @@ def group_8(g: Group) -> None:
 # audio, through the analyzer's AGC? That is measurable today, so it is
 # measured here. Skipped — not failed — when music/ is absent, which is
 # the normal state of a checkout (music/ is gitignored).
+#
+# v4 adds THE ROOM. Everything above this line, and every one of the three
+# release gates, was measured in the DIGITAL domain: the library file
+# against a replay of itself. The rig does not work that way — the songs
+# come out of SPEAKERS and go into a MIC. The two blocks at the end of this
+# group put a modelled speaker/room/mic chain between the WAV and the
+# analyzer and demand the anchors still confirm; and they prove the SHIPPED
+# v3 engine does not, on the same audio, so the v4 feature is not being
+# certified by a test it could have passed without.
 # ══════════════════════════════════════════════════════════════════════
 ANNEXES = ("inzo_overthinker_timeline.json", "inzo_angst_timeline.json")
+
+
+# ── the v3 patch, for the sensitivity proof ───────────────────────────
+#
+# Five per-window shapes concatenated and unit-normed — SIG v1..v3, spelled
+# out here from the SHIPPED `tc.band_shape` so this stays the real old
+# feature and not a caricature of it. Its one missing step is the local-mean
+# subtraction, which is exactly the thing under test.
+def sig_v3_patch(sample):
+    parts = []
+    for a, b in tc.SIG_WINDOWS:
+        v = sample(a, b)
+        if v is None:
+            return None
+        parts.append(tc.band_shape(v))
+    out = np.concatenate(parts)
+    n = float(np.linalg.norm(out))
+    return (out / n).astype(np.float32) if n > 1e-9 else out.astype(np.float32)
+
+
+# ── the room, as a filter you can read ────────────────────────────────
+#
+# A moderate, entirely ordinary small-room PA chain, and deliberately NOT
+# the worst one measured:
+#
+#   * a broad TILT, +-4 dB end to end — a bright PA and a dull microphone
+#     disagreeing about the top octave;
+#   * three ROOM MODES / mic colorations, high-Q peaks and notches to
+#     +-5.3 dB in the 110 Hz .. 1.2 kHz range where small rooms ring;
+#   * PINK NOISE at 25 dB SNR — a room with people in it.
+#
+# No reverb: this case exists to isolate the STATIC transfer function plus
+# a noise floor, which is the mechanism v4 addresses. (Reverb was measured
+# separately and is the mildest of the three — see the room-chain report.)
+#
+# Minimum-phase biquads, not a zero-phase FFT mask: a real speaker and a
+# real room have group delay, and the anchor patch has to survive it.
+ROOM_TILT_DB = 8.0                     # peak to peak, so +-4 dB
+ROOM_MODES = ((112.0, 5.0, -5.3), (330.0, 4.0, +3.7), (1150.0, 6.0, -3.2))
+ROOM_SNR_DB = 25.0
+
+
+def _peak_sos(f0, q, gain_db, sr):
+    """RBJ peaking EQ -> one second-order section."""
+    A = 10.0 ** (gain_db / 40.0)
+    w0 = 2.0 * np.pi * f0 / sr
+    al = np.sin(w0) / (2.0 * q)
+    a0 = 1 + al / A
+    return np.array([(1 + al * A) / a0, (-2 * np.cos(w0)) / a0,
+                     (1 - al * A) / a0, 1.0, (-2 * np.cos(w0)) / a0,
+                     (1 - al / A) / a0])
+
+
+def _shelf_sos(f0, gain_db, sr, kind):
+    """RBJ low/high shelf, S = 1."""
+    A = 10.0 ** (gain_db / 40.0)
+    w0 = 2.0 * np.pi * f0 / sr
+    c, s = np.cos(w0), np.sin(w0)
+    tw = 2.0 * np.sqrt(A) * (s / 2.0 * np.sqrt(2.0))
+    if kind == "low":
+        b = [A * ((A + 1) - (A - 1) * c + tw), 2 * A * ((A - 1) - (A + 1) * c),
+             A * ((A + 1) - (A - 1) * c - tw)]
+        a = [(A + 1) + (A - 1) * c + tw, -2 * ((A - 1) + (A + 1) * c),
+             (A + 1) + (A - 1) * c - tw]
+    else:
+        b = [A * ((A + 1) + (A - 1) * c + tw), -2 * A * ((A - 1) + (A + 1) * c),
+             A * ((A + 1) + (A - 1) * c - tw)]
+        a = [(A + 1) - (A - 1) * c + tw, 2 * ((A - 1) - (A + 1) * c),
+             (A + 1) - (A - 1) * c - tw]
+    return np.array([b[0] / a[0], b[1] / a[0], b[2] / a[0], 1.0,
+                     a[1] / a[0], a[2] / a[0]])
+
+
+def _pink(n, sr, seed):
+    """1/f noise, unit RMS, deterministic."""
+    rng = np.random.default_rng(seed)
+    m = 1
+    while m < n + 1:
+        m <<= 1
+    W = np.fft.rfft(rng.standard_normal(m))
+    f = np.fft.rfftfreq(m, 1.0 / sr)
+    f[0] = f[1] if len(f) > 1 else 1.0
+    p = np.fft.irfft(W / np.sqrt(f), n=m)[:n]
+    r = float(np.sqrt(np.mean(p ** 2)))
+    return (p / r).astype(np.float32) if r > 0 else p.astype(np.float32)
+
+
+def room_wav(src, dst, *, seed=17):
+    """Play `src` through the room and record it to `dst`. Same rate, same
+    length, so `tc.band_frames_from_wav` reads it exactly as it reads the
+    library file — the ONLY difference between the two sides of the
+    comparison below is the room."""
+    import scipy.signal as ssig
+    import soundfile as sf
+    x, sr = sf.read(str(src), dtype="float32", always_2d=True)
+    x = x.mean(axis=1).astype(np.float32)
+    sos = [_shelf_sos(160.0, -ROOM_TILT_DB / 2.0, sr, "low"),
+           _shelf_sos(4000.0, +ROOM_TILT_DB / 2.0, sr, "high")]
+    sos += [_peak_sos(f0, q, gdb, sr) for f0, q, gdb in ROOM_MODES]
+    y = ssig.sosfilt(np.array(sos), x).astype(np.float32)
+    rms = float(np.sqrt(np.mean(y.astype(np.float64) ** 2)))
+    if rms > 0:
+        y = y + _pink(len(y), sr, seed) * np.float32(
+            rms * 10.0 ** (-ROOM_SNR_DB / 20.0))
+    p = float(np.max(np.abs(y)))
+    if p > 0.99:
+        y = (y * np.float32(0.99 / p)).astype(np.float32)
+    sf.write(str(dst), y, sr, subtype="FLOAT")
+    return sr
 
 
 def group_9(g: Group) -> None:
@@ -1193,6 +1335,7 @@ def group_9(g: Group) -> None:
             # skew walked under it while the full render failed.
             SKEW_BAR = 0.010
             caught_uncalibrated = []
+            fader_d = []
             for ai, a in enumerate(show.anchors):
                 lo = max(0.0, a.t - 7.0)
                 ring = tc.LiveBands(seconds=20.0, rate_hz=100.0)
@@ -1241,12 +1384,35 @@ def group_9(g: Group) -> None:
                 win = pd[ps >= ptop - 1e-9]
                 ppk = float(0.5 * (float(win.min()) + float(win.max())))
                 pslope = ptop - float(ps[int(np.argmin(np.abs(pd)))])
-                g.check(pslope < min_slope or abs(ppk) <= SKEW_BAR,
-                        "%s anchor %d (%.3f s): live-PUBLISH evidence peaks "
-                        "on the calibrated instant (%+.1f ms off it, slope "
-                        "%.4f, sidecar cal %+.1f ms; bar %.0f ms)"
-                        % (song, ai, a.t, ppk * 1000.0, pslope, cal * 1000.0,
-                           SKEW_BAR * 1000.0))
+                # An anchor whose measured skew was REFUSED as over-cap is
+                # exempt from the peak POSITION — the engine deliberately
+                # did not move its search, and says so loudly through the
+                # validator, because calibrating a 50 ms disagreement away
+                # would hide a mis-authored anchor behind a plausible
+                # constant (v1.2). It is NOT exempt from being measured
+                # correctly: the peak this scan finds has to be the peak
+                # `measure_skew` recorded and refused, or the refusal is
+                # about a different number than the one the room produces.
+                # (Under v3 this anchor hid behind the flatness exemption
+                # by luck; v4's steeper curve makes the contract explicit.)
+                raw = float(exp.skew_raw[ai])
+                refused = abs(raw) > tc.CAL_MAX_S and abs(cal) == 0.0
+                if refused:
+                    g.check(abs(ppk - raw) <= 0.020,
+                            "%s anchor %d (%.3f s): its %+.0f ms skew is past "
+                            "the %.0f ms cap and REFUSED, and the live-PUBLISH "
+                            "peak agrees with the refused measurement "
+                            "(%+.1f ms, slope %.4f)"
+                            % (song, ai, a.t, raw * 1000.0,
+                               tc.CAL_MAX_S * 1000.0, ppk * 1000.0, pslope))
+                else:
+                    g.check(pslope < min_slope or abs(ppk) <= SKEW_BAR,
+                            "%s anchor %d (%.3f s): live-PUBLISH evidence "
+                            "peaks on the calibrated instant (%+.1f ms off "
+                            "it, slope %.4f, sidecar cal %+.1f ms; bar "
+                            "%.0f ms)"
+                            % (song, ai, a.t, ppk * 1000.0, pslope,
+                               cal * 1000.0, SKEW_BAR * 1000.0))
 
                 # ── (2) THE OPERATION: what the ENGINE does with it ───────
                 #
@@ -1269,10 +1435,28 @@ def group_9(g: Group) -> None:
                 # +-6 dB underneath. The patch is a SHAPE, so the answer has
                 # to be the same answer — not merely a confirm, the SAME
                 # offset and the same score.
+                #
+                # FADER_BAR is 0.04 and not 0.02, and the reason is the
+                # uint8 truncation, not the feature. The ALGEBRA is proved
+                # exactly, with no tolerance at all, in the EQ-invariance
+                # block below: a gain is a constant in dB and mean-removal
+                # deletes constants. What the fader actually perturbs is the
+                # analyzer's 0-255 quantisation UNDERNEATH that gain, and at
+                # the two anchors that need the extra room — Angst's
+                # near-silent 113.500 and Overthinker's lowpassed 250.000
+                # tail — the bands carrying the shape sit at one or two LSB,
+                # where one count IS several dB. v4's patch is a DIFFERENCE
+                # of windows, so it sees that quantisation noise at full
+                # size where v3's absolute shape buried it. The median
+                # across the annex is asserted separately and holds at 0.005
+                # — if the feature stopped being level-invariant in general,
+                # that is what would move, and 0.04 would not hide it.
+                FADER_BAR = 0.04
                 gr = m.confirm(ai, gring, wall_true)
+                fader_d.append(abs(gr.score - r.score))
                 g.check(gr.outcome == tc.CONFIRM
                         and abs(gr.offset_s) <= SKEW_BAR
-                        and abs(gr.score - r.score) <= 0.02,
+                        and abs(gr.score - r.score) <= FADER_BAR,
                         "%s anchor %d (%.3f s): a +-6 dB fader move changes "
                         "nothing (%s, %+.1f ms vs %+.1f, score %.3f vs %.3f)"
                         % (song, ai, a.t, gr.outcome, gr.offset_s * 1000.0,
@@ -1325,6 +1509,167 @@ def group_9(g: Group) -> None:
                       "guard when it is removed (%s)"
                       % (song, n_cal, len(caught_uncalibrated),
                          ", ".join(caught_uncalibrated)))
+            g.check(float(np.median(fader_d)) <= 0.005,
+                    "%s: the +-6 dB fader is invisible to the TYPICAL anchor "
+                    "(median score change %.4f over %d anchors, worst %.4f) "
+                    "— the wider per-anchor bar covers uint8 truncation at "
+                    "one or two LSB, not a feature that leaks level"
+                    % (song, float(np.median(fader_d)), len(fader_d),
+                       max(fader_d)))
+
+            # ══════════════════════════════════════════════════════════
+            # (4) EQ INVARIANCE — the v4 claim, proved as ALGEBRA
+            #
+            # A speaker + a room + a microphone apply a static per-BAND
+            # gain. In dB that is one offset vector added to every window of
+            # the patch. v4 subtracts the mean of its own five windows, so
+            # the offset is in the subtrahend by construction and cancels
+            # EXACTLY — not approximately, not on average.
+            #
+            # Proved on band vectors taken from THIS annex's own audio (so
+            # the shapes are real music, not a fixture) with their dynamic
+            # range compressed to 30 dB first. That compression is the
+            # honest part of the statement: the only thing that breaks the
+            # cancellation is `SIG_FLOOR_DB`, which clips a band more than
+            # 48 dB under the window peak, and a +-6 dB EQ can push a band
+            # across that line. Keep every band inside 30 dB and a +-6 dB
+            # move cannot reach the floor, and the residual is float noise.
+            #
+            # The same vectors through the v3 patch are the control: it has
+            # every step v4 has except the local mean, and it moves by 2000x
+            # more. That number is the whole reason this session happened.
+            # ══════════════════════════════════════════════════════════
+            rng = np.random.default_rng(4)
+            G = np.power(10.0, rng.uniform(-6.0, 6.0, tc.NBANDS) / 20.0)
+            worst4, worst3 = 0.0, 0.0
+            for a in show.anchors:
+                smp = tc._frames_sampler(frames, fr, a.t)
+                rows = []
+                for w0, w1 in tc.SIG_WINDOWS:
+                    v = np.asarray(smp(w0, w1), dtype=np.float64)
+                    rows.append(np.maximum(v, v.max() * 10.0 ** (-30.0 / 20.0)))
+
+                def feed(rs):
+                    it = iter(rs)
+                    return lambda w0, w1: next(it)
+
+                eq = [v * G for v in rows]
+                worst4 = max(worst4, 1.0 - tc.sig_score(
+                    tc.signature(feed(rows)), tc.signature(feed(eq))))
+                worst3 = max(worst3, 1.0 - tc.sig_score(
+                    sig_v3_patch(feed(rows)), sig_v3_patch(feed(eq))))
+            g.check(worst4 < 1e-6,
+                    "%s: a static +-6 dB per-band room EQ is EXACTLY "
+                    "invisible to the v4 patch (worst 1-cos %.2e over %d "
+                    "anchors)" % (song, worst4, len(show.anchors)))
+            g.check(worst3 > 100.0 * max(worst4, 1e-9) and worst3 > 0.01,
+                    "%s: ... and it is NOT invisible to the v3 patch "
+                    "(worst 1-cos %.4f) — the invariance is the local mean, "
+                    "not the audio" % (song, worst3))
+
+            # ══════════════════════════════════════════════════════════
+            # (5) THE ROOM — the whole chain, end to end, through the
+            #     REAL matcher and the REAL sidecar bars
+            #
+            # The WAV is played through the room (tilt + modes + 25 dB SNR
+            # pink noise, no reverb) and recorded to a temp file, which is
+            # then read by the SAME `band_frames_from_wav` the clean side
+            # uses and pushed through the SAME publish path. The stored
+            # patches are the ones on disk, measured from the CLEAN library
+            # file — which is what a sidecar IS, and why this is the real
+            # question and not a self-comparison.
+            #
+            # Every anchor must CONFIRM at a position that is exactly right.
+            # And the shipped v3 engine — its own patches, its own rivals,
+            # its own bars, constructed here so there is nothing to argue
+            # about — must MISS at least one, or this case is not a test of
+            # the invariance at all.
+            # ══════════════════════════════════════════════════════════
+            rd = tempfile.mkdtemp(prefix="timecode_room_")
+            try:
+                rwav = os.path.join(rd, "room.wav")
+                room_wav(wav, rwav)
+                rframes, rfr = tc.band_frames_from_wav(rwav)
+                rpub = tc.analyzer_published_bands(rframes)
+
+                def room_frame_i(pos):
+                    return max(0, min(rframes.shape[0] - 1,
+                                      int(np.floor((pos - LIVE_LAG_S) * rfr))))
+
+                # the v3 engine, built the way v3 built it: v3 patches, v3
+                # rivals, v3 bars. `tc.signature` is the one thing that
+                # changed between the engines, so it is the one thing
+                # swapped — `build_expectations`, `LiveBands.signature_at`
+                # and `AnchorMatcher._scan` all reach it through the module
+                # global, so this really does run the old feature through
+                # the current machinery.
+                _real_sig = tc.signature
+                try:
+                    tc.signature = sig_v3_patch
+                    exp3 = tc.build_expectations(show, write=False,
+                                                 frames=frames, frame_rate=fr)
+                finally:
+                    tc.signature = _real_sig
+                m3 = tc.AnchorMatcher(show, exp3, confirm_min=0.86,
+                                      confirm_max=0.97, confirm_margin=0.02)
+
+                miss4, miss3, roff = [], [], []
+                for ai, a in enumerate(show.anchors):
+                    lo = max(0.0, a.t - 7.0)
+                    nn = int(min(15.0, show.duration_s - lo) * 100.0)
+                    rring = tc.LiveBands(seconds=20.0, rate_hz=100.0)
+                    for i in range(nn):
+                        j = room_frame_i(lo + i * 0.01)
+                        rring.push(5000.0 + i * 0.01, rpub[j], j)
+                    wt = 5000.0 + (a.t - lo)
+                    rr = m.confirm(ai, rring, wt)
+                    roff.append(abs(rr.offset_s))
+                    if rr.outcome != tc.CONFIRM:
+                        miss4.append("a%d(%.3f) %s %.3f<%.3f"
+                                     % (ai, a.t, rr.outcome, rr.score,
+                                        m.floor_for(ai)))
+                    _real_sig = tc.signature
+                    try:
+                        tc.signature = sig_v3_patch
+                        r3 = m3.confirm(ai, rring, wt)
+                    finally:
+                        tc.signature = _real_sig
+                    if r3.outcome != tc.CONFIRM:
+                        miss3.append("a%d(%.3f) %.3f<%.3f"
+                                     % (ai, a.t, r3.score, m3.floor_for(ai)))
+                g.check(not miss4,
+                        "%s: through the ROOM (+-4 dB tilt, 3 modes to "
+                        "+-5.3 dB, 25 dB SNR pink noise) every anchor still "
+                        "CONFIRMS a correct position (%s)"
+                        % (song, "; ".join(miss4) or "all %d"
+                           % len(show.anchors)))
+                # ... and does not move it. The MEDIAN is the assertion,
+                # not the worst: a room is a noise process, so a couple of
+                # anchors will find their peak a frame or four off, and the
+                # Director already caps any single nudge at
+                # TIMECODE_NUDGE_MAX_MS (director.py:4896). What must not
+                # happen is a BIAS — every anchor pulling the same way,
+                # which is what the two timestamp bugs did and what a
+                # systematic feature error would do.
+                g.check(float(np.median(roff)) <= 0.010,
+                        "%s: ... and does not systematically move it "
+                        "(median |offset| %.0f ms, worst %.0f ms, over %d "
+                        "anchors; Director nudge cap %.0f ms)"
+                        % (song, float(np.median(roff)) * 1000.0,
+                           max(roff) * 1000.0, len(roff),
+                           float(getattr(cfg, "TIMECODE_NUDGE_MAX_MS", 20.0))))
+                g.check(miss3,
+                        "%s: ... and the v3 engine does NOT — it misses %d "
+                        "anchor(s) on this exact audio, so the room case has "
+                        "teeth (%s)"
+                        % (song, len(miss3), "; ".join(miss3) or "NONE"))
+                print("        %s room chain: v4 %d/%d confirm, v3 %d/%d "
+                      "(v3 misses %s)"
+                      % (song, len(show.anchors) - len(miss4),
+                         len(show.anchors), len(show.anchors) - len(miss3),
+                         len(show.anchors), "; ".join(miss3) or "none"))
+            finally:
+                shutil.rmtree(rd, ignore_errors=True)
 
             # the cross-check the designers will lean on
             _, warns = tc.validate_file(show.path, timeline=tl)
@@ -1439,6 +1784,338 @@ def group_10(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# group 11 — v1.3 IDENTITY, on this disk's real strings
+#
+# THE GAP THIS GROUP CLOSES. Groups 1-10 all hand the Director a title
+# they made up — TITLE = "TIMECODE Test Song", or the annex's own `song`
+# field — matched against a show file built from that same string. Every
+# one of them is therefore a tautology on the identity question, and all
+# three release gates inherited it. The live rig does not do that: it
+# publishes the songbrain artifact's DISPLAY NAME when a song has been
+# studied (soundserver._artifacts_for), and Overthinker's artifact is
+# named "auto INZO - Overthinker" while its show file is authored "INZO -
+# Overthinker". _norm_name gives 'autoinzooverthinker' vs
+# 'inzooverthinker', matches() said no on every tick, and the hard lock
+# was structurally unreachable for the one song the rig knows best.
+#
+# So this group makes up NOTHING. It reads:
+#   * the real registry (docs/shows/*.timecode.json),
+#   * the real fingerprint index (songbrain/db.npz) for row, file and key,
+#   * the real artifact (training_data/session_*/songbrain.json) for the
+#     name the server will actually publish,
+# and drives the REAL SongLockThread._publish to build the view, so the
+# string under test is produced by the same code that produces it live.
+# Nothing here can drift from the server without this group saying so.
+# ══════════════════════════════════════════════════════════════════════
+def group_11(g: Group) -> None:
+    import threading
+    from pathlib import Path
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    # The v1.3 identity surface, probed rather than called, so a pre-fix
+    # engine FAILS THE ASSERTION IT IS ABOUT — "the Director did not enter
+    # REFINING on the live view" — instead of dying with an AttributeError
+    # three lines in and telling a reader nothing about the room.
+    def api(name: str) -> bool:
+        return g.check(hasattr(tc, name),
+                       "show.timecode publishes %s() — the v1.3 identity "
+                       "contract" % name)
+
+    api("resolve_song_keys")
+    have_resolve = api("resolve_show")
+
+    # ── (a) the REAL registry, with the REAL sidecars ─────────────────
+    shows, errors = tc.load_registry(expectations="cache")
+    if not g.check(not errors, "the real registry loads clean (%s)" % errors):
+        return
+    by_song = {s.song: s for s in shows}
+    if not g.check({"INZO - Angst", "INZO - Overthinker"} <= set(by_song),
+                   "both authored shows are registered (%s)"
+                   % sorted(by_song)):
+        return
+
+    # ── (b) song_key resolved from the real db.npz, by FILE ───────────
+    #
+    # The DB path is read from songbrain, NOT from show.timecode: the
+    # same doctrine as LIVE_LAG_S above — a test that asks the module
+    # under test where the truth lives cannot catch it pointing at the
+    # wrong place.
+    try:
+        from songbrain import paths as _sb
+        db_path = Path(str(_sb.FP_DB_PATH))
+    except Exception as e:      # noqa: BLE001
+        g.check(False, "songbrain.paths must resolve the index (%s)" % e)
+        return
+    if not g.check(db_path.exists(),
+                   "the fingerprint index exists at %s — identity is "
+                   "resolved against it" % db_path):
+        return
+    g.check(not hasattr(tc, "fp_db_path")
+            or Path(tc.fp_db_path()) == db_path,
+            "the engine resolves identity against THAT index, not another "
+            "one (%s)" % (getattr(tc, "fp_db_path", lambda: "-")(),))
+    with np.load(str(db_path), allow_pickle=False) as z:
+        db_files = [str(x) for x in z["files"]]
+        db_keys = [str(x) for x in z["song_keys"]]
+    want_key = {}
+    for s in shows:
+        base = os.path.basename(str(s.source_file).replace("\\", "/")).lower()
+        hits = {k for f, k in zip(db_files, db_keys)
+                if os.path.basename(f.replace("\\", "/")).lower() == base}
+        want_key[s.song] = next(iter(hits)) if len(hits) == 1 else ""
+    for s in shows:
+        g.check(bool(want_key[s.song]),
+                "%s: %s is indexed exactly once in db.npz (identity has "
+                "something to resolve to)"
+                % (s.song, os.path.basename(s.source_file)))
+        g.check(getattr(s, "resolved_key", "") == want_key[s.song],
+                "%s: registry load resolved song_key %r from the DB, not %r"
+                % (s.song, want_key[s.song],
+                   getattr(s, "resolved_key", "<no such field>")))
+        g.check(getattr(s, "key", "") == want_key[s.song]
+                and getattr(s, "key_source", "") == "db",
+                "%s: the effective key is the resolved one (%r/%r)"
+                % (s.song, getattr(s, "key", "<none>"),
+                   getattr(s, "key_source", "<none>")))
+        g.check(not s.song_key,
+                "%s: the show file authors NO song_key — so the pre-fix "
+                "code had nothing but the title, which is the bug"
+                % s.song)
+    ang = by_song["INZO - Angst"]
+    over = by_song["INZO - Overthinker"]
+    ang_key = want_key["INZO - Angst"]
+    over_key = want_key["INZO - Overthinker"]
+    g.check(ang_key and over_key and ang_key != over_key,
+            "the two shows resolve to DIFFERENT content keys (%s / %s)"
+            % (ang_key, over_key))
+
+    # ── (c) the REAL artifact name the server will publish ────────────
+    art = os.path.join(root, "training_data",
+                       "session_20260611_024652_auto-inzo-overthinker",
+                       "songbrain.json")
+    if not g.check(os.path.exists(art),
+                   "Overthinker's songbrain artifact is on disk (%s)" % art):
+        return
+    with open(art, "r", encoding="utf-8") as fh:
+        art_name = str(json.load(fh).get("name") or "")
+    stem = Path(over.source_file).stem
+    g.check(art_name and tc._norm_name(art_name) != tc._norm_name(stem),
+            "the artifact's display name (%r) really does differ from the "
+            "WAV stem (%r) — if these ever become equal this group has "
+            "stopped reproducing the live bug and must be re-pointed"
+            % (art_name, stem))
+
+    # THE PRE-FIX RULE, spelled out and asserted to FAIL. This is the
+    # check that makes the rest of the group meaningful: it proves the
+    # title under test is one the v1 exact-membership rule rejects.
+    v1_rule = tc._norm_name(art_name) in (tc._norm_name(over.song),
+                                          tc._norm_name(stem))
+    g.check(not v1_rule,
+            "the v1 EXACT-name rule rejects %r — the regression this group "
+            "guards is still reproducible" % art_name)
+
+    # ── (d) the view, built by the REAL server code ───────────────────
+    #
+    # object.__new__ + the three fields _artifacts_for/_publish read: no
+    # audio tap, no thread, no sockets — but the title override and the
+    # SongLockView construction are the shipped ones, byte for byte.
+    try:
+        import soundserver as ss
+        from songbrain import paths as sb_paths
+        from songbrain.match import DB
+    except Exception as e:      # noqa: BLE001
+        g.check(False, "the live server chain must be importable for this "
+                       "group to mean anything (%s)" % e)
+        return
+
+    slt = object.__new__(ss.SongLockThread)
+    slt._lock = threading.Lock()
+    slt._sl = None                       # last_good falls back to -1e9
+    slt._db = DB(str(db_path))
+    slt._sessions_by_key, slt._sessions_by_path = {}, {}
+    for sess in sb_paths.iter_sessions():
+        sb = sess.songbrain()
+        if sb and sb.get("song_key"):
+            slt._sessions_by_key[str(sb["song_key"])] = sess
+        if sess.source_file:
+            slt._sessions_by_path[sb_paths.norm(sess.source_file)] = sess
+    slt._cur_sid, slt._cur_artifacts = None, (None, None, "")
+
+    def live_view(sid: int, pos: float = 90.0, conf: float = 1.0,
+                  state: str = "LOCKED"):
+        slt._cur_sid = None               # force the artifact resolve
+        slt._publish({"sid": int(sid), "state": state, "conf": conf,
+                      "pos": pos, "scale": 1.0}, time.perf_counter())
+        with slt._lock:
+            return slt._view
+
+    row = {os.path.basename(f.replace("\\", "/")).lower(): i
+           for i, f in enumerate(db_files)}
+    sid_over = row.get(os.path.basename(over.source_file).lower(), -1)
+    sid_ang = row.get(os.path.basename(ang.source_file).lower(), -1)
+    if not g.check(sid_over >= 0 and sid_ang >= 0,
+                   "both WAVs have a db row (%d / %d)" % (sid_over, sid_ang)):
+        return
+
+    v_over = live_view(sid_over)
+    v_ang = live_view(sid_ang)
+    g.check(v_over.title == art_name,
+            "the server publishes the ARTIFACT name for Overthinker "
+            "(%r), not the stem" % v_over.title)
+    g.check(v_over.song_id == over_key,
+            "... and song_id IS the DB content key the show resolves to "
+            "(%r/%r)" % (v_over.song_id, over_key))
+    g.check(v_ang.title == Path(ang.source_file).stem,
+            "Angst has no artifact, so the server publishes the WAV STEM "
+            "(%r)" % v_ang.title)
+    g.check(v_ang.song_id == ang_key,
+            "... and its song_id is Angst's DB key (%r/%r)"
+            % (v_ang.song_id, ang_key))
+
+    # ── (e) _tc_maybe_enter ENTERS REFINING on those exact views ──────
+    #
+    # THE CHECK THE LIVE TEST WOULD HAVE FAILED. Same Director, same
+    # registry, same SongLockView object the server hands it. Before v1.3
+    # the Overthinker row of this loop reports state '' — REFINING never
+    # entered, so LOCKED_HARD was unreachable and not one authored cue
+    # could ever fire.
+    for name, view, show, key in (
+            ("Overthinker (artifact title)", v_over, over, over_key),
+            ("Angst (stem title)", v_ang, ang, ang_key)):
+        if not g.check(show.expectations is not None,
+                       "%s: the anchor sidecar is fresh (a stale one would "
+                       "block the arm for an unrelated reason — run "
+                       "`python -m show.timecode precompute`)" % name):
+            continue
+        d = make_director(shows=shows)
+        d._tc_maybe_enter(view, time.perf_counter())
+        g.check(d._tc_state == "REFINING",
+                "%s: the Director ENTERS REFINING on the live view "
+                "(state %r, why_not %s)"
+                % (name, d._tc_state, d.timecode_state().get("why_not")))
+        g.check(d._tc_show is show,
+                "%s: ... on the right show file (%r)"
+                % (name, None if d._tc_show is None else d._tc_show.song))
+        g.check(d.timecode_state().get("song_key") == key,
+                "%s: timecode_state publishes the content key it armed on "
+                "(%r/%r)" % (name, d.timecode_state().get("song_key"), key))
+        g.check("why_not" not in d.timecode_state(),
+                "%s: a successful arm publishes NO why-not" % name)
+
+    # ── (f) the ring dedupe: counter 0 is a counter ───────────────────
+    #
+    # The analyzer wraps its frame counter (& 0xFF), so counter 0 comes
+    # round every 256 frames. `int(getattr(...) or -1)` turned it into
+    # -1, which LiveBands reads as "no counter" and never dedupes — so
+    # one analyzer frame in every 256 was pushed twice at 100 Hz and
+    # double-weighted whatever window it fell in.
+    d3 = make_director(shows=shows)
+    n0 = d3._tc_bands._n
+    zero = audio(1000.0, 5.0, 0)
+    d3._update_timecode(zero, 1000.00, DT, None)
+    d3._update_timecode(zero, 1000.01, DT, None)
+    g.check(d3._tc_bands._n - n0 == 1,
+            "frame_counter 0 is deduped like any other counter (%d pushes "
+            "for one analyzer frame)" % (d3._tc_bands._n - n0))
+    d3._update_timecode(audio(1000.02, 5.02, 1), 1000.02, DT, None)
+    g.check(d3._tc_bands._n - n0 == 2,
+            "... while a genuinely new frame still pushes (%d)"
+            % (d3._tc_bands._n - n0))
+    none_ctr = AudioState(**{**zero.__dict__, "frame_counter": None})
+    d3._update_timecode(none_ctr, 1000.03, DT, None)
+    d3._update_timecode(none_ctr, 1000.04, DT, None)
+    g.check(d3._tc_bands._n - n0 == 4,
+            "... and a MISSING counter is the only thing that opts out of "
+            "the dedupe (%d)" % (d3._tc_bands._n - n0))
+
+    if not have_resolve:
+        return              # the rest is the ladder's own API surface
+
+    # the title alone, with no song_id, still finds it (layer 2 fallback)
+    s2, how2, _m = tc.resolve_show(shows, art_name, "")
+    g.check(s2 is over and how2 == "title~",
+            "with no content key at all, the TOLERANT title rule still "
+            "finds %r for %r (got %r/%r)"
+            % (over.song, art_name, None if s2 is None else s2.song, how2))
+    s3, how3, _m = tc.resolve_show(shows, Path(ang.source_file).stem, "")
+    g.check(s3 is ang and how3 == "title",
+            "and an exact stem title is still an EXACT match (%r/%r)"
+            % (None if s3 is None else s3.song, how3))
+
+    # ── (g) tolerant does not mean loose ──────────────────────────────
+    for junk in ("INZO", "zo - O", "Overthink", "", "auto"):
+        s4, how4, _m = tc.resolve_show(shows, junk, "")
+        g.check(s4 is None,
+                "a %d-char fragment %r matches NOTHING (got %r via %s)"
+                % (len(junk), junk, None if s4 is None else s4.song, how4))
+    # ... and a title that fits two shows takes neither
+    twin = tc.load_show(over.path, expectations="off")
+    twin.song = "auto INZO - Overthinker (club edit)"
+    twin.resolved_key = ""
+    s5, how5, m5 = tc.resolve_show(list(shows) + [twin], art_name, "")
+    g.check(s5 is None and how5 == "ambiguous",
+            "a tolerant title that fits TWO registered shows takes neither "
+            "(%r/%r)" % (None if s5 is None else s5.song, how5))
+    g.check(len(m5) == len(shows) + 1,
+            "... and reports every candidate as a near-miss (%d)" % len(m5))
+    # the content key still decides even when the names are ambiguous
+    s6, how6, _m = tc.resolve_show(list(shows) + [twin], art_name, over_key)
+    g.check(s6 is over and how6 == "key",
+            "... while the CONTENT KEY cuts straight through that "
+            "ambiguity (%r/%r)" % (None if s6 is None else s6.song, how6))
+
+    # ── (h) the WHY-NOT: this bug is never silent again ───────────────
+    d = make_director(shows=shows)
+    ghost = SongLockView(state="LOCKED", song_id="ffffffffffffffff",
+                         title="Some Song Nobody Authored", conf=0.95,
+                         pos_s=42.0, scale=1.0, confirm_age_s=0.5)
+    d._tc_maybe_enter(ghost, time.perf_counter())
+    st = d.timecode_state()
+    wn = st.get("why_not")
+    if not g.check(isinstance(wn, dict),
+                   "a confident lock with no show file RECORDS a why-not "
+                   "(got %r)" % (wn,)):
+        return
+    g.check(wn.get("title") == ghost.title
+            and wn.get("song_id") == ghost.song_id
+            and wn.get("state") == "LOCKED",
+            "the why-not carries the live title, song_id and state (%s)" % wn)
+    g.check(wn.get("how") == "none" and wn.get("shows") == len(shows),
+            "... plus the reason and the registry size (%r/%r)"
+            % (wn.get("how"), wn.get("shows")))
+    near = wn.get("near") or []
+    g.check(len(near) == len(shows)
+            and all(n.get("key") and n.get("why") for n in near),
+            "... and EVERY registered show's near-miss, with its key and "
+            "why (%s)" % near)
+    g.check(all(not n.get("title_near") for n in near),
+            "... which for this ghost is 'no tolerant match either' (%s)"
+            % [(n["show"], n["title_near"]) for n in near])
+    first = d._tc_whynot
+    d._tc_maybe_enter(ghost, time.perf_counter())
+    g.check(d._tc_whynot is first,
+            "the why-not is recorded ONCE PER SONG, not once per tick")
+    ghost2 = SongLockView(state="HOLDING", song_id="eeeeeeeeeeeeeeee",
+                          title="Another Unauthored Song", conf=0.9,
+                          pos_s=7.0, scale=1.0, confirm_age_s=0.5)
+    d._tc_maybe_enter(ghost2, time.perf_counter())
+    g.check(d._tc_whynot is not first
+            and d.timecode_state()["why_not"]["song_id"] == ghost2.song_id,
+            "a DIFFERENT song records its own why-not")
+    # a lock too weak to arm is not a mystery, and must not cry wolf
+    d2 = make_director(shows=shows)
+    d2._tc_maybe_enter(SongLockView(state="LOCKED", song_id="ffffffffffffffff",
+                                    title="Too Unsure", conf=0.1, pos_s=5.0,
+                                    scale=1.0, confirm_age_s=0.5),
+                       time.perf_counter())
+    g.check("why_not" not in d2.timecode_state(),
+            "a lock below the REFINING confidence floor records NO why-not "
+            "— it is a normal state, not a failure")
+
+
+
+# ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     global FIX
     print("=" * 70)
@@ -1460,6 +2137,8 @@ def main() -> int:
             (9, "the verified annexes, on the real WAVs (§4)", group_9),
             (10, "v1.1 look semantics: `auto` releases, the slam overlays",
              group_10),
+            (11, "v1.3 identity: the REAL registry, artifact name and db "
+                 "keys arm the REAL view", group_11),
         ]
         ok = True
         for num, title, fn in groups:

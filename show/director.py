@@ -1394,6 +1394,8 @@ class Director(threading.Thread):
                                           30.0))
         self._tc_preview_q = None      # (show, t) queued by the REST thread
         self._tc_busk_warned = False
+        self._tc_whynot = None         # v1.3: why a confidently-locked song
+        self._tc_whynot_song = ""      #   matched NO show file (once/song)
         self._tc_conf = _clip01(float(getattr(cfg, "TIMECODE_LOCK_CONF", 0.98)))
         self._tc_nudge_max = max(0.0, float(
             getattr(cfg, "TIMECODE_NUDGE_MAX_MS", 20.0)) / 1000.0)
@@ -4393,13 +4395,30 @@ class Director(threading.Thread):
             reg = tuple(s for s in (shows or ()) if s is not None)
         except TypeError:
             reg = ()
+        # v1.3 identity: every show's content key, resolved from the same
+        # fingerprint DB the live `song_id` comes out of, BEFORE the
+        # registry goes live. load_registry does this too; doing it here
+        # as well is what makes the guarantee hold for every caller —
+        # a test, a bench script, the background precompute re-attach.
+        # Cheap (one npz header read) and never fatal.
+        try:
+            tc.resolve_song_keys(reg)
+        except Exception as e:      # noqa: BLE001 - names still work
+            log.warning("TIMECODE: song_key resolution failed (%s) — show "
+                        "files fall back to name matching", e)
         with self._lock:
             self._tc_shows = reg
+            self._tc_whynot = None
+            self._tc_whynot_song = ""
         if self._tc_show is not None and self._tc_show not in reg:
             self._tc_release_req = "show file reloaded"
-        log.info("TIMECODE: %d show file%s registered%s", len(reg),
+        log.info("TIMECODE: %d show file%s registered%s%s", len(reg),
                  "" if len(reg) == 1 else "s",
-                 "" if self._tc_enabled else " (TIMECODE_ENABLED is off)")
+                 "" if self._tc_enabled else " (TIMECODE_ENABLED is off)",
+                 "".join("\n    %s -> song_key %s (%s), source %s"
+                         % (s.song, s.key or "NONE (name matching only)",
+                            s.key_source or "unresolved",
+                            os.path.basename(s.source_file)) for s in reg))
         return len(reg)
 
     def timecode_shows(self) -> tuple:
@@ -4454,14 +4473,19 @@ class Director(threading.Thread):
         return self._tc_find_show(song)
 
     def _tc_find_show(self, song: str):
+        """`song` may be a title, a show FILE name, or a content key. The
+        file name is this lookup's own affordance (the REST layer takes
+        one); everything else goes through the v1.3 identity ladder, so
+        the operator's lookup and the live arm agree by construction."""
+        reg = self.timecode_shows()
         want = tc._norm_name(song)
-        for s in self.timecode_shows():
-            if want in (tc._norm_name(s.song),
-                        tc._norm_name(s.path.rsplit("/", 1)[-1]),
-                        tc._norm_name(s.path.rsplit("\\", 1)[-1])) \
-                    or s.matches(song, song):
-                return s
-        return None
+        if want:
+            for s in reg:
+                if want in (tc._norm_name(s.path.rsplit("/", 1)[-1]),
+                            tc._norm_name(s.path.rsplit("\\", 1)[-1])):
+                    return s
+        show, _how, _misses = tc.resolve_show(reg, song, song)
+        return show
 
     def timecode_state(self) -> dict:
         """What the dashboard's NOW PLAYING lock LED and /show/timecode
@@ -4484,7 +4508,14 @@ class Director(threading.Thread):
             "nudge_ms": round(self._tc_nudge_total * 1000.0, 1),
             "cues": len(show.cues) if show is not None else 0,
             "fired": player.fired_count if player is not None else 0,
+            "song_key": show.key if show is not None else "",
         }
+        # v1.3: "locked hard on a song, and no show file claims it" — the
+        # failure that used to be an absence. Present ONLY while it is
+        # true; entering REFINING clears it.
+        wn = self._tc_whynot
+        if wn is not None:
+            out["why_not"] = dict(wn)
         if res is not None:
             out["last_anchor"] = {
                 "i": int(res.anchor_i), "t": round(float(res.t), 3),
@@ -4521,8 +4552,18 @@ class Director(threading.Thread):
         # frame_counter dedupes: we tick at 100 Hz over an 86 Hz analyzer,
         # and a repeated frame must not weight a window twice.
         if state is not None:
-            self._tc_bands.push(now, getattr(state, "fft_bands", ()),
-                                int(getattr(state, "frame_counter", -1) or -1))
+            # `or -1` would have turned counter 0 into -1, and the analyzer
+            # wraps its counter (& 0xFF), so every 256th frame opted itself
+            # OUT of the ring dedupe and got pushed twice — double-weighting
+            # one frame of evidence in whatever window it landed in. A
+            # counter of 0 is a perfectly good counter; only a MISSING one
+            # is -1.
+            fc = getattr(state, "frame_counter", None)
+            try:
+                fc = -1 if fc is None else int(fc)
+            except (TypeError, ValueError):
+                fc = -1
+            self._tc_bands.push(now, getattr(state, "fft_bands", ()), fc)
         quiet = (state is not None
                  and float(getattr(state, "sample_smth", 0.0)) < SILENCE_LEVEL)
         if quiet:
@@ -4571,12 +4612,16 @@ class Director(threading.Thread):
             return
         if float(view.pos_s) < 0.0:
             return
-        show = None
-        for s in self.timecode_shows():
-            if s.matches(str(getattr(view, "title", "")), str(view.song_id)):
-                show = s
-                break
+        title = str(getattr(view, "title", "") or "")
+        show, how, misses = tc.resolve_show(self.timecode_shows(), title,
+                                            str(view.song_id))
         if show is None:
+            # §2 DIAGNOSABILITY (v1.3): the room is confidently locked to a
+            # song and NO show file claims it. Before v1.3 that was a
+            # `return` — silent, once per tick, forever — and it is how the
+            # live test lost a whole show while three gates stayed green.
+            # It is now a recorded fact, published through timecode_state().
+            self._tc_why_not(view, title, how, misses, now)
             return
         if show.expectations is None:
             if self._tc_song != str(view.song_id):
@@ -4585,7 +4630,21 @@ class Director(threading.Thread):
                             "expectations — it cannot be hard-locked "
                             "(run `python -m show.timecode precompute %s`)",
                             show.song, os.path.basename(show.path))
+            # Matched, but unarmable. Also a why-not: from the room's side
+            # "the show never came up" looks identical either way, and the
+            # dashboard should not make anyone go read a log to tell them
+            # apart.
+            self._tc_why_not(view, title, "no anchor expectations",
+                             (show.near_miss(title, str(view.song_id)),),
+                             now, show=show)
             return
+        self._tc_clear_why_not()
+        if how == "title~":
+            log.warning("TIMECODE: live title %r is not %r exactly — matched "
+                        "%s by tolerant name (no content key: %s is not in "
+                        "the fingerprint DB)", title, show.song,
+                        os.path.basename(show.path),
+                        os.path.basename(show.source_file))
         self._tc_show = show
         self._tc_song = str(view.song_id)
         self._tc_title = str(getattr(view, "title", "") or show.song)
@@ -4606,6 +4665,59 @@ class Director(threading.Thread):
         log.warning("TIMECODE REFINING: %r at %.2f s — %d cues waiting on "
                     "%d consecutive anchor confirms", show.song, pos,
                     len(show.cues), show.confirm_n)
+
+    # ── §2 diagnosability (v1.3) ──────────────────────────────────────
+    #
+    # THE FAILURE THIS EXISTS FOR. On the live rig, INZO - Overthinker
+    # locked at conf 1.00 and the hard lock never armed, because the title
+    # SongLock published was the songbrain artifact's name ("auto INZO -
+    # Overthinker") and the show file is authored "INZO - Overthinker".
+    # `matches()` returned False on every tick and `_tc_maybe_enter`
+    # returned — no log line, no state, nothing to look at. The engine had
+    # no way to SAY "I am locked to a song and none of my show files
+    # claims it", so the only symptom was an absence, and an absence
+    # reproduces on no harness.
+    #
+    # Now that exact situation is a record: the live title, the live
+    # song_id, and every registered show's near-miss. Once per song (an
+    # error log at 100 Hz is its own outage), published through
+    # timecode_state() so the dashboard shows it without anyone reading a
+    # log file.
+    def _tc_clear_why_not(self) -> None:
+        if self._tc_whynot is not None or self._tc_whynot_song:
+            self._tc_whynot = None
+            self._tc_whynot_song = ""
+
+    def _tc_why_not(self, view, title: str, how: str, misses, now: float,
+                    show=None) -> None:
+        sid = str(view.song_id)
+        if self._tc_whynot_song == sid:
+            return                          # said once, for this song
+        self._tc_whynot_song = sid
+        reason = {
+            "none": "no show file claims this song",
+            "ambiguous": "more than one show file would claim this song "
+                         "— refusing to guess",
+        }.get(how, how)
+        near = [dict(m) for m in (misses or ())][:8]
+        self._tc_whynot = {
+            "song_id": sid, "title": title,
+            "state": str(getattr(view, "state", "")),
+            "conf": round(_clip01(float(view.conf)), 3),
+            "pos_s": round(float(view.pos_s), 3),
+            "min_conf": round(float(self._tc_min_conf), 3),
+            "reason": reason, "how": str(how),
+            "shows": len(self.timecode_shows()),
+            "show": show.song if show is not None else "",
+            "wall": time.time(), "near": near,
+        }
+        log.error("TIMECODE WHY-NOT: songlock is %s on %r (song_id %s, conf "
+                  "%.2f, pos %.1f s) and %s. %s",
+                  self._tc_whynot["state"], title, sid or "-",
+                  self._tc_whynot["conf"], self._tc_whynot["pos_s"], reason,
+                  " | ".join("%s [%s]: %s" % (m.get("show"), m.get("file"),
+                                              m.get("why")) for m in near)
+                  or "no show files are registered")
 
     def _tc_anchor_from(self, pos: float) -> int:
         """The first anchor still ahead of `pos` (anchors are ordered)."""

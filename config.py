@@ -1415,45 +1415,101 @@ FULL_ROOM_STROBE_BARS = 16   # blocks may schedule ONE full-room strobe bar
 TIMECODE_ENABLED = True        # False = no show file ever conducts
 TIMECODE_SHOWS_DIR = ""        # "" = <repo>/docs/shows
 
+# ── Identity: which show file is THIS song? (v1.3) ────────────────────
+# Primary identity is the fingerprint DB's CONTENT KEY, resolved from each
+# show's source_file at registry load and compared against the live
+# song_id (which IS that key). Names are the fallback, and the fallback is
+# tolerant because the live title is a DISPLAY name: SongLock publishes
+# the songbrain artifact's `name` when the song has been studied, and that
+# name carries decoration the show file does not ("auto INZO -
+# Overthinker" vs "INZO - Overthinker"). Exactly that mismatch made the
+# hard lock structurally unreachable on the live rig while every gate
+# harness — all of which fed clean synthetic titles — stayed green.
+TIMECODE_TITLE_MIN_CHARS = 8   # a tolerant name match needs BOTH
+                               # normalised names at least this long, and
+                               # one an ANCHORED prefix/suffix of the
+                               # other — decoration is added at the ends,
+                               # a truncation is not ('Overthink' must not
+                               # arm the Overthinker show). A tolerant
+                               # match that would fit TWO registered shows
+                               # is refused outright: a wrong show is
+                               # worse than no show at all.
+
 # ── The hard lock (TIMECODE.md §2) ────────────────────────────────────
 # Anchor scoring is a cosine similarity between a live temporal-spectral
 # patch and the one precomputed from the source WAV (show/timecode.py §3).
-# Calibration, MEASURED on the two verified annexes (12 anchors, both
-# WAVs, live side replayed through the analyzer's AGC): the correct
-# alignment scores 0.950-0.999, the best rival alignment elsewhere in a
-# +-3.5 s window scores 0.44-0.99. CONFIRM sits below every true hit,
-# MISS above the honest ambiguity band in between.
+#
+# EVERY NUMBER IN THIS BLOCK MOVED AT SIG v4 (2026-08-20, the room chain).
+# The v4 patch subtracts the anchor's own local spectrum from each of its
+# five windows, which cancels the speaker/room/mic transfer function — and
+# with it the anchor's absolute spectral shape, which was most of what made
+# a WRONG position look right. So the whole score scale moved DOWN together,
+# true hits and rivals alike, and a bar calibrated for v3 would simply
+# refuse every anchor. These are re-derived from the measured populations
+# (logs/gate/roomchain_report.md), not scaled by eye:
+#
+#            correct alignment      best rival within +-3.5 s
+#   v3       0.947 - 1.000          0.44 - 0.996      separation 0.03 median
+#   v4       0.836 - 0.999          0.38 - 0.764      separation 0.41 median
+#
 # The bar an anchor must clear is PER ANCHOR: its own recorded rival plus
 # CONFIRM_MARGIN, clamped into [CONFIRM, CONFIRM_MAX]. A fixed bar cannot
 # work in both directions at once — Overthinker's breakdown anchor answers
-# 0.95 to a position a second wrong (so 0.86 would confirm a lie), while
-# its ambient-tail anchor answers 0.996 to itself a second away (so a bar
-# derived from the rival alone would be unreachable, and the one thing that
-# anchor CAN do — agree with a position we already believe — would be lost).
-TIMECODE_ANCHOR_CONFIRM = 0.86    # the floor of that band
-TIMECODE_ANCHOR_CONFIRM_MAX = 0.97   # ... and its ceiling
-TIMECODE_CONFIRM_MARGIN = 0.02    # how far above its own rival an anchor
-                                  # must score to confirm
+# well above the floor to a position a second wrong (so a low fixed bar
+# would confirm a lie), while its ambient-tail anchor is self-similar
+# enough that a bar derived from the rival alone would be unreachable, and
+# the one thing that anchor CAN do — agree with a position we already
+# believe — would be lost.
+#
+# Chosen by sweeping (floor, margin) over all 18 anchors x 8 room
+# conditions x 3 rooms = 270 measured confirms, plus the synthetic fixture
+# in tests/test_timecode.py (whose live feed is coarsely requantised on
+# purpose and is the tightest wrong-position case anywhere). The two
+# populations at 0.62: 98.5% of correct alignments above it, 87% of
+# wrong-position alignments below it — and the per-anchor rival term
+# raises the bar further wherever that anchor's own source says it must.
+# Going lower buys back one anchor (Overthinker's 26.667) at 15 dB SNR and
+# costs 5x the wrong-position exposure; a missed confirm makes the hard
+# lock WAIT, a false one makes it lie.
+TIMECODE_ANCHOR_CONFIRM = 0.62    # the floor of that band  (v3: 0.86)
+TIMECODE_ANCHOR_CONFIRM_MAX = 0.90   # ... and its ceiling  (v3: 0.97)
+TIMECODE_CONFIRM_MARGIN = 0.06    # how far above its own rival an anchor
+                                  # must score to confirm  (v3: 0.02). The
+                                  # binding anchor is Angst's 113.500 —
+                                  # authored on a near-silent bar, where
+                                  # the room's own noise floor is most of
+                                  # the published signal; it tolerates
+                                  # 0.08 and no more.
 TIMECODE_RESEED_WINDOW_S = 3.5    # how far either side a re-seed searches
-TIMECODE_RESEED_MARGIN = 0.03     # a re-seed must beat BOTH the anchor's
+TIMECODE_RESEED_MARGIN = 0.06     # a re-seed must beat BOTH the anchor's
                                   # own recorded rival and the runner-up in
                                   # the live search by this much — an
                                   # ambiguous anchor may confirm a position
-                                  # but never move one
+                                  # but never move one. (v3: 0.03.) The
+                                  # binding pair are Overthinker's two slam
+                                  # anchors (90.668, 202.728): the OTHER
+                                  # slam a couple of seconds away answers
+                                  # 0.88 to them even under v4, leaving
+                                  # 0.083 of honest headroom. Anything
+                                  # larger refuses a re-seed those two
+                                  # anchors can in fact make.
 TIMECODE_MATCH_STEP_S = 0.01      # search resolution (10 ms)
-TIMECODE_CONFIRM_MOVE_MIN = 0.004  # v1.1: how much better than STAYING PUT
+TIMECODE_CONFIRM_MOVE_MIN = 0.012  # v1.1: how much better than STAYING PUT
                                   # the winning offset must score before a
                                   # confirm is allowed to move the position.
                                   # The samplers quantise to the analyzer's
                                   # 11.6 ms frame grid, so the last few ms
                                   # of a confirm scan are a plateau — and an
-                                  # anchor over a slow pad (Overthinker's
-                                  # t=5.335) is flat to 0.002 across +-50 ms.
-                                  # Taking the argmax there applied noise as
-                                  # a correction and dragged the position
-                                  # 30-50 ms per confirm. A REAL error still
-                                  # clears this easily: 40 ms off the same
-                                  # anchor costs 0.015 of score.
+                                  # anchor over a slow pad is flat across
+                                  # +-50 ms. Taking the argmax there applied
+                                  # noise as a correction and dragged the
+                                  # position 30-50 ms per confirm. A REAL
+                                  # error still clears this easily: under v4
+                                  # a 40 ms error costs 0.049 of score
+                                  # (median), against a correct position's
+                                  # own peak-minus-centre of 0.0004.
+                                  # (v3: 0.004, against a 0.015 cost — the
+                                  # same 4x ratio on a 3x steeper curve.)
 
 # ── Per-anchor live-convention calibration (v1.2, gate2 residual) ─────
 #
@@ -1482,15 +1538,35 @@ TIMECODE_CAL_MAX_S = 0.040        # a skew larger than ~3.5 analyzer frames
                                   # is not a transient-response mismatch, it
                                   # is a bad anchor. Refused (calibration 0)
                                   # and reported by the validator.
-TIMECODE_CAL_MIN_SLOPE = 0.0      # resolvability floor: an anchor whose own
+TIMECODE_CAL_MIN_SLOPE = 0.005    # resolvability floor: an anchor whose own
                                   # curve is flatter than this across the
                                   # scan cannot measure its own skew, so it
                                   # gets none. 0 = use CONFIRM_MOVE_MIN, the
                                   # same bar confirm() uses to decide the
                                   # anchor may move the position at all.
+                                  # v4 UNPINS the two: under v3 the same
+                                  # number served both because the same
+                                  # curve was being read, but v4's patch is
+                                  # a DIFFERENCE of windows, so the curve is
+                                  # ~3x steeper at a real error while its
+                                  # peak-minus-centre at a CORRECT position
+                                  # stays near zero. MOVE_MIN has to sit
+                                  # above the live scatter (0.012); the
+                                  # calibration is an offline measurement on
+                                  # a noiseless file and only has to sit
+                                  # above ITS scatter. Holding it at 0.012
+                                  # would leave Angst's 105.769 one-bar kill
+                                  # (slope 0.0078, peak +15 ms) uncalibrated
+                                  # — exactly the anchor v1.2 exists for.
 
-TIMECODE_ANCHOR_WEAK_RIVAL = 0.97  # validate/anchors flag anchors whose own
-                                  # source answers this well a second away
+TIMECODE_ANCHOR_WEAK_RIVAL = 0.84  # validate/anchors flag anchors whose own
+                                  # source answers this well a second away.
+                                  # v4: CONFIRM_MAX - CONFIRM_MARGIN, i.e.
+                                  # exactly the rival above which the bar
+                                  # HAS to be clamped — such an anchor can
+                                  # agree with a position but must never be
+                                  # allowed to choose one. (v3: 0.97, the
+                                  # same relation on the old scale.)
 TIMECODE_BAND_BUFFER_S = 10.0     # live band ring: must cover the re-seed
                                   # window plus the patch (3.5 + 0.9 s)
 TIMECODE_REFINE_MIN_CONF = 0.5    # songlock confidence needed to even start
