@@ -1,4 +1,24 @@
-# TIMECODE — hand-authored show contract (v1.4, 2026-08-20)
+# TIMECODE — hand-authored show contract (v1.5, 2026-08-20)
+
+> **v1.5 (2026-08-20)** — two amendments, both forced by gate 4's LIVE
+> REALISM run against the real server (logs/timecode_gate4.json), which
+> returned ready with them recorded as flags rather than fixed.
+>
+> 1. **§2 — WHICH ANCHOR the engine asks is now part of the contract.** The
+>    code asked for "the first anchor still ahead of us", and that made the
+>    arm time depend on which side of one instant recognition happened to
+>    land: six fresh boots of Overthinker locked at 3.63/4.12/5.38 s and
+>    armed at ~6.0 s, or locked at 6.51/6.56/7.40 s and armed at ~27.0 s.
+>    A 21-second cliff, from nothing but the 5.335 s anchor being 0.7 s
+>    behind the lock instead of 0.7 s ahead — while its audio was still in
+>    the band ring, recorded and unasked. §2 now requires the engine to ask
+>    the anchor it can still hear.
+> 2. **§2 — the operator must be able to see the tracker DISAGREE.** The
+>    hard lock's persistence through a song change is correct and stays
+>    exactly as specified. Being unable to see it is not: gate 4 watched the
+>    tracker name the new song at ~7.4 s while NOW PLAYING published the old
+>    one for another 23 s, diagnosable only by comparing two fields of the
+>    same payload by eye.
 
 > **v1.4 (2026-08-20)** — one amendment, forced by the last untested gap in
 > the chain: every gate, and every version above, verified the hard lock
@@ -92,6 +112,73 @@ grid clock with only micro phase nudges (≤20 ms) from subsequent anchors;
 exit ONLY by manual relock, panic, song end + grace, or total silence >10 s.
 Before LOCKED_HARD the generative show runs normally — no cue fires on an
 unconfirmed position (a wrong timecode cue is worse than none).
+
+**v1.5 — THE ENGINE ASKS THE ANCHOR IT CAN STILL HEAR.** REFINING begins
+whenever the tracker names the song, which may be seconds after an anchor
+has already gone past. The band ring holds `TIMECODE_BAND_BUFFER_S` of live
+audio, so that anchor's evidence is usually still there — and an anchor
+whose evidence is in the ring is an anchor that can be answered. The engine
+therefore selects the **oldest anchor it has not yet asked whose whole
+confirm scan is still resident in the ring**, and falls back to the first
+anchor ahead only when nothing behind it can be answered any more.
+
+What this does NOT change is the whole of its safety:
+
+* **An answer is an answer.** A retrospective confirm runs the same
+  `AnchorMatcher.confirm` on the same ring, against the same precomputed
+  patch, the same per-anchor bar (recorded rival + `CONFIRM_MARGIN`, clamped)
+  and the same v1.2 calibration. It is scored on MORE evidence, not less:
+  residency demands the full ±`tol_ms` search plus the patch either side,
+  where a live confirm is allowed to run off the ring's leading edge.
+  Measured, the two answers are bit-identical — same outcome, same score,
+  same offset.
+* **`confirm_n` still counts WITNESSES.** An anchor is asked once. Its audio
+  lingering in the ring does not make it two, and in particular the anchor a
+  re-seed just fitted the position to can never then "confirm" that position.
+* **Nothing fires on an unproven position.** Arming still requires
+  `confirm_n` consecutive confirms; no bar is lowered anywhere.
+* **Ordering is oldest-first.** Several passed anchors can be resident at
+  once and they are independent evidence, so the ordinary per-tick path
+  walks forward through all of them (10 ms apart). Oldest-first because it
+  is the order a punctual lock would have used, because confirming a newer
+  anchor first would move the position the older ones are then judged
+  against, and because the oldest resident anchor is the one about to fall
+  out of the ring.
+* **Residency decays, it does not arrive**, so the selection is made at the
+  two moments the engine already picks an anchor — entering REFINING, and
+  after a re-seed — and there is no per-tick rescan.
+
+The reach is **the ring's own span, less the patch's lead and the confirm's
+tolerance** (only the ring's TRAILING edge limits it), read from
+`LiveBands.span` and never assumed: `TIMECODE_BAND_BUFFER_S` sizes the ring
+in ROWS (buffer × the Director's tick rate), and the analyzer publishes
+slower than the Director ticks, so 10 s at 100 Hz is 1000 rows holding ~11.6 s
+of an 86 Hz feed — a reach of ~11.1 s past an anchor, not 9.5.
+Measured on the annexes through the real Director:
+Overthinker arms within 20 ms of ANY lock landing between its 5.335 s anchor
+and ~16.4 s — where before, anything past 5.835 s waited until 27.0 s — and
+Angst is bit-identical for every lock before its 20.575 s anchor (armed
+21.13 s, score 0.9965, in all of them) and gains the same reach after it.
+`TIMECODE_RETRO_CONFIRM = False` restores the old rule exactly.
+
+**v1.5 — WHEN THE TRACKER DISAGREES, SAY SO.** Under LOCKED_HARD the room
+keeps conducting the authored show even after the stream has moved on —
+that is §2 working, and it does not change. But the engine knows it is
+happening, and must publish it: when the underlying tracker has confidently
+named a DIFFERENT song (above `TIMECODE_REFINE_MIN_CONF`, i.e. a song the
+engine would have armed on had the room been free) for longer than
+`TIMECODE_DISAGREE_S`, `timecode_state()` publishes a `tracker_disagrees`
+advisory carrying both sides of the disagreement — the tracker's title,
+`song_id`, confidence and how long, against the show the room is
+conducting — plus the operator's remedy, which is RE-SEARCH.
+
+It is **not** a WHY-NOT and must not be published as one: a WHY-NOT means
+"the authored show is not driving the room", and guarantee 4 records none
+while REFINING or HARD. This is the opposite situation — the show IS driving
+the room, correctly — so it is its own key, and the lock is never exited
+automatically. The duration is measured on the tick thread, so the number
+published is one the engine actually observed rather than one a slow poll
+inferred.
 
 **v1.3 — IDENTITY. "A timecoded song" is decided by CONTENT, not by name.**
 A show file's identity is the fingerprint DB's **content key** for its

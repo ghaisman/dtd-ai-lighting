@@ -1376,6 +1376,9 @@ class Director(threading.Thread):
         self._tc_t0 = 0.0              # wall anchor of the hard clock
         self._tc_off = 0.0             # REFINING: correction on view.pos_s
         self._tc_anchor_i = 0          # next anchor to score
+        self._tc_anchor_done = 0       # v1.5: anchors already ANSWERED. The
+                                       #   retro selection may reach back
+                                       #   into the ring but never past this
         self._tc_pending = False       # that anchor is waiting for its
         self._tc_pending_res = None    #   re-seed window to fill
         self._tc_model = False         # we installed the song model below
@@ -1396,6 +1399,20 @@ class Director(threading.Thread):
         self._tc_busk_warned = False
         self._tc_whynot = None         # v1.3: why a confidently-locked song
         self._tc_whynot_song = ""      #   matched NO show file (once/song)
+        # v1.5: what the TRACKER is naming while the hard lock conducts
+        # something else. An observation, never a decision — see
+        # _tc_note_disagreement.
+        self._tc_dis_song = ""
+        self._tc_dis_title = ""
+        self._tc_dis_state = ""
+        self._tc_dis_conf = 0.0
+        self._tc_dis_pos = -1.0
+        self._tc_dis_since = 0.0
+        self._tc_dis_held = 0.0
+        self._tc_dis_log_t = 0.0       # rate limit on the two log lines
+        self._tc_dis_min = max(0.0, float(getattr(cfg, "TIMECODE_DISAGREE_S",
+                                                  3.0)))
+        self._tc_retro = bool(getattr(cfg, "TIMECODE_RETRO_CONFIRM", True))
         self._tc_conf = _clip01(float(getattr(cfg, "TIMECODE_LOCK_CONF", 0.98)))
         self._tc_nudge_max = max(0.0, float(
             getattr(cfg, "TIMECODE_NUDGE_MAX_MS", 20.0)) / 1000.0)
@@ -4516,6 +4533,16 @@ class Director(threading.Thread):
         wn = self._tc_whynot
         if wn is not None:
             out["why_not"] = dict(wn)
+        # v1.5: the hard lock is healthy AND the tracker has been naming a
+        # different song for a while. A SEPARATE key on purpose — the
+        # WHY-NOT channel means "the authored show is not driving the
+        # room", guarantee 4 promises none is recorded while REFINING or
+        # HARD, and this is the opposite situation: the show IS driving the
+        # room, correctly, and the operator should know the room and the
+        # tracker have parted company. Present ONLY while it is true.
+        dis = self._tc_disagreement()
+        if dis is not None:
+            out["tracker_disagrees"] = dis
         if res is not None:
             out["last_anchor"] = {
                 "i": int(res.anchor_i), "t": round(float(res.t), 3),
@@ -4661,10 +4688,18 @@ class Director(threading.Thread):
         self._tc_player = tc.TimecodePlayer(show, self,
                                             tick_s=1.0 / max(1, self._fps))
         pos = float(view.pos_s)
-        self._tc_anchor_i = self._tc_anchor_from(pos)
+        self._tc_anchor_done = 0
+        self._tc_anchor_i = self._tc_anchor_from(pos, now)
+        a_i = self._tc_anchor_i
+        retro = a_i < len(show.anchors) and show.anchors[a_i].t <= pos \
+            - tc.SIG_POST_S
         log.warning("TIMECODE REFINING: %r at %.2f s — %d cues waiting on "
-                    "%d consecutive anchor confirms", show.song, pos,
-                    len(show.cues), show.confirm_n)
+                    "%d consecutive anchor confirms, from anchor %d/%d "
+                    "(%.3f s)%s", show.song, pos, len(show.cues),
+                    show.confirm_n, a_i + 1, len(show.anchors),
+                    show.anchors[a_i].t if a_i < len(show.anchors) else -1.0,
+                    " — RETRO, its evidence is still in the ring"
+                    if retro else "")
 
     # ── §2 diagnosability (v1.3) ──────────────────────────────────────
     #
@@ -4719,15 +4754,99 @@ class Director(threading.Thread):
                                               m.get("why")) for m in near)
                   or "no show files are registered")
 
-    def _tc_anchor_from(self, pos: float) -> int:
-        """The first anchor still ahead of `pos` (anchors are ordered)."""
-        show = self._tc_show
+    def _tc_consume(self, i: int) -> None:
+        """Anchor `i` has been answered. It is spent — and it stays spent
+        even though its audio sits in the ring for another ten-odd seconds:
+        asking one anchor twice is not two witnesses, it is one witness
+        counted twice, and `confirm_n` counts WITNESSES. This is what keeps
+        the retro selection below from re-confirming the very anchor a
+        re-seed just used to move the position (which would confirm, every
+        time, by construction)."""
+        self._tc_anchor_i = i + 1
+        self._tc_anchor_done = max(self._tc_anchor_done, i + 1)
+
+    def _tc_anchor_from(self, pos: float, now: float = -1.0) -> int:
+        """Which anchor to ask next, from position `pos` at wall time `now`.
+
+        The rule was "the first anchor still ahead of `pos`", and that rule
+        cost the user 21 seconds a night. Overthinker's first anchor is at
+        5.335 s; songlock's recognition lands somewhere in 3.6-7.4 s
+        depending on the room, and a lock arriving after 5.835 s
+        (5.335 + SIG_POST_S) found that anchor already behind it, skipped
+        it, and waited for 26.667 s. Measured over six real-server boots:
+        three armed at ~6.0 s and three at ~27.0 s, off nothing but which
+        side of one instant the fingerprinter happened to land. To the
+        operator that is not a distribution, it is "sometimes it does not
+        hard lock".
+
+        THE EVIDENCE WAS NEVER GONE. The band ring holds ten-odd seconds of
+        live audio (its ACTUAL span, read from LiveBands.span — the config
+        knob sizes it in rows, not seconds), so at a 7 s lock the 5.335 s
+        anchor's whole patch — and its whole +-tol search — is still
+        sitting in memory, ALREADY RECORDED, waiting to be asked. So ask
+        it: prefer the OLDEST unspent anchor whose confirm scan is still
+        fully resident, and fall back to the first anchor ahead when
+        nothing behind us can be answered any more.
+
+        Three things this deliberately does NOT change:
+
+          * WHAT AN ANSWER IS. The retro-confirm runs `AnchorMatcher.confirm`
+            on the same ring, the same patch, the same per-anchor bar and
+            the same calibration as a live one — `resident()` is strictly
+            stronger than the `ready()` a live confirm clears, so if
+            anything it is scored on MORE evidence. There is no retro
+            discount, no lowered `confirm_n`, and no arming on an
+            unconfirmed position.
+          * WHICH ANCHORS ARE AVAILABLE. Only ones never asked before
+            (`_tc_anchor_done`) — see _tc_consume.
+          * WHEN IT IS ASKED. At the two moments the engine already picks
+            an anchor: entering REFINING, and after a re-seed has moved the
+            position out from under the old choice. There is no per-tick
+            re-scan, and none is needed: an anchor's believed wall instant
+            is FIXED once the position is, the ring's trailing edge only
+            ever advances, so an anchor that is not resident now can never
+            become resident later. Residency decays; it does not arrive.
+
+        ORDERING — oldest first, and this is a decision, not an accident.
+        Several passed anchors can be resident at once (a lock landing at
+        30 s on a show with anchors at 22 and 27), and they ARE independent
+        evidence: different instants, different patches, different rivals.
+        Taking the oldest and letting the ordinary per-tick path walk
+        forward consumes every one of them within a few ticks — 10 ms
+        apart, so a `confirm_n: 3` show arms on all three inside 30 ms
+        rather than waiting out two more anchors. Oldest-first, rather than
+        best-first or newest-first, because:
+          1. it is the order the anchors would have been asked in had the
+             lock arrived on time, so the sequence of `_tc_off` corrections
+             — and therefore what every later anchor is scored against — is
+             the one the engine is already tested for;
+          2. a newer anchor confirmed first would shift the position that
+             the older ones are then judged against, which is exactly how
+             independent evidence stops being independent;
+          3. the oldest resident anchor is the one about to fall out of the
+             ring. It is the only ordering that never loses a witness.
+        """
+        show, m = self._tc_show, self._tc_matcher
         if show is None:
             return 0
-        for i, a in enumerate(show.anchors):
-            if a.t > pos - tc.SIG_POST_S:
+        first = self._tc_anchor_done
+        nxt = len(show.anchors)
+        for i in range(first, len(show.anchors)):
+            if show.anchors[i].t > pos - tc.SIG_POST_S:
+                nxt = i
+                break
+        if m is None or now < 0.0 or not self._tc_retro:
+            return nxt
+        for i in range(first, nxt):
+            # Where our position says anchor i happened, in wall time. The
+            # projection is the same one _tc_score makes at every live
+            # anchor; it just reaches further back, and it is only as good
+            # as the assumption that the tracker's clock ran at 1.0 over
+            # that stretch — which is the ring's own depth, seconds, not
+            # minutes.
+            if m.resident(i, self._tc_bands, now - (pos - show.anchors[i].t)):
                 return i
-        return len(show.anchors)
+        return nxt
 
     def _tc_score(self, pos: float, now: float):
         """Score the due anchor, in two phases (see AnchorMatcher).
@@ -4759,7 +4878,7 @@ class Director(threading.Thread):
             if res.outcome == tc.UNREADY:
                 # no evidence yet at all: hold, but not forever
                 if pos > a.t + tc.SIG_POST_S + self._tc_wait_s:
-                    self._tc_anchor_i = i + 1
+                    self._tc_consume(i)
                 return None
             if res.outcome == tc.CONFIRM \
                     or self._tc_state == "LOCKED_HARD":
@@ -4767,7 +4886,7 @@ class Director(threading.Thread):
                 # §2 allows anchors to NUDGE the grid clock and nothing
                 # else, so there is no question left for a wide search to
                 # answer and no reason to spend one.
-                self._tc_anchor_i = i + 1
+                self._tc_consume(i)
                 self._tc_last_result = res
                 return res
             self._tc_pending = True            # -> phase 2
@@ -4777,7 +4896,7 @@ class Director(threading.Thread):
                 and pos <= a.t + tc.SIG_POST_S + self._tc_wait_s:
             return None                        # the window is still filling
         res = m.reseed(i, self._tc_bands, wall_t)
-        self._tc_anchor_i = i + 1
+        self._tc_consume(i)
         self._tc_pending = False
         self._tc_pending_res = None
         self._tc_last_result = res
@@ -4811,7 +4930,7 @@ class Director(threading.Thread):
             self._tc_off -= res.offset_s
             self._tc_reseeds += 1
             new_pos = float(view.pos_s) + self._tc_off
-            self._tc_anchor_i = self._tc_anchor_from(new_pos)
+            self._tc_anchor_i = self._tc_anchor_from(new_pos, now)
             log.warning("TIMECODE anchor %d MISS -> RE-SEED %+.3f s (score "
                         "%.3f): position was %.2f, now %.2f", res.anchor_i,
                         -res.offset_s, res.score, pos, new_pos)
@@ -4884,9 +5003,138 @@ class Director(threading.Thread):
                     "is conducting (%d cues, rivals and demotion disabled)",
                     self._tc_show.song, pos, len(self._tc_show.cues))
 
+    # ── §2 diagnosability (v1.5): the tracker's dissent ───────────────
+    #
+    # THE FAILURE THIS EXISTS FOR. Gate 4's sticky case: Overthinker
+    # LOCKED_HARD, the stream switched to Angst, the tracker named Angst at
+    # Angst t~7.4 s — and NOW PLAYING went on publishing "auto INZO -
+    # Overthinker" for another 23 seconds. Every part of that is CORRECT.
+    # §2 disables rivals and demotion under the hard lock on purpose: the
+    # room is conducting a hand-authored cue list off a grid clock, and a
+    # cue list that can be taken away by whatever the fingerprinter thinks
+    # this second is not a hard lock. It is also indefensible as a thing to
+    # show an operator, because the disagreement was PUBLISHED — playing
+    # .title said Angst, tc_song said Overthinker, in the same payload —
+    # and the only way to notice was to compare two fields by eye.
+    #
+    # So: record it. Not act on it. Nothing below changes the lock, the
+    # position, the cue list or any exit; the four exits are still the four
+    # exits and RE-SEARCH is still the operator's button. This only gives
+    # the dashboard something to SAY.
+    def _tc_dis_clear(self) -> None:
+        self._tc_dis_song = ""
+        self._tc_dis_title = ""
+        self._tc_dis_state = ""
+        self._tc_dis_conf = 0.0
+        self._tc_dis_pos = -1.0
+        self._tc_dis_since = 0.0
+        self._tc_dis_held = 0.0
+
+    def _tc_note_disagreement(self, view, now: float) -> None:
+        """Is the tracker confidently naming a DIFFERENT song, and since
+        when? Called once per tick under the hard lock, on the RAW view —
+        `self._view` is the substituted one by the time anyone else reads
+        it, and the substituted view says the locked song by definition, so
+        it can never see this.
+
+        "Confidently" is the same bar `_tc_maybe_enter` uses to decide a
+        song is worth REFINING on (a live state above TIMECODE_REFINE_MIN_
+        CONF). That is the point: this advisory fires exactly when the
+        tracker has found something the engine WOULD have armed on, had the
+        room not already been conducting. A HOLDING coast at conf 0.2 is
+        not dissent, it is the tracker having a quiet moment, and an
+        advisory that cried wolf at those would be off by the second week.
+        """
+        ok = (view is not None
+              and str(getattr(view, "song_id", "") or "")
+              and str(view.song_id) != self._tc_song
+              and str(getattr(view, "state", "")) in ("LOCKED", "DRIFTING",
+                                                      "HOLDING")
+              and _clip01(float(getattr(view, "conf", 0.0)))
+              >= self._tc_min_conf)
+        # Both log lines below are rate-limited together. A tracker that
+        # flaps between two songs would otherwise write one line per tick,
+        # and a log at 100 Hz is its own outage — the same lesson v1.3's
+        # once-per-song WHY-NOT learned. The ADVISORY is the contract; the
+        # log is a courtesy, and it is allowed to say less.
+        def _say(*a) -> None:
+            if now - self._tc_dis_log_t >= self._tc_dis_min:
+                self._tc_dis_log_t = now
+                log.warning(*a)
+
+        if not ok:
+            # Agreement (or a tracker with nothing to say) ENDS it — the
+            # advisory is a live reading, not a strike on a record.
+            if self._tc_dis_song:
+                _say("TIMECODE: the tracker agrees again (%r) — clearing "
+                     "the disagreement advisory", self._tc_title)
+                self._tc_dis_clear()
+            return
+        sid = str(view.song_id)
+        if sid != self._tc_dis_song:
+            self._tc_dis_song = sid
+            self._tc_dis_since = now
+            _say("TIMECODE: LOCKED_HARD is conducting %r but the tracker "
+                 "now names %r (song_id %s, conf %.2f). The hard lock does "
+                 "NOT follow rivals (§2) — the room keeps the authored show "
+                 "until RE-SEARCH, panic, the song's end or silence.",
+                 self._tc_title, str(getattr(view, "title", "") or ""), sid,
+                 _clip01(float(view.conf)))
+        self._tc_dis_title = str(getattr(view, "title", "") or "")
+        self._tc_dis_state = str(getattr(view, "state", "") or "")
+        self._tc_dis_conf = _clip01(float(view.conf))
+        self._tc_dis_pos = float(getattr(view, "pos_s", -1.0))
+        # Measured on the TICK thread's clock, not the publish thread's:
+        # "how long the engine has WATCHED them disagree". timecode_state()
+        # then needs no clock of its own, so a slow REST poll can never
+        # report a duration the tick loop never observed — and if the tick
+        # loop stalls this stops growing, which is the honest answer.
+        self._tc_dis_held = max(0.0, now - self._tc_dis_since)
+
+    def _tc_disagreement(self) -> "dict | None":
+        """The published advisory, or None. Read by timecode_state()."""
+        if self._tc_state != "LOCKED_HARD" or not self._tc_dis_song:
+            return None
+        held = self._tc_dis_held
+        if held < self._tc_dis_min:
+            return None            # a switch takes a moment; let it settle
+        mine = self._tc_title or (self._tc_show.song
+                                  if self._tc_show is not None else "")
+        theirs = self._tc_dis_title or self._tc_dis_song or "another song"
+        return {
+            # WHAT THE TRACKER HEARS.
+            "song_id": self._tc_dis_song, "title": self._tc_dis_title,
+            "conf": round(self._tc_dis_conf, 3),
+            "state": self._tc_dis_state,
+            "pos_s": round(self._tc_dis_pos, 3),
+            "for_s": round(held, 1), "after_s": round(self._tc_dis_min, 1),
+            # WHAT THE ROOM IS CONDUCTING. Its position is `pos_s` at the
+            # top of the same payload — published once, so the two can
+            # never be seen to disagree with each other.
+            "locked_song": mine, "locked_song_id": self._tc_song,
+            "show": (self._tc_show.song if self._tc_show is not None else ""),
+            # ... and the same four words the WHY-NOT chip already speaks,
+            # so a dashboard can paint this without a second vocabulary.
+            # `severity` is deliberately a THIRD word: "miss" is the red
+            # chip for a show that could not arm, "info" is the quiet one,
+            # and this is neither — the lock is healthy and doing exactly
+            # what it promised, and the operator still needs to look.
+            "code": "TRACKER DISAGREES", "severity": "warn",
+            "source": "director",
+            "text": "the room is conducting %r and the tracker hears %r "
+                    "(conf %.2f) — %.0f s" % (mine, theirs,
+                                              self._tc_dis_conf, held),
+            "detail": "hit RE-SEARCH to hand the room to the tracker. The "
+                      "hard lock ignores rivals by design (TIMECODE.md §2) "
+                      "and will hold this show until RE-SEARCH, panic, the "
+                      "authored end + grace, or 10 s of silence.",
+            "wall": time.time(),
+        }
+
     def _tc_hard(self, view, now: float):
         """LOCKED_HARD: the grid clock owns the position, anchors may only
         nudge it, and the cue list conducts."""
+        self._tc_note_disagreement(view, now)
         pos = self._tc_pos0 + (now - self._tc_t0)
         res = self._tc_score(pos, now)
         if res is not None and res.outcome == tc.CONFIRM:
@@ -4966,6 +5214,8 @@ class Director(threading.Thread):
         self._tc_release_req = ""
         self._tc_pending = False
         self._tc_pending_res = None
+        self._tc_anchor_done = 0
+        self._tc_dis_clear()
         self._tc_bands.clear()
         if was:
             log.warning("TIMECODE %s released: %s (%r)", was, why,

@@ -1553,6 +1553,51 @@ class AnchorMatcher:
         return (hi - lo) > 0.0 and lo <= wall_t - SIG_PRE_S \
             and hi >= wall_t + SIG_POST_S
 
+    def scan_span(self, anchor_i: int, wall_t: float) -> tuple:
+        """(oldest, newest) wall instant `confirm(anchor_i, ..., wall_t)`
+        will READ — the +-tol search, each offset of it carrying the patch's
+        own -0.40..+0.50 s, all of it recentred on this anchor's measured
+        calibration. The confirm's window, spelled once, here, so a caller
+        asking "is that evidence still in the ring?" cannot answer a
+        slightly different question than the one confirm() goes on to ask.
+        """
+        _a, ei, _want = self._want(anchor_i)
+        centre = wall_t + self.calibration_for(ei)
+        tol = self.show.tol_ms / 1000.0
+        return (centre - tol - SIG_PRE_S, centre + tol + SIG_POST_S)
+
+    def resident(self, anchor_i: int, bands: LiveBands,
+                 wall_t: float) -> bool:
+        """Is EVERY sample that confirm() would read still in the ring?
+
+        `ready` is the LIVE question — the anchor's own patch has just
+        finished arriving, and the far edge of the +-tol scan may still be
+        a few ms in the future (the caller is standing at the leading edge
+        of the ring, so it can only be scored one way). `resident` is the
+        RETROSPECTIVE one, asked about an instant that is already in the
+        past: there is no leading edge to be short of, so the whole scan is
+        demanded. It is therefore strictly STRONGER than `ready` — a
+        retro-confirm is never scored on less evidence than a live one, and
+        usually on a little more.
+
+        This answers only "is the evidence there". It says nothing about
+        whether the anchor is worth asking; that is the caller's business
+        (see Director._tc_anchor_from) and the ANSWER is confirm()'s, on the
+        same bars, with no retrospective discount anywhere.
+        """
+        _a, _ei, want = self._want(anchor_i)
+        if want is None:
+            return False
+        # The RING'S OWN span, always — never TIMECODE_BAND_BUFFER_S. That
+        # constant sizes the ring in ROWS (buffer x the Director's tick
+        # rate) and the analyzer publishes slower than the Director ticks,
+        # so the seconds actually held are longer than the constant and
+        # depend on the rig. Reading `span` is how this stays true on a
+        # machine nobody measured.
+        lo, hi = bands.span
+        s0, s1 = self.scan_span(anchor_i, wall_t)
+        return (hi - lo) > 0.0 and lo <= s0 and hi >= s1
+
     def _scan(self, bands: LiveBands, wall_t: float, half: float,
               want, step: float) -> tuple:
         """(best offset, best score, best rival outside +-0.3 s of it)."""

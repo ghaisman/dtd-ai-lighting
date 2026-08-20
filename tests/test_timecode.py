@@ -2114,6 +2114,341 @@ def group_11(g: Group) -> None:
             "— it is a normal state, not a failure")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 12 — v1.5: the arm-time cliff, and the tracker's dissent
+#
+# THE FAILURE THIS GROUP CLOSES (gate 4, logs/timecode_gate4.json). Six
+# fresh boots of the REAL server on Overthinker. Three locked at 3.63 /
+# 4.12 / 5.38 s and armed the hard lock at 6.03 / 5.98 / 6.18 s. Three
+# locked at 6.51 / 6.56 / 7.40 s and armed at 27.02 / 27.06 / 27.55 s.
+# Nothing else differed. The engine asked for "the first anchor still
+# AHEAD of us", Overthinker's first anchor is at 5.335 s, and a lock
+# landing more than SIG_POST_S past it skipped straight to 26.667 s —
+# while the 5.335 s anchor's audio was still sitting in the band ring,
+# recorded, unasked. To the user that is not a distribution, it is "it
+# still isn't hard locking", and they are testing tonight.
+#
+# Every group above locks at a position where the first anchor is still
+# in the future, so not one of them could see this: groups 3-8 start at
+# pos0 = 1.0 with an anchor at 4.0, and the annex renders start the song
+# at t = 0. The lock's ARRIVAL TIME was never a variable. Here it is the
+# variable.
+#
+# Second half: under LOCKED_HARD the tracker is allowed to name a
+# different song and be ignored (§2 — rivals disabled). The operator is
+# not allowed to be unable to SEE that.
+# ══════════════════════════════════════════════════════════════════════
+class LateLock(FakeLock):
+    """A tracker that SEARCHES until song position `at`, then locks.
+
+    The one knob every group above holds fixed. The song is playing the
+    whole time — the room hears it, the ring records it — the tracker just
+    has not named it yet, which is exactly what a fingerprinter does."""
+
+    def __init__(self, t0: float, pos0: float, at: float, **kw) -> None:
+        super().__init__(t0, pos0, **kw)
+        self.at = at
+
+    def view(self, now: float):
+        if self.true_pos(now) < self.at:
+            return SongLockView(state="SEARCHING")
+        return super().view(now)
+
+
+# Shaped like Overthinker on purpose: one early anchor, then a 20 s gap.
+# That gap IS the bug — it is what the old rule made the operator wait out.
+CLIFF_ANCHORS = (4.0, 24.0, 36.0)
+
+
+def group_12(g: Group) -> None:
+    band_s = float(getattr(cfg, "TIMECODE_BAND_BUFFER_S", 10.0))
+    show = tc.load_show(
+        write_show(FIX.dir, "cliff.timecode.json",
+                   show_dict(FIX.wav, anchors=CLIFF_ANCHORS, confirm_n=1,
+                             cues=[({"t_s": 30.0}, "well after every lock",
+                                    "accent", "hit",
+                                    {"moment": "unison_hit"}, 0)])),
+        expectations="build")
+    a0 = CLIFF_ANCHORS[0]
+
+    def arm(at: float, seconds: float, t0=None, retro=True):
+        """Lock at song position `at`; return (armed_pos, result, first_i,
+        cues_before_hard)."""
+        t0 = time.perf_counter() if t0 is None else t0
+        lock = LateLock(t0, pos0=0.0, at=at)
+        d = make_director(lock, [show])
+        d._tc_retro = retro
+        seen = {"armed": None, "res": None, "first": None, "early": 0}
+
+        def on_tick(i, now, pos, dd):
+            if dd._tc_state and seen["first"] is None:
+                seen["first"] = dd._tc_anchor_i
+            if dd._tc_state == "LOCKED_HARD":
+                if seen["armed"] is None:
+                    seen["armed"] = pos
+                    seen["res"] = dd._tc_last_result
+            elif dd._tc_player is not None and dd._tc_player.fired_count:
+                seen["early"] += 1
+
+        run(d, lock, t0, seconds, on_tick=on_tick)
+        return d, seen
+
+    # ── (a) THE CLIFF, measured ──────────────────────────────────────
+    #
+    # A lock that lands BEFORE the anchor arms on it live (~a0 + 0.56, the
+    # instant its own patch has finished arriving). A lock that lands AFTER
+    # it must now arm on the SAME anchor, retrospectively, within a tick.
+    late = {}
+    for at in (2.0, 4.6, 5.0, 6.0, 8.0, 10.0, 12.0):
+        d, seen = arm(at, seconds=at + 6.0)
+        late[at] = seen
+        if not g.check(seen["armed"] is not None,
+                       "lock at %.1f s: the hard lock armed at all (state %r)"
+                       % (at, d._tc_state)):
+            continue
+        g.check(seen["res"] is not None and seen["res"].anchor_i == 0
+                and seen["res"].outcome == tc.CONFIRM,
+                "lock at %.1f s: armed on anchor 0 (%.1f s) — the one whose "
+                "evidence the ring still holds (anchor %s, %s)"
+                % (at, a0, None if seen["res"] is None else seen["res"].anchor_i,
+                   None if seen["res"] is None else seen["res"].outcome))
+        want = max(a0 + 0.56, at) + 0.06
+        g.check(seen["armed"] <= want,
+                "lock at %.1f s: armed at %.3f s, not the %.1f s anchor "
+                "(bar %.2f s)" % (at, seen["armed"], CLIFF_ANCHORS[1], want))
+        g.check(seen["early"] == 0,
+                "lock at %.1f s: NOT ONE cue fired before LOCKED_HARD (%d "
+                "did) — a retro-confirm is still a confirm, and nothing "
+                "fires on an unproven position" % (at, seen["early"]))
+    # the headline the user is testing tonight, in one number
+    worst = max((s["armed"] - at for at, s in late.items()
+                 if at >= 4.6 and s["armed"] is not None), default=1e9)
+    g.check(worst <= 0.1,
+            "every lock landing PAST the first anchor arms within %.0f ms "
+            "of itself (worst %.3f s) — the 20 s cliff is gone"
+            % (100.0, worst))
+
+    # ── (b) A RETRO CONFIRM IS A LIVE CONFIRM ────────────────────────
+    #
+    # Same wall clock, same t0, so the ring holds bit-identical rows in
+    # every run below and the ONLY difference is when the tracker spoke.
+    # The claim is not "close enough": it is the same function, on the same
+    # bytes, so the answer is the same answer.
+    T0 = time.perf_counter()
+    ref = arm(2.0, seconds=8.0, t0=T0)[1]["res"]
+    if g.check(ref is not None and ref.anchor_i == 0,
+               "the live reference confirm was recorded (%r)" % (ref,)):
+        for at in (5.0, 7.0, 9.0, 11.0, 13.0):
+            r = arm(at, seconds=at + 3.0, t0=T0)[1]["res"]
+            ok = (r is not None and r.anchor_i == ref.anchor_i
+                  and r.outcome == ref.outcome
+                  and float(r.score) == float(ref.score)
+                  and float(r.offset_s) == float(ref.offset_s))
+            g.check(ok,
+                    "anchor 0 retro-confirmed after a %.1f s lock scores "
+                    "EXACTLY what it scored live: %s/%.9f/%+.1f ms vs "
+                    "%s/%.9f/%+.1f ms"
+                    % (at,
+                       "-" if r is None else r.outcome,
+                       -1.0 if r is None else r.score,
+                       0.0 if r is None else r.offset_s * 1000.0,
+                       ref.outcome, ref.score, ref.offset_s * 1000.0))
+
+    # ── (c) `resident` is STRICTLY stronger than `ready` ─────────────
+    m = tc.AnchorMatcher(show, show.expectations)
+    ring = tc.LiveBands(seconds=band_s, rate_hz=100.0)
+    base = 900.0
+    for i in range(int(band_s * 100.0)):
+        ring.push(base + i * 0.01, FIX.bands_at(i * 0.01, 170.0), i)
+    lo, hi = ring.span
+    tol = show.tol_ms / 1000.0
+    sweep = [lo - 1.0 + k * 0.05 for k in range(int((hi - lo + 2.0) / 0.05))]
+    g.check(all(m.ready(ring, w) for w in sweep if m.resident(0, ring, w)),
+            "resident() implies ready(): a retro-confirm is never scored on "
+            "LESS evidence than a live one")
+    edge = hi - tc.SIG_POST_S            # the newest instant `ready` accepts
+    g.check(m.ready(ring, edge) and not m.resident(0, ring, edge),
+            "... and strictly more: at the ring's leading edge a live "
+            "confirm is ready (its +-tol scan runs off the end, as it always "
+            "has) and a RETRO one is refused (%s/%s)"
+            % (m.ready(ring, edge), m.resident(0, ring, edge)))
+    s0, s1 = m.scan_span(0, edge)
+    g.check(s1 > hi and abs((s1 - s0) - (2 * tol + tc.SIG_PRE_S
+                                         + tc.SIG_POST_S)) < 1e-9,
+            "scan_span is the confirm's OWN window — +-tol plus the patch "
+            "(%.3f s wide, needs up to %.3f, ring ends %.3f)"
+            % (s1 - s0, s1, hi))
+
+    # ── (d) RING EXHAUSTED: the old behaviour, and no false confirm ──
+    #
+    # Once the anchor's audio has actually rolled out of the ring there is
+    # nothing to ask, and the engine must go back to waiting for the next
+    # anchor. The failure mode to rule out is not "slow" — it is confirming
+    # a position from a truncated or absent patch.
+    # `run()` above pushes one row per Director tick, so this harness's ring
+    # spans exactly TIMECODE_BAND_BUFFER_S. A real rig's analyzer publishes
+    # slower than the Director ticks, so the same row budget spans LONGER
+    # (~11.6 s at 86 Hz) and the reach is correspondingly further back. The
+    # engine never has to know which: it reads LiveBands.span. The +3 s here
+    # is margin over the harness's own, shortest, case.
+    reach = a0 + band_s - tc.SIG_PRE_S - tc.SIG_POST_S
+    d, gone = arm(reach + 3.0, seconds=reach + 25.0)
+    g.check(gone["first"] == 1,
+            "a lock %.1f s after the anchor finds its evidence GONE and "
+            "selects the next anchor, exactly as before v1.5 (picked %s)"
+            % (reach + 3.0 - a0, gone["first"]))
+    g.check(gone["armed"] is not None and gone["armed"] > CLIFF_ANCHORS[1],
+            "... and arms on the %.1f s anchor, late but honest (%s)"
+            % (CLIFF_ANCHORS[1], None if gone["armed"] is None
+               else round(gone["armed"], 3)))
+    g.check(gone["res"] is not None and gone["res"].anchor_i == 1,
+            "... and NOT on a scrap of anchor 0 (armed on anchor %s)"
+            % (None if gone["res"] is None else gone["res"].anchor_i))
+    g.check(gone["early"] == 0,
+            "... with no cue fired before it (%d)" % gone["early"])
+
+    # the switch, and the proof this group is measuring the fix
+    _d, off = arm(8.0, seconds=30.0, retro=False)
+    g.check(off["first"] == 1 and off["armed"] is not None
+            and off["armed"] > CLIFF_ANCHORS[1],
+            "TIMECODE_RETRO_CONFIRM = False restores the pre-v1.5 rule "
+            "exactly — the same 8.0 s lock waits for the %.1f s anchor and "
+            "arms at %s (anchor %s). Without this the checks above could "
+            "pass on an engine that never had the bug."
+            % (CLIFF_ANCHORS[1],
+               None if off["armed"] is None else round(off["armed"], 3),
+               off["first"]))
+
+    # ── (e) ONE ANCHOR IS ONE WITNESS ────────────────────────────────
+    #
+    # A re-seed MOVES the position using an anchor's evidence, and that
+    # evidence stays in the ring afterwards. Re-selecting the same anchor
+    # would confirm it — by construction, since the position was just
+    # fitted to it — and `confirm_n` would be counting one witness twice.
+    for err in (3.0, -3.0):
+        t0 = time.perf_counter()
+        lock = FakeLock(t0, pos0=1.0, err=err)
+        dd = make_director(lock, [FIX.show])
+        asked = []
+
+        def on_tick(i, now, pos, d3, _a=asked):
+            r = d3._tc_last_result
+            if r is not None and (not _a or _a[-1] is not r):
+                _a.append(r)
+
+        run(dd, lock, t0, 25.0, on_tick=on_tick)
+        idx = [r.anchor_i for r in asked]
+        g.check(idx == sorted(set(idx)),
+                "%+.0f s mis-seed: every anchor was asked AT MOST ONCE and "
+                "in order (%s) — a re-seed does not leave its own anchor "
+                "lying in the ring to be counted again" % (err, idx))
+        g.check(dd._tc_anchor_done >= max(idx or [0]) + 1,
+                "%+.0f s mis-seed: the spent-anchor mark keeps up (%d, last "
+                "asked %s)" % (err, dd._tc_anchor_done, max(idx or [0])))
+
+    # ── (f) THE TRACKER'S DISSENT, under a healthy hard lock ─────────
+    hold = float(getattr(cfg, "TIMECODE_DISAGREE_S", 3.0))
+    t0 = time.perf_counter()
+    lock = FakeLock(t0, pos0=1.0)
+    d = make_director(lock, [FIX.show])
+    run(d, lock, t0, 14.0)
+    if not g.check(d._tc_state == "LOCKED_HARD",
+                   "dissent: armed first (state %r)" % d._tc_state):
+        return
+    t1 = t0 + 14.0
+    g.check("tracker_disagrees" not in d.timecode_state(),
+            "a hard lock the tracker AGREES with says nothing")
+
+    # the stream moves on: the tracker finds the next song
+    lock.song, lock.title, lock.conf = "nextsong99", "The Next Song", 0.97
+    run(d, lock, t1, hold - 1.0)
+    g.check("tracker_disagrees" not in d.timecode_state(),
+            "%.0f s of disagreement is not yet an advisory — a song change "
+            "takes a moment and a chip that flickers is a chip nobody reads"
+            % (hold - 1.0))
+    run(d, lock, t1 + hold - 1.0, 2.0)
+    st = d.timecode_state()
+    dis = st.get("tracker_disagrees")
+    if not g.check(isinstance(dis, dict),
+                   "past %.0f s the Director publishes tracker_disagrees "
+                   "(got %r)" % (hold, dis)):
+        return
+    g.check(dis.get("song_id") == "nextsong99"
+            and dis.get("title") == "The Next Song"
+            and abs(float(dis.get("conf", 0)) - 0.97) < 1e-6
+            and dis.get("state") == "LOCKED",
+            "... carrying what the TRACKER hears: title, song_id, conf, "
+            "state (%s)" % {k: dis.get(k) for k in ("title", "song_id",
+                                                    "conf", "state")})
+    g.check(float(dis.get("for_s", 0)) >= hold
+            and abs(float(dis.get("after_s", 0)) - hold) < 1e-6,
+            "... and for HOW LONG, against the threshold it had to clear "
+            "(%s s / %s s)" % (dis.get("for_s"), dis.get("after_s")))
+    g.check(dis.get("locked_song") == TITLE
+            and dis.get("locked_song_id") == SONG_ID
+            and dis.get("show") == TITLE,
+            "... and what the ROOM is conducting, so the operator reads the "
+            "whole disagreement in one line (%s)"
+            % {k: dis.get(k) for k in ("locked_song", "locked_song_id",
+                                       "show")})
+    g.check(dis.get("code") == "TRACKER DISAGREES"
+            and dis.get("source") == "director"
+            and dis.get("severity") == "warn"
+            and "RE-SEARCH" in str(dis.get("detail", "")),
+            "... in the chip's own vocabulary, with the remedy in the "
+            "detail (%s/%s/%s)" % (dis.get("code"), dis.get("severity"),
+                                   dis.get("source")))
+    g.check(TITLE in str(dis.get("text", ""))
+            and "The Next Song" in str(dis.get("text", "")),
+            "... and one line naming BOTH songs (%r)" % dis.get("text"))
+
+    # §2 is not being changed: the lock holds, and no WHY-NOT is invented
+    g.check(d._tc_state == "LOCKED_HARD" and st["state"] == "HARD"
+            and st["song"] == TITLE and st["song_key"] == FIX.show.key,
+            "the advisory does NOT exit the lock — the authored show is "
+            "still conducting %r (state %r)" % (st["song"], st["state"]))
+    g.check("why_not" not in st,
+            "... and it is NOT a why-not: guarantee 4 says none is recorded "
+            "while REFINING or HARD, and the show here IS driving the room")
+    g.check(d.snapshot().song_title == TITLE,
+            "... and the published frame still names the hard-locked song "
+            "(%r)" % d.snapshot().song_title)
+
+    # a weak rival is not dissent
+    lock.conf = 0.1
+    run(d, lock, t1 + hold + 1.0, 1.0)
+    g.check("tracker_disagrees" not in d.timecode_state(),
+            "a tracker below the REFINING confidence floor is not dissent — "
+            "it is the tracker having a quiet moment")
+
+    # ... and the advisory CLEARS when they agree again
+    lock.song, lock.title, lock.conf = SONG_ID, TITLE, 0.95
+    run(d, lock, t1 + hold + 2.0, 1.0)
+    g.check("tracker_disagrees" not in d.timecode_state()
+            and not d._tc_dis_song,
+            "the advisory clears the moment the tracker agrees again — it "
+            "is a live reading, not a strike on a record")
+    # and a fresh disagreement starts its own clock, not the old one
+    lock.song, lock.title, lock.conf = "thirdsong7", "A Third Song", 0.99
+    run(d, lock, t1 + hold + 3.0, 1.0)
+    g.check("tracker_disagrees" not in d.timecode_state(),
+            "a NEW disagreement serves its own %.0f s, rather than "
+            "inheriting the last one's" % hold)
+
+    # REFINING is not the place for it either: nothing is conducting yet
+    t2 = time.perf_counter()
+    lk = LateLock(t2, pos0=0.0, at=0.0)
+    d2 = make_director(lk, [show])
+    run(d2, lk, t2, 0.5)
+    if g.check(d2._tc_state == "REFINING",
+               "REFINING reached for the last check (%r)" % d2._tc_state):
+        lk.song, lk.title = "somethingelse", "Something Else"
+        run(d2, lk, t2 + 0.5, hold + 2.0)
+        g.check("tracker_disagrees" not in d2.timecode_state(),
+                "under REFINING there is no advisory: nothing is being "
+                "conducted, so there is nothing to disagree WITH (the layer "
+                "just exits, as it always did — state %r)" % d2._tc_state)
+
 
 # ══════════════════════════════════════════════════════════════════════
 def main() -> int:
@@ -2139,6 +2474,8 @@ def main() -> int:
              group_10),
             (11, "v1.3 identity: the REAL registry, artifact name and db "
                  "keys arm the REAL view", group_11),
+            (12, "v1.5 the arm-time cliff: a late lock confirms the anchor "
+                 "the ring still holds; the tracker's dissent", group_12),
         ]
         ok = True
         for num, title, fn in groups:

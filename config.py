@@ -1582,6 +1582,52 @@ TIMECODE_REARM_COOLDOWN_S = 30.0  # after ANY exit, that song may not re-arm
                                   # about the song, and the tracker is still
                                   # sitting on the same confident lock
 
+# ── v1.5: ask the anchor the ring still remembers ─────────────────────
+#
+# The arm time used to depend on which side of ONE instant songlock's
+# recognition happened to land. Overthinker's first anchor is at 5.335 s;
+# the engine asked "the first anchor still AHEAD of us", so a lock at
+# 5.8 s armed the show at 6.0 s and a lock at 6.5 s armed it at 27.0 s.
+# Six real-server boots, three each side, nothing else different
+# (logs/gate/timecode_gate4.json). The 21-second cliff was never a lack of
+# evidence: TIMECODE_BAND_BUFFER_S of live audio is still in the ring, so
+# at a 7 s lock that anchor's whole patch AND its whole ±tol search are
+# sitting in memory, already recorded.
+#
+# So the engine now prefers the oldest anchor it has NOT yet asked whose
+# confirm scan is still fully resident in the ring, and falls back to the
+# first anchor ahead when nothing behind it can be answered any more. What
+# an answer IS does not change: same AnchorMatcher.confirm, same per-anchor
+# bar, same calibration, same confirm_n, and the residency test is strictly
+# stronger than the readiness a live confirm clears — a retro confirm is
+# never scored on less evidence than a live one. An anchor is asked once
+# and once only (its audio lingering in the ring does not make it two
+# witnesses).
+#
+# False = the pre-v1.5 rule, exactly. Kept because "arm later" is a
+# survivable failure and this is the switch you want at 22:00 if the retro
+# path is ever suspected; there is no other way back to it.
+TIMECODE_RETRO_CONFIRM = True
+
+# ── v1.5: the tracker's dissent, under a healthy hard lock ────────────
+#
+# §2 disables rivals and demotion under LOCKED_HARD on purpose, so when the
+# stream moves on the room keeps conducting the authored show — for up to
+# four minutes, by design, until RE-SEARCH/panic/end+grace/silence. Gate 4
+# measured the consequence: the tracker named the new song at ~7.4 s and
+# NOW PLAYING kept publishing the old one for 23 s, with no way to see the
+# disagreement except by comparing two fields of the same payload by eye.
+#
+# The Director now publishes a `tracker_disagrees` advisory (its own key,
+# NOT the WHY-NOT channel — the show IS driving the room here, correctly)
+# once the tracker has confidently named a different song for this long.
+# Long enough that a song change, a needle drop or a one-second rival does
+# not flicker the chip; short enough that the operator learns it while the
+# night is still fixable. The confidence bar is TIMECODE_REFINE_MIN_CONF —
+# i.e. the advisory fires exactly when the tracker has found something the
+# engine WOULD have armed on, had the room not already been conducting.
+TIMECODE_DISAGREE_S = 3.0
+
 # ── Playback (TIMECODE.md §3) ─────────────────────────────────────────
 TIMECODE_PREVIEW_TOL_S = 0.2   # /show/timecode/{song}/preview/{t} fires the
                                # one-shots within this of t (state cues are
