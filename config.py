@@ -734,37 +734,54 @@ MH_COHERENCE_DETUNE_MAX = 0.15
 # drop_block), so the movers can never drift from the room's boundaries.
 DROP_RIDE_SWEEP_S = 8.0
 
-# ── APRON down-tilt zone (CHOREOGRAPHY 8.6) — CALIBRATED + DEPLOYED ───
+# ── APRON down-tilt zone (CHOREOGRAPHY 8.6) — THE TWO-BAND TILT MODEL ─
 # The strip of floor in front of the booth the front line may wash. All
 # geometry is RAW mechanical fractions (the units dmx_calibrate records,
 # same space as MH_PAN_MIN/MH_TILT_MIN), captured by the calibrator's
 # 'tdown' flow. -1.0 = UNRECORDED: the zone does not exist, programs
 # render no in-zone frames, and the arc tables skip their apron fills.
-# v4.3 (CHOREOGRAPHY 10): five gestures are wired to this zone — the
-# crowd_dip moment, the ceremony's apron alternate, arc C's fill bar, the
-# H2 down slam and the breakdown searchlight. Setting MH_APRON_AVAILABLE =
-# False (or clearing any value below to -1.0) puts every one of them back
-# on its pre-v4.3 fallback with no other edit.
 #
-# !! THE VALUES BELOW ARE NOT REACHABLE AND THE ZONE IS CURRENTLY REFUSED.
-# MH_APRON_TILT = 0.5 (raw) sits far outside the calibrated tilt window
-# MH_TILT_MIN..MH_TILT_MAX = 0.0..0.07, and every program aim goes through
-# MovingHead.set_tilt(), which maps 0..1 ONTO that window and clamps. So no
-# cue can command raw 0.5: the old inversion produced -6.1, the clamp made
-# it 0.0, and "the apron wash" was really the deepest CROWD-SAFE tilt with
-# the eval's wire meter reporting zero appearances all night.
-# dmx/mover_programs._apron_prog() now refuses an out-of-window zone (and
-# logs once with the numbers), so the gestures render their documented
-# fallbacks instead of quietly aiming somewhere else.
-# TO DEPLOY, on the bench, with the room empty:
-#   * re-run dmx_calibrate's 'tdown' flow and record the strip in the SAME
-#     raw units the tilt window uses — the wash aim must land between
-#     MH_TILT_MIN and MH_TILT_MAX; or
-#   * widen MH_TILT_MIN/MH_TILT_MAX to include the strip and re-check the
-#     crowd-safe band (TILT_FLOOR/TILT_CEIL are fractions OF that window,
-#     so widening it moves every other look too — verify before a show).
-# The suites drive the whole deployment against an in-window zone, so the
-# moment these numbers are right the show has it with no code change.
+# THE MODEL. The rig has TWO places a booth beam may point, and a wide
+# band between them that is the CROWD'S FACES:
+#
+#   SHOW band   tilt MH_TILT_MIN..MH_TILT_MAX = 0.000..0.070, at ANY pan
+#               in the show arc. This band IS program space: set_tilt()
+#               maps a cue's 0..1 onto it and clamps, so the entire mover
+#               vocabulary lives here and nothing else can be authored.
+#   APRON zone  tilt MH_APRON_TILT_LO..HI = 0.400..0.700 AND pan
+#               MH_APRON_PAN_LO..HI = 0.500..0.815 (the pan slice is wider
+#               than the show arc, so the strip is reachable at any pan a
+#               show pose uses). Reached ONLY by the explicit apron
+#               gestures, through the RAW setters, and only while
+#               MH_APRON_AVAILABLE arms it.
+#   FORBIDDEN   DERIVED from the two bands above — never configured, never
+#     region    edited: tilt strictly between them, (0.070, 0.400), at ANY
+#               pan; PLUS tilt at apron depth (>= 0.400) with the pan
+#               OUTSIDE the apron slice; PLUS tilt past the strip's far
+#               edge (> 0.700). Any frame whose OUTPUT tilt lands in there
+#               is forced DARK — dimmer 0 and strobe 0 — inside
+#               MovingHead/MidMovingHead.finalize(), after every program
+#               and busk layer and before the blit. Same tier as the laser
+#               Y-clamp: no cue can opt out and none has to remember it.
+#
+# Crossing between the bands is a DARK TRANSIT: the head snaps across (the
+# slew clamp stands aside — a slow crossing is the unsafe one) and the
+# light stays off for MH_APRON_TRANSIT_S afterwards, so the beam is dark
+# for the whole physical swing and relights only once it has arrived.
+#
+# The recorded numbers are ALSO hard-coded in dmx/fixtures.RECORDED_* as
+# the OUTER BOUND of every legal band. Config may NARROW a band (a smaller
+# window is a smaller hazard) but may NOT widen one: re-surveying the room
+# is a bench job that edits both places, on purpose. An apron band that
+# TOUCHES the show window is refused outright — one merged window would
+# legalize exactly the face band this model exists to forbid.
+#
+# Five gestures are wired to the zone (CHOREOGRAPHY 10): the crowd_dip
+# moment, the ceremony's apron alternate, arc C's fill bar, the H2 down
+# slam and the breakdown searchlight. Setting MH_APRON_AVAILABLE = False
+# (or clearing any value below to -1.0) puts every one of them back on its
+# documented fallback with no other edit, and leaves the forbidden region
+# forbidden — an unarmed zone is not a legal zone, it is a dark one.
 # The in-zone caps (dim <= MH_APRON_DIM_MAX, strobe 0, prism off, dwell
 # auto-lift) are STRUCTURAL — enforced in MovingHead.finalize(), never in
 # cues — because a beam at chest height is an eye-safety adjacency (RC).
@@ -779,6 +796,13 @@ MH_APRON_DIM_MAX = 0.4           # structural in-zone dimmer ceiling
 MH_APRON_DWELL_S = 3.9           # ~2 bars at 124 BPM — wall-clock, per the
                                  # house rule (a fixture knows no bar clock);
                                  # past this finalize() auto-lifts the beam
+MH_APRON_TRANSIT_S = 0.9         # dark-transit hold across the forbidden
+                                 # gap: ~60 deg of tilt at these heads'
+                                 # speed, with margin. Read through getattr
+                                 # and clamped to [0.35, 3.0] in
+                                 # dmx/fixtures.py — config may LENGTHEN
+                                 # the dark crossing (safer), never shorten
+                                 # it past the dark-move doctrine's floor.
 
 # ── v4.3 build liveness floor (CHOREOGRAPHY 10) ───────────────────────
 # The per-bar unison nod every build renders under, in arc fractions of

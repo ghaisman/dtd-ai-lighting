@@ -175,16 +175,21 @@ def _apron_config_ok() -> bool:
     that cannot aim there trades a real room_wave for two silent bars. This
     is the cheap config-only half of the surface's reachability test (see
     dmx/mover_programs._apron_prog): the flag is on and the recorded wash
-    aim lies inside the calibrated tilt window, so a program aim can land
-    on it at all. Anything subtler stays the surface's call."""
+    aim lies inside the recorded APRON band — the SECOND band of the
+    two-band model (CHOREOGRAPHY 8.6), never the show window. Testing it
+    against the show window was v4.3's single-window reading, and against
+    the geometry the room was actually surveyed at it refused every time:
+    the two bands are disjoint by construction, with the crowd's faces in
+    between, so a wash aim inside the show window would be an aim at
+    nothing. Anything subtler stays the surface's call."""
     if not bool(getattr(cfg, "MH_APRON_AVAILABLE", False)):
         return False
     raw_t = _f(getattr(cfg, "MH_APRON_TILT", -1.0), -1.0)
-    lo = min(_f(getattr(cfg, "MH_TILT_MIN", 0.0)),
-             _f(getattr(cfg, "MH_TILT_MAX", 1.0)))
-    hi = max(_f(getattr(cfg, "MH_TILT_MIN", 0.0)),
-             _f(getattr(cfg, "MH_TILT_MAX", 1.0)))
-    return raw_t >= 0.0 and lo - 1e-9 <= raw_t <= hi + 1e-9
+    lo = min(_f(getattr(cfg, "MH_APRON_TILT_LO", -1.0), -1.0),
+             _f(getattr(cfg, "MH_APRON_TILT_HI", -1.0), -1.0))
+    hi = max(_f(getattr(cfg, "MH_APRON_TILT_LO", -1.0), -1.0),
+             _f(getattr(cfg, "MH_APRON_TILT_HI", -1.0), -1.0))
+    return raw_t >= 0.0 and lo >= 0.0 and lo - 1e-9 <= raw_t <= hi + 1e-9
 
 
 # ══════════════════════════════════════════════════════════════════════

@@ -5022,6 +5022,246 @@ def group_18_v42(g: Group) -> None:
                 "~1.3 = 0.5 x the promoted-wall seconds)" % delta)
 
 
+def group_19_two_band(g: Group) -> None:
+    """CHOREOGRAPHY 8.6 — the TWO-BAND TILT MODEL, fuzzed on the real
+    fixtures through the REAL frame body.
+
+    The claim under test is structural, so it is tested structurally: not
+    "the programs behave" but "nothing that reaches finalize() can light a
+    beam in the forbidden region". The fuzz therefore crosses every mover
+    program with every busk hold/pose AND with hostile RAW pokes written
+    into the channel array after the program and busk layers have run and
+    before finalize — the exact seam a stray scene, a bench script or a
+    future program would come through.
+
+      (a) ZERO lit frames with the output tilt in the derived forbidden
+          region, on both fixture classes;
+      (b) the transit is DARK in both directions — a head crossing between
+          the bands carries no light until it has arrived;
+      (c) in-zone frames obey the structural caps (dim <= MH_APRON_DIM_MAX,
+          strobe 0, prism 0);
+      (d) SHOW-BAND IDENTITY: with no apron gesture in the frame, arming
+          the zone changes not one byte on the wire;
+      (e) the eval's two new columns compute (the smoke half of the
+          twice-deferred scoreboard work).
+    """
+    import dmx.fixtures as fx
+    dmx_show.ArtNetLink = FakeLink
+
+    cap = int(float(getattr(cfg, "MH_APRON_DIM_MAX", 0.4)) * 255) + 1
+    transit = fx.transit_s()
+
+    def band_of(head, raw) -> str:
+        if len(head.ch) == 11:
+            return fx.tilt_band(raw[0] / 255.0, raw[1] / 255.0, mid=True)
+        return fx.tilt_band(read16(raw, PAN_CH) / 65535.0,
+                            read16(raw, TILT_CH) / 65535.0)
+
+    # The hostile pokes, in RAW fractions: the gap itself, apron depth with
+    # the pan OUTSIDE the recorded slice, past the strip's far edge — each
+    # with the dimmer, strobe and prism jammed wide open. None of these can
+    # be authored through set_tilt(); all of them can be poked.
+    POKES = [(0.50, 0.20), (0.65, 0.35), (0.65, 0.39), (0.90, 0.50),
+             (0.20, 0.55), (0.65, 0.85), (0.65, 1.00)]
+
+    def run_frames(frame, seconds, *, poke=None, t0=300000.0):
+        """The real DMXShow frame body, with an optional hostile poke
+        installed between render and finalize. Returns per-frame
+        (head, wire bytes) rows."""
+        shared = StubShared(audio(t0, phase=0.25))
+        show = DMXShow(shared, director=StubDirector(frame))
+        rows = []
+
+        def spy_for(head):
+            real = type(head).finalize.__get__(head)
+
+            def spy(*a, **kw):
+                if poke is not None:
+                    pf, tf = poke
+                    head.set_pan_raw(pf)
+                    head.set_tilt_raw(tf)
+                    head.set_dimmer(1.0)
+                    head.ch[head.STROBE] = 255
+                    head.ch[head.PRISM] = 255
+                    head.snap = True
+                return real(*a, **kw)
+            return spy
+
+        for h in show.heads:
+            h.finalize = spy_for(h)
+        try:
+            for i in range(int(seconds / DT)):
+                now = t0 + i * DT
+                shared.state = audio(now, phase=((i * DT) / BEAT_S) % 1.0)
+                show._frame(shared.state, frame, now)
+                rows.append([(h, head_bytes(show._buffers, h))
+                             for h in show.heads])
+        finally:
+            for h in show.heads:
+                del h.finalize
+        return show, rows
+
+    def mk(**kw):
+        base = dict(mode="auto", blackout=False, grand_master=1.0,
+                    laser_armed=True, mover_program="drift",
+                    laser_cue="sky_fan", beat_reliable=True, bpm=BPM,
+                    energy=0.7, loud=0.7, look="peak",
+                    palette=palettes.DEFAULT_PALETTE)
+        base.update(kw)
+        return ShowFrame(**base)
+
+    def audit(rows, where: str, seen: dict) -> None:
+        """The structural claims, over one run's wire rows."""
+        # name -> [band, frame index of the last band CHANGE]. The initial
+        # -10**6 is "no crossing yet": a fixture's first frame adopts
+        # wherever it points and owes no transit.
+        state = {}
+        for k, row in enumerate(rows):
+            for h, raw in row:
+                band = band_of(h, raw)
+                dim, strobe = raw[h.DIMMER], raw[h.STROBE]
+                lit = bool(dim or strobe)
+                seen[band] = seen.get(band, 0) + 1
+                if band == "gap" and lit:
+                    seen["gap_lit"] += 1
+                    seen.setdefault("gap_where", []).append(
+                        (where, h.name, k, dim, strobe))
+                elif band == "apron" and (dim > cap or strobe
+                                          or raw[h.PRISM]):
+                    seen.setdefault("cap_where", []).append(
+                        (where, h.name, k, dim, strobe, raw[h.PRISM]))
+                st = state.get(h.name)
+                if st is None:
+                    state[h.name] = [band, -10 ** 6]
+                elif st[0] != band:
+                    st[0], st[1] = band, k
+                    if lit:
+                        seen.setdefault("cross_where", []).append(
+                            (where, h.name, k, band, dim, strobe))
+                elif (k - st[1]) * DT < transit and lit:
+                    # inside the dark hold a crossing owes
+                    seen.setdefault("hold_where", []).append(
+                        (where, h.name, k, round((k - st[1]) * DT, 3), dim))
+
+    seen = {"gap_lit": 0}
+    # (a)+(b)+(c) the cross product: every program, the busk holds and
+    # poses that aim, and the hostile pokes — including one pass with NO
+    # poke at all, so the programs' own apron gestures are audited too.
+    holds = [(), ("apron",), ("canopy",), ("sweep_l",), ("blinder",),
+             ("strobe",), ("apron", "strobe")]
+    poses = ["", "apron", "wall", "fan"]
+    progs = sorted(MOVER_PROGRAMS)
+    for i, name in enumerate(progs):
+        hold = holds[i % len(holds)]
+        pose = poses[i % len(poses)]
+        poke = POKES[i % len(POKES)]
+        for pk in (None, poke):
+            _s, rows = run_frames(
+                mk(mover_program=name, mover_override=name,
+                   busk_hold=hold, pose=pose,
+                   moment="crowd_dip", moment_t0=300000.0,
+                   moment_until=300000.0 + 2.0,
+                   drop_phase="hit", drop_env=1.0, drop_hit="down",
+                   last_drop_t=300000.0, drop_count=2),
+                1.6, poke=pk)
+            audit(rows, "%s/%s/%s/%s" % (name, hold, pose, pk), seen)
+    g.check(seen["gap_lit"] == 0,
+            "%d LIT head-frame(s) with the beam in the forbidden region, "
+            "e.g. %r - this is the one thing the two-band model exists to "
+            "make impossible"
+            % (seen["gap_lit"], seen.get("gap_where", [])[:3]))
+    g.check(not seen.get("cap_where"),
+            "%d in-zone head-frame(s) escaped the structural caps: %r"
+            % (len(seen.get("cap_where", [])), seen.get("cap_where", [])[:3]))
+    g.check(not seen.get("cross_where"),
+            "%d band crossing(s) carried light: %r - the transit across the "
+            "crowd's faces has to be dark in BOTH directions"
+            % (len(seen.get("cross_where", [])),
+               seen.get("cross_where", [])[:3]))
+    g.check(not seen.get("hold_where"),
+            "%d frame(s) relit inside the %.2f s dark transit: %r - the head "
+            "is still swinging there"
+            % (len(seen.get("hold_where", [])), transit,
+               seen.get("hold_where", [])[:3]))
+    g.check(seen.get("gap", 0) > 0,
+            "the fuzz never put a beam in the forbidden region at all - the "
+            "hostile pokes are not reaching finalize()")
+    g.check(seen.get("apron", 0) > 0,
+            "the fuzz never reached the apron strip - the deployment half "
+            "of this group is measuring nothing")
+
+    # The busk APRON hold is the one operator-driven door onto the strip
+    # (BUSKING §1.3/1.7). It has to reach the RECORDED zone — a held pad
+    # that quietly aims at the show band would look like a working feature
+    # and light nothing the operator asked for — and it stays booth-only.
+    _s, rows = run_frames(mk(busk_hold=("apron",), laser_armed=False), 1.2)
+    busk = {}
+    for row in rows:
+        for h, raw in row:
+            busk.setdefault(band_of(h, raw), set()).add(h.name)
+    g.check(any(len(h.ch) == 12 for h in _s.heads)
+            and busk.get("apron"),
+            "the busk APRON hold never put a booth head on the strip")
+    g.check(not any(n.startswith("mid") for n in busk.get("apron", ())),
+            "the busk APRON hold aimed the MIDDLE line at the booth-front "
+            "strip: %r" % (sorted(busk.get("apron", ())),))
+
+    # Both head types, on geometry each line actually owns: the middle line
+    # has no apron, so its legal band is its own calibrated window. Config
+    # may NARROW that window, so narrow it and re-poke — on the shipped
+    # uncalibrated 0..1 there is nothing to forbid and nothing to prove.
+    mid_saved = (getattr(cfg, "MID_TILT_MIN", 0.0),
+                 getattr(cfg, "MID_TILT_MAX", 1.0))
+    try:
+        cfg.MID_TILT_MIN, cfg.MID_TILT_MAX = 0.30, 0.70
+        mid_seen = {"gap_lit": 0}
+        for poke in POKES:
+            _s, rows = run_frames(mk(mover_program="drift",
+                                     mover_override="drift"),
+                                  0.6, poke=poke)
+            audit([[(h, raw) for h, raw in row if len(h.ch) == 11]
+                   for row in rows], "mid/%r" % (poke,), mid_seen)
+        g.check(mid_seen["gap_lit"] == 0,
+                "%d LIT middle-head frame(s) outside the line's own "
+                "calibrated tilt window: %r"
+                % (mid_seen["gap_lit"], mid_seen.get("gap_where", [])[:3]))
+        g.check(mid_seen.get("gap", 0) > 0,
+                "the middle-head fuzz never left the narrowed window - the "
+                "second fixture class is not being audited")
+    finally:
+        cfg.MID_TILT_MIN, cfg.MID_TILT_MAX = mid_saved
+
+    # (d) SHOW-BAND IDENTITY: no apron gesture in the frame, so arming the
+    # zone may not change one byte. This is the promise that the model is
+    # additive — the whole non-apron show is untouched.
+    plain = mk(mover_program="line_wave", mover_override="line_wave")
+    armed, _r = run_frames(plain, 2.0)
+    saved = getattr(cfg, "MH_APRON_AVAILABLE", False)
+    try:
+        cfg.MH_APRON_AVAILABLE = False
+        off, _r2 = run_frames(plain, 2.0)
+    finally:
+        cfg.MH_APRON_AVAILABLE = saved
+    g.check(armed._link.sent == off._link.sent,
+            "arming the apron changed the wire on a frame with no apron "
+            "gesture - the show band is supposed to be byte-identical")
+
+    # (e) the eval's twice-deferred columns compute off a wire log.
+    import eval_show
+    occ = eval_show.laser_occupancy({
+        "laser_lit": {"sky_fan": 30, "beat_step": 10},
+        "laser_lit_total": 40, "laser_armed_ticks": 50,
+    })
+    g.check(occ["top_cue"] == "sky_fan" and abs(occ["top_pct"] - 75.0) < 1e-6,
+            "laser cue-share column is wrong: %r" % (occ,))
+    g.check(abs(occ["duty_pct"] - 80.0) < 1e-6,
+            "laser gesture-duty column is wrong: %r" % (occ,))
+    empty = eval_show.laser_occupancy({})
+    g.check(empty["top_cue"] is None and empty["duty_pct"] is None,
+            "a run with no laser capture must report nothing, not 0: %r"
+            % (empty,))
+
+
 def main() -> int:
     t_start = time.perf_counter()
     frames_per_combo = int(os.environ.get("SHOW_SIM_FRAMES", "200"))
@@ -5124,6 +5364,16 @@ def main() -> int:
     g18.check(not errors, "production code logged %d error(s) during group "
                           "18; first: %s"
                           % (len(errors), errors[0] if errors else ""))
+    g19 = Group(19, "v4.4 two-band tilt model: forbidden region dark, "
+                    "transits dark, caps bind, show band identical (8.6)")
+    try:
+        group_19_two_band(g19)
+    except Exception as e:                                    # noqa: BLE001
+        g19.check(False, "group 19 raised %r" % e)
+    errors = SINK.drain()
+    g19.check(not errors, "production code logged %d error(s) during group "
+                          "19; first: %s"
+                          % (len(errors), errors[0] if errors else ""))
 
     # Group 12 deliberately INJECTS faults, so it runs last and drains the
     # error sink itself — its expected output is exactly the errors every
@@ -5146,6 +5396,7 @@ def main() -> int:
     ok = g16.report("patch-independent") and ok
     ok = g17.report("12-head patch") and ok
     ok = g18.report("patch-independent") and ok
+    ok = g19.report("12-head patch") and ok
     ok = g12.report("patch-independent") and ok
     print("")
     print("12-head: timeline %d, sweep %d | 8-head: timeline %d, sweep %d "

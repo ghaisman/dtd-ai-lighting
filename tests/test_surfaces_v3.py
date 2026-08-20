@@ -74,19 +74,42 @@ class Group:
 
 # ── Harness ───────────────────────────────────────────────────────────
 class FakeHead:
-    def __init__(self, name: str) -> None:
+    """A duck-typed head in PROGRAM space, plus the raw door.
+
+    The raw setters are not decoration: under the two-band tilt model
+    (CHOREOGRAPHY 8.6) the apron strip is a SECOND band that program space
+    cannot express, and _aim(apron=True) refuses any head that cannot take
+    a raw write — so a fake without them would silently render every apron
+    gesture's fallback and the deployment groups would pass on nothing.
+    `mid` marks a middle head: it has no 16-bit fine channel, which is
+    exactly the test the module uses to keep the strip under the booth
+    line's throw only."""
+
+    def __init__(self, name: str, mid: bool = False) -> None:
         self.name = name
         self.snap = False
         self.pan = 0.5
         self.tilt = 0.5
+        # Where the RAW door last put this head (None = never), in raw
+        # mechanical fractions — the units the apron is recorded in.
+        self.pan_raw = None
+        self.tilt_raw = None
         self.dim = 0.0
         self.color = "white"
         self.gobo = "open"
         self.strobe = 0.0
         self.prism = False
+        if not mid:
+            self.PAN_FINE = 1              # the 16-bit booth beam's marker
 
-    def set_pan(self, v): self.pan = float(v)               # noqa: E704
-    def set_tilt(self, v): self.tilt = float(v)             # noqa: E704
+    def set_pan_raw(self, v): self.pan_raw = float(v)       # noqa: E704
+    def set_tilt_raw(self, v): self.tilt_raw = float(v)     # noqa: E704
+
+    def set_pan(self, v):
+        self.pan, self.pan_raw = float(v), None
+
+    def set_tilt(self, v):
+        self.tilt, self.tilt_raw = float(v), None
     def set_dimmer(self, v): self.dim = float(v)            # noqa: E704
     def set_color(self, c): self.color = c                  # noqa: E704
     def set_gobo(self, g): self.gobo = g                    # noqa: E704
@@ -98,7 +121,7 @@ class Ctx:
     def __init__(self, n_front: int = 8, n_floor: int = 0,
                  lasers=None) -> None:
         front = [FakeHead("mh%d" % i) for i in range(n_front)]
-        floor = [FakeHead("mid%d" % j) for j in range(n_floor)]
+        floor = [FakeHead("mid%d" % j, mid=True) for j in range(n_floor)]
         self.heads = front + floor
         self._zones = {"booth": front, "middle": floor}
         self.lasers = lasers if lasers is not None else []
@@ -815,22 +838,27 @@ def group_11_apron(g: Group) -> None:
 
     # (b) fixture clamp: with a zone recorded, flag OFF lifts the wire out
     # of the zone; flag ON caps dim/strobe/prism and auto-lifts on dwell.
+    # The synthetic zone stays INSIDE the recorded box
+    # (dmx/fixtures.RECORDED_APRON_*): config may narrow the geometry, never
+    # widen it, so a test zone outside the recording is simply refused —
+    # which is the rule under test, not a way around it.
     saved = {k: getattr(cfg, k, None) for k in
              ("MH_APRON_AVAILABLE", "MH_APRON_PAN_LO", "MH_APRON_PAN_HI",
               "MH_APRON_TILT_LO", "MH_APRON_TILT_HI", "MH_APRON_DWELL_S")}
     try:
-        cfg.MH_APRON_PAN_LO, cfg.MH_APRON_PAN_HI = 0.40, 0.60
-        cfg.MH_APRON_TILT_LO, cfg.MH_APRON_TILT_HI = 0.05, 0.15
+        cfg.MH_APRON_PAN_LO, cfg.MH_APRON_PAN_HI = 0.55, 0.75
+        cfg.MH_APRON_TILT_LO, cfg.MH_APRON_TILT_HI = 0.45, 0.55
         cfg.MH_APRON_DWELL_S = 0.5
+        transit = float(getattr(cfg, "MH_APRON_TRANSIT_S", 0.9))
 
         def in_zone(head) -> bool:
             tf = head._read16(head._tilt_ch()) / 65535.0
             pf = head._read16(head._pan_ch()) / 65535.0
-            return 0.40 <= pf <= 0.60 and 0.05 <= tf <= 0.15
+            return 0.55 <= pf <= 0.75 and 0.45 <= tf <= 0.55
 
         def command(head):
-            head.set_pan_raw(0.5)
-            head.set_tilt_raw(0.10)
+            head.set_pan_raw(0.65)
+            head.set_tilt_raw(0.50)
             head.set_dimmer(1.0)
             head.set_strobe(0.5)
             head.set_prism(True, rotate=0.5)
@@ -838,11 +866,15 @@ def group_11_apron(g: Group) -> None:
 
         cfg.MH_APRON_AVAILABLE = False
         h = MovingHead(name="t", universe=0, addr=1, zone="booth")
+        dark = True
         for _ in range(10):
             command(h)
             h.finalize(DT)
+            dark = dark and h.ch[h.DIMMER] == 0 and h.ch[h.STROBE] == 0
         g.check(not in_zone(h),
                 "flag OFF but the wire sat inside the down-tilt zone")
+        g.check(dark, "flag OFF and the zone was commanded, yet the head lit "
+                      "on the way through the forbidden gap")
 
         cfg.MH_APRON_AVAILABLE = True
         h = MovingHead(name="t2", universe=0, addr=1, zone="booth")
@@ -862,43 +894,63 @@ def group_11_apron(g: Group) -> None:
                 lifted = True
         g.check(lifted, "dwell auto-lift never fired past MH_APRON_DWELL_S")
 
-        # v4 review closure: the auto-lift leaves via the SHALLOW
-        # (crowd-safe) edge — with the shipped calibration (TILT_INVERT
-        # True, MIN < MAX) that is the LOW raw edge — glides inside the
-        # frame slew budget instead of snapping, and the structural caps
-        # (dim 0.4 / strobe 0 / prism 0) hold on EVERY in-zone wire frame,
-        # the lift glide included, even against a program that re-commands
-        # the pose (and full dim/strobe/prism) every single frame.
+        # The auto-lift under the TWO-BAND model: it leaves onto the SHOW
+        # band (the nearest edge of it — every tilt in that band is
+        # crowd-safe by construction, so nearest is also safest), it
+        # crosses the forbidden gap in ONE frame because a slow crossing
+        # is the unsafe one, and every frame of the crossing plus the
+        # settling hold is DARK. The structural caps (dim 0.4 / strobe 0 /
+        # prism 0) hold on every in-zone wire frame besides, even against a
+        # program re-commanding the pose (and full dim/strobe/prism) every
+        # single frame.
         h3 = MovingHead(name="t3", universe=0, addr=1, zone="booth")
         wire = []
-        for i in range(80):                       # 2 s: dwell + glide + park
+        for i in range(80):                       # 2 s: dwell + lift + park
             command(h3)
             h3.finalize(DT)
             tf = h3._read16(h3._tilt_ch()) / 65535.0
             wire.append((tf, h3.ch[h3.DIMMER], h3.ch[h3.STROBE],
                          h3.ch[h3.PRISM]))
         tilts = [t for t, _d, _s, _p in wire]
-        g.check(min(tilts) < 0.05 - 1e-6,
-                "the dwell lift never crossed the SHALLOW edge (min tilt "
-                "%.4f) - it parked or left via the deep side" % min(tilts))
-        g.check(max(tilts) <= 0.10 + 1e-4,
+        s_hi = max(float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX))
+        g.check(min(tilts) <= s_hi + 1e-4,
+                "the dwell lift never reached the SHOW band (min tilt "
+                "%.4f > %.4f) - it parked in the gap or left the wrong way"
+                % (min(tilts), s_hi))
+        g.check(max(tilts) <= 0.55 + 1e-4,
                 "the dwell lift moved the beam DEEPER than the wash aim "
-                "(max tilt %.4f > 0.10) - 'nearest edge' picked the deep "
-                "boundary" % max(tilts))
+                "(max tilt %.4f) - 'nearest edge' picked the deep boundary"
+                % max(tilts))
         in_zone_rows = [(d, s, p) for t, d, s, p in wire
-                        if 0.05 <= t <= 0.15]
+                        if 0.45 <= t <= 0.55]
         cap = int(0.4 * 255) + 1
         g.check(in_zone_rows and all(d <= cap and s == 0 and p == 0
                                      for d, s, p in in_zone_rows),
                 "the structural caps let go on an in-zone frame (the lift "
                 "used to skip the cap block)")
-        slew = (DT * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4))
-                * abs(cfg.MH_TILT_MAX - cfg.MH_TILT_MIN) * 65535.0) + 2.0
+        gap_rows = [(d, s) for t, d, s, _p in wire if s_hi < t < 0.45]
+        g.check(all(d == 0 and s == 0 for d, s in gap_rows),
+                "%d LIT frame(s) with the beam in the forbidden gap - the "
+                "one thing the two-band model exists to make impossible"
+                % sum(1 for d, s in gap_rows if d or s))
+        # The crossing itself: one frame, then the dark settling hold.
+        cross = [i for i in range(1, len(tilts))
+                 if (tilts[i] <= s_hi + 1e-4) != (tilts[i - 1] <= s_hi + 1e-4)]
+        if g.check(bool(cross), "the wire never crossed between the bands"):
+            k = cross[0]
+            g.check(all(d == 0 for _t, d, _s, _p
+                        in wire[k:k + int(transit / DT)]),
+                    "the beam relit inside the %.2f s dark transit - the "
+                    "head is still swinging across the crowd there"
+                    % transit)
         jumps = [abs(tilts[i] - tilts[i - 1]) * 65535.0
                  for i in range(1, len(tilts))]
-        g.check(max(jumps) <= slew,
-                "the dwell lift snapped %.0f raw units against a %.0f "
-                "budget - it must glide like everything else"
+        slew = (DT * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4))
+                * abs(cfg.MH_TILT_MAX - cfg.MH_TILT_MIN) * 65535.0) + 2.0
+        g.check(max(jumps) > slew,
+                "the dwell lift CRAWLED out of the zone: the biggest step "
+                "was %.0f raw units against a %.0f budget, so the beam "
+                "spent seconds inside the gap instead of frames"
                 % (max(jumps), slew))
     finally:
         for k, v in saved.items():
@@ -1562,9 +1614,20 @@ def group_19_variants(g: Group) -> None:
     front_down, _ = _hit_signature("down")
     front_scat, _ = _hit_signature("scatter")
     front_cross, _ = _hit_signature("cross")
-    g.check(max(h.tilt for h in front_down) <= mp.DOWN_TILT_BAND + 1e-6,
-            "H2 DOWN SLAM did not aim into the down band (max tilt %.3f)"
-            % max(h.tilt for h in front_down))
+    # H2 goes as deep as the rig allows: onto the recorded APRON strip when
+    # the zone is armed (10.3 — a RAW aim, since the strip is the second
+    # band of the two-band model), otherwise into the program-space down
+    # band. Both are "the down slam"; only one of them exists on any given
+    # rig, so the check follows the geometry instead of pinning a look.
+    if mp._apron_prog() is not None:
+        g.check(all(h.tilt_raw is not None for h in front_down),
+                "H2 DOWN SLAM left %d booth head(s) in program space with "
+                "the apron armed - the slam is supposed to reach the strip"
+                % sum(1 for h in front_down if h.tilt_raw is None))
+    else:
+        g.check(max(h.tilt for h in front_down) <= mp.DOWN_TILT_BAND + 1e-6,
+                "H2 DOWN SLAM did not aim into the down band (max tilt %.3f)"
+                % max(h.tilt for h in front_down))
     g.check(max(h.dim for h in front_down) <= mp.DOWN_DIM_CAP + 1e-6,
             "H2 DOWN SLAM ignored DOWN_ZONE_DIM_CAP")
     pans_s = [h.pan for h in front_scat]
@@ -1810,89 +1873,53 @@ def group_20_build_liveness(g: Group) -> None:
 
 
 def _in_zone(h, zone) -> bool:
-    """Is this head's COMMANDED pose on the apron strip (program space)?"""
+    """Is this head's COMMANDED pose on the apron strip?
+
+    RAW, because under the two-band tilt model that is the only space the
+    strip exists in: program space is the SHOW band and maps onto
+    MH_TILT_MIN..MAX alone. A head whose last write was a program-space aim
+    has no raw pose at all, and is by definition not on the strip."""
     lo_p, hi_p, tv = zone
-    return (lo_p - 0.02 <= h.pan <= hi_p + 0.02) and abs(h.tilt - tv) <= 0.03
-
-
-_APRON_KEYS = ("MH_APRON_AVAILABLE", "MH_APRON_TILT", "MH_APRON_TILT_LO",
-               "MH_APRON_TILT_HI", "MH_APRON_PAN_LO", "MH_APRON_PAN_HI")
-
-
-def _reachable_zone():
-    """Install an apron zone INSIDE the calibrated tilt window and return the
-    saved config. The rig's own recorded zone sits ~6 window-widths past the
-    deep edge of the arc (see _apron_prog), so the shipped values render
-    every gesture's fallback — checked separately in (0). The deployment
-    itself has to be driven against geometry a program aim can actually
-    reach, or the suite would lock in the refusal and nothing else."""
-    import dmx.mover_programs as mp
-    saved = {k: getattr(cfg, k, None) for k in _APRON_KEYS}
-    t_lo, t_hi = float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)
-    lo, hi = min(t_lo, t_hi), max(t_lo, t_hi)
-    cfg.MH_APRON_AVAILABLE = True
-    cfg.MH_APRON_TILT = lo + 0.85 * (hi - lo)      # deep, inside the window
-    cfg.MH_APRON_TILT_LO = lo + 0.70 * (hi - lo)
-    cfg.MH_APRON_TILT_HI = hi
-    mp._APRON_WARNED[0] = False
-    return saved
-
-
-def _restore_zone(saved: dict) -> None:
-    import dmx.mover_programs as mp
-    for k, v in saved.items():
-        if v is None:
-            if hasattr(cfg, k):
-                delattr(cfg, k)
-        else:
-            setattr(cfg, k, v)
-    mp._APRON_WARNED[0] = False
+    if getattr(h, "tilt_raw", None) is None or h.pan_raw is None:
+        return False
+    return (lo_p - 1e-6 <= h.pan_raw <= hi_p + 1e-6
+            and abs(h.tilt_raw - tv) <= 0.03)
 
 
 def group_21_apron_deploy(g: Group) -> None:
-    """CHOREOGRAPHY 10.1-10.4 — the APRON deployment: five gestures reach
-    the calibrated strip, each one refuses itself when the zone is not
-    reachable, and nothing else in the show ever aims below the crowd-safe
+    """CHOREOGRAPHY 10.1-10.4 — the APRON deployment under the TWO-BAND
+    TILT MODEL: five gestures reach the RECORDED strip (the shipped config
+    geometry, not a synthetic stand-in), each one refuses itself when the
+    zone is unavailable, and nothing else in the show ever leaves the show
     band."""
     import dmx.mover_programs as mp
 
-    # ── (0) the SHIPPED geometry: refused, and refused SILENTLY on the
-    # wire — no gesture may aim at the deepest crowd-safe tilt and call it
-    # an apron wash (v4.3: that is exactly what the clipped inversion did).
-    raw_t = float(getattr(cfg, "MH_APRON_TILT", -1.0))
-    lo, hi = sorted((float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)))
-    if not (lo <= raw_t <= hi):
-        g.check(mp._apron_prog() is None,
-                "MH_APRON_TILT %.3f is outside the calibrated window "
-                "%.3f..%.3f, yet the zone was accepted - set_tilt clamps, so "
-                "that aim lands on the window edge and not on the strip"
-                % (raw_t, lo, hi))
-        prog = MOVER_PROGRAMS["drift"]()
-        ctx = Ctx(8, 4)
-        prog.enter(ctx)
-        for _t, _c in run(prog, ctx, 4.0 * BEAT_S,
-                          lambda now, t: frame(now, look="peak",
-                                               moment="crowd_dip",
-                                               moment_t0=BASE_T,
-                                               moment_until=BASE_T + 4.0)):
-            pass
-        g.check(all(h.tilt >= mp.TILT_FLOOR - 1e-6 for h in ctx.heads),
-                "an unreachable zone still produced a below-band aim")
-
-    saved = _reachable_zone()
-    try:
-        _apron_deploy_checks(g, mp)
-    finally:
-        _restore_zone(saved)
+    # ── (0) the SHIPPED geometry is the geometry under test ──────────
+    # v4.3 refused it: MH_APRON_TILT 0.5 is ~6 window-widths past the deep
+    # edge of MH_TILT_MIN..MAX, and with ONE window that made it
+    # unreachable (set_tilt clamps). The model was wrong, not the survey —
+    # the strip is a SECOND band, and the space between the two is the
+    # forbidden region, so the deployment now drives the real numbers.
+    zone = mp._apron_prog()
+    if not g.check(zone is not None,
+                   "the RECORDED apron geometry was refused (%r) - the "
+                   "two-band model is supposed to make exactly these "
+                   "numbers reachable" % (zone,)):
+        return
+    lo_t = float(getattr(cfg, "MH_APRON_TILT_LO", -1.0))
+    s_hi = max(float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX))
+    g.check(lo_t > s_hi + 1e-6,
+            "the apron band starts at %.3f, at or under the show window's "
+            "%.3f - with no gap between them there is no forbidden region "
+            "left to enforce" % (lo_t, s_hi))
+    g.check(abs(zone[2] - float(getattr(cfg, "MH_APRON_TILT", -1.0))) < 1e-9,
+            "the wash aim on the wire (%.4f) is not the recorded one (%.4f)"
+            % (zone[2], float(getattr(cfg, "MH_APRON_TILT", -1.0))))
+    _apron_deploy_checks(g, mp)
 
 
 def _apron_deploy_checks(g: Group, mp) -> None:
     zone = mp._apron_prog()
-    if not g.check(zone is not None,
-                   "the synthetic in-window zone was refused (%r) - the "
-                   "reachability test itself is wrong"
-                   % (mp._apron_prog(),)):
-        return
     bar_s = 4.0 * BEAT_S
 
     # ── (1) the crowd_dip MOMENT reaches the strip, and expires ──────
@@ -1914,7 +1941,7 @@ def _apron_deploy_checks(g: Group, mp) -> None:
                 if h.dim > 0.4 + 1e-6:
                     over_cap += 1
         for h in ctx.floor():
-            if h.tilt < mp.TILT_FLOOR - 1e-6:
+            if h.tilt < mp.TILT_FLOOR - 1e-6 or h.tilt_raw is not None:
                 floor_dipped += 1
     g.check(dipped > 0,
             "the crowd_dip moment never put a booth head on the apron")
@@ -2046,9 +2073,10 @@ def _apron_deploy_checks(g: Group, mp) -> None:
             "boundary and the wash never comes back" % (
                 worst_dwell, float(getattr(cfg, "MH_APRON_DWELL_S", 3.9))))
 
-    # ── (6) nothing else EVER aims below the crowd band ──────────────
+    # ── (6) nothing else EVER leaves the show band ───────────────────
     # The one-shot latch must not leak: a neutral frame through every
-    # steady-state program authors no below-band tilt at all.
+    # steady-state program authors no below-band tilt and takes no head
+    # out of program space at all.
     leaked = []
     for pname in ("drift", "line_wave", "crossover", "phrase_fan",
                   "center_bloom", "build_rise", "breakdown_drift"):
@@ -2061,12 +2089,14 @@ def _apron_deploy_checks(g: Group, mp) -> None:
             for h in ctx.heads:
                 if h.tilt < mp.TILT_FLOOR - 1e-6:
                     leaked.append((pname, round(h.tilt, 3)))
+                if h.tilt_raw is not None:
+                    leaked.append((pname, "raw %.3f" % h.tilt_raw))
     g.check(not leaked,
-            "a neutral frame authored %d below-band aims (%r) - the apron "
-            "clamp is granted per AIM, never per frame"
+            "a neutral frame authored %d below-band/raw aims (%r) - the "
+            "apron door is opened per AIM, never per frame"
             % (len(leaked), leaked[:3]))
 
-    # ── (7) an uncalibrated rig keeps every fallback ─────────────────
+    # ── (7) an unarmed zone keeps every fallback ─────────────────────
     saved = getattr(cfg, "MH_APRON_AVAILABLE", False)
     try:
         cfg.MH_APRON_AVAILABLE = False
@@ -2080,10 +2110,11 @@ def _apron_deploy_checks(g: Group, mp) -> None:
                                                moment_t0=BASE_T,
                                                moment_until=BASE_T + dur)):
             off += sum(1 for h in ctx.heads
-                       if h.tilt < mp.TILT_FLOOR - 1e-6)
+                       if h.tilt < mp.TILT_FLOOR - 1e-6
+                       or h.tilt_raw is not None)
         g.check(off == 0,
                 "with APRON unavailable the crowd_dip moment still authored "
-                "%d below-band frames" % off)
+                "%d below-band/raw frames" % off)
     finally:
         cfg.MH_APRON_AVAILABLE = saved
 

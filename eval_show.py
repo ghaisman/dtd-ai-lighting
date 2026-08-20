@@ -83,9 +83,21 @@ Scores
   apron       v4.3 (CHOREOGRAPHY 10): APPEARANCES of the down-tilt zone —
               rising edges of "a lit booth beam is inside the calibrated
               apron strip", measured on the WIRE (so the fixture's dwell
-              auto-lift is included) and reported per 30 min. SOFT target:
-              >= 1 per 30 min on sessions at night_arc >= 0.5. An
-              uncalibrated rig reports 0 and is excluded from the gate.
+              auto-lift and its dark transits are included) and reported
+              per 30 min. SOFT target: >= 1 per 30 min on sessions at
+              night_arc >= 0.5. A rig with no armed zone reports 0 and is
+              excluded from the gate.
+  gap         v4.4 (CHOREOGRAPHY 8.6, the TWO-BAND TILT MODEL): lit
+              head-frames whose beam was in the DERIVED forbidden region
+              between the show band and the apron — the crowd's faces.
+              HARD TARGET: 0, on every song and both fixture classes.
+  laser       v4.4: occupancy of the laser surface, on CH1 (the emission
+              fact) — the busiest cue's share of laser-ON wire time (SOFT:
+              no cue over 40 %, after scratchpad/occ_probe.py) and the
+              gesture duty, laser-ON over ARMED time (SOFT band). A
+              published cue that never emits looks like a healthy rotation
+              in the Director's fields and like a dead surface in the room;
+              only the wire tells them apart.
 
 Hard targets exit non-zero. The rest are scored and flagged (a "%" of looks
 on boundaries is a taste number, and this file refuses to fail a build over
@@ -169,6 +181,15 @@ MOVE_RATE_ARC_S = 0.01         # "moving" = >= this, in arc/s (RD's meter)
 # rising edge of "a lit booth beam is inside the calibrated strip".
 APRON_PER_30MIN = 1.0          # target rate at a declared night
 APRON_ARC_MIN = 0.5            # night_arc below this is warm-up: no dive
+# v4.4 (CHOREOGRAPHY 8.6): the laser occupancy column. The cue-share gate
+# is occ_probe.py's own (no single cue may own more than 40 % of the
+# laser-ON wire time); the duty band is taste — beams that never rest read
+# as wallpaper, beams that never fire read as a broken surface.
+LASER_CUE_SHARE_MAX = 40.0
+# The ceiling is not taste: these cues legitimately draw continuously, and
+# 90-95 % is what a healthy armed night measures. It is here to catch a
+# surface whose gate never closes at all (a stuck CH1 reads 100 %).
+LASER_DUTY_BAND = (15.0, 98.0)
 _PHASE_CODE = {"none": 0, "hit": 1, "burst": 2, "sustain": 3, "tail": 4}
 _DROP_GRADE = (1, 2, 3)        # hit/burst/sustain count toward coverage
 
@@ -448,7 +469,7 @@ class SurfaceRig:
     """
 
     def __init__(self, clock) -> None:
-        from dmx.fixtures import apron_zone, load_moving_heads, zones_of
+        from dmx.fixtures import load_moving_heads, tilt_band, zones_of
         from dmx.laser import LASER_CUES, load_lasers, render_cue
         from dmx.mover_programs import MOVER_PROGRAMS
         from dmx.show import ShowContext
@@ -491,11 +512,14 @@ class SurfaceRig:
             self._spans.append((spans[0], spans[1], mid))
         self._prev_pts = None
         self._prev_dims = None
-        # v4.3 (CHOREOGRAPHY 10): the APRON meter. The zone is RAW
-        # mechanical fractions, so this reads the WIRE — an appearance is
-        # what the room saw, never what a program asked for, which is the
-        # only reading that survives finalize()'s dwell auto-lift.
-        self._apron = apron_zone()
+        # v4.3 (CHOREOGRAPHY 10): the APRON meter, and its v4.4 safety
+        # twin. Both read the WIRE in RAW mechanical fractions — what the
+        # room SAW, never what a program asked for, which is the only
+        # reading that survives finalize()'s dwell auto-lift and its dark
+        # transits. tilt_band is the fixtures' OWN predicate, so the eval
+        # cannot drift from the geometry it is auditing (and an unarmed
+        # zone reports as forbidden there, which is what it is).
+        self._band_of = tilt_band
 
     def _wire_pt(self, i: int, h) -> tuple:
         if self._spans[i][2]:
@@ -585,18 +609,28 @@ class SurfaceRig:
         # v4.3: is any BOOTH beam lit inside the calibrated apron strip?
         # Mid heads are excluded by construction — the strip is the floor
         # in front of the booth, only the 16-bit booth line can reach it.
+        # v4.4: and the safety twin — is ANY head lit with its beam in the
+        # DERIVED forbidden region (the face band between the two)? That
+        # number must be 0 on every song, on both fixture classes; it is
+        # measured here rather than trusted because this is the only place
+        # in the tree where real programs, real busk layers and real
+        # fixtures meet over real songs.
         apron = False
-        if self._apron is not None:
-            lo_p, hi_p, lo_t, hi_t = self._apron
-            for i, (p, t) in enumerate(pts):
-                if self._spans[i][2] or dims[i] <= 12:
-                    continue
-                pf, tf = p / 65535.0, t / 65535.0
-                if lo_p <= pf <= hi_p and lo_t <= tf <= hi_t:
-                    apron = True
-                    break
+        gap_lit = 0
+        for i, (p, t) in enumerate(pts):
+            mid = self._spans[i][2]
+            units = 255.0 if mid else 65535.0
+            pf, tf = p / units, t / units
+            band = self._band_of(pf, tf, mid=mid)
+            if dims[i] <= 12:
+                continue
+            if band == "gap":
+                gap_lit += 1
+            elif band == "apron" and not mid:
+                apron = True
         return {
             "any_move": any_move, "dim_rise": dim_rise, "apron": apron,
+            "gap_lit": gap_lit,
             "mover_dim": max((h.ch[h.DIMMER] for h in self.heads), default=0),
             "mover_strobe": max((h.ch[h.STROBE] for h in self.heads),
                                 default=0),
@@ -670,6 +704,17 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
     apron_hits = []
     apron_prev = False
     night_arc_max = 0.0
+    gap_lit = 0                    # head-frames LIT in the forbidden region
+    # v4.4 (the twice-deferred laser column; reference implementation:
+    # scratchpad/occ_probe.py, the laser-v2 occupancy gate): per-cue share
+    # of laser-ON WIRE time, plus the gesture duty — how much of the armed
+    # night the beams are actually drawing. Both are occupancy questions,
+    # both read CH1 on the wire, and neither can be answered from the
+    # Director's cue field alone (a published cue that never emits is
+    # exactly the failure worth catching).
+    laser_lit = Counter()          # cue -> surface ticks with CH1 > 0
+    laser_lit_total = 0
+    laser_armed_ticks = 0
 
     for i in range(n):
         now = t0 + i * director_dt
@@ -757,6 +802,12 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
             if cap["apron"] and not apron_prev:
                 apron_hits.append(song_t)
             apron_prev = bool(cap["apron"])
+            gap_lit += int(cap.get("gap_lit", 0))
+            if f.laser_armed and not f.blackout:
+                laser_armed_ticks += 1
+                if cap["laser_ch1"] > 0:
+                    laser_lit[str(cap["cue"] or "off")] += 1
+                    laser_lit_total += 1
             if f.look in ("groove", "peak"):
                 act_ticks += 1
                 if cap["dim_rise"] >= 64 and (song_t - last_acc) > 0.35:
@@ -799,6 +850,9 @@ def run_song(song: dict, cached: CachedAudio, *, locked: bool, conf: float,
         "look_move": look_move, "sus_move": sus_move,
         "accents": accents, "act_ticks": act_ticks,
         "apron_hits": apron_hits, "night_arc_max": night_arc_max,
+        "gap_lit": gap_lit,
+        "laser_lit": laser_lit, "laser_lit_total": laser_lit_total,
+        "laser_armed_ticks": laser_armed_ticks,
         "surface_hz": surface_hz if rig is not None else 0.0,
         "arc_seen": arc_seen,
     }
@@ -826,6 +880,45 @@ def _family(song: dict) -> set:
 # ══════════════════════════════════════════════════════════════════════
 # Scoring
 # ══════════════════════════════════════════════════════════════════════
+def laser_occupancy(run: dict) -> dict:
+    """The laser CUE-SHARE / GESTURE-DUTY column, from one run's wire log.
+
+    Two numbers, both about occupancy and both measured on CH1 (the
+    emission fact), after scratchpad/occ_probe.py — the laser-v2 gate that
+    first asked these questions:
+
+      cue share   what fraction of the laser-ON time each cue held, and the
+                  worst of them. One cue owning the night is the failure
+                  mode the rotation exists to prevent; occ_probe gates it
+                  at 40 %.
+      gesture     what fraction of the ARMED time the beams were drawing at
+      duty        all. A published cue that never emits reads as a perfect
+                  rotation in the Director's own fields and as a dead
+                  surface in the room, which is exactly why this is
+                  measured off the wire.
+
+    Separated from score() so the columns can be smoke-tested without an
+    audio sweep (tests/test_show_sim.py group 19)."""
+    lit = run.get("laser_lit") or {}
+    total = int(run.get("laser_lit_total") or 0)
+    armed = int(run.get("laser_armed_ticks") or 0)
+    shares = {str(c): round(100.0 * v / total, 2)
+              for c, v in lit.items()} if total > 0 else {}
+    top_cue, top_pct = None, None
+    if shares:
+        top_cue = max(shares, key=lambda k: shares[k])
+        top_pct = shares[top_cue]
+    return {
+        "cues": sorted(shares),
+        "shares": dict(sorted(shares.items())),
+        "top_cue": top_cue,
+        "top_pct": top_pct,
+        "duty_pct": (round(100.0 * total / armed, 1) if armed > 0 else None),
+        "armed_ticks": armed,
+        "lit_ticks": total,
+    }
+
+
 def _median(xs: list) -> float:
     if not xs:
         return float("nan")
@@ -1055,6 +1148,7 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
     # beside it so nobody has to reverse the arithmetic.
     ap_hits = run.get("apron_hits") or []
     apron_per30 = (round(len(ap_hits) * 1800.0 / dur, 2) if dur > 0 else None)
+    las = laser_occupancy(run)
 
     return {
         "session": song["session"], "title": song["title"],
@@ -1108,6 +1202,13 @@ def score(song: dict, run: dict, *, locked: bool) -> dict:
         "apron_appearances": len(ap_hits),
         "apron_per_30min": apron_per30,
         "night_arc_max": round(float(run.get("night_arc_max") or 0.0), 2),
+        # ── v4.4: the two-band safety meter + the laser occupancy column ──
+        "forbidden_lit_frames": int(run.get("gap_lit") or 0),
+        "laser_top_cue": las["top_cue"],
+        "laser_top_cue_pct": las["top_pct"],
+        "laser_duty_pct": las["duty_pct"],
+        "laser_cues_lit": las["cues"],
+        "laser_share_pct": las["shares"],
         "move_sustain_pct": move_sus,
         "move_lit_min_pct": move_lit_min,
         "move_lit_worst_look": move_lit_worst,
@@ -1306,6 +1407,28 @@ def gates(rows: list, *, strict: bool, unknown_rows: list = None) -> list:
            if (r.get("night_arc_max") or 0.0) >= APRON_ARC_MIN
            and r.get("apron_per_30min") is not None],
           lambda x: x >= APRON_PER_30MIN, "%s %.1f")
+    # v4.4 (CHOREOGRAPHY 8.6): the TWO-BAND TILT MODEL, measured on the
+    # wire over real songs. Not a taste number and not a soft one: a lit
+    # frame with a beam in the forbidden region is the failure the whole
+    # model exists to make impossible, so it is HARD and it is counted in
+    # head-frames, not songs.
+    gap_bad = [(r["session"], r.get("forbidden_lit_frames", 0))
+               for r in locked if r.get("forbidden_lit_frames", 0) > 0]
+    out.append(("no lit frame in the forbidden tilt region", not gap_bad,
+                True,
+                "%d/%d song(s) lit a beam between the show band and the "
+                "apron%s" % (len(gap_bad), len(locked),
+                             (": " + ", ".join("%s %d head-frames"
+                                               % (s[:20], n)
+                                               for s, n in gap_bad[:3]))
+                             if gap_bad else "")))
+    _soft("no laser cue over %.0f%% of lit time" % LASER_CUE_SHARE_MAX,
+          [(r["session"], r.get("laser_top_cue_pct")) for r in locked],
+          lambda x: x <= LASER_CUE_SHARE_MAX, "%s %.0f%%")
+    _soft("laser gesture duty in [%.0f%%, %.0f%%]" % LASER_DUTY_BAND,
+          [(r["session"], r.get("laser_duty_pct")) for r in locked],
+          lambda x: LASER_DUTY_BAND[0] <= x <= LASER_DUTY_BAND[1],
+          "%s %.0f%%")
     _soft("accents/min in [%.0f, %.0f]" % ACCENTS_MIN_BAND,
           [(r["session"], r["accents_per_min"]) for r in locked],
           lambda x: ACCENTS_MIN_BAND[0] <= x <= ACCENTS_MIN_BAND[1],
@@ -1370,15 +1493,20 @@ def table(rows: list, title: str) -> None:
                                for c, (_, w) in zip(cells, COLS)))
 
 
-V4_COLS = [("song", 30), ("arc", 4), ("suscov", 6), ("swup", 7),
+V4_COLS = [("song", 26), ("arc", 4), ("suscov", 6), ("swup", 7),
            ("mv sus%", 7), ("mv lit%", 8), ("acc/m", 6), ("run s", 6),
-           ("rpt s", 6), ("spend%", 6), ("apron/30", 8)]
+           ("rpt s", 6), ("spend%", 6), ("apron/30", 8), ("gap!", 5),
+           ("laser cue", 16), ("duty%", 5)]
 
 
 def v4_table(rows: list, title: str) -> None:
     """The v4 scoreboard (CHOREOGRAPHY 8.7 / RD): sustain coverage,
     switch-ups vs floor(bars/8)-1, movement, accents, run/repeat cadence,
-    strobe spend."""
+    strobe spend — plus the two v4.3/v4.4 columns this file kept deferring:
+    APRON appearances per 30 min beside the two-band safety count ("gap!",
+    lit head-frames in the forbidden region, which must read 0), and the
+    LASER occupancy pair (the busiest cue with its share of laser-ON wire
+    time, and the gesture duty over armed time)."""
     print("")
     print(title)
     print("  " + "  ".join(h.ljust(w) for h, w in V4_COLS))
@@ -1402,6 +1530,13 @@ def v4_table(rows: list, title: str) -> None:
             # and not a regression in the show.
             ("%s (%d)" % (_fmt(r.get("apron_per_30min"), "%.1f"),
                           r.get("apron_appearances", 0))),
+            # v4.4: lit head-frames in the DERIVED forbidden region. Any
+            # number but 0 is a hard failure, so it prints as a shout.
+            ("0" if not r.get("forbidden_lit_frames")
+             else "!!%d" % r["forbidden_lit_frames"]),
+            ("%s %s%%" % ((r.get("laser_top_cue") or "-")[:10],
+                          _fmt(r.get("laser_top_cue_pct"), "%.0f"))),
+            _fmt(r.get("laser_duty_pct"), "%.0f"),
         ]
         print("  " + "  ".join(str(c)[:w].ljust(w)
                                for c, (_, w) in zip(cells, V4_COLS)))
@@ -1605,7 +1740,11 @@ def main() -> int:
                     "strobe_spend_band_pct": list(SPEND_BAND_PCT),
                     # v4.3 (CHOREOGRAPHY 10)
                     "apron_per_30min": APRON_PER_30MIN,
-                    "apron_night_arc_min": APRON_ARC_MIN},
+                    "apron_night_arc_min": APRON_ARC_MIN,
+                    # v4.4 (CHOREOGRAPHY 8.6, the two-band tilt model)
+                    "forbidden_lit_frames": 0,
+                    "laser_cue_share_max_pct": LASER_CUE_SHARE_MAX,
+                    "laser_duty_band_pct": list(LASER_DUTY_BAND)},
         "aggregate": aggs,
         "songs": {k: v for k, v in results.items()},
         "gates": [{"name": n, "ok": bool(o), "hard": bool(h), "detail": dt}

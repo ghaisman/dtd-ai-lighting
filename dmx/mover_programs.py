@@ -99,17 +99,24 @@ at the frozen defaults:
     _strobe_grant. drop_arc == '' renders the v3 sustain byte-identical —
     the identity gate the sim enforces.
 
-The APRON down-tilt zone (8.6) is CALIBRATED and DEPLOYED as of v4.3
-(CHOREOGRAPHY 10): the zone exists whenever _apron_ok() is True, and four
-gestures reach it — the crowd_dip moment (the Director's peak fallback),
-the ceremony convergence's apron alternate (frame.ceremony_pose), arc C's
-fill bar, the H2 down slam's front line, and breakdown_drift's searchlight
-variant. Every one of them aims through _aim(apron=True) — the ONLY door
-that widens the crowd-safe tilt clamp, and only for the single aim that
-asked — while MovingHead.finalize() enforces the in-zone caps (dim <=
-MH_APRON_DIM_MAX, strobe 0, prism off, dwell auto-lift) on the wire
-regardless of what any cue authors. Uncalibrated rigs keep every fallback:
-_apron_prog() returns None and each site renders its pre-v4.3 look.
+The APRON down-tilt zone (8.6) is CALIBRATED and DEPLOYED, under the
+TWO-BAND TILT MODEL: program space is the SHOW band (raw tilt 0.000..0.070)
+and the apron is a SECOND band (raw tilt 0.400..0.700 inside the recorded
+pan slice), with the crowd's faces in between and structurally illegal.
+Five gestures reach the strip — the crowd_dip moment (the Director's peak
+fallback), the ceremony convergence's apron alternate
+(frame.ceremony_pose), arc C's fill bar, the H2 down slam's front line and
+breakdown_drift's searchlight variant. Every one of them aims through
+_aim(apron=True), the ONLY door out of program space: it writes RAW
+coordinates, snaps (the crossing is a DARK TRANSIT in both directions —
+the beam relights only once it is inside the target band) and hands the
+in-zone caps (dim <= MH_APRON_DIM_MAX, strobe 0, prism off, dwell
+auto-lift) plus the forbidden-region blackout to MovingHead.finalize(),
+which binds them on the wire regardless of what any cue authors. Rigs with
+no armed zone keep every fallback: _apron_prog() returns None and each site
+renders its pre-v4.3 look. The show band's own mapping is untouched: 0..1
+-> [MH_TILT_MIN, MH_TILT_MAX], byte for byte, for all non-apron
+choreography.
 """
 from __future__ import annotations
 
@@ -183,6 +190,11 @@ BUILD_NOD_ARC = min(0.20, max(0.02, float(getattr(cfg, "BUILD_NOD_ARC",
 # is about to refuse.
 APRON_DIM_CAP = min(1.0, max(0.0, float(getattr(cfg, "MH_APRON_DIM_MAX",
                                                 0.4))))
+# v4.4 (two-band model): the envelope weight at which a dip gesture is ON
+# the strip. There is no blend between the bands — the space between them
+# is the crowd's faces — so every apron envelope is read as a threshold and
+# the crossing itself is the fixture's dark transit.
+APRON_DIVE_W = 0.5
 
 
 def _clip01(v: float) -> float:
@@ -317,6 +329,14 @@ def _wire_pose(h) -> tuple | None:
             return None                          # uncalibrated arc: no map
         pv = (rp / span - plo) / (phi - plo)
         tv = (rt / span - tlo) / (thi - tlo)
+        if not (-0.02 <= tv <= 1.02):
+            # v4.4: the head is OUT of program space — it is on the apron
+            # strip (or a bench tool put it somewhere raw). Program space
+            # cannot describe that position, and _clip01 would answer with
+            # a confident lie (the window edge), which is how the governor
+            # used to glide out of a pose the beam was never in. "We do not
+            # know" is the honest answer, and it means adopt the target.
+            return None
         if pinv:
             pv = 1.0 - pv
         if tinv:
@@ -326,73 +346,54 @@ def _wire_pose(h) -> tuple | None:
         return None
 
 
-_APRON_WARNED = [False]
+def _apron_box() -> tuple | None:
+    """The recorded zone (pan_lo, pan_hi, tilt_lo, tilt_hi) in RAW fractions,
+    or None. The fixture owns the geometry — including the rule that config
+    may only narrow it — so this never re-derives it."""
+    try:
+        from .fixtures import apron_zone
+        return apron_zone()
+    except Exception:  # noqa: BLE001 — absent machinery = no zone
+        return None
 
 
 def _apron_prog() -> tuple | None:
-    """(pan_lo, pan_hi, tilt) in PROGRAM space, or None when the zone is
-    unavailable OR UNREACHABLE. Inverts the set_pan/set_tilt calibrated-arc
-    mapping, so a program aim of exactly these values lands on the
-    calibrated raw bytes.
+    """(pan_lo, pan_hi, tilt) for the apron wash in RAW mechanical
+    fractions — the strip as the WIRE spells it — or None while the zone is
+    unavailable.
 
-    REACHABILITY (v4.3, measured): that inversion is only meaningful while
-    the recorded raw aim lies INSIDE the calibrated arc, because set_tilt()
-    clamps its 0..1 argument — every program aim, by construction, lands
-    somewhere in [MH_TILT_MIN, MH_TILT_MAX] and nowhere else. The rig's
-    tdown session recorded MH_APRON_TILT = 0.5 against a calibrated tilt
-    window of 0.0..0.07, so the wash aim is roughly SIX window-widths past
-    the deep edge: the old code inverted it to -6.1, _clip01 quietly turned
-    that into 0.0, and every "apron" gesture actually aimed at the deepest
-    CROWD-SAFE tilt while the eval's wire meter — which reads the real raw
-    box — reported zero appearances. Silently aiming somewhere else under
-    the name of a surveyed zone is the one outcome an eye-safety feature
-    may not have, so an out-of-window zone is refused outright and every
-    caller renders the fallback it already has for an uncalibrated rig.
+    THE TWO-BAND TILT MODEL (CHOREOGRAPHY 8.6). The strip is not in program
+    space and cannot be put there. set_tilt() maps 0..1 onto the SHOW band
+    (raw 0.000..0.070) and clamps, by design: that band is the crowd
+    airspace and the whole program vocabulary lives inside it. The apron
+    sits at raw 0.400..0.700 with the FACE BAND in between, which must stay
+    illegal — so the only honest way to aim at the strip is to leave
+    program space entirely. _aim(apron=True) reads these numbers as RAW and
+    writes them through set_pan_raw/set_tilt_raw, and the fixture keeps
+    every frame between the two bands dark whatever anyone authors.
 
-    Re-recording the zone INSIDE the calibrated window (or widening
-    MH_TILT_MIN/MAX to include the strip, with the crowd-safe band checked
-    again on the bench) lights the whole v4.3 deployment up with no code
-    change — which is what the regression suite drives it with."""
+    This replaces v4.3's single-window reading, which inverted the recorded
+    raw aim back through the calibrated arc: against the real geometry that
+    produced -6.1, _clip01 turned it into 0.0, and every "apron" gesture
+    quietly aimed at the deepest CROWD-SAFE tilt while the eval's wire
+    meter reported zero appearances all night. Silently aiming somewhere
+    else under the name of a surveyed zone is the one outcome an
+    eye-safety feature may not have. The refusal that followed was right
+    for a single window and is simply the wrong model: the zone IS
+    reachable, just not through a mapping that only speaks one band."""
     if not _apron_ok():
         return None
+    box = _apron_box()
+    if box is None:
+        return None
     try:
-        raw_t = float(getattr(cfg, "MH_APRON_TILT", -1.0))
-        lo_p = float(getattr(cfg, "MH_APRON_PAN_LO", -1.0))
-        hi_p = float(getattr(cfg, "MH_APRON_PAN_HI", -1.0))
-        t_lo, t_hi = float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)
-        p_lo, p_hi = float(cfg.MH_PAN_MIN), float(cfg.MH_PAN_MAX)
-        if raw_t < 0.0 or abs(t_hi - t_lo) < 1e-6 or abs(p_hi - p_lo) < 1e-6:
-            return None
-        if not (min(t_lo, t_hi) - 1e-9 <= raw_t <= max(t_lo, t_hi) + 1e-9):
-            if not _APRON_WARNED[0]:
-                _APRON_WARNED[0] = True
-                log.warning(
-                    "APRON refused: MH_APRON_TILT %.3f is outside the "
-                    "calibrated tilt window %.3f..%.3f, so no program aim "
-                    "can reach it (set_tilt clamps). Re-record the zone "
-                    "inside the window - until then every apron gesture "
-                    "renders its safe fallback.", raw_t, t_lo, t_hi)
-            return None
-        if max(lo_p, hi_p) < min(p_lo, p_hi) or min(lo_p, hi_p) > max(p_lo,
-                                                                     p_hi):
-            if not _APRON_WARNED[0]:
-                _APRON_WARNED[0] = True
-                log.warning("APRON refused: the recorded pan band %.3f..%.3f "
-                            "does not overlap the calibrated arc %.3f..%.3f",
-                            lo_p, hi_p, p_lo, p_hi)
-            return None
-        tv = (raw_t - t_lo) / (t_hi - t_lo)
-        if bool(getattr(cfg, "MH_TILT_INVERT", False)):
-            tv = 1.0 - tv
-        pans = []
-        for raw_p in (lo_p, hi_p):
-            pv = (raw_p - p_lo) / (p_hi - p_lo)
-            if bool(getattr(cfg, "MH_PAN_INVERT", False)):
-                pv = 1.0 - pv
-            pans.append(_clip01(pv))
-        return (min(pans), max(pans), _clip01(tv))
+        from .fixtures import apron_aim_tilt
+        tv = apron_aim_tilt()
     except Exception:  # noqa: BLE001
         return None
+    if tv is None:
+        return None
+    return (box[0], box[1], float(tv))
 
 
 def _strobe(head, rate: float) -> None:
@@ -794,6 +795,13 @@ class _MoverProgram(Scene):
         self._m_apron = False          # crowd_dip moment, zone reachable
         self._cer_apron = 0.0          # 0..1 ceremony apron-dip envelope
         self._pose_apron = False       # one-shot: _fx_pose authored in-zone
+        self._dive_s = 0.0             # wall-clock seconds this program has
+        #                                held a head on the strip
+        self._dive_now = False         # a dive was authored THIS frame
+        self._apron_on: set = set()    # head names currently ON the strip
+        #                                (two-band model: their position is
+        #                                RAW, so the governor has no opinion
+        #                                about them until they come back)
         self._m_name = ""              # active moment ("" = none)
         self._m_age = 0.0
         self._m_beat = 0.5
@@ -1000,6 +1008,13 @@ class _MoverProgram(Scene):
             self._last_accent_t = _now(ctx)
         self._ceremony_sync(ctx, f)
         self._moment_sync(ctx, f)
+        # v4.4: the program's own strip clock, mirroring the fixture's dwell
+        # meter (up while dipped, down while clear) — see _apron_budget_ok.
+        if self._dive_now:
+            self._dive_s += _dt(ctx)
+        else:
+            self._dive_s = max(0.0, self._dive_s - _dt(ctx))
+        self._dive_now = False
         # v4.3 JAM (BUSKING §5): the per-fixture flash/solo + the §5 strobe
         # holds, parsed once per frame and applied at the _fx last stop.
         self._jam_flash = frozenset(f.busk_flash)
@@ -1410,9 +1425,12 @@ class _MoverProgram(Scene):
         return _clip01(dim), white
 
     def _apron_pose(self, i: int, n: int, scan: float = 0.5):
-        """(pan, tilt) on the calibrated apron strip for head i, or None
-        while the zone is unrecorded. `scan` (0..1) walks the whole line
-        along the strip so the wash travels instead of staring."""
+        """RAW (pan, tilt) on the calibrated apron strip for head i, or None
+        while the zone is unavailable. `scan` (0..1) walks the whole line
+        along the strip so the wash travels instead of staring.
+
+        RAW, not program space: see _apron_prog. Only _aim(apron=True) —
+        which is the only consumer — knows what to do with these numbers."""
         zone = _apron_prog()
         if zone is None:
             return None
@@ -1450,17 +1468,26 @@ class _MoverProgram(Scene):
         if w > 0.0:
             fp, ft = _focus(i, n)
             pan, tilt = pan + (fp - pan) * w, tilt + (ft - tilt) * w
+        # A dive is a STATE, not a blend. The dip envelope used to
+        # interpolate the pose toward the strip, which only made sense while
+        # "half way there" was a legal place to point — under the real
+        # geometry every pose between the two bands is the crowd's faces.
+        # So: the crowd_dip MOMENT is on the strip for its whole window
+        # (its envelope's ramps were the old blend's travel, and the travel
+        # is the fixture's dark transit now — spending the ramps on it again
+        # would leave a two-bar moment with half a second of wash), while
+        # the ceremony's slow apron envelope keeps its musical half-way
+        # threshold.
         aw = 0.0 if zone == "floor" else self._cer_apron
+        dive = aw >= APRON_DIVE_W
         if (self._m_apron and self._m_name == "crowd_dip"
                 and zone != "floor"):
-            aw = max(aw, self._dip_env(self._m_age / max(1e-6, self._m_dur)))
-        if aw > 0.0:
+            dive = True
+        if dive and self._apron_budget_ok():
             ap = self._apron_pose(i, n)
             if ap is not None:
-                pan = pan + (ap[0] - pan) * aw
-                tilt = tilt + (ap[1] - tilt) * aw
-                if tilt < TILT_FLOOR:
-                    self._pose_apron = True
+                pan, tilt = ap
+                self._pose_apron = True
         fl = self._flyup
         if fl > 0.0:
             # The sequential peel: heads leave L→R, each starting a little
@@ -1551,6 +1578,61 @@ class _MoverProgram(Scene):
             st[1] = now
         return st[0]
 
+    # ── The apron door (two-band model, CHOREOGRAPHY 8.6) ─────────────
+    def _apron_budget_ok(self) -> bool:
+        """May this program still hold a head on the strip?
+
+        The fixture's MH_APRON_DWELL_S auto-lift is a BACKSTOP: it exists so
+        that a stuck or crashed program cannot park a beam on the floor. A
+        gesture that routinely runs into it has made the safety net part of
+        the choreography — and the backstop does not lift musically, it
+        parks the head dark against the boundary until the program stops
+        asking. The crowd_dip's own window is TWO BARS, which is longer than
+        the dwell at any BPM under ~124, so gestures end themselves at 80%
+        of the fixture's budget and lift on their own terms. The meter
+        mirrors the fixture's: up while dipped, down while clear."""
+        return self._dive_s < 0.8 * max(1.0, float(
+            getattr(cfg, "MH_APRON_DWELL_S", 3.9)))
+
+    def _apron_raw(self, h, pan: float, tilt: float) -> bool:
+        """Write a RAW apron aim. True when it landed, False to fall back.
+
+        This is the ONE write in the module that bypasses the calibrated-arc
+        mapping, and it bypasses the lit-motion governor too, because the
+        move it makes is not lit motion: it is a DARK TRANSIT across the
+        forbidden gap. Snap, both directions, dark on the wire the whole way
+        (MovingHead.finalize enforces that, not this), relighting only once
+        the beam is inside the target band.
+
+        Refused for anything that is not a 16-bit BOOTH head: the strip is
+        the floor in front of the BOOTH, its geometry is expressed in the
+        booth line's own raw space, and a middle head handed the same
+        numbers aims at somewhere nobody surveyed. Refused with no zone,
+        so every caller keeps the fallback it already has for an
+        uncalibrated rig."""
+        z = _apron_prog()
+        box = _apron_box()
+        if z is None or box is None:
+            return False
+        if not (hasattr(h, "PAN_FINE") and hasattr(h, "set_tilt_raw")):
+            return False
+        lo_p, hi_p, tv = z
+        pan = min(hi_p, max(lo_p, _clip01(pan)))
+        # A caller may aim shallower/deeper on the strip, never outside the
+        # band the room was surveyed at (the fixture would black it out).
+        tilt = min(box[3], max(box[2], _clip01(tilt) if tilt is not None
+                               else tv))
+        h.snap = True
+        h.set_pan_raw(pan)
+        h.set_tilt_raw(tilt)
+        self._dive_now = True
+        # Program space no longer describes this head: drop the governor's
+        # memory so the next program-space aim adopts instead of gliding
+        # out of a pose the beam is not in.
+        self._cmd.pop(h.name, None)
+        self._apron_on.add(h.name)
+        return True
+
     # ── The lit-motion governor ───────────────────────────────────────
     def _aim(self, ctx, h, pan: float, tilt: float,
              snap: bool = False, tier: int = 0, apron: bool = False,
@@ -1570,28 +1652,36 @@ class _MoverProgram(Scene):
         hit) bypasses the governor AND marks the head's snap flag so
         finalize() lets it through. Tilt is clamped to the crowd-safe band
         before anything else — except `apron=True`, the calibrated down-tilt
-        dip (CHOREOGRAPHY 8.6), which widens the clamp to the full window
-        and leaves the structural in-zone caps to MovingHead.finalize();
-        and `low=True`, the v4.2 down_matrix band (CHOREOGRAPHY 9.3) —
-        the LOW end of the user-calibrated window itself, still inside the
-        calibrated arc by construction, with the DOWN_ZONE_DIM_CAP living
-        beside every set_dimmer the down gestures make."""
+        dip (CHOREOGRAPHY 8.6), whose coordinates are RAW and leave program
+        space through _apron_raw (the two-band model: the strip is a second
+        band, not a deeper corner of this one); and `low=True`, the v4.2
+        down_matrix band (CHOREOGRAPHY 9.3) — the LOW end of the
+        user-calibrated window itself, still inside the calibrated arc by
+        construction, with the DOWN_ZONE_DIM_CAP living beside every
+        set_dimmer the down gestures make."""
         pan = _clip01(pan)
         if self._pose_apron:
-            # v4.3: _fx_pose just authored the sanctioned dive for THIS
-            # head — consumed here so the widened clamp can never outlive
-            # the one aim it was granted for.
+            # _fx_pose just authored the sanctioned dive for THIS head —
+            # consumed here so the raw door can never outlive the one aim
+            # it was granted for.
             self._pose_apron = False
             apron = True
-        if apron and _apron_prog() is not None:
-            # ONE predicate for "the apron exists": available AND reachable
-            # through the calibrated arc. _apron_ok() alone would widen the
-            # clamp for an aim set_tilt is about to clamp back anyway.
-            tilt = _clip01(tilt)
-        elif low:
+        if apron and self._apron_raw(h, pan, tilt):
+            return                      # raw aim: no governor, no clamp
+        # Not an apron aim (or no zone / not a booth head): program space,
+        # crowd-safe clamp, exactly as before.
+        if low:
             tilt = min(TILT_CEIL, _clip01(tilt))
         else:
             tilt = _tilt(tilt)
+        if h.name in self._apron_on:
+            # Leaving the strip. The way back crosses the forbidden gap, so
+            # it is the same DARK TRANSIT the way in was: a snap, dark on
+            # the wire until the beam is inside the show band again. The
+            # governor's memory is program space and the head is not in it,
+            # so this aim is adopted rather than glided into.
+            self._apron_on.discard(h.name)
+            snap = True
         prev = self._cmd.get(h.name)
         if prev is None and not snap:
             # (Re)entry: glide in from the fixture's physical position
@@ -2152,18 +2242,21 @@ class _MoverProgram(Scene):
             h.set_prism(False)
 
     def g_crowd_dip(self, ctx, f, front, floor, now, color) -> None:
-        """RANK 10 — the crowd dip (down-tilt zone dive). UNAVAILABLE until
-        the dmx_calibrate 'tdown' session records the APRON zone: without
-        it this renders the lowest SAFE look (FAN_TIGHT at the tilt floor,
-        dim wash) and never authors an in-zone frame — the fixture clamp
-        in finalize() would refuse one anyway; we do not even ask. With
-        the zone calibrated: a lit 1-bar dive to the wash aim inside the
-        booth-front pan band, dim ≤ 0.4, no strobe, no prism (all four
-        double-bound structurally in MovingHead.finalize), halftime L-R
-        runway scan while dipped; the 2-bar dwell auto-lift is the
-        fixture's. Priced ≤ 3/night by the Director's novelty budget."""
+        """RANK 10 — the crowd dip (the APRON dive). Without a recorded,
+        armed zone this renders the lowest SAFE look (FAN_TIGHT at the tilt
+        floor, dim wash) and never asks for an in-zone frame.
+
+        With the zone armed (two-band model): the front line SNAPS onto the
+        recorded strip — dark across the forbidden gap on the way down and
+        again on the way back, which is the fixture's guarantee and not this
+        gesture's — then washes at dim <= 0.4, no strobe, no prism, with a
+        halftime L-R runway scan along the strip. The dwell auto-lift is the
+        fixture's too. Priced <= 3/night by the Director's novelty budget."""
         nf, nm = len(front), len(floor)
-        zone = _apron_prog()
+        # The strip budget is the gesture's own (see _apron_budget_ok): once
+        # it is spent this renders the same safe fallback an unarmed rig
+        # gets, rather than leaning on the fixture's backstop.
+        zone = _apron_prog() if self._apron_budget_ok() else None
         scan = 0.5 * (1.0 + _swing(self._phase_s(
             ctx, "dip_scan", 8.0 if self._halftime() else 4.0)))
         for i, h in enumerate(front):
@@ -3890,8 +3983,8 @@ class DropSlam(_MoverProgram):
                 # fully ON (binary, capped by the zone discipline); the
                 # peel-up is the burst's business (first bar).
                 #
-                # v4.3 (CHOREOGRAPHY 10.3): with the APRON calibrated the
-                # FRONT line goes DEEPER — all the way onto the booth-front
+                # v4.3 (CHOREOGRAPHY 10.3): with the APRON armed the FRONT
+                # line goes DEEPER — all the way onto the booth-front
                 # strip, the true down-slam. Front only: the apron is the
                 # floor in front of the BOOTH, so the strip is only under
                 # the booth line's throw; the middle line keeps the crowd-
@@ -3899,6 +3992,11 @@ class DropSlam(_MoverProgram):
                 # still a snap (a slam that glides is not a slam) and
                 # finalize() re-caps dim/strobe/prism on every in-zone wire
                 # frame regardless of what is authored here.
+                # v4.4: the slam's first bar is spent crossing the gap
+                # DARK — the strip is a second band, not a deeper corner of
+                # this one, and the fixture holds the light until the beam
+                # has actually arrived. The hit reads as a hard cut to the
+                # floor wash, which is what a down-slam onto the apron IS.
                 mid_t = 0.5 * (DOWN_TILT_LO + DOWN_TILT_HI)
                 deep = _apron_prog() is not None
                 for line, n_line, zone in ((front, nf, "front"),
@@ -4311,21 +4409,22 @@ class BreakdownDrift(_MoverProgram):
         scan = 0.5 * (1.0 + _swing(self._phase_s(ctx, "apron_sweep", 30.0)))
         zone = _apron_prog()
         lo_p, hi_p, tv = zone
-        # The pass LIFTS to just clear of the crowd-safe floor, not all the
-        # way back to SKY: the round trip from SKY is ~1.7 s of travel each
-        # way at the groove rate, which does not fit inside a dwell budget
-        # of a few seconds — the beam would spend the whole pass in transit
-        # and never actually land on the floor. Between passes the head is
-        # DARK (the level rides the same envelope), so where it rests is a
-        # question about travel, not about what the room sees.
-        sp = _sky(i, nf)[0]
-        rest_t = TILT_FLOOR + 0.10
-        pan = sp + (lo_p + (hi_p - lo_p) * scan - sp) * w
-        tilt = rest_t + (tv - rest_t) * w
-        # apron=True only while the aim is genuinely on the strip; the lift
-        # half of the cycle is an ordinary crowd-safe move.
-        self._aim(ctx, h, pan, tilt, apron=(tilt < TILT_FLOOR))
-        lvl = (0.22 + 0.10 * _wave(self._phase_s(ctx, "search_b", 7.0))) * w
+        # v4.4 (two-band model): the pass is ON the strip or it is resting
+        # in the show band — there is no half-way, because half-way is the
+        # crowd's faces. The envelope picks the state and the fixture makes
+        # the crossing dark in both directions; the level rides the same
+        # envelope, so a pass fades up on the floor and is already dark
+        # before the head starts back. The rest pose stays just clear of
+        # the crowd-safe floor rather than all the way at SKY: where a dark
+        # head waits is a question about travel, not about what the room
+        # sees, and the shorter trip fits a dwell budget of a few seconds.
+        on_strip = w >= APRON_DIVE_W
+        if on_strip:
+            self._aim(ctx, h, lo_p + (hi_p - lo_p) * scan, tv, apron=True)
+        else:
+            self._aim(ctx, h, _sky(i, nf)[0], TILT_FLOOR + 0.10)
+        lvl = ((0.22 + 0.10 * _wave(self._phase_s(ctx, "search_b", 7.0)))
+               * (w if on_strip else 0.0))
         dim, fxw = self._fx(min(APRON_DIM_CAP, lvl), i, nf)
         h.set_dimmer(dim)
         h.set_color("white" if fxw else color)

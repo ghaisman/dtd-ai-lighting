@@ -66,24 +66,131 @@ def _clip8(v) -> int:
     return 0 if v < 0 else 255 if v > 255 else int(v)
 
 
-# ── APRON down-tilt zone (CHOREOGRAPHY.md 8.6; annex RC rec 8) ────────
-# The one place a booth beam may aim below the crowd-safe band: the strip
-# of floor directly in front of the booth. Geometry lives in config as RAW
-# mechanical fractions recorded by dmx_calibrate's 'tdown' flow; the caps
-# are enforced here, in finalize(), because eye safety is a fact about the
-# fixture and not a rule a cue can be trusted to remember (same doctrine
-# as the laser Y band and the MID CH10/CH11 pins). Until real values are
-# recorded the zone does not exist and nothing below ever engages.
+# ══════════════════════════════════════════════════════════════════════
+# The TWO-BAND TILT MODEL (CHOREOGRAPHY.md 8.6; annex RC rec 8)
+# ══════════════════════════════════════════════════════════════════════
+# The room has TWO separate places a booth beam may point, and a wide band
+# between them that is the CROWD'S FACES. All three are RAW mechanical
+# fractions — the units dmx_calibrate records:
+#
+#   SHOW band   tilt MH_TILT_MIN..MH_TILT_MAX (0.000..0.070) at ANY pan in
+#               the show arc. This band IS program space: set_tilt() maps
+#               0..1 onto it and clamps, so no cue can author anything else.
+#   APRON zone  tilt MH_APRON_TILT_LO..HI (0.400..0.700) AND pan
+#               MH_APRON_PAN_LO..HI (0.500..0.815) — the strip of floor in
+#               front of the booth, recorded by the calibrator's 'tdown'
+#               flow. Reached ONLY by explicit apron gestures, through the
+#               raw setters, and only while MH_APRON_AVAILABLE arms it.
+#   FORBIDDEN   everything else. It is DERIVED from the two bands, never
+#     region    configured: tilt strictly between them (0.070, 0.400) at any
+#               pan; PLUS tilt at apron depth with the pan OUTSIDE the apron
+#               slice; PLUS tilt past the apron's far edge (> 0.700).
+#
+# ENFORCEMENT (this file, finalize(), same tier as the laser Y-clamp): any
+# frame whose OUTPUT tilt lands in the forbidden region is forced DARK —
+# dimmer 0 AND strobe 0 — after every program/busk layer and before blit.
+# Eye safety is a fact about the fixture, not a rule a cue can be trusted
+# to remember (same doctrine as the MID CH10/CH11 pins).
+#
+# The head may still MOVE through the gap: that is the DARK TRANSIT, and it
+# is exactly why the darkening is keyed on the OUTPUT and not on intent.
+# Crossing between the two legal bands stays dark for MH_APRON_TRANSIT_S
+# after the crossing as well — the wire lands in one frame, but the gearbox
+# needs the better part of a second to swing the ~60 degrees the gap spans,
+# and the light must not come back while the beam is still sweeping across
+# the faces the gap describes.
+#
+# The recorded numbers below are the OUTER BOUND of every legal band, hard-
+# coded for the same reason MidMovingHead.COLOR_MAX is: config may NARROW a
+# band (a smaller window is a smaller hazard) but may not widen one past the
+# geometry that was actually surveyed. Re-surveying the room is a bench job
+# that edits this constant beside config.py, deliberately two keys.
+RECORDED_SHOW_TILT = (0.0, 0.07)        # MH_TILT_MIN..MH_TILT_MAX, recorded
+RECORDED_APRON_TILT = (0.4, 0.7)        # MH_APRON_TILT_LO..HI, recorded
+RECORDED_APRON_PAN = (0.5, 0.815)       # MH_APRON_PAN_LO..HI, recorded
+# Dark-transit hold. Floor = the dark-move doctrine's own minimum (8.4's
+# 0.35-0.5 s band); config may only LENGTHEN it, because a longer dark
+# crossing is the safer one.
+APRON_TRANSIT_S = 0.9
+APRON_TRANSIT_MIN_S = 0.35
+APRON_TRANSIT_MAX_S = 3.0
+
+_WARNED: set = set()
+
+
+def _warn_once(key: str, msg: str, *args) -> None:
+    """Geometry complaints repeat 40x a second or not at all."""
+    if key not in _WARNED:
+        _WARNED.add(key)
+        log.warning(msg, *args)
+
+
+def _ordered(a, b) -> tuple:
+    a, b = float(a), float(b)
+    return (a, b) if a <= b else (b, a)
+
+
+def _narrowed(lo: float, hi: float, bound: tuple, key: str,
+              what: str) -> tuple:
+    """[lo, hi] intersected with the recorded bound. Config may only NARROW."""
+    blo, bhi = bound
+    nlo, nhi = max(lo, blo), min(hi, bhi)
+    if nlo > lo + 1e-9 or nhi < hi - 1e-9:
+        _warn_once(key, "%s is %.3f..%.3f, wider than the recorded geometry "
+                        "%.3f..%.3f - NARROWED to the recording. Widening it "
+                        "means re-surveying the room and editing "
+                        "dmx/fixtures.RECORDED_* beside config.py.",
+                   what, lo, hi, blo, bhi)
+    return (nlo, nhi)
+
+
+def show_band() -> tuple:
+    """(lo, hi) raw fractions of the SHOW band — the whole of program space."""
+    lo, hi = _ordered(_cfg("MH_TILT_MIN", RECORDED_SHOW_TILT[0]),
+                      _cfg("MH_TILT_MAX", RECORDED_SHOW_TILT[1]))
+    lo, hi = _narrowed(lo, hi, RECORDED_SHOW_TILT, "show_band",
+                       "the tilt window MH_TILT_MIN..MH_TILT_MAX")
+    if hi <= lo:
+        _warn_once("show_empty",
+                   "the configured tilt window does not overlap the recorded "
+                   "show band %.3f..%.3f - falling back to the recording, "
+                   "which is the band the room was surveyed at.",
+                   *RECORDED_SHOW_TILT)
+        return RECORDED_SHOW_TILT
+    return (lo, hi)
+
 
 def apron_zone():
     """(pan_lo, pan_hi, tilt_lo, tilt_hi) in raw fractions, or None while
-    uncalibrated / nonsensical. A degenerate or partial recording means NO
-    zone — the safe reading of 'we are not sure where the strip is'."""
-    lo_p = float(_cfg("MH_APRON_PAN_LO", -1.0))
-    hi_p = float(_cfg("MH_APRON_PAN_HI", -1.0))
-    lo_t = float(_cfg("MH_APRON_TILT_LO", -1.0))
-    hi_t = float(_cfg("MH_APRON_TILT_HI", -1.0))
+    uncalibrated / nonsensical / merged with the show band.
+
+    A degenerate or partial recording means NO zone — the safe reading of
+    'we are not sure where the strip is'. So does a band that TOUCHES the
+    show window: the whole point of the two-band model is that the face
+    band between the two stays illegal, and one merged window would
+    legalize every tilt from the ceiling to the floor."""
+    try:
+        lo_p, hi_p = _ordered(_cfg("MH_APRON_PAN_LO", -1.0),
+                              _cfg("MH_APRON_PAN_HI", -1.0))
+        lo_t, hi_t = _ordered(_cfg("MH_APRON_TILT_LO", -1.0),
+                              _cfg("MH_APRON_TILT_HI", -1.0))
+    except (TypeError, ValueError):
+        return None
     if min(lo_p, hi_p, lo_t, hi_t) < 0.0 or hi_p <= lo_p or hi_t <= lo_t:
+        return None
+    lo_p, hi_p = _narrowed(lo_p, hi_p, RECORDED_APRON_PAN, "apron_pan",
+                           "the apron pan slice MH_APRON_PAN_LO..HI")
+    lo_t, hi_t = _narrowed(lo_t, hi_t, RECORDED_APRON_TILT, "apron_tilt",
+                           "the apron tilt band MH_APRON_TILT_LO..HI")
+    if hi_p <= lo_p or hi_t <= lo_t:
+        return None
+    s_lo, s_hi = show_band()
+    if lo_t <= s_hi and hi_t >= s_lo:
+        _warn_once("apron_merge",
+                   "APRON refused: the apron tilt band %.3f..%.3f touches the "
+                   "show window %.3f..%.3f. The two-band model exists to keep "
+                   "the face band BETWEEN them illegal; one merged window "
+                   "would legalize it.", lo_t, hi_t, s_lo, s_hi)
         return None
     return (lo_p, hi_p, lo_t, hi_t)
 
@@ -94,21 +201,135 @@ def apron_available() -> bool:
     return bool(_cfg("MH_APRON_AVAILABLE", False)) and apron_zone() is not None
 
 
-def tilt_floor(pan: float) -> tuple:
-    """Allowed tilt band (lo, hi raw fractions) at this raw pan — the
-    pan-dependent tilt floor of CHOREOGRAPHY 8.6. Outside the apron pan
-    band (or with APRON unavailable) the band is the calibrated tilt
-    window; inside it, the window is EXTENDED to include the calibrated
-    down-tilt zone. The zone is only safe over the booth-front strip,
-    never at the arc edges — which is exactly what keying the band on pan
-    encodes."""
-    lo = min(float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX))
-    hi = max(float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX))
+def apron_aim_tilt():
+    """The recorded wash aim (MH_APRON_TILT) as a RAW fraction, clamped into
+    the zone, or None while the zone is unavailable. The one place the
+    programs and the busk layer read the aim from, so neither can invent a
+    depth the enforcement below would refuse."""
     z = apron_zone()
-    if z is not None and apron_available() and z[0] <= pan <= z[1]:
-        lo = min(lo, z[2])
-        hi = max(hi, z[3])
-    return (lo, hi)
+    if z is None or not apron_available():
+        return None
+    t = float(_cfg("MH_APRON_TILT", -1.0))
+    if t != t or t < 0.0:
+        return None
+    if not (z[2] <= t <= z[3]):
+        _warn_once("apron_aim",
+                   "MH_APRON_TILT %.3f is outside the recorded apron band "
+                   "%.3f..%.3f - clamped into it.", t, z[2], z[3])
+        t = min(z[3], max(z[2], t))
+    return t
+
+
+def transit_s() -> float:
+    """The dark-transit hold, wall-clock seconds. Config may lengthen it up
+    to APRON_TRANSIT_MAX_S; it may never shorten it below the dark-move
+    doctrine's own floor."""
+    try:
+        v = float(_cfg("MH_APRON_TRANSIT_S", APRON_TRANSIT_S))
+    except (TypeError, ValueError):
+        v = APRON_TRANSIT_S
+    if v != v:                            # NaN
+        v = APRON_TRANSIT_S
+    return min(APRON_TRANSIT_MAX_S, max(APRON_TRANSIT_MIN_S, v))
+
+
+def _classify(pan: float, tilt: float, show: tuple, zone, eps: float) -> str:
+    """'show' | 'apron' | 'gap' for one RAW (pan, tilt).
+
+    `eps` is a raw quantisation slack (~1.5 wire units): a command of
+    exactly the band edge survives int(frac * units) and comes back a hair
+    under it, and an edge that classifies its own aim as forbidden would
+    black out the very frame the geometry was recorded for."""
+    if show[0] - eps <= tilt <= show[1] + eps:
+        return "show"
+    if (zone is not None
+            and zone[2] - eps <= tilt <= zone[3] + eps
+            and zone[0] - eps <= pan <= zone[1] + eps):
+        return "apron"
+    return "gap"
+
+
+def tilt_band(pan: float, tilt: float, *, mid: bool = False) -> str:
+    """The band one RAW (pan, tilt) is in — the ONE predicate the eval, the
+    tests and finalize() all read, so nobody re-derives the geometry.
+
+    The middle line has no apron: the strip is the floor in front of the
+    BOOTH, only the booth line's throw reaches it, and that line's arc is
+    the one the zone was recorded in. Its legal band is its own calibrated
+    tilt window and nothing else."""
+    if mid:
+        lo, hi = _ordered(_cfg("MID_TILT_MIN", 0.0), _cfg("MID_TILT_MAX", 1.0))
+        return _classify(pan, tilt, (lo, hi), None, 1.5 / 255.0)
+    z = apron_zone() if apron_available() else None
+    return _classify(pan, tilt, show_band(), z, 1.5 / 65535.0)
+
+
+def tilt_forbidden(pan: float, tilt: float, *, mid: bool = False) -> bool:
+    """Is this RAW (pan, tilt) in the derived forbidden region?"""
+    return tilt_band(pan, tilt, mid=mid) == "gap"
+
+
+class _TwoBandTilt:
+    """The structural half of the two-band model, shared by both fixture
+    models (the geometry itself differs; the discipline does not).
+
+    State lives as class attributes shadowed per instance on first write,
+    deliberately outside the dataclass fields: like the slew memory it
+    describes where the fixture physically IS, not what a scene is asking
+    for, so it must survive reset_defaults() and program switches."""
+
+    _band_last = None                 # band of the frame we last SENT
+    _gap_hold = 0.0                   # seconds of dark transit still owed
+
+    def _tilt_bands(self) -> tuple:
+        """(show, zone|None, eps) in this fixture's raw fractions."""
+        raise NotImplementedError
+
+    def _band_of(self, pan_f: float, tilt_f: float) -> str:
+        show, zone, eps = self._tilt_bands()
+        return _classify(pan_f, tilt_f, show, zone, eps)
+
+    def _band_jump(self, pan_f: float, tilt_f: float) -> bool:
+        """Does this frame's tilt COMMAND leave the band the wire is in?
+
+        The slew clamp stands aside for exactly that move. A crossing is
+        dark either way, and clamping it would drag a beam through the
+        crowd's faces for seconds instead of frames — slow is the unsafe
+        direction here, which is why this is the one exception to the
+        gearbox rule (the fixture's own `snap` is the other)."""
+        return (self._band_last is not None
+                and self._band_of(pan_f, tilt_f) != self._band_last)
+
+    def _band_guard(self, dt: float, pan_f: float, tilt_f: float,
+                    crossing: bool = False) -> str:
+        """Classify the OUTPUT and enforce the dark. Returns the band.
+
+        Called once per frame from finalize(), after the slew clamp (so it
+        judges what the wire will actually carry) and before the grand
+        master (0 x master is still 0). `crossing` is the caller telling us
+        it FORCED a crossing this frame (the dwell/disarmed auto-lift):
+        that is a jump the band history cannot always see — on a fixture's
+        very first frame there is no history at all — and it owes the same
+        dark settling time as any other.
+
+        The hold is never decremented on the frame it is armed, so a
+        crossing is dark for at least the full MH_APRON_TRANSIT_S and never
+        a frame less."""
+        band = self._band_of(pan_f, tilt_f)
+        armed = crossing or (self._band_last is not None
+                             and band != self._band_last)
+        if band == "gap":
+            self._gap_hold = transit_s()   # re-armed for every gap frame
+        elif armed:
+            self._gap_hold = max(self._gap_hold, transit_s())
+        elif self._gap_hold > 0.0:
+            self._gap_hold = max(0.0, self._gap_hold
+                                 - max(0.0, min(0.25, float(dt))))
+        self._band_last = band
+        if band == "gap" or self._gap_hold > 0.0:
+            self.ch[self.DIMMER] = 0
+            self.ch[self.STROBE] = 0
+        return band
 
 
 def _toward(cur: int, target: int, max_delta: float) -> int:
@@ -129,7 +350,7 @@ def _toward(cur: int, target: int, max_delta: float) -> int:
 
 
 @dataclass
-class MovingHead:
+class MovingHead(_TwoBandTilt):
     name: str
     universe: int
     addr: int                     # 1-based DMX start channel
@@ -270,6 +491,8 @@ class MovingHead:
           2. grand master — applied to the dimmer byte, so no scene can escape
              the show-wide fader.
           3. blackout — panic beats everything: dark and not strobing.
+          4. the TWO-BAND TILT MODEL (8.6) — the forbidden region is forced
+             dark, structurally, whatever the cue authored.
         """
         pan_ch, tilt_ch = self._pan_ch(), self._tilt_ch()
         pan, tilt = self._read16(pan_ch), self._read16(tilt_ch)
@@ -281,17 +504,22 @@ class MovingHead:
                       * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4)))
             pan = _toward(self._last_pan, pan,
                           budget * self._arc_raw(cfg.MH_PAN_MIN, cfg.MH_PAN_MAX))
-            tilt = _toward(self._last_tilt, tilt,
-                           budget * self._arc_raw(cfg.MH_TILT_MIN, cfg.MH_TILT_MAX))
+            # A tilt COMMAND that leaves the band the wire is in crosses the
+            # forbidden gap: dark either way, so it goes at once (see
+            # _band_jump) instead of crawling through the crowd's faces.
+            if not self._band_jump(pan / 65535.0, tilt / 65535.0):
+                tilt = _toward(self._last_tilt, tilt,
+                               budget * self._arc_raw(cfg.MH_TILT_MIN,
+                                                      cfg.MH_TILT_MAX))
             self._write16_raw(pan_ch, pan)
             self._write16_raw(tilt_ch, tilt)
-        # APRON structural clamp (CHOREOGRAPHY 8.6) — after the slew clamp
+        # The two-band enforcement (CHOREOGRAPHY 8.6) — after the slew clamp
         # so it judges what the wire will actually carry, before the slew
         # memory so a lift is what we remember having sent. The motion
         # LICENSE (8.1) needs no plumbing here on purpose: its impact tier
         # is capped at 1.15 arc/s, 82% of MH_MAX_SLEW_PER_S, so licensed
         # authored motion passes the clamp above untouched by design.
-        tilt = self._apron_enforce(dt, tilt_ch, pan, tilt)
+        tilt = self._band_enforce(dt, tilt_ch, pan, tilt)
         self._last_pan, self._last_tilt = pan, tilt
         self.snap = False
 
@@ -301,76 +529,77 @@ class MovingHead:
         else:
             self.ch[self.DIMMER] = int(self.ch[self.DIMMER] * _clip01(master))
 
-    def _apron_enforce(self, dt: float, tilt_ch: int,
-                       pan: int, tilt: int) -> int:
-        """The down-tilt zone's structural caps (CHOREOGRAPHY 8.6).
+    def _tilt_bands(self) -> tuple:
+        """The booth line's own geometry: the show window, the apron zone
+        while it is armed, and one 16-bit unit of quantisation slack."""
+        return (show_band(),
+                apron_zone() if apron_available() else None,
+                1.5 / 65535.0)
 
-        With no calibrated zone this is a no-op. Inside the zone: while the
-        feature is unavailable the tilt is LIFTED at once to the SHALLOW
-        (crowd-safe) band edge — no in-zone frame ever reaches the wire;
-        once the dwell budget (~2 bars) is spent the lift GLIDES to that
-        same shallow edge inside the frame slew budget. "Shallow" is
-        derived from the tilt calibration (invert + arc direction), never
-        "nearest": with the shipped inversion the nearest edge past
-        mid-zone was the zone's DEEP edge, so the old auto-lift aimed the
-        beam further DOWN than the wash it was ending. The in-zone caps —
-        dimmer <= MH_APRON_DIM_MAX, strobe 0, prism off — bind on EVERY
-        in-zone wire frame, expired or not: dwell expiry may end the wash,
-        it may never hand an in-zone beam its full dimmer/strobe back. The
-        dwell meter decays while the command is out of zone, so re-entry
-        needs roughly the same clear time it spent dipped (and a program
-        that keeps commanding the pose parks capped at the boundary, not
-        lit inside the zone)."""
-        z = apron_zone()
-        if z is None:
-            return tilt
+    def _band_enforce(self, dt: float, tilt_ch: int,
+                      pan: int, tilt: int) -> int:
+        """The two-band model on the wire (CHOREOGRAPHY 8.6).
+
+        Three jobs, in the order the geometry demands:
+
+          1. the APRON's structural caps — dimmer <= MH_APRON_DIM_MAX,
+             strobe 0, prism off — bind on EVERY in-zone wire frame,
+             whoever authored it and whatever the dwell says. A beam at
+             chest height is an eye-safety adjacency (annex RC).
+          2. the DWELL auto-lift. Past MH_APRON_DWELL_S in the zone the
+             beam leaves, and it leaves the only way the gap can be
+             crossed: at once, onto the show-band edge NEAREST the zone,
+             with the transit dark. (Nearest is the whole answer now that
+             the model is two bands — every tilt in the show window is
+             crowd-safe by construction, so the shortest crossing is also
+             the safest one. The dwell meter decays while the command is
+             clear, so re-entry needs roughly the time it spent dipped.)
+             With the zone RECORDED but the feature disarmed the same lift
+             runs immediately: an unarmed zone must never carry a frame.
+          3. the FORBIDDEN region — everything outside both bands is forced
+             dark, and so is the settling time after any band crossing.
+             That is _band_guard, and it is the guarantee the whole model
+             rests on: no lit frame, ever, with the beam in the gap.
+        """
         dt = max(0.0, min(0.25, float(dt)))
+        z = apron_zone()
         pf, tf = pan / 65535.0, tilt / 65535.0
-        if not (z[0] <= pf <= z[1] and z[2] <= tf <= z[3]):
+        # The SAME box, with the same quantisation slack, that _classify
+        # calls "apron": a frame the guard is about to call legal must be a
+        # frame these caps have already bound.
+        eps = 1.5 / 65535.0
+        in_zone = (z is not None
+                   and z[0] - eps <= pf <= z[1] + eps
+                   and z[2] - eps <= tf <= z[3] + eps)
+        if not in_zone:
             self._apron_dwell = max(0.0, self._apron_dwell - dt)
+            self._band_guard(dt, pf, tilt / 65535.0)
             return tilt
-        dwell_max = max(0.1, float(_cfg("MH_APRON_DWELL_S", 3.9)))
-        lifting = (not apron_available()) or self._apron_dwell >= dwell_max
-        if lifting:
-            lo_edge = int(z[2] * 65535.0) - 1
-            hi_edge = int(z[3] * 65535.0) + 1
-            # Which raw direction is UP: set_tilt maps program-up onto
-            # MH_TILT_MIN when inverted, onto MH_TILT_MAX otherwise.
-            up_is_low = bool(cfg.MH_TILT_INVERT) == \
-                (float(cfg.MH_TILT_MIN) <= float(cfg.MH_TILT_MAX))
-            target = lo_edge if up_is_low else hi_edge
-            if not (0 <= target <= 65535):
-                # The zone touches the mechanical stop on the shallow side:
-                # the only way out is the other edge.
-                target = hi_edge if up_is_low else lo_edge
-            target = max(0, min(65535, int(target)))
-            if not apron_available():
-                # Feature OFF: the zone must never carry a frame at all —
-                # the immediate lift is the stricter guarantee (this aim
-                # was unreachable through set_tilt in the first place).
-                tilt = target
-            else:
-                # Dwell expiry mid-performance: leave at the SLEW rate the
-                # rest of the rig moves at — the clamp upstream exists so
-                # that no path, this one included, snaps the gearbox. The
-                # glide continues from the WIRE's own slew memory, not from
-                # this frame's command: a program that keeps re-snapping
-                # the pose would otherwise reset the lift every frame and
-                # the head would never leave the zone.
-                cur = tilt if self._last_tilt is None else self._last_tilt
-                budget = (dt * float(getattr(cfg, "MH_MAX_SLEW_PER_S", 1.4))
-                          * self._arc_raw(cfg.MH_TILT_MIN, cfg.MH_TILT_MAX))
-                tilt = _toward(cur, target, max(1.0, budget))
-            self._write16_raw(tilt_ch, tilt)
-        else:
-            self._apron_dwell += dt
-        # The structural caps bind on every in-zone wire frame — INCLUDING
-        # the frames of the lift glide itself.
+        # The caps first: they bind on this frame even if the lift below
+        # ends the wash on it.
         cap = int(_clip01(float(_cfg("MH_APRON_DIM_MAX", 0.4))) * 255)
         if self.ch[self.DIMMER] > cap:
             self.ch[self.DIMMER] = cap
         self.ch[self.STROBE] = 0
         self.ch[self.PRISM] = 0
+        dwell_max = max(0.1, float(_cfg("MH_APRON_DWELL_S", 3.9)))
+        lifted = (not apron_available()) or self._apron_dwell >= dwell_max
+        if lifted:
+            s_lo, s_hi = show_band()
+            # The show-band edge on the zone's side — the shortest crossing.
+            edge = s_hi if z[2] >= s_hi else s_lo
+            tilt = max(0, min(65535, int(round(edge * 65535.0))))
+            self._write16_raw(tilt_ch, tilt)
+            # The meter is NOT reset here. It decays only while the command
+            # is genuinely clear of the zone, so a program that keeps
+            # asking parks against the boundary instead of buying itself a
+            # fresh dwell every frame — re-entry costs the time it spent.
+            # And it parks DARK: the lift is a forced crossing, so it owes
+            # the dark transit, and it re-owes it for as long as the
+            # program keeps commanding the pose the fixture just refused.
+        else:
+            self._apron_dwell += dt
+        self._band_guard(dt, pf, tilt / 65535.0, crossing=lifted)
         return tilt
 
     # ── Output ────────────────────────────────────────────────────────
@@ -388,7 +617,7 @@ class MovingHead:
 
 
 @dataclass
-class MidMovingHead:
+class MidMovingHead(_TwoBandTilt):
     """The 4 middle heads — the second line over the dancefloor, 11-ch mode.
 
     A different model from the booth beams (SHOW_ARCHITECTURE.md 0.2): pan and
@@ -530,6 +759,12 @@ class MidMovingHead:
         self.ch[self.FOCUS] = _clip8(v)
 
     # ── Frame finalize (slew limit + grand master + blackout) ─────────
+    def _tilt_bands(self) -> tuple:
+        """This line's own geometry: its calibrated window, NO apron, and
+        one 8-bit unit of quantisation slack."""
+        lo, hi = _ordered(_cfg("MID_TILT_MIN", 0.0), _cfg("MID_TILT_MAX", 1.0))
+        return ((lo, hi) if hi > lo else (0.0, 1.0), None, 1.5 / 255.0)
+
     @staticmethod
     def _arc_raw(lo: float, hi: float) -> float:
         """Width of the calibrated arc in raw 8-bit units. A degenerate arc
@@ -562,11 +797,21 @@ class MidMovingHead:
                 self._last_pan, pan,
                 budget * self._arc_raw(_cfg("MID_PAN_MIN", 0.0),
                                        _cfg("MID_PAN_MAX", 1.0))))
-            tilt = _clip8(_toward(
-                self._last_tilt, tilt,
-                budget * self._arc_raw(_cfg("MID_TILT_MIN", 0.0),
-                                       _cfg("MID_TILT_MAX", 1.0))))
+            if not self._band_jump(pan / 255.0, tilt / 255.0):
+                tilt = _clip8(_toward(
+                    self._last_tilt, tilt,
+                    budget * self._arc_raw(_cfg("MID_TILT_MIN", 0.0),
+                                           _cfg("MID_TILT_MAX", 1.0))))
             self.ch[self.PAN], self.ch[self.TILT] = pan, tilt
+        # The two-band guard on this line too (CHOREOGRAPHY 8.6). The middle
+        # line owns NO apron — the strip is the floor in front of the booth
+        # and the zone's geometry is expressed in the BOOTH heads' arc — so
+        # its legal band is its own calibrated tilt window and everything
+        # outside it is forbidden. On the uncalibrated MID_TILT_MIN..MAX =
+        # 0..1 that window is the whole sweep and this is a no-op, which is
+        # the honest answer: an unsurveyed line has no geometry to enforce.
+        # Narrow the window on the bench and the same guard binds here.
+        self._band_guard(dt, pan / 255.0, tilt / 255.0)
         self._last_pan, self._last_tilt = pan, tilt
         self.snap = False
 

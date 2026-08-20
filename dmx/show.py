@@ -545,7 +545,11 @@ class DMXShow(threading.Thread):
         False) while the zone is uncalibrated/disabled — the same refusal
         the Director's own setters make, re-checked at render time so a
         mid-set config edit can never aim an unrecorded zone. Booth heads
-        only: the middle line has no apron clamp in its fixture model."""
+        only: the middle line has no apron in its fixture model at all.
+
+        The coordinates are RAW (the two-band model — see
+        mover_programs._apron_prog), which is why booth_only doubles as the
+        flag for the raw write path below."""
         z = _apron_prog()
         if z is None:
             return None, False
@@ -606,7 +610,7 @@ class DMXShow(threading.Thread):
         # ── position gestures: a held sweep/canopy/apron outranks the
         # pinned pose; the pose outranks the program's own aim. finalize()
         # turns every jump into a glide at the structural slew rate.
-        aim, booth_only = None, False
+        aim, booth_only, raw_aim = None, False, False
         if "canopy" in held:
             aim = lambda i: _sky(i, n)                       # noqa: E731
         elif "sweep_l" in held or "sweep_r" in held:
@@ -625,9 +629,11 @@ class DMXShow(threading.Thread):
             aim = lambda i, _p=pan: (_p, 0.55)               # noqa: E731
         elif "apron" in held:
             aim, booth_only = self._apron_aim(n)
+            raw_aim = aim is not None
         if aim is None and pose:
             if pose == "apron":
                 aim, booth_only = self._apron_aim(n)
+                raw_aim = aim is not None
             else:
                 fn = _BUSK_POSES.get(pose)
                 if fn is not None:
@@ -637,8 +643,18 @@ class DMXShow(threading.Thread):
                 if booth_only and not hasattr(h, "PAN_FINE"):
                     continue
                 p, t = aim(i)
-                h.set_pan(p)
-                h.set_tilt(t)
+                if raw_aim:
+                    # The APRON is a SECOND BAND, outside program space
+                    # (CHOREOGRAPHY 8.6): raw coordinates, and a snap,
+                    # because the crossing between the bands is a dark
+                    # transit the fixture owns — a glide would drag a lit
+                    # beam through the band the model exists to forbid.
+                    h.snap = True
+                    h.set_pan_raw(p)
+                    h.set_tilt_raw(t)
+                else:
+                    h.set_pan(p)
+                    h.set_tilt(t)
 
     def _render_frame(self, state, frame, now: float) -> None:
         """The frame body. run() owns only the clock; everything that decides

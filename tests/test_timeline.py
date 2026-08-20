@@ -1622,16 +1622,17 @@ def group_18(g: Group) -> None:
     saved = {k: getattr(cfg, k, None)
              for k in ("MH_APRON_AVAILABLE", "MH_APRON_TILT")}
     t_lo, t_hi = sorted((float(cfg.MH_TILT_MIN), float(cfg.MH_TILT_MAX)))
+    a_lo, a_hi = sorted((float(getattr(cfg, "MH_APRON_TILT_LO", -1.0)),
+                         float(getattr(cfg, "MH_APRON_TILT_HI", -1.0))))
 
     # ── (1) the reveal ring alternates, and only at level >= 2 ───────
     try:
-        # A REACHABLE zone: the shipped geometry records the wash aim
-        # outside the calibrated tilt window, where no program aim can
-        # land, so the Director declines to spend the alternate on it
-        # (asserted in (2)). The ring itself has to be driven against
-        # geometry the room could actually render.
+        # The SHIPPED geometry, armed: under the two-band tilt model
+        # (CHOREOGRAPHY 8.6) the recorded wash aim is reachable — it lives
+        # in the APRON band, the second band, not in the show window. What
+        # is unreachable is an aim in neither band, which is (2).
         cfg.MH_APRON_AVAILABLE = True
-        cfg.MH_APRON_TILT = t_lo + 0.85 * (t_hi - t_lo)
+        cfg.MH_APRON_TILT = 0.5 * (a_lo + a_hi)
         t0 = time.perf_counter()
         drops = [256, 416, 576, 736]
         sb, sp = fake_artifacts(drops, section_after=32, n_beats=1200)
@@ -1665,19 +1666,20 @@ def group_18(g: Group) -> None:
                 "ceremony_pose survived the slam")
 
         # ── (2) a rig that cannot AIM there never spends the alternate,
-        # flag or no flag: an UNREACHABLE wash aim (the shipped geometry)
-        # and an unarmed feature both have to read as "no dip".
-        cfg.MH_APRON_TILT = t_hi + 10.0 * max(1e-6, t_hi - t_lo)
+        # flag or no flag: a wash aim in NEITHER band (here: inside the
+        # show window, which is the crowd airspace and not a strip anyone
+        # surveyed) and an unarmed feature both have to read as "no dip".
+        cfg.MH_APRON_TILT = t_lo + 0.85 * (t_hi - t_lo)
         t0 = time.perf_counter()
         lock2 = FakeLock(sb, sp, t0, pos0_s=88.0)
         d2 = make_director(lock2)
         rows2 = run(d2, t0, (416 / 2.0 - 88.0) + 10.0)
         g.check(all(f.ceremony_pose == "" for _n, f, _s in rows2),
-                "the apron alternate was published against a wash aim "
-                "outside the calibrated tilt window - no program aim can "
-                "reach it, so the ring must not spend the gesture")
+                "the apron alternate was published against a wash aim that "
+                "is in neither band - no gesture can reach it, so the ring "
+                "must not spend itself on it")
         cfg.MH_APRON_AVAILABLE = False
-        cfg.MH_APRON_TILT = t_lo + 0.85 * (t_hi - t_lo)
+        cfg.MH_APRON_TILT = 0.5 * (a_lo + a_hi)
         t0 = time.perf_counter()
         d3 = make_director(FakeLock(sb, sp, t0, pos0_s=88.0))
         rows3 = run(d3, t0, (416 / 2.0 - 88.0) + 10.0)
