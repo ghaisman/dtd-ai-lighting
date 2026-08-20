@@ -1,0 +1,125 @@
+{
+  "_README": [
+    "SCHEMA EXAMPLE — the designers' working reference for TIMECODE.md section 1.",
+    "It is a real, validating show file: `python -m show.timecode validate docs/shows/_schema_example.timecode.json`.",
+    "It is NOT armed at boot: soundserver skips docs/shows/_*.timecode.json, so this",
+    "file can be edited, broken and fixed without ever taking the room.",
+    "Every instant below traces to docs/shows/inzo_overthinker_timeline.json — the",
+    "verified landmark table is NORMATIVE, and the validator cross-checks the grid,",
+    "the anchors and every off-grid cue against it.",
+    "Copy this file to <song>.timecode.json, keep the grid block byte-identical to",
+    "the annex's bpm block, then author ARRIVALS and let the running programs carry",
+    "the per-beat texture (craft law).",
+    "Keys beginning with _ are comments: the loader ignores them."
+  ],
+
+  "song": "INZO - Overthinker",
+  "source_file": "music/INZO - Overthinker.wav",
+  "duration_s": 268.0,
+  "notes": "Schema reference only — 14 cues over a 24-landmark timeline. A real show file is denser.",
+
+  "grid": {
+    "_": "Copied from the annex's bpm block. constant:true is required — a show file is authored on ONE verified grid. beats_per_bar defaults to 4; INZO - Angst is 3.",
+    "bpm": 90.0,
+    "downbeat0_s": 0.0013,
+    "beats_per_bar": 4,
+    "constant": true
+  },
+
+  "hard_lock": {
+    "_": "The annex's fingerprint_landmarks, verbatim. confirm_n consecutive confirms within tol_ms arm LOCKED_HARD; before that no cue fires at all.",
+    "confirm_n": 3,
+    "tol_ms": 60,
+    "anchors": [
+      {"t": 5.335, "feature_note": "pad/sub entry out of an a cappella opening: low band steps +71.8 dB in one frame"},
+      {"t": 69.335, "feature_note": "first slam: drums 14.7 -> 40.9 dB and high band 17.5 -> 38.7 dB inside one 1.45 ms frame"},
+      {"t": 118.372, "feature_note": "speech re-entry with the rhythm section absent (drums -72.5 dB, bass -74.0 dB)"},
+      {"t": 181.17, "feature_note": "the 0.32 s hard lowpass gate before DROP 2: high band pinned at -29..-35 dB under a 29-35 dB broadband"},
+      {"t": 202.728, "feature_note": "DROP 2B's dragged slam - 64 ms after its own bar line; the off-grid signature IS the fingerprint"},
+      {"t": 250.0, "feature_note": "lowpassed tail: 5-12 kHz at -60..-69 dB while the low band holds ~22 dB (AMBIGUOUS: confirms, never re-seeds)"}
+    ]
+  },
+
+  "cues": [
+    {
+      "_": "at.bar/beat16 is the verified grid: bar 2 beat16 0 = 5.334 s = the annex's 'pad + sub enter'. beat16 counts SIXTEENTHS from the bar line (4 = beat 2).",
+      "at": {"bar": 2, "beat16": 0},
+      "label": "pad + sub enter under the speech",
+      "track": "look", "action": "look", "params": {"name": "deep"}
+    },
+    {
+      "at": {"bar": 2, "beat16": 0},
+      "label": "colour for the monologue",
+      "track": "look", "action": "palette", "params": {"name": "dusk"}
+    },
+    {
+      "at": {"bar": 10, "beat16": 0},
+      "label": "sub-bass groove enters",
+      "track": "ceiling", "action": "program", "params": {"name": "depth_wave"}
+    },
+    {
+      "at": {"bar": 18, "beat16": 0},
+      "label": "drums enter - build 1 starts",
+      "track": "look", "action": "look", "params": {"name": "lift"}
+    },
+    {
+      "at": {"bar": 18, "beat16": 0},
+      "label": "movers take the riser",
+      "track": "movers", "action": "program", "params": {"name": "build_rise"}
+    },
+    {
+      "_": "DROP 1. ceremony.drop rides Director._fire_slam - the same path a planned drop takes, so arc, hit variant, sustain length and every budget behave exactly as they do in auto mode.",
+      "at": {"bar": 26, "beat16": 0},
+      "label": "DROP 1 (melodic dubstep, first slam)",
+      "track": "ceremony", "action": "drop",
+      "params": {"arc": "chase", "escalation": 1, "hit": "wall", "reveal": "unison_pop"}
+    },
+    {
+      "_": "An accent DURING the drop: one instant, several surfaces, each armed with its own transport lead. bar 32.36 = the annex's vocal break at 86.29 s.",
+      "at": {"bar": 32, "beat16": 6},
+      "label": "vocal break inside drop 1",
+      "track": "accent", "action": "hit",
+      "params": {"moment": "white_pop", "surfaces": ["movers", "ceiling"], "white": true}
+    },
+    {
+      "at": {"bar": 43, "beat16": 0},
+      "label": "breakdown 1 - everything drops away",
+      "track": "look", "action": "look", "params": {"name": "deep"}
+    },
+    {
+      "at": {"bar": 43, "beat16": 0},
+      "label": "lasers out for the breakdown",
+      "track": "lasers", "action": "cue", "params": {"name": "off"}
+    },
+    {
+      "at": {"bar": 52, "beat16": 0},
+      "label": "music returns - bass and groove re-enter",
+      "track": "look", "action": "look", "params": {"name": "groove"}
+    },
+    {
+      "_": "The annex's 0.32 s hard lowpass gate (181.013 -> 181.335). A momentary carrier held for exactly the gate: the player keepalives it, the dead-man still guarantees it cannot latch.",
+      "at": {"t_s": 181.013},
+      "label": "the gate before DROP 2 - room dark for the lowpass",
+      "track": "room", "action": "hold", "dur": 0.31,
+      "params": {"carrier": "blackout"}
+    },
+    {
+      "at": {"bar": 68, "beat16": 0},
+      "label": "DROP 2 (main drop, biggest slam)",
+      "track": "ceremony", "action": "drop",
+      "params": {"arc": "strobe", "escalation": 2, "hit": "scatter", "gasp": true}
+    },
+    {
+      "_": "THE off-grid cue. bar 76 lands at 202.664; the slam is at 202.728 - it DRAGS 64 ms, and the show plays the sound, not the grid. at.t_s is never snapped.",
+      "at": {"t_s": 202.728},
+      "label": "DROP 2B (syncopated re-entry, drags 64 ms late)",
+      "track": "accent", "action": "hit",
+      "params": {"moment": "unison_hit", "keys": ["all"], "white": true}
+    },
+    {
+      "at": {"bar": 92, "beat16": 0},
+      "label": "lowpassed ambient tail begins",
+      "track": "look", "action": "look", "params": {"name": "afterglow"}
+    }
+  ]
+}

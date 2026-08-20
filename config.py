@@ -1396,3 +1396,70 @@ STROBE_BUDGET_RAISES = {"dubstep_bass": 14.0, "big_room": 11.0, "dnb": 9.0}
 FULL_ROOM_STROBE_BARS = 16   # blocks may schedule ONE full-room strobe bar
                              # (movers + ceiling) per this many bars, within
                              # budget — the odd block's fill bar
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM T — TIMECODE (TIMECODE.md, normative; annexes docs/shows/*_timeline
+# .json + _evidence.md). The hand-authored show: a designer writes what
+# happens at 202.728 s and the room does exactly that.
+#
+# Every key is read through getattr with the same default, so an older
+# config still loads. TIMECODE_ENABLED = False takes the whole layer off
+# the air — the Director then never leaves its songlock-driven behaviour
+# and renders exactly the v4.3 show, frame for frame. Deleting this block
+# is the same thing with the defaults left on.
+#
+# Nothing here can raise a safety ceiling: budgets, the 10 Hz house rule,
+# one-fast-voice, dark gaps, extent and the gasp gates all live in the
+# surfaces and the Director's own budget machinery, underneath every cue.
+# ══════════════════════════════════════════════════════════════════════
+TIMECODE_ENABLED = True        # False = no show file ever conducts
+TIMECODE_SHOWS_DIR = ""        # "" = <repo>/docs/shows
+
+# ── The hard lock (TIMECODE.md §2) ────────────────────────────────────
+# Anchor scoring is a cosine similarity between a live temporal-spectral
+# patch and the one precomputed from the source WAV (show/timecode.py §3).
+# Calibration, MEASURED on the two verified annexes (12 anchors, both
+# WAVs, live side replayed through the analyzer's AGC): the correct
+# alignment scores 0.950-0.999, the best rival alignment elsewhere in a
+# +-3.5 s window scores 0.44-0.99. CONFIRM sits below every true hit,
+# MISS above the honest ambiguity band in between.
+# The bar an anchor must clear is PER ANCHOR: its own recorded rival plus
+# CONFIRM_MARGIN, clamped into [CONFIRM, CONFIRM_MAX]. A fixed bar cannot
+# work in both directions at once — Overthinker's breakdown anchor answers
+# 0.95 to a position a second wrong (so 0.86 would confirm a lie), while
+# its ambient-tail anchor answers 0.996 to itself a second away (so a bar
+# derived from the rival alone would be unreachable, and the one thing that
+# anchor CAN do — agree with a position we already believe — would be lost).
+TIMECODE_ANCHOR_CONFIRM = 0.86    # the floor of that band
+TIMECODE_ANCHOR_CONFIRM_MAX = 0.97   # ... and its ceiling
+TIMECODE_CONFIRM_MARGIN = 0.02    # how far above its own rival an anchor
+                                  # must score to confirm
+TIMECODE_RESEED_WINDOW_S = 3.5    # how far either side a re-seed searches
+TIMECODE_RESEED_MARGIN = 0.03     # a re-seed must beat BOTH the anchor's
+                                  # own recorded rival and the runner-up in
+                                  # the live search by this much — an
+                                  # ambiguous anchor may confirm a position
+                                  # but never move one
+TIMECODE_MATCH_STEP_S = 0.01      # search resolution (10 ms)
+TIMECODE_ANCHOR_WEAK_RIVAL = 0.97  # validate/anchors flag anchors whose own
+                                  # source answers this well a second away
+TIMECODE_BAND_BUFFER_S = 10.0     # live band ring: must cover the re-seed
+                                  # window plus the patch (3.5 + 0.9 s)
+TIMECODE_REFINE_MIN_CONF = 0.5    # songlock confidence needed to even start
+                                  # REFINING (the fingerprint still has to
+                                  # believe it knows the song)
+TIMECODE_LOCK_CONF = 0.98         # timeline_conf pinned here while
+                                  # LOCKED_HARD (§2: "pinned high")
+TIMECODE_NUDGE_MAX_MS = 20.0      # §2's micro phase nudge cap, per anchor
+TIMECODE_END_GRACE_S = 8.0        # exit 3: past the file's own end by this
+TIMECODE_SILENCE_EXIT_S = 10.0    # exit 4: total silence for this long
+TIMECODE_REARM_COOLDOWN_S = 30.0  # after ANY exit, that song may not re-arm
+                                  # for this long — an exit is a decision
+                                  # about the song, and the tracker is still
+                                  # sitting on the same confident lock
+
+# ── Playback (TIMECODE.md §3) ─────────────────────────────────────────
+TIMECODE_PREVIEW_TOL_S = 0.2   # /show/timecode/{song}/preview/{t} fires the
+                               # one-shots within this of t (state cues are
+                               # always rebuilt from the start)
+TIMECODE_LOG_MAX = 512         # fired-cue records kept for the dashboard

@@ -35,6 +35,7 @@ from __future__ import annotations
 import bisect
 import logging
 import math
+import os
 import threading
 import time
 import zlib
@@ -43,6 +44,7 @@ from dataclasses import dataclass, replace
 import config as cfg
 
 from . import palettes, profiles
+from . import timecode as tc
 
 log = logging.getLogger("director")
 
@@ -761,6 +763,14 @@ class ShowFrame:
     busk_flash_t: float = 0.0   # the QUANTIZED grid instant of the flash
     busk_solo: tuple = ()       # per-fixture keys solo-held right now
     jam_echo: bool = False      # a JAM ECHO loop is running (LED pulse)
+    # ── TIMECODE (TIMECODE.md §2/§3). Frozen defaults ARE the v4.3 show:
+    # "" means no hand-authored show file is conducting and every consumer
+    # renders exactly as before. Published for the dashboard's NOW PLAYING
+    # lock LED, which draws HARD as a state of its own — a hard lock is a
+    # different claim from a confident fingerprint match, and the operator
+    # is entitled to see which one the room is running on.
+    timecode: str = ""          # "" | "REFINING" | "HARD"
+    timecode_pos: float = -1.0  # authored-show seconds (-1 = not tracking)
 
 
 # ── Lazy registry lookups (wave-2 modules) ────────────────────────────
@@ -1345,6 +1355,59 @@ class Director(threading.Thread):
         self._jam_solo_now: tuple = () # solo keys right now
         self._jam_echo_on = False
 
+        # ── TIMECODE (TIMECODE.md; show/timecode.py owns the file format,
+        # the anchor evidence and the cue policy — this block is the LAYER
+        # over songlock's states plus the sink the player conducts through).
+        # With no show file registered every field below stays frozen and
+        # _update_timecode returns the raw view untouched: the v4.3 show,
+        # frame for frame. That is the fallback doctrine, unchanged.
+        self._tc_enabled = bool(getattr(cfg, "TIMECODE_ENABLED", True))
+        self._tc_shows: tuple = ()     # registered TimecodeShow objects
+        self._tc_state = ""            # "" | "REFINING" | "LOCKED_HARD"
+        self._tc_show = None           # the show file we are tracking
+        self._tc_player = None         # show.timecode.TimecodePlayer
+        self._tc_matcher = None        # show.timecode.AnchorMatcher
+        self._tc_bands = tc.LiveBands(
+            seconds=float(getattr(cfg, "TIMECODE_BAND_BUFFER_S", 10.0)),
+            rate_hz=float(self._fps))
+        self._tc_song = ""             # song_id the hard lock belongs to
+        self._tc_title = ""
+        self._tc_pos0 = 0.0            # position (show seconds) at _tc_t0
+        self._tc_t0 = 0.0              # wall anchor of the hard clock
+        self._tc_off = 0.0             # REFINING: correction on view.pos_s
+        self._tc_anchor_i = 0          # next anchor to score
+        self._tc_pending = False       # that anchor is waiting for its
+        self._tc_pending_res = None    #   re-seed window to fill
+        self._tc_model = False         # we installed the song model below
+        self._tc_confirms = 0          # consecutive confirms (confirm_n arms)
+        self._tc_last_confirm_t = 0.0
+        self._tc_last_result = None    # AnchorResult, for the dashboard
+        self._tc_nudge_total = 0.0     # accumulated micro nudges (seconds)
+        self._tc_reseeds = 0
+        self._tc_silent_since = 0.0
+        self._tc_period = 0.0          # the authored grid's beat period
+        self._tc_hard_t0 = 0.0         # wall time LOCKED_HARD was entered
+        self._tc_release_req = ""      # cross-thread exit request (why)
+        self._tc_block_song = ""       # a song that just exited, and until
+        self._tc_block_until = 0.0     #   when it may not re-arm
+        self._tc_cooldown = float(getattr(cfg, "TIMECODE_REARM_COOLDOWN_S",
+                                          30.0))
+        self._tc_preview_q = None      # (show, t) queued by the REST thread
+        self._tc_busk_warned = False
+        self._tc_conf = _clip01(float(getattr(cfg, "TIMECODE_LOCK_CONF", 0.98)))
+        self._tc_nudge_max = max(0.0, float(
+            getattr(cfg, "TIMECODE_NUDGE_MAX_MS", 20.0)) / 1000.0)
+        self._tc_end_grace = float(getattr(cfg, "TIMECODE_END_GRACE_S", 8.0))
+        self._tc_silence_exit = float(getattr(cfg, "TIMECODE_SILENCE_EXIT_S",
+                                              10.0))
+        self._tc_min_conf = _clip01(float(getattr(cfg, "TIMECODE_REFINE_MIN_CONF",
+                                                  0.5)))
+        # How long an unanswerable anchor is held before it is given up on:
+        # the re-seed window plus its own patch, i.e. exactly the time it
+        # takes for "the audio has not been played yet" to stop being true.
+        self._tc_wait_s = float(getattr(cfg, "TIMECODE_RESEED_WINDOW_S",
+                                        3.5)) + 1.0
+
         # Publish a sane frame before the thread starts so a consumer that
         # polls early never has to handle None.
         spec = LOOKS[self._look]
@@ -1539,6 +1602,11 @@ class Director(threading.Thread):
         with self._lock:
             self._blackout = True
             self._laser_armed = False
+        # TIMECODE §2: panic is one of the hard lock's four exits. The
+        # request is consumed on the tick thread (which is also what hands
+        # the show's pins back), so PANIC never writes render state from a
+        # FastAPI thread — it only ever adds darkness.
+        self.timecode_release("panic")
         log.warning("PANIC: blackout latched, lasers disarmed")
 
     def resume(self) -> None:
@@ -2243,6 +2311,15 @@ class Director(threading.Thread):
         position error big enough to be a real timeline move (a needle-drop)
         re-anchors instead."""
         view = self._poll_view(now)
+        self._view = view                       # the timecode layer reads it
+        # TIMECODE (§2/§3) sits between the tracker and everything else: it
+        # scores anchors, conducts the authored cue list, and — once
+        # LOCKED_HARD — hands back a view of its own. From this line down,
+        # the Director consumes ONE view and does not know or care which
+        # kind it is; that is what makes the hard lock's three promises
+        # (no rivals, no demotion, grid-clock position) hold everywhere at
+        # once instead of at a dozen call sites.
+        view = self._update_timecode(state, now, dt, view)
         self._view = view                       # _update_timeline reuses it
         model = self._model
         locked = (view is not None
@@ -2979,6 +3056,16 @@ class Director(threading.Thread):
         grid scattering switch-ups mid-cell reads worse than none; surfaces
         soften switches to lit glides on !beat_reliable)."""
         if drop_phase == "none" or self._last_drop_t <= 0.0:
+            # A slam whose t0 is still a few milliseconds AHEAD is not "no
+            # arc", it is "not yet": _drop_envelope reports none until the
+            # instant arrives, and resetting here would throw away the arc
+            # and escalation _arc_begin just assigned. Only a TIMECODE cue
+            # schedules an envelope in the future (an authored slam is
+            # dispatched early by its transport lead so the light lands with
+            # the sound); every other path latches at `now` and never sees
+            # this branch.
+            if self._last_drop_t > now:
+                return
             if self._arc_id or self._arc_beats > 0.0:
                 self._arc_reset()
             return
@@ -4183,7 +4270,15 @@ class Director(threading.Thread):
         hero_slot = (self._look == "peak"
                      and (self._phrase_count % self._hero_every)
                      == self._hero_every - 1)
+        # TIMECODE §3: under a hard lock the AUTHORED cue list conducts and
+        # the generative machinery renders under it. The injected fallback
+        # moment is the one generative voice that would talk OVER the
+        # author — it fires on a clock of its own and takes the single
+        # moment slot an authored accent needs — so it stands down. Nothing
+        # else in this pass does: palettes, pre-dims and section gestures
+        # are exactly the delegated texture the craft brief asks for.
         if (self._look in ("groove", "peak") and not self._moment
+                and self._tc_state != "LOCKED_HARD"
                 and not ceremony_busy and not hero_slot
                 and pos_beats - max(self._last_moment_beat,
                                     self._fallback_mark)
@@ -4229,6 +4324,736 @@ class Director(threading.Thread):
                 self._outro_rotated.add(nxt["beat"])
                 self._rotate_palette()      # pre-rotate for the DJ blend
         return predim
+
+    # ══════════════════════════════════════════════════════════════════
+    # TIMECODE — the hand-authored show (TIMECODE.md §2 hard lock, §3
+    # playback). show/timecode.py owns the file, the anchor evidence and
+    # the cue policy; everything here is the LAYER over songlock's states
+    # and the SINK the player conducts through.
+    #
+    # The layer is one substitution. `_update_timecode` runs at the top of
+    # _update_beat_authority — the single place the raw SongLockView enters
+    # the Director — and, once LOCKED_HARD, hands back a view of its own:
+    # the hard-locked identity, the grid clock's position and a pinned
+    # confidence. Every consumer downstream (beat authority, ceremony,
+    # moments, the published frame) then does exactly what it always did,
+    # and gets §2's three promises for free:
+    #
+    #   rival switching DISABLED      — the substituted view never changes
+    #                                   song_id, so nothing downstream can
+    #                                   act on a rival that wins the search
+    #   sticky-coast demotion DISABLED— it never leaves state LOCKED, and
+    #                                   its confidence never sags
+    #   position on the grid clock    — pos_s free-runs from the anchor and
+    #                                   moves only by <=20 ms nudges
+    #
+    # There are exactly four ways out (§2), and they are the four checks in
+    # `_tc_exit_reason`. A famine is not one of them; a rival is not one of
+    # them. That is the recognition contract: once the room has PROVED it
+    # knows this song, it does not change its mind because the evidence got
+    # quiet for a while.
+    # ══════════════════════════════════════════════════════════════════
+
+    # ── registration + operator API (any thread) ──────────────────────
+    def attach_timecode(self, shows) -> int:
+        """Register the loaded show files (soundserver does this at boot,
+        and again when a background precompute finishes). Replaces the
+        registry wholesale; a show currently conducting keeps conducting
+        only if its file is still in the new set."""
+        try:
+            reg = tuple(s for s in (shows or ()) if s is not None)
+        except TypeError:
+            reg = ()
+        with self._lock:
+            self._tc_shows = reg
+        if self._tc_show is not None and self._tc_show not in reg:
+            self._tc_release_req = "show file reloaded"
+        log.info("TIMECODE: %d show file%s registered%s", len(reg),
+                 "" if len(reg) == 1 else "s",
+                 "" if self._tc_enabled else " (TIMECODE_ENABLED is off)")
+        return len(reg)
+
+    def timecode_shows(self) -> tuple:
+        with self._lock:
+            return self._tc_shows
+
+    def timecode_release(self, why: str = "operator") -> bool:
+        """One of §2's four exits, asked for from another thread (manual
+        relock, panic, the REST release). Consumed on the tick thread."""
+        if not self._tc_state:
+            return False
+        self._tc_release_req = str(why or "operator")
+        return True
+
+    def timecode_preview(self, song: str, t: float) -> dict:
+        """Bench preview (§3): dispatch the authored scene at `t` — every
+        state cue up to there, plus any one-shot within a hair of it.
+
+        The dispatch itself is QUEUED for the tick thread (the same rule the
+        busk moment queue follows: FastAPI threads never write render
+        state), so this returns what WILL fire, computed from the file."""
+        if not self._tc_enabled:
+            # The tick thread is the only thing that drains the queue, and
+            # with the layer off it never looks: refuse here rather than
+            # accept a dispatch that would never happen.
+            return {"ok": False, "error": "TIMECODE_ENABLED is off"}
+        show = self._tc_find_show(song)
+        if show is None:
+            return {"ok": False, "error": "no show file for %r" % song}
+        try:
+            t = float(t)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "bad preview time %r" % t}
+        if t < 0.0 or (show.end_s > 0.0 and t > show.end_s + 60.0):
+            return {"ok": False, "error": "preview time %.3f is outside the "
+                                          "show" % t}
+        window = float(getattr(cfg, "TIMECODE_PREVIEW_TOL_S", 0.2))
+        cues = [c for c in show.state_cues_at(t)]
+        cues += [c for c in show.cues
+                 if not c.is_state and t - window <= c.t_s <= t + window]
+        with self._lock:
+            self._tc_preview_q = (show, t)
+        return {"ok": True, "song": show.song, "t": round(t, 4),
+                "cues": [{"i": c.i, "t_s": round(c.t_s, 4), "label": c.label,
+                          "track": c.track, "action": c.action,
+                          "params": dict(c.params), "state": c.is_state}
+                         for c in sorted(cues, key=lambda c: (c.t_s, c.i))]}
+
+    def timecode_show(self, song: str):
+        """The registered show file for `song` (title, file name or key),
+        or None. The REST layer's lookup — one spelling of the rule."""
+        return self._tc_find_show(song)
+
+    def _tc_find_show(self, song: str):
+        want = tc._norm_name(song)
+        for s in self.timecode_shows():
+            if want in (tc._norm_name(s.song),
+                        tc._norm_name(s.path.rsplit("/", 1)[-1]),
+                        tc._norm_name(s.path.rsplit("\\", 1)[-1])) \
+                    or s.matches(song, song):
+                return s
+        return None
+
+    def timecode_state(self) -> dict:
+        """What the dashboard's NOW PLAYING lock LED and /show/timecode
+        read. Cheap: no numpy, no file access, no lock held over work."""
+        show, player = self._tc_show, self._tc_player
+        res = self._tc_last_result
+        out = {
+            "enabled": bool(self._tc_enabled),
+            "shows": len(self.timecode_shows()),
+            "state": ("HARD" if self._tc_state == "LOCKED_HARD"
+                      else self._tc_state),
+            "song": show.song if show is not None else "",
+            "pos_s": round(self._tc_position(time.perf_counter()), 3)
+            if self._tc_state else -1.0,
+            "confirms": int(self._tc_confirms),
+            "confirm_n": int(show.confirm_n) if show is not None else 0,
+            "anchors": len(show.anchors) if show is not None else 0,
+            "anchor_next": int(self._tc_anchor_i),
+            "reseeds": int(self._tc_reseeds),
+            "nudge_ms": round(self._tc_nudge_total * 1000.0, 1),
+            "cues": len(show.cues) if show is not None else 0,
+            "fired": player.fired_count if player is not None else 0,
+        }
+        if res is not None:
+            out["last_anchor"] = {
+                "i": int(res.anchor_i), "t": round(float(res.t), 3),
+                "outcome": res.outcome, "score": round(float(res.score), 3),
+                "offset_ms": round(float(res.offset_s) * 1000.0, 1),
+                "reseed": bool(res.reseed)}
+        if player is not None and player.log:
+            last = player.log[-1]
+            out["last_cue"] = {"i": last.i, "label": last.label,
+                               "track": last.track, "action": last.action,
+                               "t_s": round(last.t_s, 3),
+                               "error_ms": round(last.error_s * 1000.0, 1),
+                               "ok": bool(last.ok), "detail": last.detail}
+        return out
+
+    # ── the layer (tick thread) ───────────────────────────────────────
+    def _tc_position(self, now: float) -> float:
+        """Where the authored show thinks we are, in show-file seconds."""
+        if self._tc_state == "LOCKED_HARD":
+            return self._tc_pos0 + (now - self._tc_t0)
+        if self._tc_state == "REFINING" and self._view is not None:
+            return float(self._view.pos_s) + self._tc_off
+        return -1.0
+
+    def _update_timecode(self, state, now: float, dt: float, view):
+        """One pass of the timecode layer. Returns the view the rest of the
+        Director should consume — the raw one, or the hard lock's."""
+        if not self._tc_enabled or (not self._tc_shows and not self._tc_state):
+            # Nothing authored, nothing running: the layer does not even
+            # keep a band ring. A rig with no show files pays exactly one
+            # branch per tick for TIMECODE existing.
+            return view
+        # The live half of the anchor evidence, at the Director's own rate.
+        # frame_counter dedupes: we tick at 100 Hz over an 86 Hz analyzer,
+        # and a repeated frame must not weight a window twice.
+        if state is not None:
+            self._tc_bands.push(now, getattr(state, "fft_bands", ()),
+                                int(getattr(state, "frame_counter", -1) or -1))
+        quiet = (state is not None
+                 and float(getattr(state, "sample_smth", 0.0)) < SILENCE_LEVEL)
+        if quiet:
+            if self._tc_silent_since <= 0.0:
+                self._tc_silent_since = now
+        else:
+            self._tc_silent_since = 0.0
+
+        with self._lock:
+            preview = self._tc_preview_q
+            self._tc_preview_q = None
+        if preview is not None:
+            self._tc_run_preview(preview[0], preview[1], now)
+
+        if not self._tc_state:
+            self._tc_maybe_enter(view, now)
+            return view
+        why = self._tc_exit_reason(now)
+        if why:
+            self._tc_exit(why, now)
+            return view
+        if self._tc_state == "REFINING":
+            self._tc_refine(view, now)
+            return view                      # the raw view still governs
+        return self._tc_hard(view, now)
+
+    def _tc_maybe_enter(self, view, now: float) -> None:
+        """§2: when songlock's incumbent is a timecoded song, enter
+        REFINING. Nothing else changes — the generative show runs normally
+        and no cue fires, because the position is not proven yet."""
+        if view is None or not getattr(view, "song_id", ""):
+            return
+        if view.state not in ("LOCKED", "DRIFTING", "HOLDING"):
+            return
+        if self._blackout:
+            return          # PANIC is held: the room is dark, on purpose
+        # An exit is a DECISION about this song, and it has to stick for
+        # longer than one tick. Without the cool-down a manual relock (or a
+        # panic + resume) would hand the room straight back to the show the
+        # operator just took it away from, because the tracker is still
+        # sitting on the same confident lock.
+        if (str(view.song_id) == self._tc_block_song
+                and now < self._tc_block_until):
+            return
+        if _clip01(float(view.conf)) < self._tc_min_conf:
+            return
+        if float(view.pos_s) < 0.0:
+            return
+        show = None
+        for s in self.timecode_shows():
+            if s.matches(str(getattr(view, "title", "")), str(view.song_id)):
+                show = s
+                break
+        if show is None:
+            return
+        if show.expectations is None:
+            if self._tc_song != str(view.song_id):
+                self._tc_song = str(view.song_id)
+                log.warning("TIMECODE: %r has a show file but no anchor "
+                            "expectations — it cannot be hard-locked "
+                            "(run `python -m show.timecode precompute %s`)",
+                            show.song, os.path.basename(show.path))
+            return
+        self._tc_show = show
+        self._tc_song = str(view.song_id)
+        self._tc_title = str(getattr(view, "title", "") or show.song)
+        self._tc_state = "REFINING"
+        self._tc_off = 0.0
+        self._tc_pending = False
+        self._tc_pending_res = None
+        self._tc_confirms = 0
+        self._tc_reseeds = 0
+        self._tc_nudge_total = 0.0
+        self._tc_last_result = None
+        self._tc_period = show.beat_s
+        self._tc_matcher = tc.AnchorMatcher(show, show.expectations)
+        self._tc_player = tc.TimecodePlayer(show, self,
+                                            tick_s=1.0 / max(1, self._fps))
+        pos = float(view.pos_s)
+        self._tc_anchor_i = self._tc_anchor_from(pos)
+        log.warning("TIMECODE REFINING: %r at %.2f s — %d cues waiting on "
+                    "%d consecutive anchor confirms", show.song, pos,
+                    len(show.cues), show.confirm_n)
+
+    def _tc_anchor_from(self, pos: float) -> int:
+        """The first anchor still ahead of `pos` (anchors are ordered)."""
+        show = self._tc_show
+        if show is None:
+            return 0
+        for i, a in enumerate(show.anchors):
+            if a.t > pos - tc.SIG_POST_S:
+                return i
+        return len(show.anchors)
+
+    def _tc_score(self, pos: float, now: float):
+        """Score the due anchor, in two phases (see AnchorMatcher).
+
+        PHASE 1, as soon as the anchor's own +-tol window is in the past:
+        confirm. A confirm consumes the anchor and we are done.
+
+        PHASE 2, only after a strong miss: re-seed — and that needs
+        RESEED_WINDOW_S of audio on BOTH sides of where we think the anchor
+        was. If our position is running early the anchor has not been
+        played yet, so the anchor stays PENDING until the window exists (or
+        until the deadline, at which point it is consumed unanswered). This
+        is the whole reason a +3 s mis-seed is correctable: the evidence
+        arrives three seconds after we first ask for it, and the anchor is
+        still there waiting for it.
+
+        Returns the AnchorResult, or None while nothing is answerable.
+        """
+        show, m = self._tc_show, self._tc_matcher
+        if show is None or m is None or self._tc_anchor_i >= len(show.anchors):
+            return None
+        i = self._tc_anchor_i
+        a = show.anchors[i]
+        if pos < a.t + tc.SIG_POST_S + 0.05:
+            return None                       # its own audio is still ahead
+        wall_t = now - (pos - a.t)             # when our position says it was
+        if not self._tc_pending:
+            res = m.confirm(i, self._tc_bands, wall_t)
+            if res.outcome == tc.UNREADY:
+                # no evidence yet at all: hold, but not forever
+                if pos > a.t + tc.SIG_POST_S + self._tc_wait_s:
+                    self._tc_anchor_i = i + 1
+                return None
+            if res.outcome == tc.CONFIRM \
+                    or self._tc_state == "LOCKED_HARD":
+                # Under the hard lock a non-confirm is just a non-confirm:
+                # §2 allows anchors to NUDGE the grid clock and nothing
+                # else, so there is no question left for a wide search to
+                # answer and no reason to spend one.
+                self._tc_anchor_i = i + 1
+                self._tc_last_result = res
+                return res
+            self._tc_pending = True            # -> phase 2
+            self._tc_pending_res = res
+        # phase 2
+        if not m.reseed_ready(self._tc_bands, wall_t) \
+                and pos <= a.t + tc.SIG_POST_S + self._tc_wait_s:
+            return None                        # the window is still filling
+        res = m.reseed(i, self._tc_bands, wall_t)
+        self._tc_anchor_i = i + 1
+        self._tc_pending = False
+        self._tc_pending_res = None
+        self._tc_last_result = res
+        return res
+
+    def _tc_refine(self, view, now: float) -> None:
+        """REFINING: the fingerprint's position, corrected by anchors, until
+        confirm_n consecutive confirms earn the hard lock."""
+        if view is None or view.state not in ("LOCKED", "DRIFTING", "HOLDING") \
+                or str(view.song_id) != self._tc_song:
+            self._tc_exit("lock lost before it was proven", now)
+            return
+        pos = float(view.pos_s) + self._tc_off
+        res = self._tc_score(pos, now)
+        if res is None or res.outcome == tc.UNREADY:
+            return
+        show = self._tc_show
+        if res.outcome == tc.CONFIRM:
+            self._tc_off -= res.offset_s          # live late => we are ahead
+            self._tc_confirms += 1
+            self._tc_last_confirm_t = now
+            log.info("TIMECODE anchor %d/%d CONFIRM (score %.3f, %+.0f ms) "
+                     "— %d/%d", res.anchor_i + 1, len(show.anchors),
+                     res.score, res.offset_s * 1000.0, self._tc_confirms,
+                     show.confirm_n)
+            if self._tc_confirms >= show.confirm_n:
+                self._tc_enter_hard(view, now)
+            return
+        self._tc_confirms = 0
+        if res.outcome == tc.MISS and res.reseed:
+            self._tc_off -= res.offset_s
+            self._tc_reseeds += 1
+            new_pos = float(view.pos_s) + self._tc_off
+            self._tc_anchor_i = self._tc_anchor_from(new_pos)
+            log.warning("TIMECODE anchor %d MISS -> RE-SEED %+.3f s (score "
+                        "%.3f): position was %.2f, now %.2f", res.anchor_i,
+                        -res.offset_s, res.score, pos, new_pos)
+        else:
+            log.info("TIMECODE anchor %d %s (score %.3f) — confirms reset",
+                     res.anchor_i, res.outcome, res.score)
+
+    def _tc_install_model(self, show, now: float) -> None:
+        """Give the timeline layer a model built from the SHOW FILE, when
+        the song has no usable songbrain artifacts of its own.
+
+        Without this the room would hard-lock a song it can name, at a
+        position it has proved, and still publish timeline_conf 0 — because
+        the whole SongBrain layer is gated on having a compiled model. The
+        show file carries everything that gate actually needs: a verified
+        constant grid a human stood behind (so grid_confidence and
+        bpm_octave_confidence are 1.0 and _grid_vouches passes — this IS
+        the strongest grid claim in the building), a duration, and a name.
+        It carries no drops and no sections on purpose: the ceremony and the
+        planned-moment machinery stay inert, because under a hard lock the
+        AUTHOR schedules those, not the compiler.
+
+        Never installed over real artifacts: a song with a songbrain.json
+        keeps it, and the authored cues ride on top of the show it produces.
+        """
+        if self._model is not None or self._tc_model:
+            return
+        nbeats = max(1, int(round((show.end_s - show.downbeat0_s)
+                                  / max(1e-6, show.beat_s))))
+        sb = {
+            "name": show.song, "duration_s": show.end_s,
+            "bpm": {"global": show.bpm, "variable": False},
+            "grid": {"beats_per_bar": show.beats_per_bar,
+                     "grid_confidence": 1.0, "bpm_octave_confidence": 1.0,
+                     "disputed": False},
+            "segments": [{"start": show.downbeat0_s, "end": show.end_s,
+                          "start_beat": 0, "end_beat": nbeats,
+                          "start_bar": 0, "section": "steady", "label": ""}],
+        }
+        sp = {"beats_per_bar": show.beats_per_bar}
+        try:
+            model = _SongModel(self._tc_song, sb, sp, title=show.song)
+        except Exception as e:  # noqa: BLE001 - a model is a bonus, not a gate
+            log.error("TIMECODE: could not build a model from %r (%s)",
+                      show.song, e)
+            return
+        # The profile is the room's parameter sheet, not a creative choice:
+        # the show file may name one, and otherwise the live guess we are
+        # already running is FROZEN for the show (a hand-authored set should
+        # not have its parameter sheet flapping under it).
+        want = str(getattr(show, "profile", "") or "")
+        model.profile = want if want in profiles.PROFILES else self._profile.name
+        self._model = model
+        self._tc_model = True
+        log.info("TIMECODE: song model built from the show file (%0.4f BPM, "
+                 "%d beats, profile %s)", show.bpm, nbeats, model.profile)
+
+    def _tc_enter_hard(self, view, now: float) -> None:
+        """LOCKED_HARD. From here the room is running the author's show."""
+        pos = float(view.pos_s) + self._tc_off
+        self._tc_pos0, self._tc_t0 = pos, now
+        self._tc_state = "LOCKED_HARD"
+        self._tc_hard_t0 = now
+        self._tc_last_confirm_t = now
+        self._tc_install_model(self._tc_show, now)
+        if self._tc_player is not None:
+            self._tc_player.reset()
+            self._tc_player.seek(pos, now, reassert=True, why="hard lock")
+        log.warning("TIMECODE LOCKED_HARD: %r at %.3f s — the authored show "
+                    "is conducting (%d cues, rivals and demotion disabled)",
+                    self._tc_show.song, pos, len(self._tc_show.cues))
+
+    def _tc_hard(self, view, now: float):
+        """LOCKED_HARD: the grid clock owns the position, anchors may only
+        nudge it, and the cue list conducts."""
+        pos = self._tc_pos0 + (now - self._tc_t0)
+        res = self._tc_score(pos, now)
+        if res is not None and res.outcome == tc.CONFIRM:
+            # §2: micro phase nudges ONLY. A confirm that wants more than
+            # the cap gets the cap — a hard lock that can be walked a
+            # second at a time by one noisy anchor is not a hard lock.
+            d = max(-self._tc_nudge_max, min(self._tc_nudge_max, res.offset_s))
+            self._tc_pos0 -= d
+            pos -= d
+            self._tc_nudge_total += abs(d)
+            self._tc_last_confirm_t = now
+            if abs(d) > 0.0005:
+                log.info("TIMECODE nudge %+.1f ms (anchor %d, score %.3f)",
+                         -d * 1000.0, res.anchor_i, res.score)
+        elif res is not None and res.outcome != tc.UNREADY:
+            # A miss NEVER demotes: it is logged, and the show goes on.
+            log.info("TIMECODE anchor %d %s under the hard lock (score %.3f)"
+                     " — position held", res.anchor_i, res.outcome, res.score)
+        if self._tc_player is not None:
+            self._tc_player.advance(pos, now)
+        return self._tc_view(view, now, pos)
+
+    def _tc_view(self, view, now: float, pos: float):
+        """The substituted view — the whole hard lock, in one object."""
+        conf = max(self._tc_conf,
+                   _clip01(float(view.conf)) if view is not None else 0.0)
+        age = max(0.0, now - self._tc_last_confirm_t)
+        if view is not None and str(view.song_id) == self._tc_song:
+            return replace(view, state="LOCKED", conf=conf, pos_s=pos,
+                           scale=1.0, confirm_age_s=age)
+        # The tracker has gone somewhere else entirely (a rival won its
+        # search, or the thread died). It does not get a vote.
+        return SongLockView(
+            state="LOCKED", song_id=self._tc_song, title=self._tc_title,
+            conf=conf, pos_s=pos, scale=1.0, confirm_age_s=age,
+            songbrain=(view.songbrain if view is not None else None),
+            showplan=(view.showplan if view is not None else None))
+
+    def _tc_exit_reason(self, now: float) -> str:
+        """§2's four exits — and only those four."""
+        if self._tc_release_req:
+            why, self._tc_release_req = self._tc_release_req, ""
+            return why
+        if self._blackout:
+            return "panic"
+        show = self._tc_show
+        if show is not None and self._tc_state == "LOCKED_HARD":
+            end = show.end_s
+            if end > 0.0 and self._tc_position(now) > end + self._tc_end_grace:
+                return "song ended (+%.0f s grace)" % self._tc_end_grace
+        if self._tc_silent_since > 0.0 \
+                and now - self._tc_silent_since > self._tc_silence_exit:
+            return "total silence for %.0f s" % self._tc_silence_exit
+        return ""
+
+    def _tc_exit(self, why: str, now: float) -> None:
+        was, show = self._tc_state, self._tc_show
+        self._tc_block_song = self._tc_song
+        self._tc_block_until = now + self._tc_cooldown
+        if self._tc_player is not None:
+            self._tc_player.release(now)
+        if self._tc_model:
+            # The model was OURS, built from the show file. It goes with the
+            # show: leaving it behind would keep the timeline layer claiming
+            # a song nothing is tracking any more.
+            self._model = None
+            self._tc_model = False
+        self._tc_state = ""
+        self._tc_show = None
+        self._tc_player = None
+        self._tc_matcher = None
+        self._tc_song = ""
+        self._tc_title = ""
+        self._tc_confirms = 0
+        self._tc_off = 0.0
+        self._tc_period = 0.0
+        self._tc_release_req = ""
+        self._tc_pending = False
+        self._tc_pending_res = None
+        self._tc_bands.clear()
+        if was:
+            log.warning("TIMECODE %s released: %s (%r)", was, why,
+                        show.song if show is not None else "")
+
+    def _tc_run_preview(self, show, t: float, now: float) -> None:
+        """The queued bench preview, on the tick thread."""
+        player = self._tc_player
+        if player is None or player.show is not show:
+            player = tc.TimecodePlayer(show, self, tick_s=1.0 / max(1, self._fps))
+        fired = player.preview(t, now)
+        log.warning("TIMECODE PREVIEW %r @ %.3f s: %d cue%s dispatched",
+                    show.song, t, len(fired), "" if len(fired) == 1 else "s")
+
+    # ── the sink: what an authored cue actually DOES ──────────────────
+    #
+    # Every branch below calls the SAME thing auto mode or the operator
+    # calls. There is no timecode renderer, no timecode look engine and no
+    # timecode envelope: a cue is a hand-written call to machinery that was
+    # already there, which is why a show file can only ask for things the
+    # room already knows how to do.
+    def timecode_dispatch(self, cue, *, wall_t: float, now: float,
+                          pos: float, preview: bool = False) -> tuple:
+        t, a, p = cue.track, cue.action, cue.params
+        period = self._tc_period or self._tl_period or self._beat_period()
+        pos_beats = ((pos - self._tc_show.downbeat0_s) / max(1e-6, period)
+                     if self._tc_show is not None else self._tl_pos_beats)
+        if t == "look":
+            if a == "look":
+                ok = self.force_look(str(p["name"]))
+                return ok, "" if ok else "unknown look"
+            ok = self.force_palette(str(p["name"]))
+            return ok, "" if ok else "unknown palette"
+        if t == "movers":
+            if a == "program":
+                name = str(p["name"])
+                ok = self.set_mover_override(None if name in ("auto", "")
+                                             else name)
+                return ok, "" if ok else "unknown mover program"
+            if a == "pose":
+                name = str(p["name"])
+                ok = self.set_pose(None if name in ("auto", "") else name)
+                return ok, "" if ok else self._tc_busk_hint("pose refused")
+            ok = self.set_dim("movers", float(p["level"]))
+            return ok, "" if ok else self._tc_busk_hint("dim refused")
+        if t == "lasers":
+            if a == "cue":
+                name = str(p["name"])
+                ok = self.set_laser_override(None if name in ("auto", "")
+                                             else name)
+                return ok, "" if ok else "unknown laser cue"
+            if a == "arm":
+                self.arm_lasers(bool(p["on"]))
+                return True, ""
+            ok = self.set_dim("lasers", float(p["level"]))
+            return ok, "" if ok else self._tc_busk_hint("dim refused")
+        if t == "ceiling":
+            if a == "program":
+                name = str(p["name"])
+                ok = self.set_led_override(None if name in ("auto", "")
+                                           else name)
+                return ok, "" if ok else "unknown LED program"
+            ok = self.set_dim("ceiling", float(p["level"]))
+            return ok, "" if ok else self._tc_busk_hint("dim refused")
+        if t == "room":
+            if a == "hold":
+                return self.timecode_hold(str(p["carrier"]), True, now)
+            if a == "release":
+                return self.timecode_hold(str(p["carrier"]), False, now)
+            if a == "strobe_rate":
+                ok = self.set_strobe_rate(float(p["level"]))
+                return ok, "" if ok else self._tc_busk_hint("strobe rate")
+            ok = self.set_speed(float(p["level"]))
+            return ok, "" if ok else self._tc_busk_hint("speed")
+        if t in ("moment", "triangle"):
+            lead = cue.lead_s()
+            return self._tc_moment(str(p["name"]), int(p.get("bars", 0) or 0),
+                                   wall_t - lead, now, period, pos_beats)
+        if t == "accent":
+            return self._tc_accent(cue, wall_t, now, period, pos_beats)
+        if t == "ceremony":
+            if a == "abort":
+                self._abort_ceremony(now, str(p.get("why", "authored abort")))
+                return True, ""
+            return self._tc_drop(cue, wall_t, now, period, pos_beats)
+        return False, "unknown track %r" % t
+
+    def _tc_busk_hint(self, what: str) -> str:
+        if not self._busk_on:
+            if not self._tc_busk_warned:
+                self._tc_busk_warned = True
+                log.warning("TIMECODE: BUSK_ENABLED is off, so pose / dim / "
+                            "level / carrier cues are refused — the authored "
+                            "show will run without them")
+            return "%s: busk layer disabled" % what
+        return what
+
+    def _tc_moment(self, name: str, bars: int, t0: float, now: float,
+                   period: float, pos_beats: float) -> tuple:
+        """An authored one-shot, through _fire_busk_moment — the existing
+        path for "someone with a plan asked for this", which bypasses the
+        novelty SPACING (the author IS the novelty budget) and leaves the
+        afterglow judgement to the caller, i.e. right here.
+
+        What the author may NOT talk over is the GASP: a dark beat that goes
+        bright in the middle reads as a fault, and darkness outranks
+        everything on every surface already."""
+        if self._moment == "gasp" and now < self._moment_until:
+            return False, "the gasp holds the room"
+        if not bars:
+            bars = int(MOMENT_BARS.get(name, 1))
+        if self._moment and self._moment != name:
+            log.info("TIMECODE: authored %s preempts the running moment %s",
+                     name, self._moment)
+        self._fire_busk_moment(name, max(1, bars), t0, period)
+        if pos_beats >= 0.0:
+            self._last_moment_beat = pos_beats
+        return True, ""
+
+    def _tc_accent(self, cue, wall_t: float, now: float, period: float,
+                   pos_beats: float) -> tuple:
+        """THE accent (TIMECODE.md §1): one instant, several surfaces, each
+        armed with ITS OWN transport lead so the light lands with the sound.
+
+        Two carriers, because that is what the surfaces already read:
+
+          * the per-fixture FLASH keys — the movers' accent path, scheduled
+            at the exact instant minus MOVER_BEAT_LEAD_S. This is the same
+            queue the JAM layer's taps land in, so the window, the white-on-
+            downbeat rule and the render are all the existing ones.
+          * a room MOMENT for the other surfaces, at their own lead.
+
+        A moment that the room refuses (a gasp) still leaves the flash: that
+        is the jam layer's own degrade path, unchanged — the accent gets
+        quieter, never late, and never nothing.
+        """
+        p = cue.params
+        surfs = tuple(p.get("surfaces") or tc.ACCENT_SURFACES)
+        detail = []
+        ok = False
+        if "movers" in surfs:
+            keys = tuple(p.get("keys") or ())
+            if not keys or "all" in keys:
+                keys = JAM_FIXTURES
+            white = bool(p.get("white", cue.beat16 == 0.0))
+            qt = wall_t - tc.surface_lead_s("movers")
+            self._jam_flashes.append((qt, keys, white))
+            detail.append("flash x%d%s" % (len(keys), " white" if white else ""))
+            ok = True
+        name = str(p.get("moment", "") or "")
+        others = [s for s in surfs if s != "movers"]
+        if name and others:
+            lead = max(tc.surface_lead_s(s) for s in others)
+            m_ok, m_why = self._tc_moment(name, int(p.get("bars", 0) or 0),
+                                          wall_t - lead, now, period, pos_beats)
+            detail.append("moment %s" % name if m_ok else "moment refused (%s)"
+                          % m_why)
+            ok = ok or m_ok
+        if not ok:
+            return False, "; ".join(detail) or "accent addressed nothing"
+        return True, "; ".join(detail)
+
+    def _tc_drop(self, cue, wall_t: float, now: float, period: float,
+                 pos_beats: float) -> tuple:
+        """The authored slam: Director._fire_slam, the SAME path a planned
+        drop takes. The envelope opens at the AUTHORED instant (_cer_slam_t
+        is the exact-instant mechanism the ceremony already uses), so the
+        arc, the hit variant, the sustain length and every budget behave
+        exactly as they do in auto mode."""
+        p = cue.params
+        drop = {"beat": int(round(max(0.0, pos_beats))),
+                "ceremony": int(_f(p.get("ceremony"), 0.0)),
+                "gasp": bool(p.get("gasp", False)),
+                "reveal": str(p.get("reveal", "unison_pop")),
+                "arc": str(p.get("arc", "")),
+                "escalation": int(_f(p.get("escalation"), -1.0)),
+                "finale": bool(p.get("finale", False)),
+                "tier": "high"}
+        hit = str(p.get("hit", "") or "")
+        self._cer_slam_t = wall_t
+        self._fire_slam(now, self._model, drop, period)
+        if hit and hit in self._HIT_VARIANTS and self._hit_cur != hit:
+            # _fire_slam already rotated the variety ring. That ring exists
+            # so the AUTO show does not wear the same hit twice; an author
+            # who wrote "wall" wants a wall, and re-picking would hand them
+            # whatever the ring had left. The ring's memory is corrected to
+            # what actually happened, so the next unplanned drop still
+            # varies against the truth.
+            self._hit_ring[-1:] = [hit]
+            self._hit_cur = hit
+        return True, "arc %s" % (self._arc_id or "cycle")
+
+    def timecode_hold(self, carrier: str, on: bool, now: float) -> tuple:
+        """A momentary carrier held by the show file. The player pings it
+        every tick for as long as the cue's `dur` runs, so the dead-man is
+        still the mechanism that guarantees it cannot latch — a Director
+        that stops ticking drops the carrier in BUSK_DEADMAN_MS."""
+        r = self.momentary(carrier, bool(on), now, source="timecode",
+                           press=(True if on else None))
+        ok = bool(r.get("ok"))
+        return ok, "" if ok else self._tc_busk_hint(str(r.get("error", "")))
+
+    def timecode_release_pins(self, keys, now: float) -> None:
+        """Hand every dial the show pinned back to auto. A show that ends
+        must leave the room exactly as generative as it found it."""
+        for key in keys:
+            track, action = key
+            if track == "look" and action == "look":
+                self.force_look(None)
+            elif track == "look" and action == "palette":
+                self.force_palette(None)
+            elif track == "movers" and action == "program":
+                self.set_mover_override(None)
+            elif track == "movers" and action == "pose":
+                self.set_pose(None)
+            elif track == "lasers" and action == "cue":
+                self.set_laser_override(None)
+            elif track == "ceiling" and action == "program":
+                self.set_led_override(None)
+            elif action == "dim":
+                self.set_dim(track, 1.0)
+            elif track == "room" and action == "strobe_rate":
+                self.set_strobe_rate(1.0)
+            elif track == "room" and action == "speed":
+                self.set_speed(1.0)
+            # ("lasers", "arm") is deliberately NOT undone: re-arming (or
+            # disarming) lasers is always a deliberate human act.
+        log.info("TIMECODE: %d authored pin%s handed back to auto",
+                 len(keys), "" if len(keys) == 1 else "s")
 
     def _update_timeline(self, state, now: float, dt: float) -> None:
         """One pass of the SongBrain layer: poll the lock, keep the model,
@@ -4277,7 +5102,17 @@ class Director(threading.Thread):
 
         # live beat period: the trusted grid first (it IS the warped tempo),
         # the artifact's BPM x the fingerprint scale as the fallback.
-        if self._auth_on:
+        #
+        # TIMECODE first of all, though: a hard-locked show file carries a
+        # grid a human VERIFIED against the waveform and declared constant,
+        # which is a stronger claim than any estimator makes. Everything
+        # this period sizes — moment lengths, ceremony bars, the arc block
+        # clock — is then measured with the same grid the cues were
+        # authored on, which is the only way an authored 8-bar moment ends
+        # where the author drew it.
+        if self._tc_state == "LOCKED_HARD" and self._tc_period > 0.05:
+            period = self._tc_period
+        elif self._auth_on:
             # NO double-clocking: while the timeline owns the beat, the
             # ceremony measures its bars with the very same grid the slam will
             # be scheduled on. (The reconciliation below is what the artifact
@@ -4820,6 +5655,12 @@ class Director(threading.Thread):
                 busk_flash_t=fl_t,
                 busk_solo=jam_solo,
                 jam_echo=self._jam_echo_on,
+                # TIMECODE: frozen "" / -1.0 whenever no show file is
+                # tracking, which is every frame in the v4.3 set.
+                timecode=("HARD" if self._tc_state == "LOCKED_HARD"
+                          else self._tc_state),
+                timecode_pos=(self._tc_position(now) if self._tc_state
+                              else -1.0),
             )
 
     def _tick(self, state, now: float, dt: float) -> None:

@@ -2065,6 +2065,50 @@ class SongLockThread(threading.Thread):
 
 
 # ──────────────────────────────────────────────────────────────────────
+# TIMECODE registry (TIMECODE.md §1) — the hand-authored show files
+# ──────────────────────────────────────────────────────────────────────
+def _timecode_boot(director) -> int:
+    """Load docs/shows/*.timecode.json and hand them to the Director.
+
+    Two passes, deliberately. The first is synchronous and cheap: parse,
+    validate, resolve the grid, and pick up any anchor sidecar that is
+    still fresh — so a rig that was precomputed before the gig is armed
+    the moment the Director starts ticking. The second runs on a daemon
+    thread for the files whose expectations are missing or stale, and
+    re-attaches the registry when they land. Neither pass can fail the
+    boot: without expectations a show simply never hard-locks, and
+    without a hard lock the room is the reactive show it has always been.
+    """
+    from show import timecode as tc
+    shows, errors = tc.load_registry(expectations="cache")
+    for e in errors:
+        log.error("TIMECODE: %s", e)
+    director.attach_timecode(shows)
+    for s in shows:
+        log.info("TIMECODE: %r — %d cues, %d anchors%s", s.song, len(s.cues),
+                 len(s.anchors),
+                 "" if s.expectations is not None else " (anchors PENDING)")
+    pending = [s for s in shows if s.expectations is None]
+    if pending:
+        def _precompute() -> None:
+            done = 0
+            for s in pending:
+                try:
+                    s.expectations = tc.build_expectations(s, write=True)
+                    done += 1
+                    log.warning("TIMECODE: anchors measured for %r (%d) — it "
+                                "can hard-lock now", s.song, len(s.anchors))
+                except Exception as e:  # noqa: BLE001 - one bad WAV, one show
+                    log.error("TIMECODE: anchor precompute failed for %r: %s",
+                              s.song, e)
+            if done:
+                director.attach_timecode(shows)
+        threading.Thread(target=_precompute, name="TimecodePrecompute",
+                         daemon=True).start()
+    return len(shows)
+
+
+# ──────────────────────────────────────────────────────────────────────
 # Dashboard (FastAPI + WebSocket)
 # ──────────────────────────────────────────────────────────────────────
 def _flag(v) -> bool:
@@ -2291,6 +2335,11 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                                                            False)),
             "jam_echo": bool((busk.get("jam") or {}).get("echo", False)),
             "busk": busk,
+            # ── TIMECODE (TIMECODE.md §2/§3). Always present, and inert
+            # ({"enabled":..., "state":"", "shows":0, ...}) on a rig with no
+            # show files — the NOW PLAYING strip reads `state` for its lock
+            # LED and gets "" exactly when nothing is authored.
+            "timecode": timecode_block(),
             # The tracker's OWN state word, not a threshold on timeline_conf.
             # Under LOCK_MODE="sticky" a coasting lock publishes a confidence
             # floored at LOCK_HOLD_CONF_FLOOR, so confidence alone can no
@@ -2300,8 +2349,33 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "lock_state": lock_state(),
         }
 
+    def timecode_block() -> dict:
+        """The authored-show layer's state, for the NOW PLAYING lock LED and
+        /show/timecode. Inert (state "") whenever nothing is conducting."""
+        if director is None or not hasattr(director, "timecode_state"):
+            return {"enabled": False, "shows": 0, "state": ""}
+        try:
+            return director.timecode_state()
+        except Exception:  # noqa: BLE001 - never take the page down for it
+            return {"enabled": False, "shows": 0, "state": ""}
+
     def lock_state() -> str:
-        """SEARCHING | LOCKED | DRIFTING | HOLDING | LOST ('' = no tracker)."""
+        """SEARCHING | LOCKED | DRIFTING | HOLDING | LOST | HARD.
+
+        HARD is a state of its own (TIMECODE.md §2), not a confidence: it
+        says the room proved this song's position against the show file's
+        own anchors and is now running a hand-authored cue list off a grid
+        clock. A dashboard that does not know the word falls through to its
+        confidence reading and draws a healthy lock, which is true — but
+        the operator is entitled to see WHICH kind of lock is driving the
+        room, because the two fail in completely different ways.
+        """
+        try:
+            if director is not None and hasattr(director, "timecode_state"):
+                if str(director.timecode_state().get("state", "")) == "HARD":
+                    return "HARD"
+        except Exception:  # noqa: BLE001
+            pass
         if songlock is None:
             return ""
         try:
@@ -2436,6 +2510,15 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if mtype == "relock":
             if songlock is None:
                 return _err("songlock not running")
+            # TIMECODE §2: manual relock is one of the hard lock's four
+            # exits, and it has to be BOTH — releasing the tracker while a
+            # hard lock kept conducting the old show off its own grid clock
+            # is exactly the split brain the operator pressed this to end.
+            if director is not None:
+                try:
+                    director.timecode_release("manual relock")
+                except Exception:  # noqa: BLE001 - an older Director
+                    pass
             return _ok() if songlock.relock() else _err("songlock not running")
         if mtype == "manual_drop" and data.get("seq") in (None, "", 0):
             # The v1 contract: no sequence = the D key, unchanged.
@@ -2846,6 +2929,74 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             return no_director()
         return rest({"type": "set_laser_override", "cue": cue},
                     f"unknown laser cue {cue!r}")
+
+    # ══════════════════════════════════════════════════════════════════
+    # TIMECODE endpoints (TIMECODE.md §3). Read-only status, the bench
+    # preview, and the manual exit. Ordered so the literal paths are
+    # declared BEFORE /show/timecode/{song}/... — FastAPI matches in
+    # declaration order and would otherwise read "release" as a song name.
+    # ══════════════════════════════════════════════════════════════════
+    @app.get("/show/timecode")
+    async def show_timecode():
+        """What is loaded and what is conducting."""
+        if director is None:
+            return no_director()
+        shows = []
+        try:
+            for s in director.timecode_shows():
+                shows.append({
+                    "song": s.song, "file": Path(s.path).name,
+                    "source_file": s.source_file,
+                    "bpm": s.bpm, "downbeat0_s": s.downbeat0_s,
+                    "beats_per_bar": s.beats_per_bar,
+                    "cues": len(s.cues), "anchors": len(s.anchors),
+                    "confirm_n": s.confirm_n, "tol_ms": s.tol_ms,
+                    "duration_s": s.duration_s,
+                    "expectations": s.expectations is not None,
+                })
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": str(e), "show": show_state()}
+        return {"ok": True, "timecode": timecode_block(), "shows": shows}
+
+    @app.get("/show/timecode/{song}/cues")
+    async def show_timecode_cues(song: str):
+        """The authored cue list, as loaded — the bench's copy of the paper
+        cue sheet (docs/shows/<song>_show.md is the human one)."""
+        if director is None:
+            return no_director()
+        show = director.timecode_show(song)
+        if show is None:
+            return {"ok": False, "error": "no show file for %r" % song}
+        return {"ok": True, "song": show.song,
+                "anchors": [{"t": a.t, "note": a.note} for a in show.anchors],
+                "cues": [{"i": c.i, "t_s": round(c.t_s, 4), "bar": c.bar,
+                          "beat16": c.beat16, "off_grid": c.off_grid,
+                          "label": c.label, "track": c.track,
+                          "action": c.action, "params": dict(c.params),
+                          "dur": c.dur, "state": c.is_state}
+                         for c in show.cues]}
+
+    @app.post("/show/timecode/release")
+    async def show_timecode_release():
+        """One of §2's four exits, by hand: hand every authored pin back to
+        auto and let the generative show take the room again."""
+        if director is None:
+            return no_director()
+        ok = bool(director.timecode_release("operator"))
+        return {"ok": ok, "error": "" if ok else "no timecode show running",
+                "timecode": timecode_block(), "show": show_state(live=True)}
+
+    @app.post("/show/timecode/{song}/preview/{t}")
+    async def show_timecode_preview(song: str, t: float):
+        """Bench preview (§3): dispatch the authored scene at `t` seconds —
+        every state cue up to there, plus the one-shots within
+        TIMECODE_PREVIEW_TOL_S of it. Runs on the tick thread; the reply is
+        what the file says will fire."""
+        if director is None:
+            return no_director()
+        r = director.timecode_preview(song, t)
+        r["show"] = show_state(live=True)
+        return r
 
     # ══════════════════════════════════════════════════════════════════
     # v4 BUSK endpoints (BUSKING §1.3-1.9). Same shell, same authority
@@ -3447,6 +3598,23 @@ def main() -> int:
         except Exception as e:
             log.error("SongLock wiring failed (%s) — reactive-only.", e)
             songlock = None
+
+    # ── TIMECODE (TIMECODE.md): the hand-authored show files ────────────
+    # docs/shows/*.timecode.json, loaded once at boot. A file that fails
+    # validation is logged and skipped — one broken show file must never
+    # keep the other one, or the reactive show, off the air.
+    #
+    # Anchor expectations come from the sidecar when it is fresh; anything
+    # missing is measured on a BACKGROUND thread (a 4-minute WAV takes ~2 s,
+    # but boot is not the place to spend it) and the registry is re-attached
+    # when it lands. Until then the show simply cannot hard-lock, which is
+    # the correct failure: no proven position, no cue.
+    if director is not None and getattr(cfg, "TIMECODE_ENABLED", True):
+        try:
+            _timecode_boot(director)
+        except Exception as e:  # noqa: BLE001 - never fatal
+            log.error("TIMECODE registry unavailable (%s) — the authored "
+                      "shows will not run.", e)
 
     runner = EffectRunner(shared, wled, triangle=triangle_renderer,
                           director=director)

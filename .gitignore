@@ -30,3 +30,9 @@ songbrain/vibe_centroids.json
 # vibe_overrides.json is a HAND-MAINTAINED ruling file, not a derived
 # artifact — it is deliberately NOT ignored.
 !songbrain/vibe_overrides.json
+
+# ── TIMECODE (team T) ─────────────────────────────────────────────────
+# Anchor expectation sidecars: derived from music/*.wav (ignored above) by
+# `python -m show.timecode precompute`, and keyed on that WAV's size+mtime
+# — a copy from another machine would only ever be rejected as stale.
+docs/shows/*.anchors.npz
