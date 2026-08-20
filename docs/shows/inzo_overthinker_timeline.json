@@ -1,0 +1,428 @@
+{
+  "song": "INZO - Overthinker",
+  "source_file": "C:\\Users\\gmhai\\Downloads\\files\\music\\INZO - Overthinker.wav",
+  "duration_s": 268.0,
+  "analysis": {
+    "analyzed_at": "2026-08-19",
+    "method": "independent two-method verification; songbrain.json consulted but overridden",
+    "sample_rate_analyzed": 44100,
+    "note": "music/*.wav resampled 48k->44.1k mono; verified sample-aligned with training_data session audio (lag 0, r=0.999999)"
+  },
+  "bpm": {
+    "value": 90.0,
+    "constant": true,
+    "downbeat0_s": 0.0013,
+    "beat_period_s": 0.6666487,
+    "bar_s": 2.6665948,
+    "fitted_bpm": 90.0024,
+    "uncertainty_bpm": 0.01,
+    "beats_per_bar": 4,
+    "grid_confidence": "high",
+    "grid_evidence": [
+      "Wide sweep 60-200 BPM on the onset envelope over both drop bodies: 90.00 scores 2.473 mean-onset-at-beat, runner-up 60.00 scores 1.425; 128 BPM (the value songbpm/tunebat publish) scores 0.424 = no support.",
+      "All other high scorers are rational multiples of 90 (180=2x, 135=1.5x, 67.5=0.75x, 60=2/3x) i.e. grid subsets, not competitors.",
+      "Onset-envelope autocorrelation over the drop bodies peaks at lag 0.6676 s (89.88 BPM), 1.3322 s (2 beats), 2.6674 s (1 bar) - bar lag /4 = 0.66685 s = 89.97 BPM.",
+      "LONG-BASELINE PHASE LOCK: phase fitted independently in drop 1 (70-112 s) and drop 2 (182-226 s), 112 s apart. At 90.00 BPM the two phases differ by 1.1 ms; at 89.95 by -60.6 ms; at 90.05 by +56.2 ms. Tempo is therefore 90.000 +/- ~0.005 BPM and CONSTANT.",
+      "Robust sample-accurate fit to 295 drum-stem onsets in both drop bodies: period 0.6666487 s (90.0024 BPM), phase +0.001276 s, median |residual| 0.77 ms.",
+      "Per-section kick residual under that one global grid: 69-91 s -0.52 ms (sd 6.10), 91-113 s +0.08 ms (sd 0.45), 181-202 s +2.44 ms (sd 5.84), 47-69 s -0.04 ms (sd 9.72), 160-179 s +3.60 ms (sd 0.76). One grid explains 47-226 s to within a few ms => no tempo drift.",
+      "Structural corroboration: every major landmark lands on an integer bar of this grid (bars 2, 10, 18, 25, 26, 34, 43, 52, 60, 67, 68, 76, 85, 92, 99)."
+    ],
+    "tracker_cross_check": {
+      "madmom_dbn": {
+        "n_beats": 379,
+        "median_bpm": 89.55,
+        "verdict": "correct inside the drops (sd 10.5 ms vs the constant grid over 65-113 s) but DRIFTS badly in ambient sections - IBI stretches to 0.85-0.89 s (70-77 BPM) over 150-165 s and 230-267 s. Its own fault_rate reports 0.0000 because the drift is slow enough for the local median to track it."
+      },
+      "beat_this_final0_nodbn": {
+        "n_beats": 393,
+        "median_bpm": 90.91,
+        "verdict": "unusable here - IBI range 0.080 to 13.680 s, sd 0.849 s, fault rate 0.301, and 134 'downbeats' for 393 beats (2.93 beats/bar). Emits nothing through the ambient passages."
+      },
+      "agreement": "only 60.2% of madmom beats have a beat_this beat within 70 ms (30.3% within 20 ms); median offset 30.0 ms. The two trackers disagree over 17 separate runs totalling ~120 s, all of them in low-percussion passages.",
+      "conclusion": "Neither tracker was adopted. The published grid is the independently fitted constant-tempo grid, which both trackers agree with inside the drops and both fail outside them."
+    }
+  },
+  "landmarks": [
+    {
+      "t": 0.05,
+      "beat": 0,
+      "bar": 0.0,
+      "name": "Alan Watts monologue begins (a cappella)",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 30,
+      "evidence": [
+        "Vocal stem IS the mix: demucs vocal-minus-mix dominance -0.08 dB at 0.0 s, -0.02 dB at 1.0-4.0 s.",
+        "No music at all: drums stem -85.5 dB and bass stem -82.4 dB over 0-4 s; low band (20-120 Hz) median -50.5 dB across 0-5.33 s.",
+        "Hard start of the sampled recording: mix -77.98 dB at t=0.000 rising to -43.75 dB by t=0.099.",
+        "Level ramps in gradually - sustained speech (>-28 dB rel vocal peak) from 2.932 s; this is a fade-in, not a transient, hence the +/-30 ms figure."
+      ]
+    },
+    {
+      "t": 5.334,
+      "beat": 8,
+      "bar": 2.0,
+      "name": "pad + sub enter under the speech",
+      "kind": "section",
+      "confidence": "high",
+      "precision_ms": 10,
+      "evidence": [
+        "Low band (20-120 Hz) steps +71.78 dB at 5.335 s (-50.0 -> +21.8 dB) - the single largest low-band step in the track.",
+        "Broadband steps +12.34 dB at 5.341 s (16.6 -> 29.0 dB).",
+        "Bass stem -74.50 -> -34.66 dB between the 4.99 s and 5.99 s frames.",
+        "Lands on the bar-2 downbeat (5.334 s), residual +1 ms."
+      ]
+    },
+    {
+      "t": 26.667,
+      "beat": 40,
+      "bar": 10.0,
+      "name": "sub-bass groove enters, speech continues",
+      "kind": "section",
+      "confidence": "high",
+      "precision_ms": 60,
+      "evidence": [
+        "Bass stem steps +38.64 dB (-14.2 -> +24.5 dB), onset 26.469 s - a 198 ms swell into the bar-10 downbeat.",
+        "Low band steps +20.97 dB at 26.569 s (8.7 -> 29.6 dB).",
+        "Section median low band: -50.5 dB (bars 0-2) -> 11.3 dB (bars 2-10) -> 30.9 dB (bars 10-18).",
+        "Published t is the bar-10 line because the audio event is a swell, not a transient."
+      ]
+    },
+    {
+      "t": 48.0,
+      "beat": 72,
+      "bar": 18.0,
+      "name": "drums enter - build 1 starts",
+      "kind": "build_start",
+      "confidence": "high",
+      "precision_ms": 50,
+      "evidence": [
+        "Drums stem: first hits at 46.99 s (bar 17.62 pickup, dfull -11.8 -> +10.1 dB), pattern establishes into bar 18 (18.3 -> 27.9 dB across 47.98-48.08 s).",
+        "Section median drums stem: -22.3 dB (bars 10-18) -> +1.2 dB (bars 18-26).",
+        "Section median high band (2-8 kHz): 9.1 dB -> 23.5 dB across the same boundary."
+      ]
+    },
+    {
+      "t": 66.666,
+      "beat": 100,
+      "bar": 25.0,
+      "name": "build crest - riser peak with low-band starve",
+      "kind": "build_crest",
+      "confidence": "medium",
+      "precision_ms": 300,
+      "evidence": [
+        "High band (5-12 kHz, dB rel track 99.9th pct) crests at -7.90 dB at 65.9 s vs -12.09 dB at 63.9 s.",
+        "Presence band (2-5 kHz) crests -3.27 dB at 65.9 s, its highest value before the drop.",
+        "Low band simultaneously starved to -16.76 dB at 65.9 s vs -9.18 dB at 39.9 s - riser up, bass out.",
+        "Soft, extended event (~2 s); the bar-25 line is published as the cue, precision stated accordingly."
+      ]
+    },
+    {
+      "t": 69.333,
+      "beat": 104,
+      "bar": 26.0,
+      "name": "DROP 1 (melodic dubstep, first slam)",
+      "kind": "drop",
+      "confidence": "high",
+      "precision_ms": 8,
+      "evidence": [
+        "Drums-stem spectral-flux peak at 69.3319 s = beat 103.999, residual -0.9 ms vs the grid.",
+        "Mix spectral step at 69.335 s: within one 1.45 ms frame drums 14.65 -> 40.91 dB, broadband 36.74 -> 42.04 dB, high band 17.52 -> 38.71 dB.",
+        "0.4 s pre/post medians: drums stem +24.08 dB (10.9 -> 35.0), low band +13.24 dB (23.93 -> 37.17), high band +14.16 dB (13.66 -> 27.83).",
+        "Preceded by a ~0.3 s drum starve (drums stem falls to 0-15 dB over 69.13-69.32 s) - a textbook pre-drop gap.",
+        "Waveform cross-correlates with the DROP 2 slam at r=0.841 (same sample), implied alignment 181.335 s.",
+        "Bar-26 downbeat is 69.333 s; three independent estimators bracket it within 8 ms."
+      ]
+    },
+    {
+      "t": 86.29,
+      "beat": 129,
+      "bar": 32.36,
+      "name": "vocal/speech break inside drop 1",
+      "kind": "speech",
+      "confidence": "medium",
+      "precision_ms": 150,
+      "evidence": [
+        "Vocal stem segment 86.268-90.360 s, peak -7.16 dB, vocal-minus-mix -12.90 dB.",
+        "Bass stem collapses to -62.94 dB at 88.86 s while drums continue - the mix strips back under the voice.",
+        "Mirrors the identical figure before DROP 2B at 200.5 s; not bar-aligned (bar 32.36), hence medium confidence."
+      ]
+    },
+    {
+      "t": 90.668,
+      "beat": 136,
+      "bar": 34.0,
+      "name": "DROP 1B (bass-less / kick-driven variant)",
+      "kind": "drop",
+      "confidence": "high",
+      "precision_ms": 8,
+      "evidence": [
+        "Drums-stem flux peak at 90.6656 s = beat 136.000, residual +0.1 ms.",
+        "Mix spectral step at 90.671 s: broadband 33.50 -> 42.09 dB, drums 20.25 -> 40.37 dB, high band 27.51 -> 37.77 dB in one 1.45 ms frame.",
+        "0.4 s pre/post medians: drums stem +19.15 dB (17.06 -> 36.21), low band +17.79 dB (15.49 -> 33.28).",
+        "Timbral signature that distinguishes it from DROP 1A: bass-stem median falls 31.2 dB (bars 26-34) -> 4.8 dB (bars 34-43) while the low band stays at 34.5 dB - the sub is carried by the kick, not the bass patch.",
+        "Exactly 8 bars (32 beats, 21.333 s) after DROP 1."
+      ]
+    },
+    {
+      "t": 114.665,
+      "beat": 172,
+      "bar": 43.0,
+      "name": "breakdown 1 - everything drops away",
+      "kind": "breakdown",
+      "confidence": "high",
+      "precision_ms": 80,
+      "evidence": [
+        "Low band collapses -20.4 dB: 32.6 dB at 113.60 s -> 25.9 dB at 114.39 -> 17.3 at 114.59 -> 12.2 dB at the bar-43 line (114.685 s). Decay centred 114.55 s.",
+        "Section medians across the boundary: low 34.5 -> 12.4 dB, drums stem 30.5 -> -25.9 dB, bass stem 4.8 -> -32.1 dB.",
+        "Drop 1 therefore runs bars 26-43 (17 bars: 16 + a 1-bar tail)."
+      ]
+    },
+    {
+      "t": 118.372,
+      "beat": 178,
+      "bar": 44.39,
+      "name": "speech interlude begins (a cappella over pad)",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 40,
+      "evidence": [
+        "Vocal stem sustained above -28 dB rel peak from 118.372 s (100 ms hold criterion).",
+        "Vocal-minus-mix dominance -0.32 dB at 120.8 s, -0.78 dB at 124.8 s, -0.14 dB at 130.8 s: the speech IS the mix.",
+        "Drums stem -72.5 dB and bass stem -74.0 dB through this passage - no percussion at all.",
+        "Not bar-aligned (bar 44.39): the monologue is dropped in free of the grid."
+      ]
+    },
+    {
+      "t": 138.295,
+      "beat": 207,
+      "bar": 51.86,
+      "name": "speech interlude ends",
+      "kind": "speech_end",
+      "confidence": "high",
+      "precision_ms": 40,
+      "evidence": [
+        "Last sustained vocal-stem energy above -28 dB rel peak at 138.295 s.",
+        "Final dominant phrases measured at 135.79 s (-2.45 dB) and 136.79 s (-0.70 dB).",
+        "Hands straight over to the bass re-entry 0.37 s later."
+      ]
+    },
+    {
+      "t": 138.664,
+      "beat": 208,
+      "bar": 52.0,
+      "name": "music returns - bass and groove re-enter",
+      "kind": "section",
+      "confidence": "high",
+      "precision_ms": 60,
+      "evidence": [
+        "Bass stem steps +41.85 dB: -20.25 dB at 138.244 s -> +1.46 dB at 138.294 -> +25.50 dB at the bar-52 line (138.688) -> 30.3 dB by 138.74.",
+        "Low band steps +20.53 dB at 138.569 s (9.1 -> 29.7 dB).",
+        "Section median low band 12.4 dB (bars 43-52) -> 30.9 dB (bars 52-60)."
+      ]
+    },
+    {
+      "t": 159.997,
+      "beat": 240,
+      "bar": 60.0,
+      "name": "drums re-enter - build 2 starts",
+      "kind": "build_start",
+      "confidence": "high",
+      "precision_ms": 40,
+      "evidence": [
+        "Drums stem steps +15.80 dB at 160.039 s (6.37 -> 22.17 dB), residual +31 ms from the bar-60 line.",
+        "Section median drums stem: -22.4 dB (bars 52-60) -> +0.7 dB (bars 60-68).",
+        "Section median high band: 11.4 dB -> 22.5 dB across the same boundary."
+      ]
+    },
+    {
+      "t": 178.663,
+      "beat": 268,
+      "bar": 67.0,
+      "name": "bass gated off - final bar before DROP 2",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 60,
+      "evidence": [
+        "Bass stem steps -46.39 dB at 178.823 s (22.0 -> -24.4 dB) - the sub is cut for the whole of bar 67.",
+        "Drums stem simultaneously peaks (-13.19 dB RMS at 178.72 s, its loudest pre-drop value) - the classic riser-plus-starve.",
+        "One bar (2.667 s) before DROP 2."
+      ]
+    },
+    {
+      "t": 179.85,
+      "beat": 270,
+      "bar": 67.44,
+      "name": "final speech line before DROP 2",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 40,
+      "evidence": [
+        "Vocal stem sustained above -28 dB rel peak 179.850-181.013 s.",
+        "Vocal-minus-mix dominance -0.51 dB - the voice carries the mix alone.",
+        "This is the emotional pivot of the track: the last spoken line, then 0.32 s of gated near-silence, then the biggest drop."
+      ]
+    },
+    {
+      "t": 181.013,
+      "beat": 272,
+      "bar": 67.88,
+      "name": "speech stops - 0.32 s gate before DROP 2",
+      "kind": "speech_end",
+      "confidence": "high",
+      "precision_ms": 40,
+      "evidence": [
+        "Last sustained vocal energy at 181.013 s; vocal stem falls to -33 dB by 181.13 s.",
+        "Immediately followed by the hard lowpass gate described in the DROP 2 landmark."
+      ]
+    },
+    {
+      "t": 181.335,
+      "beat": 272,
+      "bar": 68.0,
+      "name": "DROP 2 (main drop, biggest slam)",
+      "kind": "drop",
+      "confidence": "high",
+      "precision_ms": 8,
+      "evidence": [
+        "Drums-stem flux peak at 181.3319 s = beat 272.003, residual +2.2 ms; strongest onset in the whole track (h=98.3).",
+        "Mix spectral step at 181.341 s: broadband 36.66 -> 41.26 dB, high band -34.08 -> +33.89 dB (a 68 dB high-band jump) in one 1.45 ms frame.",
+        "UNIQUE PRE-ROLL: a hard lowpass gate holds the high band at -29 to -35 dB for 0.32 s (181.020-181.322 s) while broadband stays at 29-35 dB. Nothing else in the track has this signature.",
+        "Bass stem +39.41 dB step (-8.88 -> 30.53).",
+        "0.4 s pre/post medians: low band +6.26 dB, broadband +3.98 dB, high band +4.85 dB (modest because the pre-drop fill is already loud).",
+        "Cross-correlates with the DROP 1 slam at r=0.841.",
+        "Exactly 42 bars (168 beats, 111.997 s) after DROP 1."
+      ]
+    },
+    {
+      "t": 200.477,
+      "beat": 301,
+      "bar": 75.18,
+      "name": "vocal/speech break inside drop 2",
+      "kind": "speech",
+      "confidence": "medium",
+      "precision_ms": 150,
+      "evidence": [
+        "Vocal stem sustained above -28 dB from 200.477 s; segment 200.336-202.437 s, peak -7.43 dB, dominance -5.04 dB.",
+        "Bass stem drops to -61.89 dB at 200.69 s while drums thin to -33.37 dB - the mix strips back for the voice.",
+        "Structural mirror of the 86.3 s break before DROP 1B."
+      ]
+    },
+    {
+      "t": 202.728,
+      "beat": 304,
+      "bar": 76.0,
+      "name": "DROP 2B (syncopated re-entry, drags 64 ms late)",
+      "kind": "drop",
+      "confidence": "high",
+      "precision_ms": 12,
+      "bar_line_t": 202.662,
+      "offset_from_bar_ms": 65.5,
+      "off_grid": true,
+      "evidence": [
+        "Drums-stem flux peak at 202.7265 s; mix spectral step at 202.728 s (broadband 34.83 -> 39.66 dB, drums 18.59 -> 38.14 dB, high band 25.82 -> 37.64 dB).",
+        "Cross-correlation against the DROP 1B slam gives r=0.812 with implied position 202.7265 s - the same sample, independently located.",
+        "LANDS +64 ms AFTER the bar-76 line (202.662 s). This is real, not a grid error: a strong pickup hit sits exactly on the last 16th of bar 75 (202.4954 s, residual -0.4 ms), so the grid is locally correct and the slam itself is dragged.",
+        "The whole 202.7-226 s section is deliberately syncopated: only 34 of 103 onsets fall within 30 ms of a 16th, while a triplet-16th grid captures 54 of 103.",
+        "0.4 s pre/post medians: drums stem +13.95 dB (15.37 -> 29.32), low band +10.31 dB (16.10 -> 26.41).",
+        "Exactly 8 bars after DROP 2, matching the DROP 1 -> DROP 1B spacing."
+      ]
+    },
+    {
+      "t": 226.662,
+      "beat": 340,
+      "bar": 85.0,
+      "name": "outro speech begins over the drop tail",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 80,
+      "evidence": [
+        "Vocal stem sustained above -28 dB rel peak from 226.801 s, i.e. +139 ms after the bar-85 line.",
+        "Dominance -1.12 dB at 228.65 s, -0.96 dB at 232.64 s, -0.21 dB at 239.63 s.",
+        "The speech starts BEFORE the music falls away: the low band is still at 33 dB at 226.8 s and does not collapse until 227.95 s. The voice enters over the tail of DROP 2B."
+      ]
+    },
+    {
+      "t": 227.95,
+      "beat": 342,
+      "bar": 85.48,
+      "name": "outro breakdown - music falls away under the speech",
+      "kind": "breakdown",
+      "confidence": "high",
+      "precision_ms": 60,
+      "evidence": [
+        "Low band steps -11.88 dB (25.0 -> 13.1 dB); frame detail 32.07 dB at 227.38 s -> 12.10 dB at 228.07 s.",
+        "Drums stem section median 26.6 dB (bars 76-85) -> -18.8 dB (bars 85-92); bass stem 20.2 -> -30.7 dB.",
+        "Lands mid-bar (bar 85.48): the drop's final hit is on beat 3 of bar 85, consistent with this section's syncopation."
+      ]
+    },
+    {
+      "t": 245.306,
+      "beat": 368,
+      "bar": 91.99,
+      "name": "Alan Watts monologue ends",
+      "kind": "speech_end",
+      "confidence": "high",
+      "precision_ms": 40,
+      "evidence": [
+        "Last sustained vocal-stem energy above -28 dB rel peak at 245.306 s.",
+        "This is bar 91.99 - the monologue ends 22 ms before the bar-92 line (245.328 s), i.e. exactly on the bar.",
+        "Vocal stem median falls to -38.5 dB over the following section."
+      ]
+    },
+    {
+      "t": 245.328,
+      "beat": 368,
+      "bar": 92.0,
+      "name": "lowpassed ambient tail begins",
+      "kind": "section",
+      "confidence": "medium",
+      "precision_ms": 300,
+      "evidence": [
+        "High band (2-8 kHz) steps -8.24 dB at 244.766 s (22.7 -> 14.4 dB).",
+        "Section medians bars 92-99: high band -5.9 dB while low band holds 22.3 dB - the only heavily lowpassed passage in the track.",
+        "Coarse profile confirms: 5-12 kHz band runs -49 to -69 dB across 245-258 s versus -8 to -20 dB in the drops."
+      ]
+    },
+    {
+      "t": 263.994,
+      "beat": 396,
+      "bar": 99.0,
+      "name": "final swell crest - filter opens",
+      "kind": "outro",
+      "confidence": "medium",
+      "precision_ms": 300,
+      "evidence": [
+        "Low band climbs monotonically from 14.26 dB (255.6 s) to 35.8 dB (264.0 s) - a 21 dB swell over 8 s.",
+        "High band re-opens +2.82 dB at 263.676 s (10.3 -> 13.1 dB); drums stem returns from -80.9 dB (254.6 s) to -16.9 dB (266.6 s).",
+        "Section median low band 33.5 dB over bars 99-100, matching drop-level energy with the top end still rolled off."
+      ]
+    }
+  ],
+  "fingerprint_landmarks": [
+    {
+      "t": 5.335,
+      "note": "Pad/sub entry out of an a cappella opening: low band (20-120 Hz) steps +71.78 dB in one frame (-50.0 -> +21.8 dB). The largest low-band step in the track by 50 dB; unmistakable and unrepeatable."
+    },
+    {
+      "t": 69.335,
+      "note": "First slam. Drums stem 14.65 -> 40.91 dB and high band 17.52 -> 38.71 dB inside one 1.45 ms frame, preceded by a ~0.3 s drum starve. Only slam in the first half of the track."
+    },
+    {
+      "t": 118.372,
+      "note": "Speech re-entry in the breakdown with the rhythm section completely absent (drums -72.5 dB, bass -74.0 dB) and the vocal carrying the mix (dominance -0.32 dB). Unique speech-over-silence spectral signature."
+    },
+    {
+      "t": 181.170,
+      "note": "The 0.32 s hard lowpass gate before DROP 2 (181.020-181.322 s): high band pinned at -29 to -35 dB while broadband stays 29-35 dB. No other point in the track holds that band split; an ideal pre-drop lock."
+    },
+    {
+      "t": 202.728,
+      "note": "DROP 2B's dragged slam - lands 64 ms after its own bar line while a pickup hit sits exactly on the preceding 16th. The off-grid signature is itself the fingerprint and disambiguates it from DROP 1B, which is exactly on the bar."
+    },
+    {
+      "t": 250.0,
+      "note": "Deep in the lowpassed tail: 5-12 kHz band at -60 to -69 dB while the low band holds ~22 dB. The only passage in the track with that extreme spectral tilt."
+    }
+  ]
+}

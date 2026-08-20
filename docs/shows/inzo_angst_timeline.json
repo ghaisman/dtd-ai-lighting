@@ -1,0 +1,771 @@
+{
+  "song": "INZO - Angst",
+  "source_file": "music/INZO - Angst.wav",
+  "duration_s": 202.246,
+  "analysis": {
+    "analysed_at": "2026-08-19",
+    "audio": "44100 Hz, stereo, 16-bit PCM (NOTE: the brief said 48 kHz; the file on disk is 44.1 kHz)",
+    "methods": [
+      "madmom DBNDownBeatTracking (sidecar .venv-mm)",
+      "beat_this final0 (no DBN)",
+      "independent envelope-comb tempo+phase lock on the demucs drums stem",
+      "3-beat vs 4-beat bar-cycle autocorrelation + fold test",
+      "low-band 20-120 Hz step detection (hop 64 = 1.45 ms)",
+      "broadband RMS step detection",
+      "mel checkerboard novelty segmentation",
+      "band-energy curves (sub/low/lo-mid/mid/hi/air, centroid, flatness)",
+      "demucs htdemucs 4-stem separation; vocals-stem 200-4000 Hz speech gate"
+    ],
+    "songbrain_artifact": "none existed for this track; nothing was reused"
+  },
+  "bpm": {
+    "value": 150.01,
+    "constant": true,
+    "downbeat0_s": 0.176,
+    "beat_period_s": 0.3999733,
+    "bar_s": 1.19992,
+    "fitted_bpm": 150.01,
+    "uncertainty_bpm": 0.01,
+    "beats_per_bar": 3,
+    "meter": "3 beats per bar (3/4, felt as 6/8)",
+    "phrase_bars": 16,
+    "phrase_s": 19.19872,
+    "grid_confidence": "high",
+    "grid_evidence": [
+      "Tempo locked by an envelope-comb search over 148.5-151.2 BPM x all phases on the demucs drums onset envelope, 58-136 s: peak score 4.1133 vs a phase-response mean of 0.8049 (peak/mean 5.11).",
+      "Constant: at a FIXED 150.010 BPM the best phase per 15 s window over 65-140 s is 0.1770/0.1730/0.1760/0.1760/0.1770 s, i.e. drift within +-3 ms over 75 s.",
+      "Act 3 (138-176 s) is the SAME tempo: low-band comb at 150.010 gives phase 0.198 s (+22 ms off grid); free-tempo search returns 149.88-149.98 BPM.",
+      "METER: 3 beats/bar, established four ways -- (a) drums-onset autocorrelation over 78-112 s peaks at the 3-beat lag 1.202 s (0.651) and its multiples 2.404 s (0.568) / 4.807 s (0.496), while the 4-beat lag 1.602 s scores only 0.328; (b) folding the onset envelope on a 3-beat cycle gives per-position means [7.13, 2.42, 2.79] (contrast 1.733) vs [4.59, 3.84, 3.83, 4.20] (contrast 1.115) on a 4-beat cycle; (c) beat_this downbeats land within 50 ms of the 3-beat bar grid 96.4% of the time (median error 12 ms) against 23.2% for a 4-beat grid; (d) songbpm.com independently lists 'Time Signature: 3 beats per bar'.",
+      "madmom was run with beats_per_bar=[4] (the repo's fixed worker recipe), so its DOWNBEATS are wrong here by construction and were discarded; only its beat times were used."
+    ],
+    "tracker_cross_check": {
+      "madmom_vs_beat_this_50ms": {
+        "whole_file": 0.519,
+        "beat_region_20_136s": 0.599,
+        "act3_136_191s": 0.378
+      },
+      "madmom_vs_locked_grid_50ms": {
+        "whole_file": 0.57,
+        "beat_region_20_136s": 0.639,
+        "act3_136_191s": 0.422
+      },
+      "beat_this_vs_locked_grid_50ms": {
+        "whole_file": 0.799,
+        "beat_region_20_136s": 0.929,
+        "act3_136_191s": 0.522
+      },
+      "median_abs_err_to_grid_ms": {
+        "madmom": {
+          "whole_file": 34,
+          "beat_region": 22,
+          "act3": 103
+        },
+        "beat_this": {
+          "whole_file": 24,
+          "beat_region": 11,
+          "act3": 46
+        }
+      },
+      "comment": "Neither tracker is trustworthy raw on this file -- madmom's local median IBI is 0.30 s (0-60 s), 0.40 s (60-120 s) and 0.60 s (120-202 s), i.e. it wanders between 200 / 150 / 100 BPM, and beat_this without DBN drops 52 of 353 intervals. Both agree with the independently locked 150.010 grid far better than with each other, and the locked grid is what the landmarks are numbered against."
+    }
+  },
+  "sections": [
+    {
+      "name": "intro (pad swell, no bass)",
+      "t0": 1.654,
+      "t1": 20.575,
+      "bars": 15.8,
+      "rms": 0.0484,
+      "low_dB": -40.5,
+      "air_dB": -9.0,
+      "centroid_hz": 4189
+    },
+    {
+      "name": "build A (bass pulse + Watts line 1)",
+      "t0": 20.575,
+      "t1": 39.773,
+      "bars": 16.0,
+      "rms": 0.1587,
+      "low_dB": 26.8,
+      "air_dB": 5.0,
+      "centroid_hz": 2428
+    },
+    {
+      "name": "drop 1 (bass-led, no drum kit)",
+      "t0": 39.773,
+      "t1": 58.972,
+      "bars": 16.0,
+      "rms": 0.3481,
+      "low_dB": 47.8,
+      "air_dB": 22.0,
+      "centroid_hz": 2701
+    },
+    {
+      "name": "breakdown / build B",
+      "t0": 58.972,
+      "t1": 76.971,
+      "bars": 15.0,
+      "rms": 0.2586,
+      "low_dB": 29.5,
+      "air_dB": 28.4,
+      "centroid_hz": 3615
+    },
+    {
+      "name": "drop 2 (main)",
+      "t0": 78.171,
+      "t1": 112.968,
+      "bars": 29.0,
+      "rms": 0.4186,
+      "low_dB": 47.0,
+      "air_dB": 34.9,
+      "centroid_hz": 5121
+    },
+    {
+      "name": "full stop",
+      "t0": 112.968,
+      "t1": 116.568,
+      "bars": 3.0,
+      "rms": 0.1121,
+      "low_dB": 3.1,
+      "air_dB": 25.6,
+      "centroid_hz": 5757
+    },
+    {
+      "name": "drop 2 reprise",
+      "t0": 116.568,
+      "t1": 134.4,
+      "bars": 14.9,
+      "rms": 0.3968,
+      "low_dB": 43.5,
+      "air_dB": 32.9,
+      "centroid_hz": 4792
+    },
+    {
+      "name": "act 3 (low-passed, Watts monologue)",
+      "t0": 135.767,
+      "t1": 175.364,
+      "bars": 33.0,
+      "rms": 0.2059,
+      "low_dB": 40.2,
+      "air_dB": 7.5,
+      "centroid_hz": 2094
+    },
+    {
+      "name": "outro (final line, filter re-open, decay)",
+      "t0": 175.364,
+      "t1": 191.05,
+      "bars": 13.1,
+      "rms": 0.1244,
+      "low_dB": 20.5,
+      "air_dB": 3.3,
+      "centroid_hz": 1903
+    },
+    {
+      "name": "reverb tail",
+      "t0": 191.05,
+      "t1": 200.978,
+      "bars": 8.3,
+      "rms": 0.0089,
+      "low_dB": -36.2,
+      "air_dB": -37.7,
+      "centroid_hz": 1552
+    }
+  ],
+  "landmarks": [
+    {
+      "t": 1.654,
+      "beat": 5,
+      "bar": 2,
+      "name": "intro_start",
+      "kind": "section",
+      "confidence": "high",
+      "precision_ms": 50,
+      "grid_offset_ms": 278.1,
+      "evidence": [
+        "first audible sample: mix broadband -84.7 dBFS(rel) @1.50 s -> -34.2 @1.75 -> -25.6 @2.00; +70.7 dB step over \u00b10.3 s at 1.654",
+        "|y|>3e-4 first at 1.303 s; file is digital silence before 0.549 s",
+        "PRE-GRID: bar/beat shown are extrapolated, the pad has no pulse yet"
+      ]
+    },
+    {
+      "t": 20.575,
+      "beat": 52,
+      "bar": 18,
+      "name": "sub_entry_build_start",
+      "kind": "build_start",
+      "confidence": "high",
+      "precision_ms": 30,
+      "grid_offset_ms": 0.4,
+      "evidence": [
+        "low-band 20-120 Hz: -34.3 dB @20.500 -> -10.0 @20.550 -> +10.9 mean over 20.6-21.1; step +48.25 dB (0.3 s pre/post)",
+        "demucs bass stem 2 s mean: -14.07 dB (18-20 s) -> +13.78 (20-22 s) -> +29.57 (24-26 s)",
+        "mel-novelty checkerboard peak at 20.63 s (0.418 of max)",
+        "lands on bar 18 downbeat, grid error +3 ms",
+        "16 bars later is drop 1 -- first anchor of the 16-bar phrase chain 18/34/50/66"
+      ]
+    },
+    {
+      "t": 30.174,
+      "beat": 76,
+      "bar": 26,
+      "name": "build_stage2",
+      "kind": "build_start",
+      "confidence": "med",
+      "precision_ms": 60,
+      "grid_offset_ms": -0.0,
+      "evidence": [
+        "low-band step 3.8 dB @30.10 -> 16.4 @30.20, +13 dB, sustained ~17 dB for the next 1.2 s",
+        "mel-novelty peak at 30.20 s (0.296 of max)",
+        "bar 26 downbeat = 30.174 s; measured onset 30.15-30.20"
+      ]
+    },
+    {
+      "t": 31.3,
+      "beat": 79,
+      "bar": 27,
+      "name": "watts_line1a_start",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 60,
+      "grid_offset_ms": -73.9,
+      "evidence": [
+        "demucs vocals stem, 200-4000 Hz speech band, crosses -9.4 dB gate at 31.300 and peaks at 38.4 dB",
+        "vocals-stem 2 s mean jumps -14.67 dB (28-30 s) -> +0.89 (30-32) -> +21.79 (32-34)",
+        "web: track 'begins with the lyrics All that you see out in front of you / is how you feel inside your head' (Alan Watts)",
+        "1 beat + 74 ms before bar 27; speech enters as a pickup, not on the downbeat"
+      ]
+    },
+    {
+      "t": 33.414,
+      "beat": 84,
+      "bar": 29,
+      "name": "watts_line1a_end",
+      "kind": "speech_end",
+      "confidence": "high",
+      "precision_ms": 80,
+      "grid_offset_ms": -359.8,
+      "evidence": [
+        "vocals-stem speech band falls back under the -9.4 dB gate at 33.414; segment length 2.11 s"
+      ]
+    },
+    {
+      "t": 36.711,
+      "beat": 92,
+      "bar": 31,
+      "name": "watts_line1b_start",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 60,
+      "grid_offset_ms": 537.4,
+      "evidence": [
+        "vocals stem: -22.9 dB @36.60 -> -5.3 @36.70 -> +36.1 @36.80 (0.05 s frames, n_fft 1024)",
+        "second clause of the same Watts line; gated segment 36.711-38.655 s, peak 37.2 dB"
+      ]
+    },
+    {
+      "t": 38.5,
+      "beat": 97,
+      "bar": 33,
+      "name": "riser_start",
+      "kind": "fill",
+      "confidence": "med",
+      "precision_ms": 60,
+      "grid_offset_ms": -73.4,
+      "evidence": [
+        "demucs drums stem (carries the noise sweep here): +6.9 dB @38.40 -> +29.4 @38.50, then rises to 39.9 dB @39.80 and decays to -5.7 by 41.70",
+        "air band 8-16 kHz: +5 dB @38.10 -> +12 @38.45 -> +22 @39.75",
+        "published as MEASURED: bar 33 downbeat is 38.573 s, the riser starts ~73 ms ahead of it (pickup), so it was not snapped"
+      ]
+    },
+    {
+      "t": 38.655,
+      "beat": 97,
+      "bar": 33,
+      "name": "watts_line1b_end",
+      "kind": "speech_end",
+      "confidence": "high",
+      "precision_ms": 80,
+      "grid_offset_ms": 81.6,
+      "evidence": [
+        "vocals stem drops -6.7 dB @38.60 from +9.1 @38.50; speech ends exactly as the riser takes over"
+      ]
+    },
+    {
+      "t": 39.773,
+      "beat": 100,
+      "bar": 34,
+      "name": "drop1",
+      "kind": "drop",
+      "confidence": "med",
+      "precision_ms": 100,
+      "grid_offset_ms": -0.4,
+      "evidence": [
+        "SWELL DROP, not a slam -- there is no single transient, so precision is \u00b1100 ms",
+        "mix broadband: 39.3 dB @39.00 -> 42.2 @39.50 -> 44.2 @39.70 -> 46.0 @39.90 (apex) -> plateau 44.1 from 41.0",
+        "sub 20-60 Hz: 29.0 dB @39.00 -> 40.0 @39.70 -> 42.7 @39.90",
+        "demucs bass stem attack at 39.10 (-10.9 dB @39.00 -> +15.6 @39.10 -> +34.2 @39.30 -> plateau +42.1 from 41.0)",
+        "riser apex (drums stem) 39.9 dB at 39.80-39.90, i.e. +30..130 ms after the bar 34 downbeat at 39.7734",
+        "PHRASE PROOF: exactly 16 bars after bar 18 (sub entry, measured to +3 ms) and exactly 16 bars before bar 50 (breakdown, measured to +12 ms)",
+        "drop 1 is bass-led with NO drum kit: drums-stem 2 s mean is -1.9 dB over 41.9-53.9 s while bass stem holds +47.9"
+      ]
+    },
+    {
+      "t": 58.972,
+      "beat": 148,
+      "bar": 50,
+      "name": "breakdown1",
+      "kind": "breakdown",
+      "confidence": "high",
+      "precision_ms": 30,
+      "grid_offset_ms": -0.1,
+      "evidence": [
+        "low-band 20-120 Hz: 33.0 dB @58.90 -> 27.5 @58.95 -> 7.4 @59.00; step -26.5 dB (0.3 s pre/post), -31.3 dB on 2 s windows",
+        "demucs bass stem 2 s mean +47.90 (55.9-57.9) -> -7.61 (59.9-61.9)",
+        "air band keeps rising (13.9 -> 20.1 dB) while the sub is cut -- classic filtered breakdown, not a fade",
+        "bar 50 downbeat = 58.972 s; measured 58.984 (+12 ms)"
+      ]
+    },
+    {
+      "t": 76.971,
+      "beat": 193,
+      "bar": 65,
+      "name": "predrop_cut",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 40,
+      "grid_offset_ms": 0.1,
+      "evidence": [
+        "low-band: 28.3 dB @76.90 -> 23.0 @76.95 -> 9.3 @77.00 -> -8.9 @77.10; step -33.0 dB",
+        "bar 65 downbeat = 76.971 s; measured 77.02 (+50 ms). One full bar of silence in the low end before drop 2"
+      ]
+    },
+    {
+      "t": 78.171,
+      "beat": 196,
+      "bar": 66,
+      "name": "drop2_main",
+      "kind": "drop",
+      "confidence": "high",
+      "precision_ms": 30,
+      "grid_offset_ms": 0.2,
+      "evidence": [
+        "THE main drop. low-band 20-120 Hz: 27.4 dB @78.10 -> 34.4 @78.15 -> 39.6 @78.20; +23.8 dB step (0.3 s pre/post), +48 dB measured from the 77.10 floor",
+        "mix broadband 33.9 dB @78.10 -> 43.4 @78.20; 2 s RMS 0.24 -> 0.45",
+        "mel-novelty checkerboard peak at 78.16 s (0.596 of max); broadband RMS step +6.60 dB (2 s windows)",
+        "bar 66 downbeat = 78.171 s; low-band half-rise measured at 78.145 (-26 ms)",
+        "exactly 16 bars after bar 50 (breakdown)"
+      ]
+    },
+    {
+      "t": 92.8,
+      "beat": 233,
+      "bar": 78,
+      "name": "drop2_kill_fill",
+      "kind": "fill",
+      "confidence": "med",
+      "precision_ms": 80,
+      "grid_offset_ms": 230.2,
+      "evidence": [
+        "low-band 38.7 dB @92.60 -> 21.0 @92.80 -> 8.2 @92.90, restored 36.5 @93.40 (~1.4 beats of kill)",
+        "2 s-window low-band step -10.95 dB, broadband RMS -5.32 dB",
+        "vocals-stem blip 91.765-92.526 s (peak 20.8 dB) immediately before the kill",
+        "NOT bar aligned: bar 78 = 92.570, the kill starts ~230 ms later -- published as measured"
+      ]
+    },
+    {
+      "t": 97.37,
+      "beat": 244,
+      "bar": 82,
+      "name": "drop2_phrase2",
+      "kind": "section",
+      "confidence": "high",
+      "precision_ms": 50,
+      "grid_offset_ms": 0.5,
+      "evidence": [
+        "low-band 18.8 dB @97.10 -> 30.5 @97.20 -> 39.2 @97.40 after a 2-beat dip (26.0 @96.90, 19.6 @97.00)",
+        "mel-novelty peak at 97.60 s (0.369); broadband RMS step +4.15 dB",
+        "bar 82 downbeat = 97.370 s -- exactly 16 bars after drop 2"
+      ]
+    },
+    {
+      "t": 105.769,
+      "beat": 265,
+      "bar": 89,
+      "name": "drop2_bar_kill",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 30,
+      "grid_offset_ms": 0.0,
+      "evidence": [
+        "1-BAR total kill. low-band 35.3 dB @105.70 -> 27.6 @105.75 -> 12.9 @105.80 -> 0.3 @105.90 -> -10.7 @106.10; step -34.15 dB",
+        "broadband RMS step -5.27 dB (2 s windows)",
+        "bar 89 downbeat = 105.769 s; measured 105.808 (+39 ms)"
+      ]
+    },
+    {
+      "t": 106.969,
+      "beat": 268,
+      "bar": 90,
+      "name": "drop2_bar_kill_end",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 40,
+      "grid_offset_ms": 0.1,
+      "evidence": [
+        "low-band 9.4 dB @106.90 -> 29.5 @106.95 -> 39.5 @107.00; restoration is exactly 1.200 s (1 bar) after the kill",
+        "bar 90 downbeat = 106.969 s"
+      ]
+    },
+    {
+      "t": 112.968,
+      "beat": 283,
+      "bar": 95,
+      "name": "full_stop",
+      "kind": "breakdown",
+      "confidence": "high",
+      "precision_ms": 80,
+      "grid_offset_ms": -0.5,
+      "evidence": [
+        "THE tape-stop. mix broadband 42.2 dB @112.70 -> 37.0 @112.90 -> 32.2 @113.00 -> 14.1 @113.40 -> 5.8 @113.50 (floor held to 114.40)",
+        "low-band 2 s step -49.43 dB, broadband RMS step -21.36 dB -- both the largest negative steps in the track",
+        "mel-novelty peak at 113.09 s = 0.850 of max (2nd largest in the file)",
+        "bar 95 downbeat = 112.968 s; the decay is a ~0.6 s tape-stop so the ONSET is 112.95 \u00b160 ms, the floor is 113.4-114.4"
+      ]
+    },
+    {
+      "t": 116.568,
+      "beat": 292,
+      "bar": 98,
+      "name": "restart_slam",
+      "kind": "drop",
+      "confidence": "high",
+      "precision_ms": 40,
+      "grid_offset_ms": -0.2,
+      "evidence": [
+        "low-band -10.0 dB @116.20 -> 10.2 @116.30 -> 28.6 @116.50 -> 39.5 @116.60; mix broadband 32.5 -> 43.2 across the same 0.4 s",
+        "2 s-window steps: low +50.01 dB, broadband RMS +16.44 dB -- the largest positive steps in the track",
+        "vocals-stem speech inside the gap: 114.974-116.123 s (peak 23.4 dB)",
+        "bar 98 downbeat = 116.568 s; broadband half-rise measured 116.57 (+2 ms). Exactly 16 bars after bar 82, i.e. the stop occupies the last 3 bars of the phrase"
+      ]
+    },
+    {
+      "t": 122.568,
+      "beat": 307,
+      "bar": 103,
+      "name": "reprise_bar_kill",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 30,
+      "grid_offset_ms": 0.2,
+      "evidence": [
+        "low-band 38.9 dB @122.50 -> 23.9 @122.55 -> 10.1 @122.60 -> -0.4 @122.80; step -32.9 dB",
+        "bar 103 downbeat = 122.568 s; measured 122.574 (+6 ms)"
+      ]
+    },
+    {
+      "t": 123.768,
+      "beat": 310,
+      "bar": 104,
+      "name": "reprise_bar_kill_end",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 40,
+      "grid_offset_ms": 0.2,
+      "evidence": [
+        "low-band 12.8 dB @123.50 -> 30.5 @123.60 -> 39.4 @123.80; restoration 1.200 s (1 bar) after the kill",
+        "bar 104 downbeat = 123.768 s"
+      ]
+    },
+    {
+      "t": 132.167,
+      "beat": 331,
+      "bar": 111,
+      "name": "reprise_bar_kill2",
+      "kind": "fill",
+      "confidence": "high",
+      "precision_ms": 30,
+      "grid_offset_ms": -0.2,
+      "evidence": [
+        "low-band 33.9 dB @132.10 -> 1.7 @132.20; step -35.2 dB, the sharpest single-frame low-band fall in the track",
+        "preceded by a shallower 5-beat dip at 131.1-131.7 (38.4 -> 16.5 dB) -- a two-stage fill",
+        "bar 111 downbeat = 132.167 s; measured 132.172 (+5 ms)"
+      ]
+    },
+    {
+      "t": 133.18,
+      "beat": 334,
+      "bar": 112,
+      "name": "reprise_bar_kill2_end",
+      "kind": "fill",
+      "confidence": "med",
+      "precision_ms": 80,
+      "grid_offset_ms": -187.1,
+      "evidence": [
+        "low-band 4.7 dB @133.00 -> 23.4 @133.10 -> 35.6 @133.20 -> 39.2 @133.30",
+        "ANTICIPATED: bar 112 downbeat = 133.367, the re-entry is ~185 ms early -- published as measured, not snapped",
+        "vocals-stem segment 131.500-133.561 s (peak 39.7 dB) runs across the kill"
+      ]
+    },
+    {
+      "t": 134.4,
+      "beat": 337,
+      "bar": 113,
+      "name": "act2_close",
+      "kind": "section",
+      "confidence": "med",
+      "precision_ms": 60,
+      "grid_offset_ms": -167.0,
+      "evidence": [
+        "low-band 38.8 dB @134.20 -> 33.1 @134.30 -> 14.8 @134.40 -> 4.9 @134.50, and it stays 5-13 dB until 137",
+        "air band 8-16 kHz 19.4 dB @134.10 -> 12.9 @134.40 -> 5.8 @137.00 -- the low-pass closes here",
+        "NOT bar aligned: bar 113 = 134.567, the close is ~165 ms early -- published as measured"
+      ]
+    },
+    {
+      "t": 135.767,
+      "beat": 340,
+      "bar": 114,
+      "name": "act3_start",
+      "kind": "section",
+      "confidence": "med",
+      "precision_ms": 150,
+      "grid_offset_ms": 0.0,
+      "evidence": [
+        "start of the long filtered 'floating' act. spectral centroid 2672 Hz (135.8-137.8 mean) -> 1797 (137.8-139.8)",
+        "air band 8-16 kHz mean 32.9 dB over the reprise -> 7.5 dB over 135.8-175.4",
+        "sub ramps monotonically 9.2 dB @136.50 -> 21.2 @137.90 -> 30.9 @139.40 (a ~3 s filter-open on the new bed)",
+        "mel-novelty peak at 136.38 s (0.667 of max; 4 s kernel so its own resolution is \u00b10.5 s)",
+        "bar 114 downbeat = 135.767 s -- exactly 16 bars after bar 98. Boundary is defined by the phrase grid because the transition is a 2 s filter sweep, hence \u00b1150 ms"
+      ]
+    },
+    {
+      "t": 141.767,
+      "beat": 355,
+      "bar": 119,
+      "name": "watts_monologue_start",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 50,
+      "grid_offset_ms": 0.4,
+      "evidence": [
+        "vocals-stem speech band (200-4000 Hz) gated segment 141.787-147.876 s, peak 40.3 dB against a -16 dB floor -- a ~56 dB jump",
+        "vocals-stem 2 s mean -12.48 dB (139.8-141.8) -> +35.70 (141.8-143.8)",
+        "bar 119 downbeat = 141.767 s; measured 141.787 (+20 ms)"
+      ]
+    },
+    {
+      "t": 147.876,
+      "beat": 370,
+      "bar": 124,
+      "name": "watts_monologue_p1_end",
+      "kind": "speech_end",
+      "confidence": "med",
+      "precision_ms": 100,
+      "grid_offset_ms": 109.8,
+      "evidence": [
+        "vocals-stem speech band falls under the gate at 147.876 s after a 6.09 s phrase"
+      ]
+    },
+    {
+      "t": 149.293,
+      "beat": 374,
+      "bar": 125,
+      "name": "watts_monologue_p2_start",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 80,
+      "grid_offset_ms": 326.9,
+      "evidence": [
+        "vocals-stem gated segment 149.293-153.107 s (3.81 s), peak 40.4 dB"
+      ]
+    },
+    {
+      "t": 153.107,
+      "beat": 383,
+      "bar": 128,
+      "name": "watts_monologue_p2_end",
+      "kind": "speech_end",
+      "confidence": "med",
+      "precision_ms": 100,
+      "grid_offset_ms": 541.2,
+      "evidence": [
+        "vocals-stem gate release at 153.107 s"
+      ]
+    },
+    {
+      "t": 154.924,
+      "beat": 388,
+      "bar": 130,
+      "name": "watts_monologue_p3_start",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 80,
+      "grid_offset_ms": -41.7,
+      "evidence": [
+        "vocals-stem gated segment 154.924-165.889 s -- the longest continuous speech in the track (10.97 s), peak 40.1 dB"
+      ]
+    },
+    {
+      "t": 164.0,
+      "beat": 411,
+      "bar": 138,
+      "name": "percussion_out",
+      "kind": "section",
+      "confidence": "low",
+      "precision_ms": 700,
+      "grid_offset_ms": -565.0,
+      "evidence": [
+        "demucs drums stem 1 s means: +9.19 dB (163-164) -> -3.47 (164-165) -> -4.78 (165-166) -> -8.21 (166-167) -> -11.15 (170-171)",
+        "last audible drum hit is inside 163.0-164.0 s; percussion never returns",
+        "mel-novelty peak at 165.49 s (0.416) marks the texture change that follows",
+        "LOW confidence: the two methods disagree by ~1.5 s (drums stem says 163.5, novelty says 165.5); no transient to arbitrate"
+      ]
+    },
+    {
+      "t": 165.889,
+      "beat": 415,
+      "bar": 139,
+      "name": "watts_monologue_p3_end",
+      "kind": "speech_end",
+      "confidence": "med",
+      "precision_ms": 100,
+      "grid_offset_ms": 124.0,
+      "evidence": [
+        "vocals-stem gate release at 165.889 s"
+      ]
+    },
+    {
+      "t": 168.101,
+      "beat": 421,
+      "bar": 141,
+      "name": "watts_monologue_p4_start",
+      "kind": "speech_start",
+      "confidence": "med",
+      "precision_ms": 80,
+      "grid_offset_ms": -63.8,
+      "evidence": [
+        "vocals-stem gated segment 168.101-169.895 s (1.79 s), peak 38.6 dB"
+      ]
+    },
+    {
+      "t": 169.895,
+      "beat": 425,
+      "bar": 142,
+      "name": "watts_monologue_p4_end",
+      "kind": "speech_end",
+      "confidence": "med",
+      "precision_ms": 100,
+      "grid_offset_ms": 530.3,
+      "evidence": [
+        "vocals-stem gate release at 169.895 s"
+      ]
+    },
+    {
+      "t": 174.164,
+      "beat": 436,
+      "bar": 146,
+      "name": "outro_phrase_turn",
+      "kind": "fill",
+      "confidence": "low",
+      "precision_ms": 120,
+      "grid_offset_ms": -0.4,
+      "evidence": [
+        "low-band dip 25.1 dB @174.10 -> 19.7 @174.20 -> 14.4 @174.30 -> 13.7 @174.40, back to 23.2 @174.60 (an 11 dB, ~1.2 beat dip)",
+        "bar 146 downbeat = 174.164 s -- exactly 32 bars after act 3 started at bar 114",
+        "LOW confidence: only ~11 dB, one method (low-band); included because it is the phrase-grid turn that precedes the final line"
+      ]
+    },
+    {
+      "t": 175.723,
+      "beat": 440,
+      "bar": 147,
+      "name": "final_line_start",
+      "kind": "speech_start",
+      "confidence": "high",
+      "precision_ms": 60,
+      "grid_offset_ms": 358.7,
+      "evidence": [
+        "vocals-stem gated segment 175.723-179.612 s, peak 40.4 dB -- the LOUDEST vocal in the track",
+        "filter re-opens with it: air band -8.7 dB @175.70 -> -2.4 @175.80 -> +5.5 @175.90; mid 400-2000 Hz 25.8 -> 32.2 dB",
+        "mel-novelty GLOBAL MAXIMUM at 175.86 s (1.000); broadband RMS step +4.71 dB (2 s windows)",
+        "web-attested closing quote: 'No amount of anxiety makes any difference to anything that's going to happen' (Alan Watts)",
+        "beat 439 = 175.763 s (2nd beat of bar 147); speech starts 40 ms before it as a pickup"
+      ]
+    },
+    {
+      "t": 179.612,
+      "beat": 450,
+      "bar": 151,
+      "name": "final_line_end",
+      "kind": "speech_end",
+      "confidence": "med",
+      "precision_ms": 100,
+      "grid_offset_ms": -552.0,
+      "evidence": [
+        "vocals-stem gate release at 179.612 s; no further speech in the file"
+      ]
+    },
+    {
+      "t": 191.05,
+      "beat": 478,
+      "bar": 160,
+      "name": "music_end",
+      "kind": "outro",
+      "confidence": "high",
+      "precision_ms": 40,
+      "grid_offset_ms": 86.7,
+      "evidence": [
+        "mix broadband 22.0 dB @191.00 -> 6.1 @191.10 (-15.9 dB in 100 ms); low-band -29.7 -> -38.7 dB",
+        "everything after this is reverb tail only: broadband 2 s means 14.8 (196 s) -> -12.0 (200 s)",
+        "2 s-window low-band step -18.24 dB, RMS step -10.64 dB",
+        "published as MEASURED; bar 160 downbeat is 190.9633 s, i.e. the cut is 87 ms after it"
+      ]
+    },
+    {
+      "t": 200.978,
+      "beat": 503,
+      "bar": 168,
+      "name": "file_end",
+      "kind": "outro",
+      "confidence": "high",
+      "precision_ms": 50,
+      "grid_offset_ms": 415.4,
+      "evidence": [
+        "last sample with |y| > 3e-4 at 200.978 s; exact digital silence from 202.2458 s to EOF (202.2458 s total)"
+      ]
+    }
+  ],
+  "fingerprint_landmarks": [
+    {
+      "t": 20.575,
+      "note": "SUB ENTRY. The only instant in the file where 20-120 Hz steps from below -30 dB to above -10 dB (-34.3 -> -10.0 in one 50 ms frame) while 400-2000 Hz is ALREADY steady at ~28 dB. Bass-less pad intro -> bass. Spectrally unambiguous: a low-band-only edge with no broadband change (mix 28.4 -> 28.6 dB)."
+    },
+    {
+      "t": 78.171,
+      "note": "DROP-2 SLAM. Largest low-band transition in the track: 20-120 Hz runs -8.9 dB at 77.10 (a full bar of engineered sub void) to +39.6 dB at 78.20 -- +48 dB across 1.1 s with the final +12 dB inside 100 ms. The void-then-slam pair is unique in the file."
+    },
+    {
+      "t": 105.769,
+      "note": "1-BAR KILL DOUBLET. 20-120 Hz falls 35.3 -> 0.3 dB in 200 ms at 105.77 and is restored to 39.5 dB EXACTLY 1.200 s (one bar) later at 106.969, mid-way through the loudest section. The on/off/on spacing of exactly one bar at full level is a signature no other moment repeats."
+    },
+    {
+      "t": 113.5,
+      "note": "FULL-STOP FLOOR. Broadband level 5.8 dB, i.e. -36 dB below the 42 dB it held 0.8 s earlier, sustained from 113.4 to 114.4 s. This is the only near-silence between 20 s and 190 s and the file's 2nd-largest novelty peak (0.850)."
+    },
+    {
+      "t": 141.787,
+      "note": "MONOLOGUE ONSET OVER A DARK BED. demucs vocals stem, 200-4000 Hz, jumps from a -16 dB floor to +40.3 dB while the 8-16 kHz air band sits at ~+1 dB (heavily low-passed act-3 bed). Loud speech over a dark bed is a combination that occurs nowhere else -- the earlier Watts lines (31.3 / 36.7 s) sit over a bright intro (air 0..12 dB) and a much quieter bed."
+    },
+    {
+      "t": 175.86,
+      "note": "FILTER RE-OPEN ON THE FINAL LINE. Mel-spectrogram novelty GLOBAL MAXIMUM (1.000). Air band -8.7 -> +5.5 dB and 400-2000 Hz 25.8 -> 32.2 dB inside 200 ms, simultaneous with the loudest vocal peak of the track (40.4 dB)."
+    }
+  ],
+  "web_cross_check": [
+    "songbpm.com/@inzo/angst -- 150 BPM, key G minor, 3:22, 'Time Signature: 3 beats per bar'. Matches our measured 150.010 BPM / 3-beat bar / 202.25 s exactly.",
+    "consciouselectronic.com (2019-12-08) -- 'starts slow and dreamy, building up to vocal samples'; 'begins with the lyrics All that you see in front of you is how you fe[e]l inside your head, before diving into the drop, followed by a beautiful explosion of sounds that sends the listener floating through time and space'. Maps to intro 1.7-20.6 / build 20.6-39.8 with the Watts line at 31.3 and 36.7 / drop 1 at 39.773 / the act-3 'floating' section from 135.8.",
+    "trillvo.wordpress.com (2019-12-02) -- same reading of the arc; confirms the Alan Watts sample and the closing 'no amount of anxiety...' line, which we measure at 175.723-179.612 s.",
+    "hearditherefirst.blog / beatport -- released 2019-11-21 on Lowly Palace, future bass, 3:22.",
+    "No timestamped YouTube-comment breakdown or 1001tracklists cue-sheet for this track was reachable; all landmark times come from the audio."
+  ]
+}
