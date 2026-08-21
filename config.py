@@ -594,7 +594,7 @@ DMX_LASERS = [            # (name, universe, addr, mirror)
 ]
 LASER_CHANNELS = 16
 LASER_ARM_ON_START = False
-LASER_Y_MIN = 10  # CH14 safe band FLOOR - bench 2026-08-21 morning measured 15; user lowered to 10 ('too conservative'); 0 = down
+LASER_Y_MIN = 8  # CH14 safe band FLOOR - bench morning 15 -> user 10 -> user 8 (2026-08-21); 0 = down
 LASER_Y_MAX = 32  #   laser_bench_wizard.py; every cue clamps in here
 LASER_Y_INVERT = False  # bench-measured: CH14 0 = down
 LASER_XFLIP_MIN = 0       # CH11 allowed band (0 = flat)
