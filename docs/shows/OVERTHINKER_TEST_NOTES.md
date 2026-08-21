@@ -51,6 +51,26 @@ The session (`python laser_test.py`, `arm`, then run each; every prompt defaults
 
 After the bench the show can be re-authored for the unlocked words without an engine change (`docs/shows/_build_inzo_overthinker.py` → `expand` → `precompute` → `laws`).
 
+## Bench wizard — one command, no paste blocks
+
+Do not run the table above by hand unless you want to. There is a guided version:
+
+```
+.venv\Scripts\python.exe laser_bench_wizard.py
+```
+
+That is the whole command. It walks all of it in order — safety check and `arm`, then **`ycal`** (the safety band, which is still a guess and is the one step you must not skip), then `loss` (what the units do when the software stops — it decides whether they need a switched outlet), then the three `wheel` sweeps, then the table above, and `extent` last and clearly optional. Before each step it says in plain English what it measures, why the show needs it, what you will see and what to answer.
+
+What it adds over driving `laser_test.py` yourself — it calls the same methods, so the measurements are identical:
+
+* **It saves after every step** to `logs/bench/session.json`. `laser_test.py` keeps tags in memory only, so quitting throws the session away; here you can stop at any prompt and pick up where you left off. Every prompt also takes `skip`, `redo`, `back` and `quit`.
+* **It asks the extent class of every shape you name, right when you name it** (fanlike / line / dot, with a one-line rubric and `fanlike` as the safe default), so no hand-classification is left over.
+* **It writes the results for you**: `LASER_Y_MIN/MAX/INVERT`, `LASER_PATTERN_TAGS`, `LASER_BENCH_VERIFIED` and (if measured) `LASER_EXTENT_RULE` into `config.py`, and each named shape into `dmx/laser_bench.json` as a verified `patterns` entry. Both files are backed up to `logs/bench/backup_<timestamp>/` first, you approve a unified diff before anything is written, and if the result does not import/parse the backups are restored automatically.
+* **It applies the band you just marked immediately**, in memory, so every step after `ycal` is clamped into the band you approved rather than the shipped guess.
+* Then it runs `laser_test.py bench` for you and explains what is still refused, and offers to re-run the build → `expand` → `precompute` → `laws` chain.
+
+`--dry-run` walks the whole thing with no hardware, no packets and sandbox copies of the two files (`logs/bench/dryrun/`) — useful for seeing the flow before you stand in the room. Tests: `tests\test_bench_wizard.py`.
+
 ## Known, not blocking
 
 * Anchor 1 (5.335) carries a +52 ms live-publish skew (precompute WARN); the live nudge corrects it on the next anchor. Arms were 5.89 / 6.03 / 6.25 / 6.44 s across the gate-6 boots.
