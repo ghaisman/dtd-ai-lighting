@@ -478,11 +478,11 @@
     "bar": 0,
     "beat16": 0
    },
-   "label": "bed: movers to 25 % HARD (the user's decision) - never higher",
+   "label": "bed: movers to 10 % (the user's decision; ceiling/triangle stay at 25 %) - never higher",
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -619,8 +619,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.06,
-      "hit": 0.14,
+      "base": 0.024,
+      "hit": 0.056,
       "steps": [
        "3---------------",
        "x---------------"
@@ -639,7 +639,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.25,
+    "value": 0.1,
     "dur_ms": 600
    }
   },
@@ -657,8 +657,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.08,
-      "hit": 0.22,
+      "base": 0.032,
+      "hit": 0.088,
       "steps": [
        "x-------6-------",
        "8-------4-------"
@@ -1034,8 +1034,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.08,
+      "base": 0.1,
+      "hit": 0.032,
       "steps": [
        "..x_......6_....",
        "......x_......6_"
@@ -1778,8 +1778,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.08,
+      "base": 0.1,
+      "hit": 0.032,
       "steps": [
        "..x_............",
        "......6_..x_...."
@@ -1824,8 +1824,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.1,
-      "hit": 0.25,
+      "base": 0.04,
+      "hit": 0.1,
       "steps": [
        "x-------8-------",
        "6-------5-------",
@@ -2188,7 +2188,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -2297,7 +2297,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.12,
+    "value": 0.048,
     "dur_ms": 120
    }
   },
@@ -2310,7 +2310,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.25,
+    "value": 0.1,
     "dur_ms": 120
    }
   },
@@ -3533,8 +3533,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.06,
+      "base": 0.1,
+      "hit": 0.024,
       "steps": [
        "..x_............",
        "..........x_...."
@@ -3639,7 +3639,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.1
+    "level": 0.04
    }
   },
   {
@@ -3667,8 +3667,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.1,
-      "hit": 0.03,
+      "base": 0.04,
+      "hit": 0.012,
       "steps": [
        "..x_............",
        "..x_............"
@@ -3731,7 +3731,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -3748,8 +3748,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.1,
+      "base": 0.1,
+      "hit": 0.04,
       "steps": "x---------------"
      }
     }
@@ -4072,7 +4072,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -4181,7 +4181,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.12,
+    "value": 0.048,
     "dur_ms": 120
    }
   },
@@ -4194,7 +4194,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.25,
+    "value": 0.1,
     "dur_ms": 120
    }
   },
@@ -5573,8 +5573,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.06,
+      "base": 0.1,
+      "hit": 0.024,
       "steps": [
        "..x_............",
        "..........x_...."
@@ -5679,7 +5679,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.1
+    "level": 0.04
    }
   },
   {
@@ -5707,8 +5707,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.1,
-      "hit": 0.03,
+      "base": 0.04,
+      "hit": 0.012,
       "steps": [
        "..x_............",
        "..x_............"
@@ -5771,7 +5771,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -5812,8 +5812,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.03,
-      "hit": 0.18,
+      "base": 0.012,
+      "hit": 0.072,
       "steps": "x...7...4...2..."
      }
     }
@@ -5951,7 +5951,7 @@
     "lanes": {
      "dim": {
       "base": 0.0,
-      "hit": 0.12,
+      "hit": 0.048,
       "steps": "0-------x-------"
      }
     }
@@ -6011,7 +6011,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.2,
+    "value": 0.08,
     "dur_ms": 700
    }
   },
@@ -6024,7 +6024,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.2,
+    "value": 0.08,
     "dur_ms": 700
    }
   },
@@ -6037,7 +6037,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.2,
+    "value": 0.08,
     "dur_ms": 700
    }
   },
@@ -6050,7 +6050,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.2,
+    "value": 0.08,
     "dur_ms": 700
    }
   },
@@ -6063,7 +6063,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.2,
+    "value": 0.08,
     "dur_ms": 700
    }
   },
@@ -6472,8 +6472,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.08,
+      "base": 0.1,
+      "hit": 0.032,
       "steps": [
        "..x_......6_....",
        "......x_......6_"
@@ -7359,8 +7359,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.08,
+      "base": 0.1,
+      "hit": 0.032,
       "steps": [
        "..x_............",
        "......6_..x_...."
@@ -7405,8 +7405,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.12,
-      "hit": 0.25,
+      "base": 0.048,
+      "hit": 0.1,
       "steps": [
        "x-------8-------",
        "6-------4-------",
@@ -7475,7 +7475,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.12
+    "level": 0.048
    }
   },
   {
@@ -7828,7 +7828,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -7937,7 +7937,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.12,
+    "value": 0.048,
     "dur_ms": 120
    }
   },
@@ -7950,7 +7950,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.25,
+    "value": 0.1,
     "dur_ms": 120
    }
   },
@@ -9241,8 +9241,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.06,
+      "base": 0.1,
+      "hit": 0.024,
       "steps": [
        "..x_............"
       ]
@@ -9342,7 +9342,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.1
+    "level": 0.04
    }
   },
   {
@@ -9359,8 +9359,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.1,
-      "hit": 0.03,
+      "base": 0.04,
+      "hit": 0.012,
       "steps": [
        "..x_............",
        "................"
@@ -9423,7 +9423,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -9440,8 +9440,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.06,
+      "base": 0.1,
+      "hit": 0.024,
       "steps": [
        "..x_............"
       ]
@@ -9542,7 +9542,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.1
+    "level": 0.04
    }
   },
   {
@@ -9570,8 +9570,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.1,
-      "hit": 0.03,
+      "base": 0.04,
+      "hit": 0.012,
       "steps": [
        "..x_............",
        "................"
@@ -9634,7 +9634,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -10040,7 +10040,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -10149,7 +10149,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.12,
+    "value": 0.048,
     "dur_ms": 120
    }
   },
@@ -10162,7 +10162,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.25,
+    "value": 0.1,
     "dur_ms": 120
    }
   },
@@ -11610,8 +11610,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.25,
-      "hit": 0.06,
+      "base": 0.1,
+      "hit": 0.024,
       "steps": [
        "..x_............",
        "..........x_...."
@@ -11716,7 +11716,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.1
+    "level": 0.04
    }
   },
   {
@@ -11744,8 +11744,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.1,
-      "hit": 0.03,
+      "base": 0.04,
+      "hit": 0.012,
       "steps": [
        "..x_............",
        "..x_............"
@@ -11808,7 +11808,7 @@
    "track": "movers",
    "action": "dim",
    "params": {
-    "level": 0.25
+    "level": 0.1
    }
   },
   {
@@ -11849,8 +11849,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.04,
-      "hit": 0.22,
+      "base": 0.016,
+      "hit": 0.088,
       "steps": ".x.8.6..4......."
      }
     }
@@ -11966,8 +11966,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.06,
-      "hit": 0.2,
+      "base": 0.024,
+      "hit": 0.08,
       "steps": "x...6...3...1..."
      }
     }
@@ -12006,7 +12006,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.18,
+    "value": 0.072,
     "dur_ms": 700
    }
   },
@@ -12019,7 +12019,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.18,
+    "value": 0.072,
     "dur_ms": 700
    }
   },
@@ -12032,7 +12032,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.18,
+    "value": 0.072,
     "dur_ms": 700
    }
   },
@@ -12045,7 +12045,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.18,
+    "value": 0.072,
     "dur_ms": 700
    }
   },
@@ -12058,7 +12058,7 @@
    "action": "step",
    "params": {
     "dim": "dim",
-    "value": 0.18,
+    "value": 0.072,
     "dur_ms": 700
    }
   },
@@ -12192,8 +12192,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.05,
-      "hit": 0.16,
+      "base": 0.02,
+      "hit": 0.064,
       "steps": [
        "x---------------",
        "5---------------"
@@ -12288,8 +12288,8 @@
     "grid": 16,
     "lanes": {
      "dim": {
-      "base": 0.06,
-      "hit": 0.25,
+      "base": 0.024,
+      "hit": 0.1,
       "steps": "x-------6-------"
      }
     }

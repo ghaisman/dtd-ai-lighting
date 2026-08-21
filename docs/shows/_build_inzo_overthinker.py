@@ -153,8 +153,36 @@ def plan(bar, **kw):
             row[k] = v
 
 
+# ── the mover bed level (user 2026-08-21: "reduce the mover brightness default
+# to 10 %") ────────────────────────────────────────────────────────────────
+# Every mover level in this file is WRITTEN against the original 0.25 bed and
+# scaled here, at the one place a cue is emitted, so the dips, ducks, swells
+# and decays keep their PROPORTIONS (a 0.25 -> 0.06 dip-chase becomes
+# 0.10 -> 0.024). The show header's bed.level stays 0.25: it is the L12
+# CEILING for all three wash surfaces; ceiling/triangle still rest at 0.25.
+MOVER_BED = 0.10
+MOVER_SCALE = MOVER_BED / 0.25
+
+
+def _scale_mover_dims(track, action, params):
+    if track != "movers" or MOVER_SCALE == 1.0:
+        return params
+    if action == "dim" and "level" in params:
+        params = dict(params); params["level"] = round(float(params["level"]) * MOVER_SCALE, 4)
+    elif action == "step" and params.get("dim") == "dim" and "value" in params:
+        params = dict(params); params["value"] = round(float(params["value"]) * MOVER_SCALE, 4)
+    elif action == "pattern" and isinstance(params.get("lanes"), dict) and "dim" in params["lanes"]:
+        lanes = dict(params["lanes"]); d = dict(lanes["dim"])
+        for k in ("base", "hit"):
+            if k in d:
+                d[k] = round(float(d[k]) * MOVER_SCALE, 4)
+        lanes["dim"] = d; params = dict(params); params["lanes"] = lanes
+    return params
+
+
 def cue(at, label, track, action, params=None, **extra):
-    c = {"at": at, "label": label, "track": track, "action": action, "params": params or {}}
+    params = _scale_mover_dims(track, action, params or {})
+    c = {"at": at, "label": label, "track": track, "action": action, "params": params}
     c.update(extra)
     CUES.append(c)
     return c
@@ -1212,7 +1240,7 @@ HEADER = {
 cue(B(0), "laser pin: arm", "lasers", "arm", {"on": True})
 cue(B(0), "laser pin: dim 1.0 - a GATE, not a level (L3); never lower anywhere", "lasers", "dim", {"level": 1.0})
 cue(B(0), "laser pin: the authored cue owns the beams for the whole show", "lasers", "cue", {"name": "authored"})
-dim_state(B(0), "movers", 0.25, "bed: movers to 25 % HARD (the user's decision) - never higher")
+dim_state(B(0), "movers", 0.25, "bed: movers to %d %% (the user's decision; ceiling/triangle stay at 25 %%) - never higher" % int(round(MOVER_BED * 100)))
 dim_state(B(0), "ceiling", 0.25, "bed: ceiling to 25 % HARD - only strobe-class accents exempt")
 dim_state(B(0), "triangle", 0.25, "bed: triangle to 25 % HARD")
 cue(B(0), "floor: the look holds under exclusive authority; deep is the quietest", "look", "look", {"name": "deep"})
