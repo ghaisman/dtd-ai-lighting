@@ -450,7 +450,7 @@ MH_PAN_TILT_SWAP = False         # set True only if the fixture physically moves
 MH_PAN_MIN = 0.525
 MH_PAN_MAX = 0.785
 MH_TILT_MIN = 0.0
-MH_TILT_MAX = 0.07
+MH_TILT_MAX = 0.05
 MH_STROBE_MIN = 20               # ch7 value where the fixture's strobe begins
                                  # (0 = open/no strobe); recalibrate to yours
 
@@ -594,9 +594,9 @@ DMX_LASERS = [            # (name, universe, addr, mirror)
 ]
 LASER_CHANNELS = 16
 LASER_ARM_ON_START = False
-LASER_Y_MIN = 70          # CH14 safe band — CONSERVATIVE GUESS, bench-calibrate
-LASER_Y_MAX = 127         #   with laser_test.py and paste real values
-LASER_Y_INVERT = False    # set True if bench shows 0 = up
+LASER_Y_MIN = 115  # CH14 safe band - BENCH-MEASURED 2026-08-21 by
+LASER_Y_MAX = 127  #   laser_bench_wizard.py; every cue clamps in here
+LASER_Y_INVERT = True  # bench-measured: CH14 0 = up
 LASER_XFLIP_MIN = 0       # CH11 allowed band (0 = flat)
 LASER_XFLIP_MAX = 0
 LASER_MAX_SPEED_VAL = 220 # scanner-protection cap on all speed-range writes
@@ -1136,43 +1136,184 @@ WUB_FREQ_HI = 120.0
 # below are labelled GUESSES that make the new cues render *something* safe;
 # the bench session ('circle' / 'drawtest' / 'yfliptest' / 'whiptest' /
 # 'extent' commands, then 'tags') replaces this dict with measured facts.
-LASER_PATTERN_TAGS = {
-    "circle_sel": 0.28,        # CH5 0..1 inside the geo group — the circle /
-                               #   ellipse pattern M5/M10 need. BENCH GUESS.
-    "circle_verified": False,  # flipped by the bench 'circle' command
-    # The circle select's extent tag: a circle is rotation-INVARIANT, so it
-    # rides the proportional table instead of the interim rotated-statement
-    # caps. Key form is "<group>:<CH5 byte>" (0.28 * 255 = 71); the bench
-    # 'circle' command re-tags this when it moves circle_sel.
-    "geo:71": "circle guess — rotation-invariant, extent-safe",
-    "draw_manual_lo": 2,       # CH16 gradual-draw manual band (manual's claim,
-    "draw_manual_hi": 63,      #   2-63); bench 'drawtest' confirms the edges
-    "draw_verified": False,
-    "yflip_clean": True,       # CH12 flip has no visible intermediate frames
-                               #   (ASSUMED clean; 'yfliptest' verifies)
-    "yflip_verified": False,   # flipped by the bench 'yfliptest' command.
-                               #   yflip_clean above is the ASSUMPTION the
-                               #   legacy M11 cut rides; THIS is the
-                               #   measurement, and the authored cue's T6
-                               #   yflip lane is refused until it is True.
-    "whip_x_lo": 0.15,         # M2 whip travel; bench 'whiptest' halves this
-    "whip_x_hi": 0.85,         #   to 0.30-0.70 if CH13 stepping is visible
-    # ── RB2 (laser vocabulary v2) bench-gated bytes ────────────────────
-    # CH2 seg-band centres for the gradient license (16-seg = the smooth
-    # moving gradient, 32-seg = the big statement, size >= 0.7 only). A
-    # clone whose band edges drift turns "16-seg gradient" into "8-seg
-    # blocks" — ugly, never unsafe. Bench 'segtest' verifies/retunes.
-    "seg16_color": 186,        # CH2 16-segment band centre (162-209). GUESS.
-    "seg32_color": 232,        # CH2 32-segment band centre (210-255). GUESS.
-    "seg_verified": False,     # flipped by the bench 'segtest' command
-    # Dot-pattern selects: every dot cue ships on the ONE field-verified
-    # byte (dots 51 = 0.20); if a bench session ever tags distinct grid /
-    # scatter patterns, dot_scan and matrix_pop stop wearing the same field
-    # (until then motion differentiates them — RB2 prices that acceptable).
-    "dot_grid_sel": 0.20,      # dot_scan's field (verified dots byte)
-    "dot_scatter_sel": 0.20,   # matrix_pop's field (same byte until tagged)
-    "dots_verified": False,
-}
+LASER_PATTERN_TAGS = {'chop_min_note': '1/16',
+ 'chop_verified': True,
+ 'circle_sel': 0.0,
+ 'circle_verified': True,
+ 'dot_grid_sel': 0.2,
+ 'dot_scatter_sel': 0.2,
+ 'dots:100': 'triangle_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:112': 'dotted_triangle fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:120': 'finer_dotted_triangle fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:132': 'square_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:140': 'dotted_square fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:16': 'two_dots fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:160': 'two_dotted_circles fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:172': 'dotted_quarter_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:20': 'four_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots:200': 'dotted_semicircle fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:212': 'dotted_circle flat line - bench-measured 2026-08-21 (line)',
+ 'dots:220': 'finer_dotted_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:232': 'pentagon_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:240': 'hexagon_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:252': 'octagon_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'dots:32': '8_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots:40': '12_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots:52': '16_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots:60': '20_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots:72': '24_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots:80': '28_dots flat line - bench-measured 2026-08-21 (line)',
+ 'dots_verified': False,
+ 'draw_manual_hi': 63,
+ 'draw_manual_lo': 2,
+ 'draw_verified': False,
+ 'edge:0': 'line_with_endpoints flat line - bench-measured 2026-08-21 (line)',
+ 'edge:120': 'two_dashed_line_fans fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:132': 'triangle_with_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:140': 'square_with_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:152': 'pentagon_with_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:160': 'hexagon_with_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:172': 'octagon_with_vertices fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:180': 'circle_with_points fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:192': 'dashed_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:20': 'fan_with_fill fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:200': 'coarse_dashed_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:220': 'dashed_semicircle fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:232': 'dashed_quarter_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:240': 'semicircle_with_endpoints fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:252': 'quarter_circle_with_endpoints fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:32': 'two_dashes_on_the_same_level fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:40': 'dashed_line_fan fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:52': 'finer_dashed_line_fan fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:60': 'even_finer_dashed_line_fan fan - bench-measured 2026-08-21 (fanlike)',
+ 'edge:72': 'finest_dashed_line_fan fan - bench-measured 2026-08-21 (fanlike)',
+ 'gate_min_frames': 3,
+ 'geo:0': 'circle bench-verified - rotation-invariant, extent-safe',
+ 'geo:100': 'arch fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:108': 'double_arch fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:116': 'short_line flat line - bench-measured 2026-08-21 (line)',
+ 'geo:12': 'line flat line - bench-measured 2026-08-21 (line)',
+ 'geo:132': 'snowflake fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:140': 'clock fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:152': 'ring_of_triangles fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:16': 'squiggly_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:160': 'tri_blade_propeller fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:168': 'half_arch fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:172': 'plus fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:176': 'hourglass fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:192': 'four_squares fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:196': 'line_of_squares flat line - bench-measured 2026-08-21 (line)',
+ 'geo:20': 'spiral fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:200': 'wide_rectangle flat line - bench-measured 2026-08-21 (line)',
+ 'geo:208': 'two_wide_rectangles fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:212': 'segmented_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:216': 'dashed_line flat line - bench-measured 2026-08-21 (line)',
+ 'geo:220': 'two_lines fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:228': 'v_shape fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:232': 'x_cross fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:236': 'thin_plus fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:28': 'saw_wheel fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:36': 'spiky_circle fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:48': 'flower fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:52': 'heart fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:56': 'triangle fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:60': 'square fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:68': 'diamond fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:72': 'pentagon fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:76': 'octagon fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:8': 'dashed_elipse fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:80': 'pinwheel fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:88': 'picture_frame fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:92': 'four_point_star fan - bench-measured 2026-08-21 (fanlike)',
+ 'geo:96': 'star fan - bench-measured 2026-08-21 (fanlike)',
+ 'seg16_color': 186,
+ 'seg32_color': 232,
+ 'seg_verified': True,
+ 'wheel_dots': {'12_dots': 40,
+                '16_dots': 52,
+                '20_dots': 60,
+                '24_dots': 72,
+                '28_dots': 80,
+                '8_dots': 32,
+                'dotted_circle': 212,
+                'dotted_quarter_circle': 172,
+                'dotted_semicircle': 200,
+                'dotted_square': 140,
+                'dotted_triangle': 112,
+                'finer_dotted_circle': 220,
+                'finer_dotted_triangle': 120,
+                'four_dots': 20,
+                'hexagon_vertices': 240,
+                'octagon_vertices': 252,
+                'pentagon_vertices': 232,
+                'square_vertices': 132,
+                'triangle_vertices': 100,
+                'two_dots': 16,
+                'two_dotted_circles': 160},
+ 'wheel_edge': {'circle_with_points': 180,
+                'coarse_dashed_circle': 200,
+                'dashed_circle': 192,
+                'dashed_line_fan': 40,
+                'dashed_quarter_circle': 232,
+                'dashed_semicircle': 220,
+                'even_finer_dashed_line_fan': 60,
+                'fan_with_fill': 20,
+                'finer_dashed_line_fan': 52,
+                'finest_dashed_line_fan': 72,
+                'hexagon_with_vertices': 160,
+                'line_with_endpoints': 0,
+                'octagon_with_vertices': 172,
+                'pentagon_with_vertices': 152,
+                'quarter_circle_with_endpoints': 252,
+                'semicircle_with_endpoints': 240,
+                'square_with_vertices': 140,
+                'triangle_with_vertices': 132,
+                'two_dashed_line_fans': 120,
+                'two_dashes_on_the_same_level': 32},
+ 'wheel_geo': {'arch': 100,
+               'clock': 140,
+               'dashed_elipse': 8,
+               'dashed_line': 216,
+               'diamond': 68,
+               'double_arch': 108,
+               'ellipse': 0,
+               'flower': 48,
+               'four_point_star': 92,
+               'four_squares': 192,
+               'half_arch': 168,
+               'heart': 52,
+               'hourglass': 176,
+               'line': 12,
+               'line_of_squares': 196,
+               'octagon': 76,
+               'pentagon': 72,
+               'picture_frame': 88,
+               'pinwheel': 80,
+               'plus': 172,
+               'ring_of_triangles': 152,
+               'saw_wheel': 28,
+               'segmented_circle': 212,
+               'short_line': 116,
+               'snowflake': 132,
+               'spiky_circle': 36,
+               'spiral': 20,
+               'square': 60,
+               'squiggly_circle': 16,
+               'star': 96,
+               'thin_plus': 236,
+               'tri_blade_propeller': 160,
+               'triangle': 56,
+               'two_lines': 220,
+               'two_wide_rectangles': 208,
+               'v_shape': 228,
+               'wide_rectangle': 200,
+               'x_cross': 232},
+ 'whip_x_hi': 0.7,
+ 'whip_x_lo': 0.3,
+ 'whiptest_verified': True,
+ 'x_travel_max_span_per_beat': 0.6,
+ 'yflip_clean': True,
+ 'yflip_verified': True}
 
 # ── Extent rule table (CHOREOGRAPHY 8.5: size ceiling vs rotation) ────
 # The CH14 clamp constrains the pattern CENTER, not its extents — a large
@@ -1185,11 +1326,10 @@ LASER_PATTERN_TAGS = {
 # setters AND blit. CONSERVATIVE PLACEHOLDER until the bench 'extent' session
 # measures the real spans — config may retune the table, but dmx/laser.py
 # clamps half_span into [0.02, 2.0] so a typo cannot delete the rule.
-LASER_EXTENT_RULE = [
-    (0.15, 0.05),   # near-horizontal: line thickness + wave only
-    (0.35, 0.25),   # shallow diagonals (beat_step's first poses)
-    (0.65, 0.40),   # steep diagonals (pillars at ~45 deg)
-    (1.01, 0.50),   # vertical / any continuous spin: worst case
+LASER_EXTENT_RULE = [  # bench-measured 2026-08-21 by laser_bench_wizard.py
+    (0.15, 0.050),
+    (0.65, 1.833),
+    (1.01, 1.986),
 ]
 LASER_EXTENT_MIN_SIZE = 0.08   # the cap never crushes a lit pattern below
                                # this (a zero-scan dot concentrates power —
@@ -1239,7 +1379,12 @@ LASER_BENCH_TABLE = None
 #    "capabilities": {"yflip_cut": True, "pattern_chop": True}}
 # Unlocking after the user's bench session is an edit HERE (or in
 # LASER_PATTERN_TAGS), never a code change.
-LASER_BENCH_VERIFIED = {}
+LASER_BENCH_VERIFIED = {
+    'capabilities': {'pattern_chop': True, 'x_travel': True,
+                     'yflip_cut': True},
+    'colors': {'seg16': True, 'seg32': True},
+    'patterns': {'cone': True},
+}
 # Until laser_test 'whiptest' measures CH13 stepping visibility at 40 fps,
 # continuous X travel is capped at this many spans per beat (envelope P6).
 LASER_X_TRAVEL_MAX_SPAN_PER_BEAT = 0.4
