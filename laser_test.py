@@ -985,7 +985,9 @@ class LaserBench:
               "INCLUDING the dmx/laser_bench.json entries." % (len(found), grp))
         print("Each one still needs an EXTENT CLASS before the authored cue "
               "will chop to it - run 'extent' with the shape selected, or "
-              "hand-classify it as fanlike / line / dot in the json.")
+              "hand-classify it in the json: fanlike (a flat beam FAN), "
+              "tall (a closed or 2-D shape - the SAFE answer), line (one "
+              "thin line or a row) or dot (a row of points).")
 
     def chop_test(self) -> None:
         """PATTERN-SWITCH GLITCH — the one unknown that decides whether the
@@ -1205,7 +1207,8 @@ class LaserBench:
                   "'wheel %s' - set extent_class yourself:" % grp)
             for nm in sorted(wheel):
                 print('#   "%s": {"group": "%s", "sel_byte": %d, '
-                      '"extent_class": "fanlike|line|dot", "verified": true, '
+                      '"extent_class": "fanlike|tall|line|dot", '
+                      '"verified": true, '
                       '"reason": "bench %s sweep"},'
                       % (nm, grp, wheel[nm], grp))
         print("=" * 60)

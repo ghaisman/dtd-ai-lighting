@@ -63,6 +63,7 @@ ROOT = r"C:\Users\gmhai\Downloads\files"
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 from dmx.laser import worst_dev_size_cap   # the measured extent rule (P0-2)
+from dmx.laser_authored import extent_family  # the shape FAMILY behind a class
 from config import LASER_PATTERN_TAGS        # the bench tags (chop_min_note)
 OUT = os.path.join(ROOT, "docs", "shows", "inzo_overthinker.timecode.json")
 PLAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_build_inzo_overthinker_plan.json")
@@ -82,7 +83,11 @@ _CHOP_NOTE = str(LASER_PATTERN_TAGS.get("chop_min_note", "1/16"))
 # the bench wheel: every authored shape's EXTENT CLASS (a chop or an in-light
 # swap may only stay inside one class; fan -> line still hides in the dark)
 _BENCH = json.load(open(os.path.join(ROOT, "dmx", "laser_bench.json"), encoding="utf-8"))
-PCLASS = {k: v["extent_class"] for k, v in _BENCH["patterns"].items() if v.get("verified")}
+# `extent_family` folds P0-2's `tall` back into `fanlike`: the split is about
+# HEIGHT (which the engine's size rule now prices per shape), not about which
+# family of picture a chop stays inside, which is what these comparisons ask.
+PCLASS = {k: extent_family(v["extent_class"])
+          for k, v in _BENCH["patterns"].items() if v.get("verified")}
 PCLASS["cone"] = "fanlike"
 
 

@@ -106,8 +106,12 @@ bit-for-bit.
 """
 from __future__ import annotations
 
+import io
+import json
 import logging
 import math
+import os
+import time
 from dataclasses import dataclass, field
 
 import config as cfg
@@ -256,6 +260,84 @@ def _xflip_band(unlocked: bool = False) -> tuple[int, int]:
 
 
 # ══════════════════════════════════════════════════════════════════════
+# THE BENCH TABLE — data, not code
+# ══════════════════════════════════════════════════════════════════════
+# dmx/laser_bench.json carries one entry per CH5 select: its group, its
+# byte, a `verified` flag with a named reason, a human `desc` — and its
+# EXTENT CLASS, which is the shape's geometry as the person at the bench
+# saw it. That last field is why the loader lives HERE rather than in
+# dmx/laser_authored.py, where it used to: the extent rule is safety code
+# in this module and it has to be able to ask "is this select a TALL shape
+# at angle 0?" without importing the authoring layer (which imports us).
+# laser_authored re-exports these names, so `la.bench_table()` and the
+# `la._BENCH_CACHE` test hatch keep working unchanged — they are the same
+# function and the same dict object.
+_BENCH_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "laser_bench.json")
+_BENCH_CACHE: dict = {"path": None, "mtime": None, "data": None,
+                      "stat_t": -1e9}
+# How often the loader may go back to the FILESYSTEM. The mtime check is a
+# stat() — about 24 us on this box — and since the extent rule started
+# reading the table it runs on every setter call on every unit on every DMX
+# frame, which turned a 10 us clamp into a 35 us one for nothing. The
+# reload promise ("paste a bench result and re-run the gate without a
+# restart") does not need sub-second granularity; a gate run is seconds
+# long. Clearing the cache (data=None, the test hatch) still forces an
+# immediate re-read, so nothing that repoints the table can be throttled.
+_BENCH_STAT_MIN_S = 0.5
+_BENCH_FALLBACK = {
+    "version": 0,
+    "patterns": {
+        "line": {"group": "geo", "sel_byte": 7, "extent_class": "line",
+                 "verified": True, "reason": "field-verified (built-in)"},
+        "fan": {"group": "edge", "sel_byte": 51, "extent_class": "fanlike",
+                "verified": True, "reason": "field-verified (built-in)"},
+        "wide_fan": {"group": "geo", "sel_byte": 158,
+                     "extent_class": "fanlike", "verified": True,
+                     "reason": "field-verified (built-in)"},
+        "dots": {"group": "dots", "sel_byte": 51, "extent_class": "dot",
+                 "verified": True, "reason": "field-verified (built-in)"},
+    },
+    "colors": {k: {"ch2": v, "verified": True,
+                   "reason": "CH2 fixed-colour band (built-in)"}
+               for k, v in FIXED_COLORS.items()},
+    "capabilities": {},
+}
+
+
+def bench_table() -> dict:
+    """The bench table, reloaded when the file changes on disk (so the user
+    can paste a bench result and re-run the gate without a restart). A
+    missing or malformed file degrades to the four field-verified selects
+    and the seven fixed colours — never to 'everything is allowed'."""
+    path = _cfg("LASER_BENCH_TABLE", None) or _BENCH_PATH
+    fresh = _BENCH_CACHE["data"] is not None and _BENCH_CACHE["path"] == path
+    now = time.monotonic()
+    if fresh and 0.0 <= now - _BENCH_CACHE.get("stat_t", -1e9)             < _BENCH_STAT_MIN_S:
+        return _BENCH_CACHE["data"]
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        mtime = None
+    _BENCH_CACHE["stat_t"] = now
+    if fresh and _BENCH_CACHE["mtime"] == mtime:
+        return _BENCH_CACHE["data"]
+    data = None
+    if mtime is not None:
+        try:
+            with io.open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError) as e:
+            log.warning("laser bench table %s unreadable (%s) - falling back "
+                        "to the field-verified four", path, e)
+            data = None
+    if not isinstance(data, dict):
+        data = _BENCH_FALLBACK
+    _BENCH_CACHE.update(path=path, mtime=mtime, data=data)
+    return data
+
+
+# ══════════════════════════════════════════════════════════════════════
 # EXTENT RULE (CHOREOGRAPHY 8.5 / RB risks) — size ceiling vs rotation
 # ══════════════════════════════════════════════════════════════════════
 # The CH14 clamp holds the pattern CENTER inside the calibrated band, but a
@@ -282,6 +364,12 @@ def _xflip_band(unlocked: bool = False) -> tuple[int, int]:
 #     y: RB's 0.35/0.55 was priced against a 0.50 half-span, and a room whose
 #     bench measures a deeper table (this one: 1.986) would otherwise put an
 #     unmeasured rotated pattern BELOW the floor while obeying both caps.
+#
+# ORTHOGONAL to those two regimes (P0-2, gate 7): how much height the shape
+# has AT ANGLE 0. The rotation table alone made "parked" mean "flat", which
+# is true of a fan and false of every closed shape on the wheel. The bench
+# table's `extent_class` now answers it per select — see
+# _extent_flat_half_span below — and the cap is the LARGER of the two.
 #
 # size() records the AUTHORED size and every geometry setter recomputes the
 # cap from it, so setter ORDER can only refine the cap, never latch a stale
@@ -333,6 +421,97 @@ def _extent_half_span(dev: float) -> float:
         if dev <= dev_hi:
             return hs
     return _extent_table()[-1][1]
+
+
+# ── THE FLAT HALF-SPAN (P0-2): height a shape has at angle 0 ──────────
+# The rotation table above answers "how far below its centre does a LINE
+# reach once you tilt it". It was measured on the line, at 45 and 90
+# degrees, and until now it was the WHOLE rule: `extent_apply` returned
+# early whenever CH10 was parked, on the doctrine that "a horizontal
+# statement cannot dip below its own center".
+#
+# That doctrine is true of a beam fan and of a line. It is false of every
+# CLOSED or 2-D shape on this wheel — a circle, a polygon, a star, a
+# frame, a plus, an X, a V, stacked rectangles, an arch, a dot field. Those
+# hang below their centre at angle 0 exactly the way the rotated line does,
+# and the show now puts one on a unit in half of its lit frames. The
+# critic measured light 1.40 bands BELOW the floor the user marked at the
+# 1B slam before the author worked around it in the show file.
+#
+# So the bench table's `extent_class` gains a fourth value, `tall`, and the
+# rule reads it:
+#
+#     hs_flat(tall)               = the table's dev-1.0 row. This is the
+#                                   CONSERVATIVE PHYSICS, not a measurement:
+#                                   a closed shape's vertical half-extent at
+#                                   size 1 is assumed equal to the rotated
+#                                   line's, because both are the same scan
+#                                   field under the same CH8 law. A bench
+#                                   session that measures a shape can write
+#                                   `flat_half_span` on its entry (bands at
+#                                   size 1.0) and that number wins.
+#     hs_flat(fanlike/line/dot)   = the table's FLAT row — i.e. exactly what
+#                                   the rule already charged a parked
+#                                   pattern, so nothing about a beam fan, a
+#                                   line or a dot row changes by a byte.
+#
+# and the cap is priced at max(hs_rot(dev), hs_flat(class)): a tall shape is
+# capped at EVERY rotation including 0, a flat one keeps its behaviour, and
+# no path gets looser than it was. A select the bench table does not name
+# has no class, so it is priced flat — unknown bytes render exactly as they
+# did before this existed.
+_EXTENT_TALL_CLASS = "tall"
+_EXTENT_CLASS_CACHE: dict = {"src": None, "map": {}}
+
+
+def _extent_classes() -> dict:
+    """{(group, sel_byte): (extent_class, flat_half_span|None)} from the
+    bench table, rebuilt whenever bench_table() hands back a new object."""
+    data = bench_table()
+    if _EXTENT_CLASS_CACHE["src"] is not data:
+        out: dict = {}
+        pats = data.get("patterns") if isinstance(data, dict) else None
+        if isinstance(pats, dict):
+            for ent in pats.values():
+                if not isinstance(ent, dict):
+                    continue
+                grp = str(ent.get("group", "")).lower()
+                if grp not in GROUP_BANDS or grp.startswith("anim"):
+                    continue
+                try:
+                    sel = int(ent.get("sel_byte", -1))
+                except (TypeError, ValueError):
+                    continue
+                if not 0 <= sel <= 255:
+                    continue
+                try:
+                    hs = ent.get("flat_half_span")
+                    hs = None if hs is None else float(hs)
+                except (TypeError, ValueError):
+                    hs = None
+                out[(grp, sel)] = (
+                    str(ent.get("extent_class", "")).strip().lower(), hs)
+        _EXTENT_CLASS_CACHE["src"] = data
+        _EXTENT_CLASS_CACHE["map"] = out
+    return _EXTENT_CLASS_CACHE["map"]
+
+
+def _extent_flat_half_span(group_byte: int, sel_byte: int) -> float:
+    """This select's vertical half-extent at angle 0, in band units at
+    size 1.0. Never below the table's flat row, never above its deepest —
+    a bench typo can retune the number, not delete the rule."""
+    flat = _extent_half_span(0.0)
+    deep = _extent_half_span(1.0)
+    row = _extent_classes().get((_group_name(group_byte),
+                                 _clampi(sel_byte, 0, 255)))
+    if row is None:
+        return flat
+    cls, override = row
+    if override is not None:
+        return max(flat, min(max(flat, deep), override))
+    if cls == _EXTENT_TALL_CLASS:
+        return max(flat, deep)
+    return flat
 
 
 def _group_name(group_byte: int) -> str:
@@ -387,16 +566,21 @@ def _extent_interim(group_byte: int, sel_byte: int) -> bool:
 
 
 def extent_size_cap(rotate_raw: int, y_raw: int, band: tuple,
-                    invert: bool) -> int:
+                    invert: bool, hs_flat: float = 0.0) -> int:
     """CH8 SIZE-byte ceiling from the proportional table (verified/tagged
     patterns). 255 means 'no cap'. y_raw is read against `band` with
-    LASER_Y_INVERT applied, so 0.0 always means the calibrated FLOOR."""
+    LASER_Y_INVERT applied, so 0.0 always means the calibrated FLOOR.
+
+    `hs_flat` is the shape's own half-extent at angle 0 (P0-2): the cap is
+    priced at the LARGER of it and the rotation's, so a tall shape is
+    charged for its height even parked, and a flat one is charged exactly
+    what it always was."""
     lo, hi = int(band[0]), int(band[1])
     span = max(1, hi - lo)
     yn = (_clampi(y_raw, lo, hi) - lo) / float(span)
     if invert:
         yn = 1.0 - yn
-    hs = _extent_half_span(_rotate_dev(rotate_raw))
+    hs = max(_extent_half_span(_rotate_dev(rotate_raw)), float(hs_flat))
     cap = yn / hs if hs > 0.0 else 1.0
     if cap >= 1.0:
         return 255
@@ -418,11 +602,17 @@ def extent_apply(rotate_raw: int, group_byte: int, sel_byte: int,
                  size_byte: int, y_raw: int, band: tuple,
                  invert: bool) -> tuple:
     """The whole rule on raw bytes: returns (size_byte, y_raw) after it.
-    Parked-flat patterns (dev <= tolerance, no spin) pass untouched — a
-    horizontal statement cannot dip below its own center."""
+
+    A parked pattern with NO HEIGHT OF ITS OWN (dev <= tolerance, no spin,
+    and a bench class that is not `tall`) passes untouched — a horizontal
+    statement cannot dip below its own center. A TALL shape has height at
+    every angle including 0, so it never takes that exit: P0-2 is exactly
+    the frames where the old rule saw a parked CH10 and stopped looking."""
     rot = _clampi(rotate_raw, 0, 255)
     dev = _rotate_dev(rot)
-    if dev <= _EXTENT_DEV_TOL and rot < 128:
+    hs_flat = _extent_flat_half_span(group_byte, sel_byte)
+    if (dev <= _EXTENT_DEV_TOL and rot < 128
+            and hs_flat <= _extent_half_span(0.0) + 1e-9):
         return size_byte, y_raw
     if _extent_interim(group_byte, sel_byte):
         size_byte = min(size_byte, int(_EXTENT_INTERIM_SIZE * 255))
@@ -441,8 +631,10 @@ def extent_apply(rotate_raw: int, group_byte: int, sel_byte: int,
         # table, so the proportional cap is applied on top, computed from
         # the RAISED y. On the shipped table this line changes no byte
         # (the cap comes back 255); on a measured one it is the floor.
-        return min(size_byte, extent_size_cap(rot, y_raw, band, invert)), y_raw
-    cap = extent_size_cap(rot, y_raw, band, invert)
+        return (min(size_byte,
+                    extent_size_cap(rot, y_raw, band, invert, hs_flat)),
+                y_raw)
+    cap = extent_size_cap(rot, y_raw, band, invert, hs_flat)
     return min(size_byte, cap), y_raw
 
 
@@ -732,10 +924,12 @@ class ZQ03251Laser:
     # ── Geometry ──────────────────────────────────────────────────────
     def rotate_angle(self, v: float) -> None:
         """Static rotation, 0..1 across CH10's 0-127 angle band. The mirrored
-        unit takes 127-v so a pair reads symmetric."""
+        unit takes the COMPLEMENT so a pair reads symmetric — 127-v, or
+        (127-v) % 127 once the bench has answered which way the right unit
+        is hung (see _r_angle_wrap)."""
         raw = int(_clip01(v) * 127)
         if self.mirror:
-            raw = 127 - raw
+            raw = (127 - raw) % 127 if _r_angle_wrap() else 127 - raw
         self.ch[self.ROTATE] = raw
         self._apply_extent()
 
@@ -1078,6 +1272,38 @@ def _tag_f(name: str, default: float) -> float:
         return float(_tag(name, default))
     except (TypeError, ValueError):
         return float(default)
+
+
+def _r_angle_wrap() -> bool:
+    """Does the mirrored unit's ANGLE complement need the 127 wrap?
+    (critic P1-1, gate 7.)
+
+    `rotate_angle` mirrors an angle as 127 - raw, so a pair authored FLAT
+    under `mirror` renders L CH10 0 and R CH10 127 — and 127 IS 180 degrees
+    on this band. That is invisible on a fan, a line, an ellipse, an X or a
+    snowflake (all 180-symmetric) and UPSIDE DOWN on an arch, a V, a
+    triangle, a star: the shapes the bench wheel just unlocked and the show
+    leans on. Under `unison` the same pair renders R CH10 0, so exactly one
+    of the two symmetry modes is drawing the right unit inverted — and
+    which one is a fact about how the unit is HUNG, not about this code.
+
+    So it is a bench answer, recorded as a tag by laser_recal_wizard's
+    `rhead` step (an arch on both units under mirror, then under unison,
+    'same way up?'):
+
+      absent / "mirror"   the MIRROR pair is the upright one. Nothing
+                          changes — this is the default and what shipped.
+      "unison"            the UNISON pair is upright, so the complement of
+                          angle 0 has to be 0 as well: (127 - raw) % 127.
+                          Byte-neutral for every 180-symmetric shape (127
+                          and 0 draw the same picture), and it turns every
+                          asymmetric one the right way up.
+
+    Wrong is UGLY, never unsafe: CH10's angle band carries no motion and
+    the extent rule prices dev the same either way (dev(0) == dev(127)).
+    """
+    v = str(_tag("r_unit_rotation_convention", "") or "").strip().lower()
+    return v.startswith("unison")
 
 
 def _circle_sel() -> float:

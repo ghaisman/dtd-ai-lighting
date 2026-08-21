@@ -1222,17 +1222,26 @@ def laser_pattern_bytes(name: str) -> tuple:
 
 
 def laser_pattern_class(name: str) -> str:
-    """The bench table's EXTENT CLASS (fanlike / line / dot) for one authored
+    """The bench table's shape FAMILY (fanlike / line / dot) for one authored
     pattern name, '' when the name is unknown. A same-class switch is the
     chop the bench verified clean; a cross-class switch snaps CH8 and CH14
-    in the same frame and still hides in the dark (RL-fixture-envelope P1)."""
+    in the same frame and still hides in the dark (RL-fixture-envelope P1).
+
+    The bench table has FOUR extent classes since P0-2 (gate 7): `tall` was
+    split out of `fanlike` so the SIZE rule can tell a flat beam fan from a
+    closed shape that hangs below its centre at angle 0. That is a fact
+    about height, not about which family of looks a shape belongs to, so it
+    folds back here through `extent_family` — L8 asks whether the chop stays
+    inside one kind of picture, and the answer did not change when the
+    safety rule learned to read the wheel."""
     la = _bench()
     if la is not None:
         try:
             _grp, _sel, ext, _ok, why = la.resolve_pattern(str(name))
             if "unknown pattern name" in str(why):
                 return ""
-            return str(ext or "")
+            fam = getattr(la, "extent_family", None)
+            return str(fam(ext) if callable(fam) else (ext or ""))
         except Exception:                             # noqa: BLE001
             pass
     return ""

@@ -316,7 +316,9 @@ def group_3_writer(g: Group, tmp: str) -> None:
     for name, grp, byte, klass in (("test_ring", "geo", 71, "fanlike"),
                                    ("test_bar", "geo", 9, "line"),
                                    ("test_cone", "edge", 90, "fanlike"),
-                                   ("test_scatter", "dots", 120, "fanlike")):
+                                   # never classified in the session: the
+                                   # writer must fall back to the SAFE class
+                                   ("test_scatter", "dots", 120, "tall")):
         ent = pats.get(name)
         if not g.check(isinstance(ent, dict), "json is missing %r" % name):
             continue
@@ -399,8 +401,11 @@ def group_5_wheel_to_json(g: Group, tmp: str) -> None:
     g.check(len(ents) == 4, "wheel_entries produced %d entries" % len(ents))
     g.check(ents["test_bar"][0]["extent_class"] == "line",
             "the class the user chose was not carried through")
-    g.check(ents["test_scatter"][0]["extent_class"] == "fanlike",
-            "an unclassified shape did not default to the SAFE class")
+    g.check(ents["test_scatter"][0]["extent_class"] == w.EXTENT_DEFAULT
+            == "tall",
+            "an unclassified shape did not default to the SAFE class "
+            "(P0-2: the safe answer is `tall`, not `fanlike` - a closed "
+            "shape hangs below its centre at angle 0 and a fan does not)")
     g.check(all(e[0]["verified"] is True for e in ents.values()),
             "a bench-named shape was not marked verified")
 

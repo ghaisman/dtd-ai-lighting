@@ -68,17 +68,15 @@ brief left open is written down there, so T2 can match it exactly.
 """
 from __future__ import annotations
 
-import io
-import json
 import logging
 import math
-import os
 
 from .laser import (FIXED_COLORS, GROUP_BANDS, LASER_CUES, LaserCue,
+                    _BENCH_CACHE, _BENCH_FALLBACK, _BENCH_PATH,
                     _bar_index, _cfg, _clampi, _clip01, _ctx_knobs,
                     _flow_forward, _frame, _lr, _now,
-                    angle_room, palette_laser, pos_room, preview_extent,
-                    spin_room, worst_dev_size_cap)
+                    angle_room, bench_table, palette_laser, pos_room,
+                    preview_extent, spin_room, worst_dev_size_cap)
 
 log = logging.getLogger("laser.authored")
 
@@ -181,55 +179,11 @@ def _refuse(reason: str) -> None:
 # ══════════════════════════════════════════════════════════════════════
 # THE BENCH GATE — data, not code
 # ══════════════════════════════════════════════════════════════════════
-_BENCH_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                           "laser_bench.json")
-_BENCH_CACHE: dict = {"path": None, "mtime": None, "data": None}
-_BENCH_FALLBACK = {
-    "version": 0,
-    "patterns": {
-        "line": {"group": "geo", "sel_byte": 7, "extent_class": "line",
-                 "verified": True, "reason": "field-verified (built-in)"},
-        "fan": {"group": "edge", "sel_byte": 51, "extent_class": "fanlike",
-                "verified": True, "reason": "field-verified (built-in)"},
-        "wide_fan": {"group": "geo", "sel_byte": 158,
-                     "extent_class": "fanlike", "verified": True,
-                     "reason": "field-verified (built-in)"},
-        "dots": {"group": "dots", "sel_byte": 51, "extent_class": "dot",
-                 "verified": True, "reason": "field-verified (built-in)"},
-    },
-    "colors": {k: {"ch2": v, "verified": True,
-                   "reason": "CH2 fixed-colour band (built-in)"}
-               for k, v in FIXED_COLORS.items()},
-    "capabilities": {},
-}
-
-
-def bench_table() -> dict:
-    """The bench table, reloaded when the file changes on disk (so the user
-    can paste a bench result and re-run the gate without a restart). A
-    missing or malformed file degrades to the four field-verified selects
-    and the seven fixed colours — never to 'everything is allowed'."""
-    path = _cfg("LASER_BENCH_TABLE", None) or _BENCH_PATH
-    try:
-        mtime = os.path.getmtime(path)
-    except OSError:
-        mtime = None
-    if (_BENCH_CACHE["data"] is not None and _BENCH_CACHE["path"] == path
-            and _BENCH_CACHE["mtime"] == mtime):
-        return _BENCH_CACHE["data"]
-    data = None
-    if mtime is not None:
-        try:
-            with io.open(path, encoding="utf-8") as fh:
-                data = json.load(fh)
-        except (OSError, ValueError) as e:
-            log.warning("laser bench table %s unreadable (%s) - falling back "
-                        "to the field-verified four", path, e)
-            data = None
-    if not isinstance(data, dict):
-        data = _BENCH_FALLBACK
-    _BENCH_CACHE.update(path=path, mtime=mtime, data=data)
-    return data
+# The loader itself now lives in dmx/laser.py: the EXTENT RULE needs the
+# per-select `extent_class` (P0-2's tall shapes), and safety code may not
+# import the authoring layer that imports it. These are the SAME function
+# and the SAME cache dict, re-exported so `la.bench_table()` and the
+# `la._BENCH_CACHE` test hatch keep meaning what they meant.
 
 
 def _tags() -> dict:
@@ -259,6 +213,20 @@ def _entry_verified(section: str, name: str, ent: dict) -> bool:
     if ov is not None:
         ok = bool(ov)
     return ok
+
+
+# The four bench extent classes collapse to THREE shape families. `tall`
+# was carved out of `fanlike` by P0-2 so the size rule can tell a flat beam
+# fan from a closed shape that hangs below its centre at angle 0; as a
+# FAMILY — "is this the same kind of look" — the two are one, which is what
+# the chop gate and any same-class swap ask about.
+_EXTENT_FAMILY = {"tall": "fanlike"}
+
+
+def extent_family(extent_class) -> str:
+    """The shape FAMILY behind a bench extent class (tall -> fanlike)."""
+    c = str(extent_class or "").strip().lower()
+    return _EXTENT_FAMILY.get(c, c)
 
 
 def resolve_pattern(name, allow_unverified: bool = False) -> tuple:
@@ -1552,8 +1520,20 @@ class AuthoredLaserCue(LaserCue):
 
     def _chop(self, side, pname, e, allow):
         """T7 pattern chop — refused unless BOTH selects are verified and in
-        the SAME extent class (envelope P1: a chop across extent classes
-        snaps CH8 and CH14 in the same frame)."""
+        the SAME extent FAMILY (envelope P1: a chop across extent classes
+        snaps CH8 and CH14 in the same frame).
+
+        P0-2 (gate 7) split the old `fanlike` class in two — `fanlike` for
+        the flat beam fans, `tall` for the closed and 2-D shapes — because
+        the SIZE rule needs to know which of them has height at angle 0.
+        That split is about the shape's HEIGHT, not about which family of
+        looks it belongs to, and the bench measured the chop on the wheel as
+        a whole; so the family test folds them back together. What P1 is
+        guarding — a chop that snaps CH8 in the same frame — is the AUTHORED
+        size's problem, and it is visible before the show runs: the
+        validator's L14 dry render walks the real extent rule, so a
+        statement sized above the tall cap is an authoring error rather than
+        a surprise on the wire."""
         want = str(e.value) if e.value is not None else str(
             e.extra.get("to_pattern", pname))
         ok, why, _ent = capability("pattern_chop", allow)
@@ -1567,7 +1547,8 @@ class AuthoredLaserCue(LaserCue):
             _refuse("pattern_chop across unverified select: %s"
                     % (w0 if not ok0 else w1))
             return pname
-        if x0 != x1:
+        f0, f1 = extent_family(x0), extent_family(x1)
+        if f0 != f1:
             _refuse("pattern_chop crosses extent classes %s->%s" % (x0, x1))
             self._warn_once("chopext:%s>%s" % (x0, x1),
                             "pattern chop %s -> %s crosses extent classes - "

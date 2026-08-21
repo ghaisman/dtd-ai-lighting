@@ -38,9 +38,12 @@ Run:  .venv\\Scripts\\python.exe tests\\test_laser_authored.py
 """
 from __future__ import annotations
 
+import io
+import json
 import os
 import random
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 
@@ -1494,10 +1497,15 @@ def group_15_live_calibration(g: Group) -> None:
         lo, hi = lz.GROUP_BANDS[grp]
         gb = (lo + hi) // 2
         interim = lz._extent_interim(gb, sel)
+        # P0-2: a TALL select has height at angle 0, so "parked" stops
+        # meaning "exempt" for it and the half-span it is charged is the
+        # larger of the rotation's and its own.
+        hs_flat = lz._extent_flat_half_span(gb, sel)
         for rot in rots:
             dev = lz._rotate_dev(rot)
-            hs = lz._extent_half_span(dev)
-            parked = dev <= lz._EXTENT_DEV_TOL and rot < 128
+            hs = max(lz._extent_half_span(dev), hs_flat)
+            parked = (dev <= lz._EXTENT_DEV_TOL and rot < 128
+                      and hs_flat <= lz._extent_half_span(0.0) + 1e-9)
             for size_b in (255, 200, 140, 89, 40, 20, 0):
                 for y_b in (ylo, ylo + span // 3, ylo + 2 * span // 3, yhi):
                     s2, y2 = extent_apply(rot, gb, sel, size_b, y_b,
@@ -1645,7 +1653,8 @@ def group_15_live_calibration(g: Group) -> None:
                 "%r names group %r, which is not a CH4 band" % (name, grp))
         g.check(0 <= int(ent.get("sel_byte", -1)) <= 255,
                 "%r has no usable sel_byte: %r" % (name, ent.get("sel_byte")))
-        g.check(str(ent.get("extent_class")) in ("fanlike", "line", "dot"),
+        g.check(str(ent.get("extent_class"))
+                in ("fanlike", "tall", "line", "dot"),
                 "%r has extent_class %r, which the rule cannot read"
                 % (name, ent.get("extent_class")))
 
@@ -1654,6 +1663,242 @@ def group_15_live_calibration(g: Group) -> None:
         _gr, _b, _ext, ok, why = sel_of(name)
         g.check(ok, "the show's carrier %r is refused on the live "
                     "calibration: %s" % (name, why))
+
+    # ══════════════════════════════════════════════════════════════════
+    # P0-2 (gate 7): THE TALL HALF OF THE WHEEL
+    # ══════════════════════════════════════════════════════════════════
+    # The rule used to key on CH10 alone: `extent_apply` returned early
+    # whenever the pattern was parked, because a beam fan IS flat at angle
+    # 0. Every CLOSED shape the bench wheel unlocked - circles, polygons,
+    # stars, frames, crosses, dot fields - hangs below its centre at angle
+    # 0 exactly the way the rotated line does, and the critic measured
+    # light 1.40 bands under the floor the user marked at the 1B slam.
+    # Four claims, in the room that is actually patched:
+    #   A. a TALL shape at angle 0 never puts light below the floor, at
+    #      any authored size and any height in the band;
+    #   B. a FLAT shape at angle 0 is byte-identical to what it was
+    #      before the rule could read the wheel;
+    #   C. the 15 legacy cues are byte-identical unless they write a tall
+    #      select themselves; and
+    #   D. every closed / 2-D shape in the table IS classed tall - the
+    #      classification is the safety fix, so it is audited, not trusted.
+    hs_flat_row = lz._extent_half_span(0.0)
+    hs_deep = lz._extent_half_span(1.0)
+    tall = sorted(n for n, e in ents.items()
+                  if str(e.get("extent_class")) == "tall")
+    flat = sorted(n for n, e in ents.items()
+                  if str(e.get("extent_class")) != "tall")
+    g.check(len(tall) >= 40,
+            "only %d of %d bench shapes are classed tall - the wheel is "
+            "mostly closed shapes, so this is a classification regression"
+            % (len(tall), len(ents)))
+    print("        P0-2: %d tall / %d flat selects; flat half-span "
+          "%.3f vs %.3f bands" % (len(tall), len(flat), hs_flat_row, hs_deep))
+
+    # A. the floor, at angle 0, for every tall shape
+    worst_tall = None
+    for name in tall:
+        grp, sel, ext, ok, _why = sel_of(name)
+        if not ok:
+            continue
+        lo, hi = lz.GROUP_BANDS[grp]
+        gb, sb = (lo + hi) // 2, sel
+        g.check(abs(lz._extent_flat_half_span(gb, sb) - hs_deep) <= 1e-9,
+                "%r is classed tall but the rule charges it %.3f bands "
+                "flat, not the table's %.3f"
+                % (name, lz._extent_flat_half_span(gb, sb), hs_deep))
+        for y in (0.0, 0.2, 0.4, 0.58, 0.75, 0.92, 1.0):
+            for size in (1.0, 0.8, 0.66, 0.5, 0.3):
+                p = la.preview_state({"pattern": name, "color": "white",
+                                      "size": size, "y": y, "angle": 0.0})
+                sn, yn = p["size_rendered"], p["y_rendered"]
+                dip = yn - hs_deep * sn
+                # the one documented exception, exactly as above: once the
+                # cap has taken the shape to the hot-beam floor, the
+                # residual overhang is the exposure 8.5 accepted rather
+                # than concentrating the beam into a zero-scan dot.
+                allow = (hs_deep * min_size + 0.01) \
+                    if sn <= min_size + 0.02 else 0.0
+                if worst_tall is None or dip < worst_tall[0]:
+                    worst_tall = (dip, "%s y=%.2f size=%.2f" % (name, y, size))
+                g.check(dip >= -0.02 - allow,
+                        "%s at ANGLE 0, y %.2f, authored size %.2f renders "
+                        "%.2f and hangs %.3f below the band floor - a closed "
+                        "shape has height whether or not CH10 is rotated"
+                        % (name, y, size, sn, dip))
+                g.check(sn <= size + 1e-6,
+                        "%s: the rule RAISED the authored size %.2f to %.2f"
+                        % (name, size, sn))
+        # a size authored AT the tall cap survives it (the authoring door)
+        for y in (0.5, 0.75, 1.0):
+            cap = lz.worst_dev_size_cap(y, 1.0)
+            p = la.preview_state({"pattern": name, "color": "white",
+                                  "size": cap, "y": y, "angle": 0.0})
+            g.check(abs(p["size_rendered"] - cap) <= 0.05,
+                    "%s authored AT worst_dev_size_cap(%.2f)=%.3f still "
+                    "rendered %.3f at angle 0 - the authoring door and the "
+                    "tall rule disagree" % (name, y, cap, p["size_rendered"]))
+    if worst_tall is not None:
+        print("        worst tall overhang at angle 0: %.3f at %s"
+              % (worst_tall[0], worst_tall[1]))
+
+    # B. a FLAT select at angle 0 is untouched - byte for byte
+    for name in flat:
+        grp, sel, _ext, ok, _why = sel_of(name)
+        if not ok:
+            continue
+        lo, hi = lz.GROUP_BANDS[grp]
+        gb = (lo + hi) // 2
+        g.check(abs(lz._extent_flat_half_span(gb, sel) - hs_flat_row) <= 1e-9,
+                "%r is not tall but the rule charges it %.3f bands flat"
+                % (name, lz._extent_flat_half_span(gb, sel)))
+        for size_b in (255, 200, 128, 40, 20, 0):
+            for y_b in (ylo, ylo + span // 3, ylo + 2 * span // 3, yhi):
+                out = extent_apply(0, gb, sel, size_b, y_b, (ylo, yhi),
+                                   invert)
+                g.check(out == (size_b, y_b),
+                        "%r (%s) at angle 0 moved (%d,%d) -> %r; a flat "
+                        "shape must render exactly what it always did"
+                        % (name, grp, size_b, y_b, out))
+
+    # C. the 15 legacy cues, A/B against the rule with no wheel to read
+    def legacy_wire():
+        buf = {0: bytearray(512)}
+        out, wrote = [], {}
+        for name in CUE_ORDER:
+            lz.DUTY = lz._LaserDuty()
+            lasers = mk_lasers()
+            ctx = Ctx(lasers)
+            cue = LASER_CUES[name]()
+            ctx.show = frame(None)
+            ctx.now, ctx.dt = BASE_T, DT
+            cue.enter(ctx)
+            for i in range(80):
+                ctx.now = BASE_T + i * DT
+                ctx.show = frame(None, beat_count=i // 8, pulse_count=i // 5,
+                                 phrase_count=i // 32,
+                                 beat_phase=(i % 8) / 8.0)
+                for las in lasers:
+                    las.reset_defaults()
+                    las.set_gate(True, False, 1.0)
+                render_cue(cue, ctx)
+                for las in lasers:
+                    las.blit(buf)
+                    b = las_bytes(buf, las)
+                    out.append((name, i, las.name, tuple(b)))
+                    if lz._extent_classes().get(
+                            (lz._group_name(b[GROUP]), b[PATTERN]),
+                            ("", None))[0] == "tall":
+                        wrote.setdefault(name, set()).add(
+                            (lz._group_name(b[GROUP]), b[PATTERN]))
+        return out, wrote
+
+    after, tall_selects = legacy_wire()
+    src, saved = lz.bench_table(), dict(lz._EXTENT_CLASS_CACHE)
+    try:
+        # the same rule with NOTHING classified tall: exactly the engine as
+        # it shipped before P0-2, on the same calibration.
+        lz._EXTENT_CLASS_CACHE.update(src=src, map={})
+        before, _w = legacy_wire()
+    finally:
+        lz._EXTENT_CLASS_CACHE.update(saved)
+        lz.DUTY = lz._LaserDuty()
+    moved = sorted({a[0] for a, b in zip(after, before) if a[3] != b[3]})
+    g.check(len(after) == len(before),
+            "the legacy A/B renders are not comparable (%d vs %d frames)"
+            % (len(after), len(before)))
+    for name in moved:
+        g.check(name in tall_selects,
+                "legacy cue %r changed bytes under the tall rule without "
+                "ever writing a tall select - the fan/line/dot cues must be "
+                "byte-identical" % name)
+    print("        legacy cues: %d of %d moved a byte under the tall rule%s"
+          % (len(moved), len(CUE_ORDER),
+             (" (%s - they draw %s)"
+              % (", ".join(moved),
+                 ", ".join(sorted("%s:%d" % s
+                                  for n in moved
+                                  for s in tall_selects.get(n, ())))))
+             if moved else " - all 15 byte-identical"))
+
+    # D. the classification audit: a closed shape may not be called flat
+    CLOSED = ("circle", "ellipse", "elipse", "polygon", "triangle", "square",
+              "diamond", "pentagon", "hexagon", "octagon", "star", "heart",
+              "arch", "ring", "spiral", "flower", "snowflake", "clock",
+              "frame", "propeller", "pinwheel", "hourglass",
+              "vertices", "semicircle", "quarter", "cone", "plus",
+              "x:", "cross", "grid", "stacked")
+    OPEN_WORDS = ("fan", "beam")
+    for name, ent in sorted(ents.items()):
+        desc = str(ent.get("desc", "")).lower()
+        cls = str(ent.get("extent_class"))
+        looks_closed = any(w in desc or w in name for w in CLOSED)
+        if looks_closed and not any(w in name for w in OPEN_WORDS):
+            g.check(cls == "tall",
+                    "%r is a closed / 2-D shape (%r) classed %r - that is "
+                    "the P0-2 gap: the engine would treat it as a flat row "
+                    "at angle 0 and let it hang below the floor"
+                    % (name, desc[:60], cls))
+        if cls == "tall":
+            g.check(str(ent.get("extent_class_reason", "")).strip() != "",
+                    "%r is classed tall with no recorded reason" % name)
+    # and the beam-fan family is still FLAT - a tall fan would be a false
+    # positive that costs the show half the size of its carrier
+    for name in ("fan", "wide_fan", "fan_with_fill", "dashed_line_fan",
+                 "finer_dashed_line_fan", "even_finer_dashed_line_fan",
+                 "finest_dashed_line_fan", "two_dashed_line_fans",
+                 "two_dashes_on_the_same_level", "line", "line_legacy",
+                 "short_line", "dashed_line", "line_with_endpoints", "dots"):
+        if name in ents:
+            g.check(str(ents[name].get("extent_class")) != "tall",
+                    "%r is a flat fan / line / dot row classed tall - the "
+                    "carrier would lose half its size for nothing" % name)
+
+    # the ESCAPE HATCH: a bench that measures one shape writes
+    # `flat_half_span` on its entry and the class default gives way. It is
+    # documented in the json's own _doc block, so it is tested, not
+    # promised - a conservatively-tall wide rectangle must be relaxable by
+    # a DATA edit, with no code change and nothing else moving.
+    tbl = json.loads(json.dumps(la.bench_table()))
+    tbl["patterns"]["wide_rectangle"]["flat_half_span"] = 0.30
+    tmp = os.path.join(tempfile.gettempdir(), "test_la_flat_half_span.json")
+    with io.open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(tbl, fh)
+    try:
+        with calibration(LASER_BENCH_TABLE=tmp):
+            a = la.preview_state({"pattern": "wide_rectangle",
+                                  "color": "white", "size": 1.0, "y": 0.5,
+                                  "angle": 0.0})
+            b = la.preview_state({"pattern": "star", "color": "white",
+                                  "size": 1.0, "y": 0.5, "angle": 0.0})
+            g.check(a["size_rendered"] > 0.9,
+                    "a measured flat_half_span of 0.30 did not relax the "
+                    "class default (rendered %.3f at y 0.5)"
+                    % a["size_rendered"])
+            g.check(abs(b["size_rendered"] - 0.5 / hs_deep) <= 0.01,
+                    "an override on ONE entry moved another shape "
+                    "(star rendered %.3f)" % b["size_rendered"])
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    back = la.preview_state({"pattern": "wide_rectangle", "color": "white",
+                             "size": 1.0, "y": 0.5, "angle": 0.0})
+    g.check(abs(back["size_rendered"] - 0.5 / hs_deep) <= 0.01,
+            "the override leaked out of its `with` block (%.3f)"
+            % back["size_rendered"])
+
+    # the chop gate asks about the shape FAMILY, and `tall` was carved out
+    # of `fanlike` for the SIZE rule only: folding it back is what keeps a
+    # fan -> saw_wheel chop legal.
+    g.check(la.extent_family("tall") == la.extent_family("fanlike")
+            == "fanlike",
+            "extent_family no longer folds tall into fanlike - every chop "
+            "between a fan carrier and a closed shape is refused")
+    for c in ("line", "dot"):
+        g.check(la.extent_family(c) == c,
+                "extent_family moved %r out of its own family" % c)
 
 
 def main() -> int:

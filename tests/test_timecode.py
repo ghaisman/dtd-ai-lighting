@@ -3197,6 +3197,103 @@ def group_15(g: Group) -> None:
             "a show that ends must leave the room exactly as generative as "
             "it found it")
 
+    # ── gate 7: a MOMENT IN FLIGHT does not survive the lock ─────────
+    # THE FAILURE. The gate-7 panic run: PANIC released the lock at 190 s,
+    # the generative room came back and fired a `heartbeat`, the operator
+    # re-armed — and at 230.809 s, deep inside a re-established
+    # LOCKED_HARD, the moment hit its own expiry and published
+    # `moment heartbeat -> ""`. One unrequested state change under the
+    # lock, from a clock started before the lock existed. Every guard was
+    # already right and blind to it: they decide whether to START
+    # something, and this had already started. So the BOUNDARY clears it.
+    t_arm = None
+    for authority in ("exclusive", "shared"):
+        show = load_excl("auth_%s.timecode.json" % authority,
+                         armed=True, authority=authority)
+        base = 3000.0 if authority == "exclusive" else 4000.0
+        # pass 1: when does this show arm? (deterministic fixture)
+        lock0 = FakeLock(base, 0.0)
+        probe = run(make_director(lock0, [show]), lock0, base, 30.0)
+        hard = [r for r in probe if r[2].timecode == "HARD"]
+        if not g.check(bool(hard), "%s: the re-lock probe never armed"
+                       % authority):
+            continue
+        t_arm = hard[0][0]
+
+        # pass 2: the same run, with a generative moment fired ONE SECOND
+        # before the lock arms and still running when it does.
+        lock = FakeLock(base, 0.0)
+        d2 = make_director(lock, [show])
+        shot = {}
+
+        def poke(_i, now, _pos, dd, _t=t_arm, _shot=shot):
+            if _shot or now < _t - 1.0 or dd._tc_state == "LOCKED_HARD":
+                return
+            # `call_response` is the injected FALLBACK moment - a real
+            # generative name, and (unlike gate 7's `heartbeat`) one the
+            # reference show never authors, so seeing it under the lock can
+            # only mean the pre-lock clock survived.
+            dd._moment = "call_response"
+            dd._moment_t0 = now
+            dd._moment_until = now + 40.0      # outlives the whole run
+            _shot["t"] = now
+
+        rows = run(d2, lock, base, 30.0, on_tick=poke)
+        g.check(bool(shot), "%s: the moment was never injected" % authority)
+        hard2 = [r for r in rows if r[2].timecode == "HARD"]
+        if not g.check(bool(hard2), "%s: the injected run never armed"
+                       % authority):
+            continue
+        first, moment0 = hard2[0][0], hard2[0][2].moment
+        g.check(abs(first - shot.get("t", first) - 1.0) < 0.15,
+                "%s: the moment was not fired ~1 s before the lock (%.3f s "
+                "before)" % (authority, first - shot.get("t", first)))
+        if authority == "exclusive":
+            g.check(moment0 == "",
+                    "L1: a generative moment (%r) was still on the wire on "
+                    "the FIRST LOCKED_HARD frame. Under exclusive authority "
+                    "the author owns the room from that frame, and this one "
+                    "would have published its own expiry seconds later as an "
+                    "unrequested change (gate 7: heartbeat -> none at 230.8 "
+                    "after a panic + re-arm)." % (moment0,))
+            g.check(d2._moment != "call_response",
+                    "the Director is still holding the pre-lock moment %r"
+                    % (d2._moment,))
+            names = {r[2].moment for r in hard2}
+            g.check("call_response" not in names,
+                    "the pre-lock moment came back under the lock (%s)"
+                    % sorted(n for n in names if n))
+            g.check(not [t for t, k in _untraced(rows, d2, first + 0.05)
+                         if "moment" in k],
+                    "an unrequested `moment` change survived the lock")
+        else:
+            # the CONTROL: under `shared` the generative room is still a
+            # room, so its moment keeps running and the exclusive result
+            # is about authority, not about clearing state for its own sake
+            g.check(moment0 == "call_response",
+                    "the control failed: under `shared` authority a "
+                    "generative moment must NOT be cancelled by the lock "
+                    "(got %r)" % (moment0,))
+
+    # every generative one-shot WITH A CLOCK, not just the moment
+    show = load_excl("auth_exclusive.timecode.json", armed=True)
+    d3 = make_director(FakeLock(5000.0, 0.0), [show])
+    d3._moment, d3._moment_t0, d3._moment_until = "call_response", 1.0, 1e9
+    d3._busk_moment_q = ("room_wave", 2, 1.0)
+    d3._busk_gasp_arm = 1.0
+    d3._hero_cue, d3._hero_room, d3._hero_phrase = "scissor", 0.4, 7
+    d3._fallback_mark = 12.0
+    d3._excl_cancel_generative(5000.0)
+    for field, want in (("_moment", ""), ("_moment_t0", 0.0),
+                        ("_moment_until", 0.0), ("_busk_moment_q", None),
+                        ("_busk_gasp_arm", 0.0), ("_hero_cue", ""),
+                        ("_hero_room", 1.0), ("_hero_phrase", -1),
+                        ("_fallback_mark", None)):
+        g.check(getattr(d3, field) == want,
+                "the lock boundary left %s = %r, not %r (a generative "
+                "one-shot with a clock of its own survives into the "
+                "author's show)" % (field, getattr(d3, field), want))
+
 
 # ══════════════════════════════════════════════════════════════════════
 # group 16 — the 25 % bed, the triangle's dim, and the strobe exemption

@@ -142,15 +142,29 @@ BUILD_SCRIPT = os.path.join(ROOT, "docs", "shows", "_build_inzo_overthinker.py")
 SESSION_VERSION = 1
 _RULE = "-" * 70
 
-EXTENT_CLASSES = ("fanlike", "line", "dot")
+# P0-2 (gate 7): the old rubric put FANS and CIRCLES under one word,
+# `fanlike`, and promised the user that word meant "the show assumes the
+# shape hangs below its centre and shrinks it near the floor". The engine
+# kept that promise only for a ROTATED pattern - a beam fan really is flat
+# at angle 0, and the rule was written for the fan - so sixty-odd closed
+# shapes got classified on a promise the code did not keep. The word is now
+# SPLIT: `fanlike` is the flat beam fans and nothing else, `tall` is
+# everything with height at angle 0, and `tall` is the DEFAULT, because it
+# is the answer that cannot put light lower than the user meant.
+EXTENT_CLASSES = ("fanlike", "tall", "line", "dot")
+EXTENT_DEFAULT = "tall"                 # the safe answer, in every prompt
 EXTENT_RUBRIC = (
-    "  fanlike  a fan, a cone, a circle, a starburst — anything with HEIGHT.\n"
-    "           This is the SAFE answer: it makes the show assume the shape\n"
-    "           hangs below its centre and shrink it near the floor.\n"
-    "  line     ONE thin line and nothing else (no thickness to speak of).\n"
-    "  dot      a field of separate dots / points, no connecting lines.\n"
-    "  If you are not sure, answer fanlike. Guessing 'line' on a fan is the\n"
-    "  one guess that can put light lower than you meant."
+    "  fanlike  a beam FAN: a flat, horizontal SPREAD OF BEAMS and nothing\n"
+    "           else. It has no height of its own when it is not tilted.\n"
+    "  tall     a CLOSED or 2-D shape - circles, ellipses, polygons, stars,\n"
+    "           hearts, frames, arches, crosses, fields of dots: anything\n"
+    "           about as TALL as it is wide. This is the SAFE answer: it\n"
+    "           makes the show assume the shape hangs below where it is\n"
+    "           aimed and shrink it near the floor.\n"
+    "  line     ONE thin line, or a single horizontal row.\n"
+    "  dot      a row of separate points, no connecting lines.\n"
+    "  If you are not sure, answer tall. Calling a circle a 'fan' or a\n"
+    "  'line' is the one guess that can put light lower than you meant."
 )
 
 
@@ -589,7 +603,7 @@ def wheel_entries(session: dict) -> list:
                 continue
             cls = (classes.get(grp) or {}).get(nm)
             if cls not in EXTENT_CLASSES:
-                cls = "fanlike"                      # the safe default
+                cls = EXTENT_DEFAULT                 # the safe default
             out.append((str(nm), {
                 "group": grp, "sel_byte": byte, "extent_class": cls,
                 "verified": True,
@@ -1370,15 +1384,16 @@ class Wizard:
         print("it can shrink it near the floor. One word each:")
         print(EXTENT_RUBRIC)
         for name in todo:
-            ans = self._ask_hook("extent class for '%s' (%s byte %d) "
-                                 "[fanlike|line|dot]" % (name, grp,
-                                                         found[name]),
-                                 "fanlike").strip().lower()
+            ans = self._ask_hook(
+                "extent class for '%s' (%s byte %d) [%s]"
+                % (name, grp, found[name], "|".join(EXTENT_CLASSES)),
+                EXTENT_DEFAULT).strip().lower()
             if ans not in EXTENT_CLASSES:
                 if ans:
-                    print("  '%s' is not one of fanlike/line/dot - using "
-                          "fanlike, the safe answer." % ans)
-                ans = "fanlike"
+                    print("  '%s' is not one of %s - using %s, the safe "
+                          "answer." % (ans, "/".join(EXTENT_CLASSES),
+                                       EXTENT_DEFAULT))
+                ans = EXTENT_DEFAULT
             store[name] = ans
             print("  %s = %s" % (name, ans))
             self.save()

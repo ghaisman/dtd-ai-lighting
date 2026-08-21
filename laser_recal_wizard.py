@@ -302,6 +302,133 @@ def sweep_spin(bench, speed: float, seconds: float = 3.5) -> None:
     _sleep(0.2)
 
 
+# ══════════════════════════════════════════════════════════════════════
+# R-HEAD ORIENTATION (critic P1-1) — 30 seconds, and it decides whether
+# every asymmetric shape in the show is upside down on one unit
+# ══════════════════════════════════════════════════════════════════════
+# `rotate_angle` mirrors an angle as 127 - raw. So a pair authored FLAT
+# under `mirror` renders L CH10 0 and R CH10 127 — and 127 IS 180 degrees
+# on that band. On a fan, a line, an ellipse, an X or a snowflake that is
+# invisible (they are 180-symmetric). On an ARCH it is the difference
+# between a U and an upside-down U, and the show has 600+ frames of
+# arches, Vs, triangles, pentagons and stars under `mirror` — plus a heart
+# and a spiral under `unison`, which takes the OTHER convention. Exactly
+# one of the two is drawing the right unit inverted, and nothing in the
+# original bench session ever looked: the wheel was named on ONE unit.
+#
+# The question is about the HANG, so the rig has to answer it. An arch, on
+# both units, under each convention, and one word each time.
+RHEAD_SHAPE = "arch"                   # asymmetric under 180 deg, unmissable
+RHEAD_SECONDS = 6.0                    # per pose; 'skip' is always available
+
+
+def _rhead_bytes(mode: str, mirror: bool) -> int:
+    """The CH10 byte the ENGINE writes for this unit under `mode`.
+
+    Written raw rather than through rotate_angle() on purpose: once the tag
+    exists rotate_angle applies it, and a check that changes its own answer
+    the second time you run it is not a check.
+    """
+    if not mirror:
+        return 0                            # the left unit is 0 either way
+    return 127 if mode == "mirror" else 0
+
+
+def _rhead_pose(bench, mode: str) -> None:
+    grp, sel = _rhead_select()
+    for las in bench.selected:
+        las.reset_defaults()
+        las.color(laser_test.FIXED_COLORS["white"], 0)
+        las.pattern(grp, sel)
+        las.size(0.40)
+        las.ch[las.ROTATE] = _rhead_bytes(mode, bool(getattr(las, "mirror",
+                                                             False)))
+        # pos() last: it re-runs the extent rule over the angle we just set,
+        # so the shape is clamped by the same law the show obeys.
+        las.pos(0.5, 0.85)
+        las.on(True)
+
+
+def _rhead_select() -> tuple:
+    """(group, 0..1 select) for the arch, out of the bench table — never a
+    literal, so a re-sweep that moves the byte moves this too."""
+    try:
+        import dmx.laser_authored as _la
+        grp, sel, _ext, _ok, _why = _la.resolve_pattern(RHEAD_SHAPE, True)
+        return grp, sel
+    except Exception:                                # noqa: BLE001
+        return "geo", 100 / 255.0
+
+
+def run_rhead(bench, echo=print) -> dict:
+    """Show the arch under each convention and ask which pair reads the
+    same way up. Returns {'mirror': bool|None, 'unison': bool|None,
+    'convention': str, 'consequence': str}."""
+    res = {"mirror": None, "unison": None, "convention": "",
+           "consequence": ""}
+    if not bench.armed:
+        return res
+    units = list(getattr(bench, "selected", ()) or ())
+    if len(units) < 2 or not any(getattr(u, "mirror", False) for u in units):
+        echo("  This question is about the two units TOGETHER, and only "
+             "%d %s selected (and the right one is the mirrored patch)."
+             % (len(units), "is" if len(units) == 1 else "are"))
+        echo("  Type 'sel both' at the bench prompt and run this step again.")
+        res["consequence"] = ("not measured - both units have to be driven "
+                              "for this one")
+        return res
+    for mode, blurb in (
+            ("mirror", "MIRROR - the symmetry the drops, the builds and "
+                       "every polygon use"),
+            ("unison", "UNISON - the symmetry the spiral and the heart use")):
+        echo("")
+        echo("  %s" % blurb)
+        echo("  Look at the two arches. Are they the SAME WAY UP as each")
+        echo("  other - both a U, or both an upside-down U - or is the")
+        echo("  RIGHT one flipped over?")
+        _rhead_pose(bench, mode)
+        _sleep(RHEAD_SECONDS)
+        ans = laser_test._ask("    under %s: same way up? [y/n]" % mode.upper(),
+                              "").strip().lower()
+        for las in bench.selected:
+            las.on(False)
+        if ans[:1] not in ("y", "n"):
+            echo("    (not y or n - leaving %s unanswered)" % mode)
+            continue
+        res[mode] = ans[:1] == "y"
+        echo("    -> %s" % ("same way up" if res[mode] else "R is flipped"))
+    res.update(**rhead_verdict(res["mirror"], res["unison"]))
+    return res
+
+
+def rhead_verdict(mirror_same, unison_same) -> dict:
+    """The tag and the one-line engine consequence. Pure, so a test can
+    check the reasoning without a fixture."""
+    if mirror_same and not unison_same:
+        return {"convention": "mirror",
+                "consequence": "MIRROR is upright - the engine is already "
+                               "right; nothing changes."}
+    if unison_same and not mirror_same:
+        return {"convention": "unison",
+                "consequence": "UNISON is upright - dmx/laser.py mirrors the "
+                               "angle as (127-raw) % 127, so a mirrored pair "
+                               "at angle 0 renders R CH10 0 instead of 127. "
+                               "Byte-neutral for fans, lines, ellipses and "
+                               "every other 180-symmetric shape; it turns the "
+                               "arches, Vs, triangles and stars the right way "
+                               "up."}
+    if mirror_same and unison_same:
+        return {"convention": "",
+                "consequence": "Both conventions read the same way up, which "
+                               "an arch cannot do - re-run the step (or the "
+                               "shape is not the arch). Nothing is tagged."}
+    return {"convention": "",
+            "consequence": "Neither convention read the same way up - one "
+                           "unit may be hung rolled rather than mirrored. "
+                           "Nothing is tagged; the engine keeps today's "
+                           "behaviour."}
+
+
 def _ladder(axis: str, rungs, describe, play, echo=print) -> tuple:
     """Walk one axis's rungs slow -> fast, judging every one.
 
@@ -706,6 +833,27 @@ def _finish_ladder(wiz, res: dict, prev: dict):
     return "done", note
 
 
+def _run_rhead(wiz):
+    b = wiz.bench
+    if not b.armed:
+        return "skipped", "not armed"
+    res = run_rhead(b, echo=print)
+    wiz.session["rhead"] = dict(res)
+    wiz.say("")
+    for line in _wrap(res["consequence"] or "nothing measured", 66):
+        wiz.say("  " + line)
+    if res["convention"]:
+        wiz.bench.tags["r_unit_rotation_convention"] = res["convention"]
+        wiz.save()
+        wiz._flush_pending()
+        return "done", ("r_unit_rotation_convention=%r"
+                        % res["convention"])
+    wiz._flush_pending()
+    if res["mirror"] is None and res["unison"] is None:
+        return "skipped", "not answered - the engine keeps today's behaviour"
+    return "skipped", "inconclusive - nothing tagged"
+
+
 def _run_write(wiz):
     return wiz.do_write()
 
@@ -791,6 +939,27 @@ def build_steps() -> list:
             "  ladder and keeps every rung you already judged."),
             _run_ladder, finish_word="abort"),
 
+        w.Step("rhead", "rhead - is the RIGHT unit upside down?  (30 s)", (
+            "WHAT THIS MEASURES: whether the two heads draw an ASYMMETRIC\n"
+            "  shape the same way up as each other.\n"
+            "WHY IT MATTERS: the engine makes a mirrored pair by giving the\n"
+            "  right unit the COMPLEMENT of the left one's rotation - and the\n"
+            "  complement of 'flat' is 127, which on this channel is 180\n"
+            "  degrees. On a fan, a line or an ellipse you cannot tell. On an\n"
+            "  arch it is a U versus an upside-down U, and the Overthinker\n"
+            "  show has 600-odd frames of arches, Vs, triangles, pentagons\n"
+            "  and stars under that symmetry - plus a heart and a spiral\n"
+            "  under the OTHER one. Exactly one of the two is inverted on the\n"
+            "  right head right now, and nobody has ever looked: the wheel\n"
+            "  was named on one unit.\n"
+            "WHAT YOU'LL SEE: a white arch on BOTH units, twice - first the\n"
+            "  way the drops draw it, then the way the breakdown draws it.\n"
+            "  About six seconds each.\n"
+            "WHAT TO ANSWER: y if the two arches are the same way up as each\n"
+            "  other, n if the right one is flipped over. Answer for each of\n"
+            "  the two. 'skip' leaves the engine exactly as it is today."),
+            _run_rhead, optional=True),
+
         w.Step("write", "write the results into config.py", (
             "WHAT THIS DOES: the Y band, the new ladder tags inside\n"
             "  LASER_PATTERN_TAGS, and the CH16 draw unlock inside\n"
@@ -849,6 +1018,9 @@ _RECAL_SCRIPT = [
     (r"^\s*SPIN \(CH10", ["a", "s", "s"]),
     (r"Merge these results", ["y"]),
     (r"Did 2-63 reveal", ["y"]),
+    # the arch check: the drops' symmetry reads upright, the breakdown's
+    # does not - i.e. the engine is already right and nothing is tagged
+    (r"same way up", ["y", "n"]),
 ]
 
 

@@ -25,6 +25,9 @@ here exactly as the user would drive it.
      dmx/laser_bench.json are byte-identical before and after the suite.
   6. THE STEP LIST — three measurements, numbered, each with a real
      explanation; skip/redo/back/quit everywhere.
+  8. THE R-HEAD CHECK (critic P1-1) — the two poses really are the two
+     symmetry conventions, the verdict table reads all four answer pairs,
+     and the engine consequence is a no-op until the rig says otherwise.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_recal_wizard.py
 """
@@ -188,6 +191,25 @@ def group_1_dry_flow(g: Group, tmp: str) -> None:
     g.check(isinstance(s.get("ladder"), dict) and s["ladder"].get("x"),
             "the ladder's rungs were not saved to the session")
 
+    # the R-head check (critic P1-1): the scripted answers say MIRROR reads
+    # upright and UNISON does not, which is the engine's current behaviour -
+    # so it records the answer and tags NOTHING.
+    rh = s.get("rhead") or {}
+    g.check(rh.get("mirror") is True and rh.get("unison") is False,
+            "the R-head step did not record both answers: %r" % (rh,))
+    g.check(rh.get("convention") == "mirror",
+            "MIRROR upright / UNISON flipped did not read as the mirror "
+            "convention: %r" % (rh.get("convention"),))
+    g.check((s.get("tags") or {}).get("r_unit_rotation_convention")
+            == "mirror",
+            "the answer the rig gave was not recorded as a tag: %r"
+            % ((s.get("tags") or {}).get("r_unit_rotation_convention"),))
+    # ... and recording it must not move a byte: `mirror` IS what shipped.
+    # (group 8 proves that against the fixture; this only proves the tag
+    # the wizard writes is the one the engine reads as a no-op.)
+    g.check(r.rhead_verdict(True, False)["convention"] == "mirror",
+            "the wizard and the engine disagree about the default name")
+
     # the three headline numbers reached config - in the SANDBOX
     cfg = os.path.join(sandbox(sdir), "config.py")
     g.check(os.path.exists(cfg), "the dry run wrote no sandbox config")
@@ -214,6 +236,7 @@ def group_1_dry_flow(g: Group, tmp: str) -> None:
 
     # the console said the things a user needs to read
     for phrase in ("[1/3]", "[2/3]", "[3/3]", "OUT OF RANGE",
+                   "same way up", "upside down",
                    "TILT BOTH HEADS DOWN", "THE Y BAND, OLD vs NEW",
                    "TAGS - WHAT ACTUALLY CHANGED", "FOR THE ENGINE",
                    "LASER_ANGLE_SWEEP_MIN_RATE"):
@@ -487,9 +510,12 @@ def group_5_isolation(g: Group, tmp: str) -> None:
 def group_6_steps_and_controls(g: Group, tmp: str) -> None:
     steps = r.build_steps()
     keys = [s.key for s in steps]
-    g.check(keys == ["safety", "ycal", "drawtest", "ladder", "write",
-                     "merge", "verify", "regen"],
+    g.check(keys == ["safety", "ycal", "drawtest", "ladder", "rhead",
+                     "write", "merge", "verify", "regen"],
             "the step order is wrong: %r" % keys)
+    g.check(steps[keys.index("rhead")].optional,
+            "the 30-second R-head check must be optional - it is an extra, "
+            "not one of the morning's three measurements")
     g.check(sum(1 for s in steps if "[1/3]" in s.title
                 or "[2/3]" in s.title or "[3/3]" in s.title) == 3,
             "the three measurements are not numbered [n/3]")
@@ -502,6 +528,7 @@ def group_6_steps_and_controls(g: Group, tmp: str) -> None:
     g.check(not steps[1].optional, "ycal must not be optional")
     g.check(steps[3].finish_word == "abort",
             "the ladder must close cleanly on a control word")
+    g.check(steps[3].key == "ladder", "the ladder moved out of slot 3")
 
     # the ladder's own prompts have scripted answers, and the control words
     # still reach the wizard
@@ -535,6 +562,102 @@ def group_6_steps_and_controls(g: Group, tmp: str) -> None:
     g.check(wiz._band_same(), "a skipped ycal must not trigger a regen")
 
 
+def group_8_rhead(g: Group, tmp: str) -> None:
+    """CRITIC P1-1. `rotate_angle` mirrors an angle as 127 - raw, so a pair
+    authored flat under `mirror` renders L CH10 0 / R CH10 127 - and 127 is
+    180 degrees. Invisible on a fan or an ellipse, upside down on an arch.
+    Which convention is right is a fact about the HANG, so the wizard asks
+    the rig and the engine reads the answer as a tag.
+
+    Three claims: the poses the step shows really are the two conventions;
+    the verdict table says the right thing for all four answer pairs; and
+    the engine's consumption is byte-neutral for 180-symmetric shapes and
+    default-off until the tag exists.
+    """
+    import config as cfg
+    import dmx.laser as lz
+
+    # ── the poses ─────────────────────────────────────────────────────
+    g.check((r._rhead_bytes("mirror", False), r._rhead_bytes("mirror", True))
+            == (0, 127),
+            "the MIRROR pose is not the pair the show renders (L 0 / R 127)")
+    g.check((r._rhead_bytes("unison", False), r._rhead_bytes("unison", True))
+            == (0, 0),
+            "the UNISON pose is not the pair the show renders (L 0 / R 0)")
+    grp, sel = r._rhead_select()
+    g.check(grp == "geo" and abs(sel * 255 - 100) < 1.0,
+            "the R-head check is not drawing the bench table's arch: %r"
+            % ((grp, round(sel * 255)),))
+
+    # ── the verdict table ─────────────────────────────────────────────
+    for mirror_same, unison_same, want in ((True, False, "mirror"),
+                                           (False, True, "unison"),
+                                           (True, True, ""),
+                                           (False, False, ""),
+                                           (None, None, "")):
+        v = r.rhead_verdict(mirror_same, unison_same)
+        g.check(v["convention"] == want,
+                "mirror=%r unison=%r -> %r, wanted %r"
+                % (mirror_same, unison_same, v["convention"], want))
+        g.check(len(v["consequence"]) > 40,
+                "the %r verdict does not say what it means for the engine"
+                % (want or "inconclusive",))
+    g.check("%" not in r.rhead_verdict(False, True)["consequence"].replace(
+        "% 127", ""), "the consequence line has an unformatted % in it")
+
+    # ── the engine consumption ────────────────────────────────────────
+    L = lz.ZQ03251Laser(name="l", universe=0, addr=450, mirror=False)
+    R = lz.ZQ03251Laser(name="r", universe=0, addr=470, mirror=True)
+
+    def pair(a_l, a_r):
+        L.rotate_angle(a_l)
+        R.rotate_angle(a_r)
+        return L.ch[L.ROTATE], R.ch[R.ROTATE]
+
+    old_tags = getattr(cfg, "LASER_PATTERN_TAGS", {})
+    try:
+        # default: nothing in the tag sheet -> exactly today's behaviour
+        cfg.LASER_PATTERN_TAGS = dict(old_tags)
+        cfg.LASER_PATTERN_TAGS.pop("r_unit_rotation_convention", None)
+        base_mirror, base_unison = pair(0.0, 0.0), pair(0.0, 1.0)
+        g.check(base_mirror == (0, 127) and base_unison == (0, 0),
+                "the default mirror/unison angle pair changed: %r / %r"
+                % (base_mirror, base_unison))
+        sweep_before = [pair(a / 32.0, a / 32.0) for a in range(33)]
+
+        # the tag the rig CAN say, and which changes nothing
+        cfg.LASER_PATTERN_TAGS = dict(old_tags,
+                                      r_unit_rotation_convention="mirror")
+        g.check(pair(0.0, 0.0) == base_mirror
+                and [pair(a / 32.0, a / 32.0) for a in range(33)]
+                == sweep_before,
+                "recording the CURRENT convention moved a byte - the tag "
+                "must be a no-op when it confirms what shipped")
+
+        # the tag that fixes the hang
+        cfg.LASER_PATTERN_TAGS = dict(old_tags,
+                                      r_unit_rotation_convention="unison")
+        g.check(pair(0.0, 0.0) == (0, 0),
+                "the `unison` convention did not bring the mirrored pair's "
+                "flat angle to 0: %r" % (pair(0.0, 0.0),))
+        g.check(pair(0.0, 1.0) == (0, 0),
+                "the `unison` convention broke the unison pair itself: %r"
+                % (pair(0.0, 1.0),))
+        # ... and it is only ever the wrap: every other angle is untouched
+        moved = [(i, pair(i / 32.0, i / 32.0)) for i in range(1, 33)
+                 if pair(i / 32.0, i / 32.0) != sweep_before[i]]
+        g.check(not moved,
+                "the wrap moved angles other than the 0/127 boundary: %r"
+                % (moved[:3],))
+        # the extent rule cannot tell 0 from 127 either, so nothing the
+        # SAFETY code does changes with the tag
+        g.check(lz._rotate_dev(0) == lz._rotate_dev(127) == 0.0,
+                "CH10 0 and 127 are not the same deviation - the wrap would "
+                "not be safety-neutral")
+    finally:
+        cfg.LASER_PATTERN_TAGS = old_tags
+
+
 # ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     tmp = tempfile.mkdtemp(prefix="recalwiz_")
@@ -552,6 +675,8 @@ def main() -> int:
          group_5_isolation),
         (6, "the step list, the numbering, the control words",
          group_6_steps_and_controls),
+        (8, "the R-head orientation check and its engine consequence",
+         group_8_rhead),
     ]
     t0 = time.perf_counter()
     ok = True

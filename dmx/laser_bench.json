@@ -16,7 +16,24 @@
     "  3. config.LASER_BENCH_VERIFIED — {section: {name: bool}}, the direct",
     "     door for anything the tags dict has no key for.",
     "A show may set \"allow_unverified\": true in its schedule header to author",
-    "past the gate; that flag is an error on a gate run (RL-BRIEF §4.4.6)."
+    "past the gate; that flag is an error on a gate run (RL-BRIEF §4.4.6).",
+    "",
+    "EXTENT CLASS — what the shape looks like, which is how the SAFETY",
+    "rule in dmx/laser.py prices its size against the calibrated Y band:",
+    "  fanlike  a beam FAN: a flat horizontal spread of beams. No height",
+    "           of its own at angle 0.",
+    "  tall     a CLOSED or 2-D shape — circles, polygons, stars, frames,",
+    "           arches, crosses, stacked bars, dot fields. It hangs below",
+    "           its centre at EVERY rotation including 0, so extent_apply",
+    "           charges it the table's dev-1.0 half-span there too. This is",
+    "           the SAFE default: guessing fanlike on a tall shape is the",
+    "           one guess that puts light under the floor the user marked.",
+    "  line     one thin line, or a single horizontal row.",
+    "  dot      a row of separate points, no connecting lines.",
+    "An entry may also carry \"flat_half_span\": <bands at size 1.0> — the",
+    "MEASURED height of that one shape at angle 0. When present it wins over",
+    "the class default, so a bench session can relax a conservatively-tall",
+    "shape (a wide rectangle, a row of squares) without touching any code."
   ],
   "patterns": {
     "line": {
@@ -58,7 +75,8 @@
     "cone": {
       "group": "geo",
       "sel_byte": 71,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": false,
       "tag_flag": "circle_verified",
       "tag_sel": "circle_sel",
@@ -87,7 +105,8 @@
     "ellipse": {
       "group": "geo",
       "sel_byte": 0,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "horizontal ellipse / circle - the circle_sel target; rotation-invariant",
@@ -96,7 +115,8 @@
     "dashed_elipse": {
       "group": "geo",
       "sel_byte": 8,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "ellipse outline made of dashes (inferred)",
@@ -105,7 +125,8 @@
     "squiggly_circle": {
       "group": "geo",
       "sel_byte": 16,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "circle with a wavy outline (inferred)",
@@ -114,7 +135,8 @@
     "spiral": {
       "group": "geo",
       "sel_byte": 20,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "spiral from centre outward (inferred)",
@@ -123,7 +145,8 @@
     "saw_wheel": {
       "group": "geo",
       "sel_byte": 28,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "circle with sawtooth teeth (inferred)",
@@ -132,7 +155,8 @@
     "spiky_circle": {
       "group": "geo",
       "sel_byte": 36,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "circle with a jagged/spiky outline (inferred)",
@@ -141,7 +165,8 @@
     "flower": {
       "group": "geo",
       "sel_byte": 48,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "flower: petals around a centre (inferred)",
@@ -150,7 +175,8 @@
     "heart": {
       "group": "geo",
       "sel_byte": 52,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "heart outline (inferred)",
@@ -159,7 +185,8 @@
     "triangle": {
       "group": "geo",
       "sel_byte": 56,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "triangle outline (inferred)",
@@ -168,7 +195,8 @@
     "square": {
       "group": "geo",
       "sel_byte": 60,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "square outline (inferred)",
@@ -177,7 +205,8 @@
     "diamond": {
       "group": "geo",
       "sel_byte": 68,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "diamond (square on a corner) outline (inferred)",
@@ -186,7 +215,8 @@
     "pentagon": {
       "group": "geo",
       "sel_byte": 72,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "pentagon outline (inferred)",
@@ -195,7 +225,8 @@
     "octagon": {
       "group": "geo",
       "sel_byte": 76,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "octagon outline (inferred)",
@@ -204,7 +235,8 @@
     "pinwheel": {
       "group": "geo",
       "sel_byte": 80,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "pinwheel: curved blades radiating from the centre (inferred)",
@@ -213,7 +245,8 @@
     "picture_frame": {
       "group": "geo",
       "sel_byte": 88,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "rectangle with a second rectangle inside - a frame/border (inferred)",
@@ -222,7 +255,8 @@
     "four_point_star": {
       "group": "geo",
       "sel_byte": 92,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "four-point star (compass star) (inferred)",
@@ -231,7 +265,8 @@
     "star": {
       "group": "geo",
       "sel_byte": 96,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "five-point star outline (inferred)",
@@ -240,7 +275,8 @@
     "arch": {
       "group": "geo",
       "sel_byte": 100,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "arch - an upside-down U (inferred)",
@@ -249,7 +285,8 @@
     "double_arch": {
       "group": "geo",
       "sel_byte": 108,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "two arches side by side (inferred)",
@@ -267,7 +304,8 @@
     "snowflake": {
       "group": "geo",
       "sel_byte": 132,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "six-armed snowflake (inferred)",
@@ -276,7 +314,8 @@
     "clock": {
       "group": "geo",
       "sel_byte": 140,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "circle with radial hand(s), like a clock face (inferred)",
@@ -285,7 +324,8 @@
     "ring_of_triangles": {
       "group": "geo",
       "sel_byte": 152,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "small triangles arranged in a ring (inferred)",
@@ -294,7 +334,8 @@
     "tri_blade_propeller": {
       "group": "geo",
       "sel_byte": 160,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "three straight blades from the centre, propeller-like (inferred)",
@@ -303,7 +344,8 @@
     "half_arch": {
       "group": "geo",
       "sel_byte": 168,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "one leg of an arch / a quarter curve (inferred)",
@@ -312,7 +354,8 @@
     "plus": {
       "group": "geo",
       "sel_byte": 172,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "OUTLINE of a plus/cross shape (a drawn + with width)",
@@ -321,7 +364,8 @@
     "hourglass": {
       "group": "geo",
       "sel_byte": 176,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "hourglass: two triangles tip to tip (inferred)",
@@ -330,7 +374,8 @@
     "four_squares": {
       "group": "geo",
       "sel_byte": 192,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "2x2 grid of squares (inferred)",
@@ -339,7 +384,8 @@
     "line_of_squares": {
       "group": "geo",
       "sel_byte": 196,
-      "extent_class": "line",
+      "extent_class": "tall",
+      "extent_class_reason": "CONSERVATIVE: read as a stacked / separated shape whose vertical extent is not zero at angle 0; classed tall until a bench measures flat_half_span (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "horizontal row of small squares (inferred)",
@@ -348,7 +394,8 @@
     "wide_rectangle": {
       "group": "geo",
       "sel_byte": 200,
-      "extent_class": "line",
+      "extent_class": "tall",
+      "extent_class_reason": "CONSERVATIVE: read as a stacked / separated shape whose vertical extent is not zero at angle 0; classed tall until a bench measures flat_half_span (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "one wide, flat rectangle (inferred)",
@@ -357,7 +404,8 @@
     "two_wide_rectangles": {
       "group": "geo",
       "sel_byte": 208,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "CONSERVATIVE: read as a stacked / separated shape whose vertical extent is not zero at angle 0; classed tall until a bench measures flat_half_span (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "two wide rectangles STACKED vertically",
@@ -366,7 +414,8 @@
     "segmented_circle": {
       "group": "geo",
       "sel_byte": 212,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "circle broken into 4 arc segments with gaps",
@@ -384,7 +433,8 @@
     "two_lines": {
       "group": "geo",
       "sel_byte": 220,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "CONSERVATIVE: read as a stacked / separated shape whose vertical extent is not zero at angle 0; classed tall until a bench measures flat_half_span (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "two parallel horizontal lines (inferred)",
@@ -393,7 +443,8 @@
     "v_shape": {
       "group": "geo",
       "sel_byte": 228,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "V shape (two lines meeting at the bottom) (inferred)",
@@ -402,7 +453,8 @@
     "x_cross": {
       "group": "geo",
       "sel_byte": 232,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "X: two crossing diagonal lines (inferred)",
@@ -411,7 +463,8 @@
     "thin_plus": {
       "group": "geo",
       "sel_byte": 236,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench geo sweep 2026-08-21",
       "desc": "two intersecting thin lines forming a +",
@@ -492,7 +545,8 @@
     "triangle_with_vertices": {
       "group": "edge",
       "sel_byte": 132,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "triangle outline with bright dots at the corners (inferred)",
@@ -501,7 +555,8 @@
     "square_with_vertices": {
       "group": "edge",
       "sel_byte": 140,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "square outline with bright corner dots (inferred)",
@@ -510,7 +565,8 @@
     "pentagon_with_vertices": {
       "group": "edge",
       "sel_byte": 152,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "pentagon with bright corner dots (inferred)",
@@ -519,7 +575,8 @@
     "hexagon_with_vertices": {
       "group": "edge",
       "sel_byte": 160,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "hexagon with bright corner dots (inferred)",
@@ -528,7 +585,8 @@
     "octagon_with_vertices": {
       "group": "edge",
       "sel_byte": 172,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "octagon with bright corner dots (inferred)",
@@ -537,7 +595,8 @@
     "circle_with_points": {
       "group": "edge",
       "sel_byte": 180,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "circle with bright points on it (inferred)",
@@ -546,7 +605,8 @@
     "dashed_circle": {
       "group": "edge",
       "sel_byte": 192,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "circle made of dashes (inferred)",
@@ -555,7 +615,8 @@
     "coarse_dashed_circle": {
       "group": "edge",
       "sel_byte": 200,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "circle of fewer, longer dashes (inferred)",
@@ -564,7 +625,8 @@
     "dashed_semicircle": {
       "group": "edge",
       "sel_byte": 220,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "half circle of dashes (inferred)",
@@ -573,7 +635,8 @@
     "dashed_quarter_circle": {
       "group": "edge",
       "sel_byte": 232,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "quarter circle of dashes (inferred)",
@@ -582,7 +645,8 @@
     "semicircle_with_endpoints": {
       "group": "edge",
       "sel_byte": 240,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "half-circle arc with bright end points (inferred)",
@@ -591,7 +655,8 @@
     "quarter_circle_with_endpoints": {
       "group": "edge",
       "sel_byte": 252,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench edge sweep 2026-08-21",
       "desc": "quarter-circle arc with bright end points (inferred)",
@@ -609,7 +674,8 @@
     "four_dots": {
       "group": "dots",
       "sel_byte": 20,
-      "extent_class": "line",
+      "extent_class": "tall",
+      "extent_class_reason": "CONSERVATIVE: read as a stacked / separated shape whose vertical extent is not zero at angle 0; classed tall until a bench measures flat_half_span (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "four points (inferred)",
@@ -672,7 +738,8 @@
     "triangle_vertices": {
       "group": "dots",
       "sel_byte": 100,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "three points at a triangle's corners (inferred)",
@@ -681,7 +748,8 @@
     "dotted_triangle": {
       "group": "dots",
       "sel_byte": 112,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "triangle outline drawn in dots (inferred)",
@@ -690,7 +758,8 @@
     "finer_dotted_triangle": {
       "group": "dots",
       "sel_byte": 120,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "triangle outline in finer dots (inferred)",
@@ -699,7 +768,8 @@
     "square_vertices": {
       "group": "dots",
       "sel_byte": 132,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "four points at a square's corners (inferred)",
@@ -708,7 +778,8 @@
     "dotted_square": {
       "group": "dots",
       "sel_byte": 140,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "square outline in dots (inferred)",
@@ -717,7 +788,8 @@
     "two_dotted_circles": {
       "group": "dots",
       "sel_byte": 160,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "two circles drawn in dots (inferred)",
@@ -726,7 +798,8 @@
     "dotted_quarter_circle": {
       "group": "dots",
       "sel_byte": 172,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "quarter circle in dots (inferred)",
@@ -735,7 +808,8 @@
     "dotted_semicircle": {
       "group": "dots",
       "sel_byte": 200,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "half circle in dots (inferred)",
@@ -744,7 +818,8 @@
     "dotted_circle": {
       "group": "dots",
       "sel_byte": 212,
-      "extent_class": "line",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "circle in dots (inferred)",
@@ -753,7 +828,8 @@
     "finer_dotted_circle": {
       "group": "dots",
       "sel_byte": 220,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "circle in finer dots (inferred)",
@@ -762,7 +838,8 @@
     "pentagon_vertices": {
       "group": "dots",
       "sel_byte": 232,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "five corner points (inferred)",
@@ -771,7 +848,8 @@
     "hexagon_vertices": {
       "group": "dots",
       "sel_byte": 240,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "six corner points (inferred)",
@@ -780,7 +858,8 @@
     "octagon_vertices": {
       "group": "dots",
       "sel_byte": 252,
-      "extent_class": "fanlike",
+      "extent_class": "tall",
+      "extent_class_reason": "closed / 2-D shape: it has height at angle 0, so the extent rule charges it the measured half-span at every rotation (P0-2, gate 7)",
       "verified": true,
       "reason": "bench dots sweep 2026-08-21",
       "desc": "eight corner points (inferred)",

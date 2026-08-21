@@ -5345,6 +5345,8 @@ class Director(threading.Thread):
         # the room was wearing on this instant, so from here the published
         # auto cast cannot change on a clock the author did not write.
         self._tc_excl = bool(getattr(self._tc_show, "is_exclusive", False))
+        if self._tc_excl:
+            self._excl_cancel_generative(now)
         f = self._frame
         self._excl_cast = (f.mover_program, f.laser_cue, f.led_program)
         self._tc_steps = 0
@@ -5374,6 +5376,68 @@ class Director(threading.Thread):
                         "palette rotator and the structural look engine are "
                         "INERT until this show ends — every change of room "
                         "state from here traces to a cue")
+
+    def _excl_cancel_generative(self, now: float) -> None:
+        """L1 (gate 7): every generative ONE-SHOT WITH A CLOCK dies at the
+        LOCKED_HARD boundary, so the wire is the author's from the first
+        locked frame.
+
+        THE FAILURE THIS EXISTS FOR. The gate-7 panic run: PANIC at 190.0 s
+        released the lock, the generative room came back and fired a
+        `heartbeat` moment, the operator re-armed — and at 230.809 s, deep
+        inside a re-established LOCKED_HARD, the moment reached its own
+        expiry and published `moment heartbeat -> ""`. One unrequested
+        state change under the lock, from a clock started before the lock
+        existed. Every standing-down guard was already correct and none of
+        them could see it: `_update_moments` stands the INJECTOR down under
+        exclusive authority, `_update_heroes` stands the SCHEDULER down —
+        but both of those decide whether to START something, and the thing
+        that spoke had already started. The moment's own expiry line runs
+        ABOVE the exclusive return, because a moment must always be able to
+        end.
+
+        So the boundary itself clears them: entering LOCKED_HARD under
+        `authority: exclusive` cancels the moment in flight (whichever
+        machine armed it — a planned moment, an injected fallback, a busk
+        press, a re-hit, a scissor hero), the busk moment still queued for
+        its beat, the gasp waiting to be armed, and the hero cast that
+        would have to unwind on a clock of its own. It also re-anchors the
+        fallback clock, so the first thing the generative layer measures
+        after the show ends is the show ending, not a mark from before it.
+
+        Nothing here can start anything: it is all clearing. An AUTHORED
+        moment cannot be lost to it, because the player is reset and
+        re-seeked below this line — every cue the show wants at this
+        instant is dispatched after the room has been emptied.
+        """
+        killed = []
+        if self._moment:
+            killed.append(self._moment)
+        self._moment = ""
+        self._moment_t0 = 0.0
+        self._moment_until = 0.0
+        # the two busk queues are written from the request thread too, so
+        # they are cleared under the same lock every other writer takes
+        with self._lock:
+            if self._busk_moment_q is not None:
+                killed.append("queued:%s" % (self._busk_moment_q[0],))
+            self._busk_moment_q = None
+            if self._busk_gasp_arm > 0.0:
+                killed.append("queued:gasp")
+            self._busk_gasp_arm = 0.0
+        if self._hero_cue:
+            killed.append("hero:%s" % self._hero_cue)
+        self._hero_cue = ""
+        self._hero_room = 1.0
+        self._hero_phrase = -1
+        # the injected-fallback clock counts from HERE, not from whatever
+        # the generative room was doing before the lock
+        self._fallback_mark = None
+        if killed:
+            log.warning("TIMECODE AUTHORITY EXCLUSIVE: cancelled %d "
+                        "generative one-shot(s) still in flight at the lock "
+                        "(%s) - the author owns the wire from this frame",
+                        len(killed), ", ".join(killed))
 
     # ── §2 diagnosability (v1.5): the tracker's dissent ───────────────
     #
