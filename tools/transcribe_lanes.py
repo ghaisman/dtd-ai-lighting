@@ -137,6 +137,9 @@ SONGS = {
         # every speech landmark in the annex, with its kind.  The tool
         # does NOT assume where the monologue ends -- it MEASURES the
         # phrases and then proves each landmark lands inside one.
+        # htdemucs cannot separate INZO's dry spoken-word intro, so the MIX
+        # is spliced in as the voice carrier there (see ACAP_STEM_DROP_DB).
+        "acappella": True,
         "speech_landmarks": [(0.05, "speech_start"), (86.29, "speech"),
                              (118.372, "speech_start"),
                              (138.295, "speech_end"),
@@ -146,20 +149,198 @@ SONGS = {
                              (245.306, "speech_end")],
         "drop_sections": ["drop1", "drop1b", "drop2", "drop2b"],
     },
-    # Angst is transcribed in a later pass; the table is here so the tool is
-    # song-generic and the 3/4 grid is not a special case bolted on later.
+    # Angst.  3 beats per bar at 150.010 BPM, so a bar is 12 sixteenths and a
+    # step is 100.0 ms exactly.  Every instant below is READ from
+    # docs/shows/inzo_angst_timeline.json (the verified landmark table); this
+    # table only says WHICH landmark is which KIND of check.
+    # BAR NUMBERING: the annex's landmark table is 1-based; grid bars here are
+    # 0-based (t = 0.176 + bar*1.19992), so annex bar N = lane-sheet bar N-1.
     "angst": {
         "tag": "angst",
         "wav": "music/INZO - Angst.wav",
         "timeline": "docs/shows/inzo_angst_timeline.json",
         "sheet": "docs/shows/inzo_angst_lanes.md",
         "steps_per_bar": 12,
-        "sections": [],
-        "impacts": [39.773, 78.171, 116.568],
+        "sections": [
+            ("lead_in",      0.000,   1.654),
+            ("intro_pad",    1.654,  20.575),
+            ("buildA",      20.575,  39.773),
+            ("drop1",       39.773,  58.972),
+            ("breakdown",   58.972,  76.971),
+            ("void",        76.971,  78.171),
+            ("drop2",       78.171,  97.370),
+            ("drop2b",      97.370, 112.968),
+            ("full_stop",  112.968, 116.568),
+            ("reprise",    116.568, 134.400),
+            ("act2_close", 134.400, 135.767),
+            ("act3",       135.767, 175.364),
+            ("outro",      175.364, 191.050),
+            ("tail",       191.050, 202.246),
+        ],
+        # (t, tolerance_s).  The tolerance is the LANDMARK's own published
+        # precision_ms, not a number chosen to make the check pass: drop 1 is
+        # a SWELL ("there is no single transient", precision +-100 ms) while
+        # the sub entry, drop 2 and the restart slam are edges (+-30/40 ms).
+        "impacts": [(20.575, 0.060), (39.773, 0.100), (78.171, 0.060),
+                    (116.568, 0.060)],
         "pickups": [],
+        # nothing is force-deleted on this track: every verified gap is
+        # CHECKED (quiet_windows) rather than enforced, so the check measures
+        # the transcription instead of measuring itself.
         "silences": [],
-        "speech_landmarks": [],
-        "drop_sections": [],
+        # (t0, t1, lanes-that-must-be-empty, label, lead_ms).
+        # `lead_ms` is a TRAILING allowance: the event that ENDS the gap owns
+        # its own attack, and on this track the music's returns run ahead of
+        # the grid.  The size is measured, not chosen -- the annex itself
+        # publishes the bar-111 re-entry as "~185 ms early ... published as
+        # measured, not snapped", so 200 ms is one measured re-entry lead.
+        # Anything found inside the allowance is REPORTED, never hidden.
+        "quiet_windows": [
+            (76.971, 78.171, ("kick", "wub"),
+             "one-bar engineered sub void before DROP 2", 200),
+            (105.769, 106.969, ("kick", "wub"),
+             "DROP 2 one-bar total kill (annex bar 89)", 200),
+            (122.568, 123.768, ("kick", "wub"),
+             "reprise one-bar kill (annex bar 103)", 200),
+            (132.167, 133.180, ("kick", "wub"),
+             "reprise one-bar kill #2 (annex bar 111)", 200),
+            # THE TAPE STOP IS NOT SILENT, and this is measured on the RAW
+            # WAVEFORM with no STFT in the path: through 113.46-114.76 s the
+            # file carries a burst peaking at -1.0 dBFS every 100 ms (one
+            # 16th), which then accelerates to a ~42 ms roll into the restart
+            # slam.  What the annex verifies is the LOW BAND and the
+            # broadband RMS ("low-band 2 s step -49.43 dB"), and those really
+            # are dead -- so the emptiness check is the LOW-END lanes only,
+            # and the tick train is checked POSITIVELY in `pulse_trains`.
+            # The window opens at 113.100 because the stop is a DECAY FROM A
+            # HIT: bar 95's downbeat carries drop 2b's last full hit.
+            (113.100, 116.568, ("kick", "wub"),
+             "tape stop - the verified low-band / RMS floor", 200),
+        ],
+        # (lane, t0, t1, period_ms, tol_ms, label) - the lane must find a
+        # regular pulse train here.  This is the mirror of a quiet window: a
+        # POSITIVE statement about music the annex's level statistics average
+        # away (a 20 ms burst every 100 ms is -7 dB of duty cycle before the
+        # decay, so a 2 s RMS window reads it as a floor).
+        "pulse_trains": [
+            ("snare", 113.100, 115.400, 100.0, 20.0,
+             "tape-stop 16th-note tick train"),
+        ],
+        # (t0, t1, relaxed_dominance_db, why) - the vocal lane's dominance
+        # gate is MIX-relative and cannot see a voice that the mix drowns.
+        # The annex has already proved this voice by an independent method,
+        # and the annex wins over a gate.
+        "dominance_relax": [
+            (114.900, 116.200, -45.0,
+             "annex restart_slam evidence: 'vocals-stem speech inside the "
+             "gap: 114.974-116.123 s (peak 23.4 dB)'. Measured here, the "
+             "vocals stem sits 17-23 dB UNDER the mix across that speech, "
+             "because the tape stop is not silent -- it carries the "
+             "full-scale 16th tick train above.  The dominance gate is "
+             "therefore structurally blind here; the annex is not."),
+        ],
+        # (lane, t0, t1, label) - the lane MUST carry at least one onset here
+        "required_lane_windows": [
+            ("vocal", 114.974, 116.123, "speech inside the tape-stop gap"),
+            ("vocal", 31.300, 33.414, "Watts line 1a"),
+            ("vocal", 36.711, 38.655, "Watts line 1b"),
+            ("vocal", 141.767, 147.876, "monologue phrase 1"),
+            ("vocal", 154.924, 165.889, "monologue phrase 3 (longest)"),
+            ("vocal", 175.723, 179.612, "final line"),
+        ],
+        # (lanes, t0, t1, label) - ANY of the lanes must fire in the window.
+        # After each one-bar kill the music returns EXACTLY one bar later.
+        "required_lane_windows_any": [
+            (("kick", "wub"), 106.969, 107.269,
+             "kill restore, exactly 1 bar later (annex bar 90)"),
+            (("kick", "wub"), 123.768, 124.068,
+             "reprise kill restore, exactly 1 bar later (annex bar 104)"),
+            (("kick", "wub", "snare"), 112.900, 113.100,
+             "the tape stop is a DECAY FROM A HIT on the bar-95 downbeat, "
+             "not a cut"),
+        ],
+        # THE single biggest simultaneous low-end event in the file.
+        # `pair_tol` is 250 ms and the reason is measured: htdemucs routes the
+        # slam's initial transient to the drums stem and the sustained bass
+        # note does not start until 116.75 s (bass stem 45-300 Hz reads
+        # 5.4 dB at 116.50 and 35.0 dB at 116.75), so a 60 ms pairing window
+        # would split ONE impact into two and no kick+wub pair would exist at
+        # the loudest moment of the track.
+        "max_pair": {"t": 116.568, "lanes": ("kick", "wub"), "tol": 0.060,
+                     "pair_tol": 0.250, "name": "restart slam"},
+        # NO a cappella carrier on this track, and the reason is measured,
+        # not assumed.  The splice's premise is "drums and bass are absent AND
+        # the vocals stem has nothing AND the mix is loud, therefore the mix
+        # IS the voice".  On Angst that premise is FALSE: the 6.4-20.5 s pad
+        # intro, the 59.9-62.3 s breakdown, the 77.1 s sub void and the
+        # 180.7-193.8 s outro all satisfy it while containing no voice at all,
+        # so splicing the mix in would transcribe a PAD as speech.  Angst
+        # never has a bare voice: every Watts line the annex measures sits on
+        # the vocals stem at a 38-40 dB peak (31.3 / 36.7 / 141.8 / 175.7 s),
+        # and even the speech inside the tape stop reaches 23.4 dB there.
+        "acappella": False,
+        "speech_landmarks": [(31.300, "speech_start"), (33.414, "speech_end"),
+                             (36.711, "speech_start"), (38.655, "speech_end"),
+                             (114.974, "speech_start"),
+                             (116.123, "speech_end"),
+                             (141.767, "speech_start"),
+                             (147.876, "speech_end"),
+                             (149.293, "speech_start"),
+                             (153.107, "speech_end"),
+                             (154.924, "speech_start"),
+                             (165.889, "speech_end"),
+                             (168.101, "speech_start"),
+                             (169.895, "speech_end"),
+                             (175.723, "speech_start"),
+                             (179.612, "speech_end")],
+        # DROP 1 is in the drop set even though it has NO drum kit (annex:
+        # "drums-stem 2 s mean is -1.9 dB over 41.9-53.9 s while bass stem
+        # holds +47.9") - the groove map must SHOW that, not hide it.
+        "drop_sections": ["drop1", "drop2", "drop2b", "reprise"],
+        "annex_notes": [
+            "TAPE STOP: THE 'FULL SILENCE' IS NOT SILENT. Measured on the RAW "
+            "WAVEFORM with no STFT in the path, the 112.968-116.568 s stop "
+            "carries a burst peaking at -1.0 dBFS every 100 ms — exactly one "
+            "16th at 150.010 BPM — from 113.458 s, and the spacing then "
+            "collapses (100, 100, ... 101, 86, 72, 43, 44, 41 ms) into an "
+            "accelerating roll that lands on the 116.568 restart slam. 44 "
+            "bursts in all; their spectral peaks are 1600-1850 Hz and "
+            "5300 Hz. What the annex verifies is true and unaffected: the "
+            "LOW band (20-120 Hz) and the broadband RMS really are at the "
+            "floor, and the snare lane's 23 onsets over 113.154-115.354 s "
+            "are the tick train, one per 16th, not detector noise. The "
+            "roll's tail is thinned by the snare lane's 90 ms refractory "
+            "period, which is deliberate: 42 ms is 24 Hz and no fixture in "
+            "the rig can articulate it.",
+            "THE MUSIC RUNS EARLY AGAINST THE VERIFIED GRID. The kick, snare "
+            "and lead lanes all sit 14-18 ms BEFORE the 1/16 grid (signed "
+            "medians below), while the wub lane sits on it. This is not a "
+            "detector offset: the raw-waveform peak of each tape-stop tick "
+            "lands ~10 ms before its grid step with no detector involved. "
+            "The grid is the annex's and is not re-estimated here; the "
+            "residual is published per onset so a cue can be authored to "
+            "`t_s` where it matters.",
+            "DROP 1 HAS NO DRUM KIT and the lanes show it: 0.31 kick/bar "
+            "against 2.00 wub/bar over 39.773-58.972 s, versus 2.25 kick/bar "
+            "in DROP 2. The annex says the same thing from the other side "
+            "('drums-stem 2 s mean is -1.9 dB over 41.9-53.9 s while bass "
+            "stem holds +47.9'). A kick-driven look will be empty here.",
+            "THE `offgrid` FLAG IS DEGENERATE ON THIS TRACK -- USE `off16`. "
+            "At 150.010 BPM with a 3-beat bar the 1/32 lattice is 50.0 ms, "
+            "so no onset anywhere in the file can be more than 25.0 ms from "
+            "some authorable subdivision, and OFFGRID_MS is 25.0. Every lane "
+            "therefore reports 0 truly-off-grid hits, which is arithmetic, "
+            "not a finding. The column that carries the information here is "
+            "`off16` (more than 25 ms off the 100 ms STEP): kick 38.8 %, "
+            "snare 6.3 %, wub 39.1 %, vocal 50.0 %, lead 45.0 %. Author "
+            "those to `at.t_s`.",
+            "THE OFF-BEAT IS STEP 10. Across the drop sections the busiest "
+            "step after the downbeat is step 10 of 12 (the bar's 6th eighth) "
+            "in kick, snare and lead. That is an independent confirmation of "
+            "the show file's own reading ('the verified off-beat is beat16 "
+            "10 ... fold mean 3.86, second only to the downbeat') — arrived "
+            "at here by onset counting, not by envelope folding.",
+        ],
     },
 }
 
@@ -495,7 +676,12 @@ def pick_peaks(z: np.ndarray, z_abs: float, z_rel: float, min_sep_s: float,
                                mode="nearest")
         ok &= (fwd[:ok.size] >= level_floor)
     if mask is not None:
-        ok &= mask[:ok.size]
+        m = np.asarray(mask, dtype=bool)[:ok.size]
+        if m.size < ok.size:                      # a stem shorter than the
+            pad = np.full(ok.size - m.size,       # mix by a frame or two:
+                          bool(m[-1]) if m.size else False)   # hold, do not
+            m = np.concatenate([m, pad])                      # veto
+        ok &= m
     cand = np.flatnonzero(ok)
 
     back = int(round(0.030 * FPS))
@@ -820,6 +1006,12 @@ def step_string(onsets, grid: Grid, bar: int, _unused: float = 1.0):
 # ══════════════════════════════════════════════════════════════════════
 # click track
 # ══════════════════════════════════════════════════════════════════════
+def _ruler(grid: Grid) -> str:
+    """Column ruler for the sheet: one character per step of the bar.
+    16 steps -> "0123456789abcdef"; Angst's 12 -> "0123456789ab"."""
+    return "0123456789abcdefghijklmnopqrstuvwxyz"[:grid.steps_per_bar]
+
+
 CLICK_HZ = {"kick": 1200.0, "snare": 1800.0, "wub": 600.0,
             "vocal": 2600.0, "lead": 3400.0}
 CLICK_DB = {"kick": -8.0, "snare": -9.0, "wub": -11.0,
@@ -912,7 +1104,7 @@ def main(argv=None) -> int:
                          force=args.force)
 
     acap_win = []
-    if stems:
+    if stems and cfg.get("acappella", True):
         mlv = rms_db(mix, 0.150)
         dlv = rms_db(stems["drums"], 0.150)
         blv = rms_db(stems["bass"], 0.150)
@@ -939,6 +1131,9 @@ def main(argv=None) -> int:
         if acap_win:
             print("  a cappella windows (mix used as the voice carrier): %s"
                   % [(round(a, 2), round(b, 2)) for a, b in acap_win])
+
+    if stems and "voice" not in stems:
+        stems["voice"] = stems["vocals"]          # no splice: the stem IS it
 
     mm = {}
     if not args.no_madmom:
@@ -968,19 +1163,36 @@ def main(argv=None) -> int:
     dom_mask, dom_db, vocal_phrases = None, None, []
     if "vocals" in stems:
         vlv = rms_db(stems["vocals"], 0.150)
-        dom_db = vlv - rms_db(mix, 0.150)
+        dom_raw = vlv - rms_db(mix, 0.150)
+        dom_db = dom_raw.copy()
         dom_db[vlv < np.percentile(vlv, 98) - 30.0] = -99.0
         for (a, b) in acap_win:                     # the mix IS the voice here
             dom_db[int(a * FPS):int(b * FPS)] = 0.0
+        # Inside a `dominance_relax` window the -99 veto has to come off too,
+        # otherwise the relaxation is dead letter: the veto fires on the
+        # ABSOLUTE loudness of the vocals stem, and the whole point of these
+        # windows is a voice the annex proved while the stem is quiet.  The
+        # measured value is restored -- not a pass, just the real number.
+        for (r0, r1, _rdb, _why) in cfg.get("dominance_relax", []):
+            i0 = max(0, int(r0 * FPS))
+            i1 = min(dom_db.size, int(r1 * FPS) + 1)
+            dom_db[i0:i1] = dom_raw[i0:i1]
 
     lanes, detail, rejects, meth_counts, gates = {}, {}, {}, {}, {}
     zmaxes = {}
     for name in LANE_ORDER:
         spec = LANES[name]
         hits = {}
-        mask = None
+        mask = mask_mix = None
         if spec.get("dominance") is not None and dom_db is not None:
-            mask = dom_db >= float(spec["dominance"])
+            thr = np.full(dom_db.shape, float(spec["dominance"]),
+                          dtype=np.float32)
+            mask_mix = dom_db >= thr                  # M1 keeps the hard gate
+            for (r0, r1, rdb, _why) in cfg.get("dominance_relax", []):
+                i0 = max(0, int(r0 * FPS))
+                i1 = min(thr.size, int(r1 * FPS) + 1)
+                thr[i0:i1] = float(rdb)
+            mask = dom_db >= thr                      # M2/M3 get the relaxed
             dom_mask = mask
             vocal_phrases = mask_windows(mask, gap_s=0.60, min_s=0.50,
                                          t_end=t_end)
@@ -992,7 +1204,7 @@ def main(argv=None) -> int:
         z1 = normalise(band_flux(Lmix, freqs, spec["mix_bands"]))
         t1, v1 = pick_peaks(z1, spec["z_abs"], spec["z_rel"],
                             spec["min_sep_s"], level=lv1, level_floor=f1,
-                            mask=mask)
+                            mask=(mask_mix if mask is not None else None))
         hits["M1"] = (t1, v1)
         gates[name] = {"mix_floor_db": round(f1, 1)}
 
@@ -1115,6 +1327,20 @@ def main(argv=None) -> int:
 
         pub = [e for e in pub if 0.0 <= e["t"] <= t_end]
 
+        # flag anything the annex had to unlock, so a reader can see exactly
+        # which onsets exist only because a verified landmark overruled a
+        # gate -- and cap it at "med", because inside a relaxed window M1 is
+        # still barred and the two surviving methods share their audio.
+        if spec.get("dominance") is not None:
+            for e in pub:
+                if any(r0 <= e["t"] < r1
+                       for (r0, r1, _db, _why) in cfg.get("dominance_relax",
+                                                          [])):
+                    e["relaxed"] = True
+                    if e["conf"] == "high":
+                        e["conf"] = "med"
+                        e["agree"] = 2
+
         # LOUDNESS, not detector excitement, drives the step-string digit.
         # `z` is a local-MAD score: a hi-hat in a quiet bar can out-score a
         # slam.  The band's peak LEVEL over the 60 ms after the attack is what
@@ -1127,12 +1353,40 @@ def main(argv=None) -> int:
         flo = f2 if spec["stem"] in stems else f1
         span = max(top - flo, 6.0)
         fw = max(3, int(round(0.060 * FPS)) | 1)
+        # ... and HOW FAR IT ROSE to get there.  `db` alone cannot separate a
+        # slam out of an engineered silence from an equally loud hit in the
+        # middle of a busy bar; the two are completely different events to a
+        # laser.  `step_db` is the peak minus the band's own quiet floor (20th
+        # percentile) over the preceding 500 ms, which is the same quantity
+        # the annex measures when it calls the restart slam "the largest
+        # positive step in the track".
+        pre_n = max(fw, int(round(0.500 * FPS)))
+        pre_n2 = max(fw, int(round(2.000 * FPS)))
         for e in pub:
             i = int(round(e["t"] * FPS))
             j = min(lvl_for.size, i + fw)
             e["db"] = round(float(lvl_for[i:j].max()) if j > i else -99.0, 1)
             e["lvl"] = round(float(np.clip((e["db"] - flo) / span, 0.0, 1.0)),
                              3)
+            a = max(0, i - pre_n)
+            e["pre_db"] = round(float(np.percentile(lvl_for[a:i], 20))
+                                if i > a else -99.0, 1)
+            e["step_db"] = round(e["db"] - e["pre_db"], 1)
+            # ... and the rise measured the way the ANNEX measures it: the
+            # peak against the MEAN of the band over the previous 2 s ("2 s
+            # -window steps: low +50.01 dB ... the largest positive steps in
+            # the track").  The mean is the whole point and the p20 above is
+            # not a substitute: a re-entry out of a one-bar kill sits over
+            # 1 s of silence AND 1 s of full music, so its p20 floor is the
+            # silence and looks identical to a restart out of a 3.6 s stop,
+            # while its 2 s MEAN is 14 dB higher.  Checked against the raw
+            # waveform with no STFT in the path: broadband RMS steps are
+            # +10.48 dB at the 116.568 restart and +4.21 dB at the 133.180
+            # re-entry, and low-band 20-120 Hz steps +50.5 / +27.1 dB.
+            a2 = max(0, i - pre_n2)
+            e["step2_db"] = round(e["db"]
+                                  - (float(np.mean(lvl_for[a2:i]))
+                                     if i > a2 else -99.0), 1)
         zmaxes[name] = 1.0
         lanes[name] = pub
         rejects.setdefault(name, []).extend(rej)
@@ -1259,18 +1513,24 @@ def main(argv=None) -> int:
         d = min(arr, key=lambda x: abs(x - t))
         return d if abs(d - t) <= tol else None
 
-    for t in cfg["impacts"]:
+    # An impact may carry its OWN tolerance: the annex publishes a
+    # `precision_ms` per landmark, and a swell drop ("there is no single
+    # transient") cannot be held to a transient's 60 ms.  A bare float keeps
+    # the historical 60 ms.
+    for item in cfg["impacts"]:
+        t, tol = item if isinstance(item, (tuple, list)) else (item, 0.060)
         best, who = None, None
         for name in ("kick", "wub", "snare", "lead"):
-            d = near(name, t, 0.060)
+            d = near(name, t, tol)
             if d is not None and (best is None or abs(d - t) < abs(best - t)):
                 best, who = d, name
         checks.append({
-            "check": "impact %.3f s answered" % t,
+            "check": "impact %.3f s answered (+-%d ms)" % (t, round(tol * 1e3)),
             "pass": best is not None,
             "detail": ("%s at %.3f s (%+.0f ms)" % (who, best,
                                                     1000.0 * (best - t)))
-            if best is not None else "no lane onset within 60 ms",
+            if best is not None else ("no lane onset within %d ms"
+                                      % round(tol * 1e3)),
         })
     for t in cfg["pickups"]:
         best, who = None, None
@@ -1293,6 +1553,113 @@ def main(argv=None) -> int:
             "pass": not inside,
             "detail": "clear" if not inside else str(inside[:5]),
         })
+
+    # QUIET WINDOWS.  Unlike `silences`, nothing inside these was deleted:
+    # the lanes were transcribed blind and are only now measured against the
+    # annex, so a PASS here is evidence and a FAIL is real information.
+    for row in cfg.get("quiet_windows", []):
+        q0, q1, qlanes, label = row[:4]
+        lead = (float(row[4]) / 1000.0) if len(row) > 4 else 0.0
+        body = [(n, round(e["t"], 3), e["conf"], e["db"])
+                for n in qlanes for e in lanes.get(n, [])
+                if q0 <= e["t"] < q1 - lead]
+        tailz = [(n, round(e["t"], 3), round(1000.0 * (q1 - e["t"])))
+                 for n in qlanes for e in lanes.get(n, [])
+                 if q1 - lead <= e["t"] < q1]
+        body.sort(key=lambda r: r[1])
+        tailz.sort(key=lambda r: r[1])
+        note = ("" if not tailz else
+                "; in the %d ms attack-lead allowance (the returning event's "
+                "own rise): %s" % (round(lead * 1000), tailz))
+        checks.append({
+            "check": "%s -- %s empty over %.3f-%.3f s"
+                     % (label, "/".join(qlanes), q0, q1 - lead),
+            "pass": not body,
+            "detail": ("clear" + note) if not body
+                      else "%d onset(s): %s%s" % (len(body), body[:6], note),
+        })
+
+    # PULSE TRAINS -- the positive mirror of a quiet window.
+    for (lane, w0, w1, per_ms, tol_ms, label) in cfg.get("pulse_trains", []):
+        ts = sorted(e["t"] for e in lanes.get(lane, []) if w0 <= e["t"] < w1)
+        gaps = [1000.0 * (ts[i + 1] - ts[i]) for i in range(len(ts) - 1)]
+        med = float(np.median(gaps)) if gaps else 0.0
+        want = int(round((w1 - w0) / (per_ms / 1000.0)))
+        ok = bool(gaps) and abs(med - per_ms) <= tol_ms and len(ts) >= want - 2
+        checks.append({
+            "check": "%s -- %s lane finds a %.0f ms pulse train over "
+                     "%.3f-%.3f s" % (label, lane, per_ms, w0, w1),
+            "pass": ok,
+            "detail": "%d onsets (expected ~%d), median gap %.1f ms "
+                      "(min %.1f / max %.1f)"
+                      % (len(ts), want, med, min(gaps) if gaps else 0.0,
+                         max(gaps) if gaps else 0.0),
+        })
+
+    # ... and the mirror image: a window the lane MUST occupy.
+    for (lane, w0, w1, label) in cfg.get("required_lane_windows", []):
+        sel = [e for e in lanes.get(lane, []) if w0 <= e["t"] < w1]
+        checks.append({
+            "check": "%s lane carries %s (%.3f-%.3f s)" % (lane, label, w0, w1),
+            "pass": bool(sel),
+            "detail": ("%d onset(s), first %.3f s (%s), last %.3f s"
+                       % (len(sel), sel[0]["t"], sel[0]["conf"], sel[-1]["t"]))
+                      if sel else "EMPTY",
+        })
+    for (wlanes, w0, w1, label) in cfg.get("required_lane_windows_any", []):
+        sel = sorted([(e["t"], n) for n in wlanes for e in lanes.get(n, [])
+                      if w0 <= e["t"] < w1])
+        checks.append({
+            "check": "%s -- any of %s fires in %.3f-%.3f s"
+                     % (label, "/".join(wlanes), w0, w1),
+            "pass": bool(sel),
+            "detail": ("%s at %.3f s" % (sel[0][1], sel[0][0])) if sel
+                      else "EMPTY",
+        })
+
+    # THE BIGGEST SIMULTANEOUS LOW-END EVENT.  Two lanes agreeing inside
+    # `tol` are ONE visible impact; its size is the sum of the two bands'
+    # measured peak levels in dB, never a detector score.  The annex says the
+    # restart slam carries "the largest positive steps in the track", so it
+    # must win here too -- a RANKING test, not a threshold test.
+    mp = cfg.get("max_pair")
+    if mp and all(lanes.get(n) for n in mp["lanes"]):
+        a_lane, b_lane = mp["lanes"]
+        ptol = float(mp.get("pair_tol", mp["tol"]))
+        pairs, seen = [], set()
+        for ea in lanes[a_lane]:
+            eb = min(lanes[b_lane], key=lambda e: abs(e["t"] - ea["t"]))
+            if abs(eb["t"] - ea["t"]) > ptol:
+                continue
+            key = round(min(ea["t"], eb["t"]), 3)
+            if key in seen:
+                continue
+            seen.add(key)
+            pairs.append({"t": key,
+                          "peak": round(ea["db"] + eb["db"], 1),
+                          "step": round(ea["step_db"] + eb["step_db"], 1),
+                          "step2": round(ea["step2_db"] + eb["step2_db"], 1)})
+
+        def _rank(key):
+            order = sorted(pairs, key=lambda r: -r[key])
+            i = next((k + 1 for k, r in enumerate(order)
+                      if abs(r["t"] - mp["t"]) <= mp["tol"]), None)
+            return i, [(r[key], r["t"]) for r in order[:5]]
+
+        r_peak, top_peak = _rank("peak")
+        r_step, top_step = _rank("step")
+        r_st2, top_st2 = _rank("step2")
+        checks.append({
+            "check": "%s (%.3f s) is the largest %s agreement in the file, "
+                     "measured as the annex measures it (2 s step)"
+                     % (mp["name"], mp["t"], "+".join(mp["lanes"])),
+            "pass": r_st2 == 1,
+            "detail": "2 s STEP (the annex's own scale): rank %s of %d pairs, "
+                      "top 5 %s || 500 ms step: rank %s, top 5 %s || absolute "
+                      "PEAK: rank %s, top 5 %s"
+                      % (r_st2, len(pairs), top_st2, r_step, top_step,
+                         r_peak, top_peak),
+        })
     if vocal_phrases and cfg["speech_landmarks"]:
         # 2.0 s tolerance because the annex itself documents one landmark
         # (226.662) as "the speech starts BEFORE the music falls away" — a
@@ -1301,14 +1668,21 @@ def main(argv=None) -> int:
         missed = [(t, k) for (t, k) in cfg["speech_landmarks"]
                   if not any(a - 2.0 <= t <= b + 2.0
                              for (a, b) in vocal_phrases)]
+        relaxw = cfg.get("dominance_relax", [])
+        asserted = [(a, b) for (a, b) in vocal_phrases
+                    if any(r0 < b and a < r1 for (r0, r1, _d, _w) in relaxw)]
         checks.append({
             "check": "every verified speech landmark is covered by a "
                      "measured vocal-dominant phrase",
             "pass": not missed,
-            "detail": ("all %d covered by %d measured phrases (%.1f s of "
-                       "vocal-dominant audio)"
+            "detail": ("all %d covered by %d phrases (%.1f s of "
+                       "vocal-dominant audio)%s"
                        % (len(cfg["speech_landmarks"]), len(vocal_phrases),
-                          sum(b - a for a, b in vocal_phrases)))
+                          sum(b - a for a, b in vocal_phrases),
+                          "" if not asserted else
+                          "; %d of them ANNEX-ASSERTED, not independently "
+                          "measured (dominance_relax): %s"
+                          % (len(asserted), asserted)))
             if not missed else "uncovered: %s" % missed,
         })
         edge = []
@@ -1443,7 +1817,7 @@ def main(argv=None) -> int:
     if not args.no_write:
         write_lanes(tl, tlp, lanes, lfo, grid, metrics, cfg)
         write_sheet(ROOT / cfg["sheet"], tl, lanes, lfo, grid, metrics,
-                    sections, lfo_bars)
+                    sections, lfo_bars, cfg)
         print("  annex   -> %s" % tlp)
         print("  sheet   -> %s" % (ROOT / cfg["sheet"]))
     print("  metrics -> %s" % (outdir / ("lanes_%s_metrics.json" % tag)))
@@ -1485,6 +1859,9 @@ def write_lanes(tl: dict, path: Path, lanes: dict, lfo, grid: Grid,
             "methods": ["".join(m[1] for m in e["methods"]) for e in ev],
             "z":       [e["z"] for e in ev],
             "db":      [e["db"] for e in ev],
+            "step_db": [e["step_db"] for e in ev],
+            "step2_db": [e["step2_db"] for e in ev],
+            "relaxed": [1 if e.get("relaxed") else 0 for e in ev],
             "lvl":     [e["lvl"] for e in ev],
             "offgrid": [1 if e["offgrid"] else 0 for e in ev],
             "off16":   [1 if e["off16"] else 0 for e in ev],
@@ -1510,21 +1887,35 @@ def write_lanes(tl: dict, path: Path, lanes: dict, lfo, grid: Grid,
         "detail": detail,
         "detail_key": {
             "t": "raw onset time (s) — the authored instant",
-            "step": "grid step index from downbeat0 (16 per bar)",
+            "step": ("grid step index from downbeat0 (%d per bar)"
+                     % grid.steps_per_bar),
             "res_ms": "raw - the 1/16 AUTHORING grid, ms",
             "sub": "finest authorable subdivision the onset sits on: "
                    "1/16 | 1/12 (8th triplet) | 1/24 (16th triplet) | "
                    "1/32 | off",
             "sub_res_ms": "raw - that subdivision, ms",
-            "off16": "1 = more than %g ms off the 1/16 step, so the step "
-                     "string places it approximately and the cue needs t_s"
-                     % OFFGRID_MS,
+            "off16": "1 = more than %g ms off the 1/16 step (%.1f ms), so "
+                     "the step string places it approximately and the cue "
+                     "needs t_s" % (OFFGRID_MS, grid.step_s * 1000.0),
             "agree": "how many of M1/M2/M3 detected it",
             "conf": "0 high (3/3), 1 med (2/3), 2 low (1 strong method)",
             "methods": "digits of the methods that fired, e.g. '123'",
             "z": "detector strength in local-MAD units (diagnostic only)",
             "db": "peak level of the lane's band in the 60 ms after the "
                   "attack — HOW BIG the hit is",
+            "step_db": "that peak minus the band's own p20 over the previous "
+                       "500 ms — HOW FAR THE MUSIC ROSE into the hit. A slam "
+                       "out of an engineered silence and an equally loud hit "
+                       "inside a busy bar have the same `db` and completely "
+                       "different `step_db`; the second is what a laser slam "
+                       "should be priced against",
+            "step2_db": "peak minus the band's MEAN over the previous 2 s "
+                        "— the annex's own step definition, and the one that "
+                        "separates a restart out of a 3.6 s stop from a "
+                        "re-entry out of a one-bar kill",
+            "relaxed": "1 = published inside a `dominance_relax` window, i.e. "
+                       "the vocal lane's mix-relative gate was overruled by a "
+                       "VERIFIED annex speech landmark (see lanes.gates)",
             "lvl": "db mapped 0..1 between the lane's level gate and its p98; "
                    "this is what the step string quantises into 1-9 / x",
             "offgrid": "1 = more than %g ms off EVERY authorable "
@@ -1532,12 +1923,40 @@ def write_lanes(tl: dict, path: Path, lanes: dict, lfo, grid: Grid,
                        "(RL-BRIEF L11: author it to t_s)" % OFFGRID_MS,
         },
         "steps": steps,
-        "steps_key": ("one 16-char PATTERN step-string per bar per lane, bar 0 "
-                      "first. '.' rest; 'x' hit at the lane's `hit` value; "
+        "steps_key": ("one %d-char PATTERN step-string per bar per lane "
+                      "(%d beats/bar), bar 0 first. '.' rest; 'x' hit at the "
+                      "lane's `hit` value; "
+                      % (grid.steps_per_bar, grid.bpb) +
                       "'1'-'9' scaled hit (the onset's `lvl`, i.e. its "
                       "measured loudness inside the lane); "
                       "'+' two onsets in one slot (32nd activity — see the "
                       "lane sheet's off-grid table)."),
+        "notes": list(cfg.get("annex_notes", [])) + [
+            "SIGNED MEDIAN RESIDUAL vs the 1/16 grid (high+med onsets): "
+            + ", ".join("%s %+.1f ms" % (n, float(np.median(
+                [e["res_ms"] for e in lanes[n]
+                 if e["conf"] in ("high", "med")] or [0.0])))
+                        for n in LANE_ORDER) + ".",
+        ],
+        "gates": {
+            "level_gates_db": metrics["level_gates_db"],
+            "thresholds": metrics["thresholds"],
+            "agree_tol_s": AGREE_TOL_S,
+            "offgrid_ms": OFFGRID_MS,
+            "rise_frac": RISE_FRAC,
+            "acappella_carrier": bool(cfg.get("acappella", True)),
+            "dominance_relax": [
+                {"t0": r0, "t1": r1, "dominance_db": rdb, "why": why}
+                for (r0, r1, rdb, why) in cfg.get("dominance_relax", [])],
+            "quiet_windows": [
+                {"t0": r[0], "t1": r[1], "lanes": list(r[2]), "label": r[3],
+                 "attack_lead_ms": (r[4] if len(r) > 4 else 0)}
+                for r in cfg.get("quiet_windows", [])],
+            "pulse_trains": [
+                {"lane": r[0], "t0": r[1], "t1": r[2], "period_ms": r[3],
+                 "tol_ms": r[4], "label": r[5]}
+                for r in cfg.get("pulse_trains", [])],
+        },
         "coverage": metrics["coverage"],
         "confidence": metrics["lane_confidence"],
         "landmark_checks": metrics["landmark_checks"],
@@ -1574,7 +1993,7 @@ def write_lanes(tl: dict, path: Path, lanes: dict, lfo, grid: Grid,
 
 
 def write_sheet(path: Path, tl: dict, lanes: dict, lfo, grid: Grid,
-                metrics: dict, sections, lfo_bars: dict):
+                metrics: dict, sections, lfo_bars: dict, cfg: dict):
     nbars = int(math.ceil(grid.bar_of(float(tl["duration_s"]))))
     sec_of = {}
     for (nm, a, b) in sections:
@@ -1612,8 +2031,14 @@ def write_sheet(path: Path, tl: dict, lanes: dict, lfo, grid: Grid,
     A("| `+` | **two onsets in one 16th slot** — 32nd activity; the exact "
       "times are in §4 |")
     A("")
-    A("A bar row is 16 characters = one bar of 4/4 at 90 BPM. Column 0 is the "
-      "downbeat, column 8 is beat 3 (the half-time snare).")
+    beat_cols = list(range(0, grid.steps_per_bar,
+                           max(1, grid.steps_per_bar // max(1, grid.bpb))))
+    A("A bar row is %d characters = one bar of %d/4 at %.3f BPM (%d beats, "
+      "%d sixteenths, one step = %.1f ms). The BEAT columns are %s; every "
+      "other column is an off-beat sixteenth."
+      % (grid.steps_per_bar, grid.bpb, grid.bpm, grid.bpb,
+         grid.steps_per_bar, grid.step_s * 1000.0,
+         "/".join(str(c) for c in beat_cols)))
     A("")
     A("**Off-grid law (RL-BRIEF L11).** Any onset whose residual exceeds "
       "%g ms is authored to `at.t_s`, not to the step. Those are listed per "
@@ -1667,6 +2092,28 @@ def write_sheet(path: Path, tl: dict, lanes: dict, lfo, grid: Grid,
              mc.get("M3", 0)))
     A("")
 
+    if cfg.get("annex_notes"):
+        A("## 1.1 What the transcription found that the landmark table "
+          "does not say")
+        A("")
+        for note in cfg["annex_notes"]:
+            A("* %s" % note)
+        A("")
+    if cfg.get("dominance_relax"):
+        A("**Gates the annex overruled.** A `dominance_relax` window is a "
+          "place where a VERIFIED annex landmark proves a voice that the "
+          "vocal lane's mix-relative dominance gate is structurally unable "
+          "to see. Inside one, only the stem methods (M2/M3) are unlocked — "
+          "M1 reads the raw mix and would transcribe whatever else is loud "
+          "there — so such an onset can never be `high`, and it is flagged "
+          "`relaxed` in the annex.")
+        A("")
+        A("| window | dominance | why |")
+        A("|---|---|---|")
+        for (r0, r1, rdb, why) in cfg["dominance_relax"]:
+            A("| %.3f–%.3f s | %.0f dB | %s |" % (r0, r1, rdb, why))
+        A("")
+
     A("## 2. Landmark cross-checks (the annex wins, always)")
     A("")
     A("| check | result | detail |")
@@ -1706,8 +2153,9 @@ def write_sheet(path: Path, tl: dict, lanes: dict, lfo, grid: Grid,
 
     A("## 4. The groove map — where the notes actually sit")
     A("")
-    A("Median residual (raw − 1/16 step) per 16th slot, drops only. Slot 0/4/"
-      "8/12 are the beats. A large residual on an off-slot is the track's own "
+    A("Median residual (raw − 1/16 step) per 16th slot, drops only. Slot %s "
+      "are the beats. A large residual on an off-slot is the track's own "
+      % "/".join(str(c) for c in beat_cols) +
       "feel, not detector noise: this drop leans on 8th triplets (the 1/12 "
       "column in §1) and the odd slots pull tens of milliseconds. **Author a "
       "tick on one of those slots to `t_s`, not to the step.**")
@@ -1739,7 +2187,7 @@ def write_sheet(path: Path, tl: dict, lanes: dict, lfo, grid: Grid,
             A("### %s" % nm)
             A("")
             A("```")
-            A("bar    t0       lane   0123456789abcdef   LFO")
+            A("bar    t0       lane   %s   LFO" % _ruler(grid))
             A("```")
             A("")
         rows, extras = [], []
