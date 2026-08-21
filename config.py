@@ -1788,6 +1788,23 @@ TIMECODE_STROBE_EXEMPT_MAX_S = 0.60   # one exemption window may not exceed
 TIMECODE_STROBE_BUDGET_DEFAULT = 12.0   # seconds of authored CH1 gate time
                                         # per show when the header is silent
 TIMECODE_STROBE_BUDGET_MAX = 45.0       # a header above this is refused
+# The METER that grants the gate must be the same number the validator
+# PRICED (engine_integration.json open issue 1). Under exclusive authority
+# the Director's room meter takes its budget from the show header via
+# Director.strobe_budget_for(), bills the authored gate windows exactly as
+# the validator prices them (each step's own dur_s, once, on dispatch) plus
+# any strobe-class carrier the show or the operator HOLDS, and bills NONE
+# of the generative licensed windows (drop hit/burst, the halftime plateau,
+# the arc FILL bars, the build-end `lift` term, the tl_level/bars_to_drop
+# term) because under exclusive authority the layer that would render them
+# is inert. Nothing here touches a HARD ceiling: LASER_STROBE_MAX_HZ, the
+# 10 Hz CH1 house rule inside blit(), the burst length/per-bar caps and the
+# WLED strobe caps all still bind byte-for-byte, and this only prices how
+# much of them a show may spend.
+TIMECODE_STROBE_METER_EXCLUSIVE = True  # False = an exclusive show is
+                                        # metered the v1.x way (the genre
+                                        # profile's budget + the generative
+                                        # windows), i.e. the pre-fix engine
 TIMECODE_GATE_BURSTS_PER_BAR = 2        # RL-BRIEF L13: <= 2 bursts per bar
 TIMECODE_GATE_BURST_MAX_S = 0.5         # ... each <= 0.5 s
 TIMECODE_CH1_EDGES_PER_S = 16           # sliding-1 s CH1 edge ceiling (8 Hz
@@ -1812,6 +1829,32 @@ TIMECODE_LAW_SLOTS_44 = 8         # L7a: distinct slots used per 8-bar window
 TIMECODE_LAW_SLOTS_34 = 6
 TIMECODE_LAW_GAP_SHARE = 0.35     # L7b: modal inter-event gap share
 TIMECODE_LAW_GAP_VALUES = 4       # L7b: distinct gap values per window
+# ── L7b RE-PRICED (v2.0, engine_integration.json open issue 2) ────────
+# The integrator proved L5 (>= 90 % of transcribed onsets answered within
+# 1/32) and L7b-as-written (modal inter-event gap <= 35 % on the MERGED
+# instant timeline, quantised to 1/16) are arithmetically unsatisfiable
+# together on music at 18.6 onsets/bar: the minimum point cover of the
+# drop's OWN onsets is 74 points over 8 bars with gap histogram
+# {1:48, 2:15, 3:6, 4:3, 6:1} -> a 66 % modal gap. Any event set that
+# ANSWERS that music inherits that distribution, so the merged 1/16 row was
+# measuring the music's density, not the show's periodicity. L5 is the
+# point of the rebuild, so L7b is re-priced to measure what it was for:
+# periodicity the MUSIC DOES NOT HAVE.
+#   * a lane whose pattern cue declares `grid: {onsets: X}` is measured on
+#     its OWN gap histogram, at its OWN quantise, against lane X's onset
+#     histogram in the same window: its modal gap may exceed the source's
+#     by at most TIMECODE_LAW_GAP_EXCESS (never below the 35 % floor);
+#   * every other lane (bar-grid and hand-authored) is merged and measured
+#     exactly as before — 35 % / 4 values at 1/16;
+#   * no two lanes with DIFFERENT sources may share one rhythm.
+# L7a (entropy / slot spread) and L7c (identical bar vectors, repeat runs)
+# are unchanged and remain the anti-generator guards.
+TIMECODE_LAW_GAP_EXCESS = 0.10    # L7b: how much more periodic than its
+                                  # own source onset lane a show lane may be
+TIMECODE_LAW_GAP_LANE_MIN = 6     # L7b: events a lane needs in a window
+                                  # before its gap histogram is a measurement
+TIMECODE_LAW_LANE_ECHO = 0.90     # L7b2: instant-set Jaccard at which two
+                                  # lanes are running ONE rhythm
 TIMECODE_LAW_REPEAT_RUN = 2       # L7c: identical consecutive bar vectors
 TIMECODE_LAW_STATEMENT_DROP_BARS = 8.0    # L6: statement hold inside a drop
 TIMECODE_LAW_STATEMENT_BARS = 16.0        # ... and anywhere else

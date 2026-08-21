@@ -145,6 +145,23 @@ off-grid notes and for authored darkness.
  "params": {"dim": "lit", "value": 0, "dur_ms": 833.3}}
 ```
 
+A hand-written step that was authored ON a transcribed onset may **declare
+the lane it answers** with `"onsets": "wub"` (kick / snare / wub / vocal /
+lead). It changes nothing the renderer sees; it tells L7b to price the step
+with the other events of that lane against the lane's OWN onset histogram,
+exactly as an onset-grid pattern is priced, instead of lumping it into the
+bar-grid residual. A generator that derives its ticks from the
+transcription (Overthinker's drop rides) must declare them, or a tick layer
+that answers 18.6 onsets per bar reads to the law as a metronome.
+
+```json
+{"at": {"t_s": 72.8468},
+ "label": "tick drop1 bar 27 slot 5: wub -> aperture stab 0.86 (bass lvl 0.70)",
+ "track": "lasers", "action": "step",
+ "params": {"dim": "size", "value": 0.86, "dur_ms": 150, "env": [0, 1, 5],
+            "onsets": "wub"}}
+```
+
 ---
 
 ## 3. Lane names
@@ -416,6 +433,28 @@ capabilities `gate` `size` `x_step` `y_move` `angle_band` `spin` `flow`
 
 `hit` never exceeds `bed.level`. The bed is a rhythm echo under the beams,
 and the wire proves it: mover dimmer byte max **63** against the cap of 64.
+
+**A bed `dim` step is a LEVEL, not an excursion.** `Director._tc_step`
+lands it as `set_dim(surface, value)` and the surface HOLDS that value until
+the next step or `dim` cue; the lane's `base` is never re-applied on its
+own and `dur_ms` is not a return. So a chase written as `"..6.......x....."`
+parks the movers on 0.18 / 0.25 for the rest of the bar, and a ceiling
+"hit" of `0.25` on a surface resting at 0.25 moves nothing (the critic's
+"49 of 57 ceiling steps are no-ops"). Write every hit or dip as the PAIR
+`x_` — the excursion and its forced return to `base` — and rest the surface
+where you want it with a `dim` cue:
+
+```json
+{"track": "ceiling", "action": "dim", "params": {"level": 0.10}}
+{"track": "ceiling", "action": "pattern",
+ "params": {"len_bars": 2, "repeat": 3, "grid": 16,
+   "lanes": {"dim": {"base": 0.10, "hit": 0.25,
+                     "steps": ["x-------_.......", "....x---_......."]}}}}
+```
+
+(`-` sustains the hit, `_` is the return.) Movers at 0.25 that DIP
+(`base: 0.25, hit: 0.06, steps "..x_............"`) read; movers that sit
+at 0.06 because the dip never returned do not, and they are not "at 25 %".
 
 **The one exemption** is a strobe-class accent on the ceiling. You do not
 author a dim excursion for it — the engine lifts the surface for exactly the

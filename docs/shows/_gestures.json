@@ -11,7 +11,7 @@
  },
  "gestures": {
   "wipe_through": {
-   "doc": "G1 \u2014 L and R travel toward and THROUGH each other, crossing at centre on the half-beat. The bar-4/8 turnaround.",
+   "doc": "G1 — L and R travel toward and THROUGH each other, crossing at centre on the half-beat. The bar-4/8 turnaround.",
    "reads": [
     "beats",
     "span"
@@ -44,7 +44,7 @@
    ]
   },
   "flyover": {
-   "doc": "G2 \u2014 the sheet dives over the room and returns. Y is not mirrored, so this is unison by construction.",
+   "doc": "G2 — the sheet dives over the room and returns. Y is not mirrored, so this is unison by construction.",
    "reads": [
     "beats",
     "to"
@@ -67,7 +67,7 @@
    ]
   },
   "stairs": {
-   "doc": "G3 \u2014 eight X steps across at most a bar. The honest substitute for a per-beam chase, which this fixture cannot do.",
+   "doc": "G3 — eight X steps across at most a bar. The honest substitute for a per-beam chase, which this fixture cannot do.",
    "reads": [
     "beats",
     "steps",
@@ -94,7 +94,7 @@
    ]
   },
   "strobe_burst": {
-   "doc": "G4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat 3, fill bars. Grant-metered.",
+   "doc": "G4 — T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat 3, fill bars. Grant-metered.",
    "reads": [
     "hz",
     "ms"
@@ -114,7 +114,7 @@
    ]
   },
   "black_stab": {
-   "doc": "G5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-entry, any authored rest. Free, and counted.",
+   "doc": "G5 — the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-entry, any authored rest. Free, and counted.",
    "reads": [
     "frames"
    ],
@@ -131,12 +131,14 @@
    ]
   },
   "color_snap": {
-   "doc": "G6 \u2014 the whole pair changes hue on an instant. Downbeats, section boundaries, impact + 100 ms.",
+   "doc": "G6 — the whole pair changes hue on an instant. Downbeats, section boundaries, impact + 100 ms. `frames` (default 2, the floor) is how long a STAB holds before the statement's colour returns; a permanent colour change is a `lasers.state`.",
    "reads": [
-    "color"
+    "color",
+    "frames"
    ],
    "defaults": {
-    "color": "c1"
+    "color": "c1",
+    "frames": 2
    },
    "ops": [
     {
@@ -144,12 +146,13 @@
      "op": "set",
      "unit": "both",
      "at": 0.0,
-     "value": "$color"
+     "value": "$color",
+     "frames": "$frames"
     }
    ]
   },
   "white_hit": {
-   "doc": "G7 \u2014 impact only, once per drop. White at size 1.0 for four frames: the slam is an accent, not a colour.",
+   "doc": "G7 — impact only, once per drop. White at size 1.0 for four frames: the slam is an accent, not a colour.",
    "reads": [
     "frames",
     "crossed",
@@ -207,7 +210,7 @@
    ]
   },
   "cross": {
-   "doc": "G8a \u2014 the pair jumps to crossed (L 0.75 / R 0.25 in room space). The biggest word two heads have; it reads as VOLUME. Fans stay flat, so the extent rule is not in play.",
+   "doc": "G8a — the pair jumps to crossed (L 0.75 / R 0.25 in room space). The biggest word two heads have; it reads as VOLUME. Fans stay flat, so the extent rule is not in play. `frames` is DECLARED in `reads`, so both ops carry it: without the key the expansion fell back to the 2-frame minimum event and the parameter changed nothing — the exact failure `reads` exists to prevent, one level down (engine_integration.json open issue 8).",
    "reads": [
     "frames"
    ],
@@ -221,19 +224,21 @@
      "op": "set",
      "unit": "L",
      "at": 0.0,
-     "value": 0.75
+     "value": 0.75,
+     "frames": "$frames"
     },
     {
      "dim": "x",
      "op": "set",
      "unit": "R",
      "at": 0.0,
-     "value": 0.25
+     "value": 0.25,
+     "frames": "$frames"
     }
    ]
   },
   "uncross": {
-   "doc": "G8b \u2014 out of the cross over one beat. 0.40 of span is the whiptest cap until CH13 stepping is measured.",
+   "doc": "G8b — out of the cross over one beat. 0.40 of span is the whiptest cap until CH13 stepping is measured.",
    "reads": [
     "beats",
     "span"
@@ -266,7 +271,7 @@
    ]
   },
   "write_on": {
-   "doc": "G9 \u2014 the pattern draws itself in over two beats (CH16 manual band). Arrivals, chorus entries, every second statement.",
+   "doc": "G9 — the pattern draws itself in over two beats (CH16 manual band). Arrivals, chorus entries, every second statement.",
    "reads": [
     "beats",
     "to"
@@ -289,7 +294,7 @@
    ]
   },
   "angle_sweep": {
-   "doc": "G10 \u2014 the only phase-lockable rotation: a fan that ARRIVES vertical on the downbeat. Size must be authored for the worst deviation in the move or the fan pumps.",
+   "doc": "G10 — the only phase-lockable rotation: a fan that ARRIVES vertical on the downbeat. Size must be authored for the worst deviation in the move or the fan pumps.",
    "reads": [
     "bars",
     "to"
@@ -312,7 +317,7 @@
    ]
   },
   "solo": {
-   "doc": "G11 \u2014 one unit dark. An accent, or the stereo pan of a synth. Per-unit darkness is a gate event: arm and dim are single scalars on this rig and are never split.",
+   "doc": "G11 — one unit dark. An accent, or the stereo pan of a synth. Per-unit darkness is a gate event: arm and dim are single scalars on this rig and are never split.",
    "reads": [
     "unit",
     "beats"
@@ -332,7 +337,7 @@
    ]
   },
   "canon": {
-   "doc": "G12 \u2014 R answers L one 8th (or one beat) later, for N bars. The two-head signature. A marker: the renderer delays the right unit's excursions, it draws nothing of its own.",
+   "doc": "G12 — R answers L one 8th (or one beat) later, for N bars. The two-head signature. A marker: the renderer delays the right unit's excursions, it draws nothing of its own.",
    "reads": [
     "offset",
     "bars"
@@ -370,7 +375,7 @@
    ]
   },
   "rehit": {
-   "doc": "The internal re-entry (bar 9 / 17 of a long drop): COLOURED, not white, and smaller than the impact \u2014 the second hit must not out-shout the first.",
+   "doc": "The internal re-entry (bar 9 / 17 of a long drop): COLOURED, not white, and smaller than the impact — the second hit must not out-shout the first.",
    "reads": [
     "size",
     "color",

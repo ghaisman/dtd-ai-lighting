@@ -1335,6 +1335,12 @@ def _clampf(s, lo: float = 0.0, hi: float = 1.0) -> float:
 
 
 def main() -> int:
+    # `python laser_test.py bench` (OVERTHINKER_TEST_NOTES): print the bench
+    # gate and exit. No link is opened, no frame is sent, nothing is armed -
+    # it is the same report the interactive 'bench' command prints.
+    if sys.argv[1:] == ["bench"]:
+        LaserBench.bench_status(None)
+        return 0
     print(_BANNER)
     bench = LaserBench()
 

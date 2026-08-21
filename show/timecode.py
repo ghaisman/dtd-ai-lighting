@@ -173,7 +173,15 @@ _GESTURE_OPT = ("beats", "bars", "span", "frames", "hz", "ms", "color",
 # One EXPANDED step. Authors may write these directly (a pattern of one step
 # IS a per-event cue), but they are normally produced by the expander and
 # written to <song>.timecode.expanded.json for the validator and for a human.
-_STEP_OPT = ("unit", "dur_ms", "env", "hz", "ms", "base", "of", "src_label")
+# `onsets` (v2.0.2, revise_ot P0-5): a hand-written step may DECLARE the
+# transcribed lane whose onset it was authored on (`"onsets": "wub"`). It is
+# a declaration for the anti-periodicity law, not a renderer input: L7b then
+# prices the step with the other events of that lane against the lane's own
+# onset histogram (exactly as an onset-grid PATTERN is priced) instead of
+# lumping a generator's derived ticks into the bar-grid residual, where a
+# tick layer that answers 18.6 onsets/bar can only ever read as a metronome.
+_STEP_OPT = ("unit", "dur_ms", "env", "hz", "ms", "base", "of", "src_label",
+             "onsets")
 
 TRACK_ACTIONS: dict = {
     "look": {
@@ -1009,6 +1017,13 @@ def _check_params(track: str, action: str, params: dict, where: str,
                                 "the %s track (known: %s)"
                                 % (path, where, track, dim, track,
                                    ", ".join(LANE_KINDS.get(track, ()))))
+        if "onsets" in params:
+            known = tuple(getattr(cfg, "TIMECODE_LANES", ()))
+            if str(params["onsets"]) not in known:
+                raise TimecodeError("%s: %s %s.step declares onsets=%r, which "
+                                    "is not a transcribed lane (known: %s)"
+                                    % (path, where, track, params["onsets"],
+                                       ", ".join(known)))
 
 
 
@@ -1071,6 +1086,15 @@ _POS_LANES = ("x", "y", "angle")
 _TOKEN_LANES = ("color", "pattern", "pose", "program", "flash", "symmetry")
 _BOOL_LANES = ("yflip", "lit")
 _GATE_LANES = ("gate",)
+
+# The held carriers that SPEND the room's strobe budget. Mirrors
+# show.director.STROBE_CLASS_MOMENTS (which cannot be imported here — the
+# Director imports this module) so L13 prices what the Director's exclusive
+# meter bills: `room.hold strobe` is real strobe seconds on the wire.
+# `led_strobe` is billed separately at LED_STROBE_WEIGHT (§9.4 grammar).
+_HOLD_STROBE_CLASS = ("strobe", "blinder", "strobe_front", "strobe_bar",
+                      "strobe_gate")
+_HOLD_LED_STROBE = "led_strobe"
 
 # ── The laser address space, in bytes (RL-fixture-envelope §1/§4/§8.1) ─
 #
@@ -1570,8 +1594,15 @@ _DEFAULT_GESTURES = {
         "defaults": {"frames": 4},
         "impact": True,
         "ops": [
-            {"dim": "x", "op": "set", "unit": "L", "at": 0.0, "value": 0.75},
-            {"dim": "x", "op": "set", "unit": "R", "at": 0.0, "value": 0.25},
+            # `frames` is DECLARED in `reads`, so both ops must carry it —
+            # without the key the expansion fell back to the 2-frame
+            # minimum event and the parameter changed nothing, which is the
+            # exact failure `reads` exists to prevent, one level down
+            # (engine_integration.json open issue 8).
+            {"dim": "x", "op": "set", "unit": "L", "at": 0.0, "value": 0.75,
+             "frames": "$frames"},
+            {"dim": "x", "op": "set", "unit": "R", "at": 0.0, "value": 0.25,
+             "frames": "$frames"},
         ]},
     "uncross": {
         "doc": "G8b — out of the cross over one beat. 0.40 of span is the "
@@ -4231,6 +4262,10 @@ class _Laws:
                        and e.kind == "state"
                        and (isinstance(e.value, dict)
                             or str(e.value) != "authored")]
+        # the authored cue behind each expanded event — L7b needs to know
+        # which ONSET LANE a lane was written against
+        self._src = {c.i: c for c in (show.source_cues or ())}
+        self._gap_note: list = []
 
     # ── plumbing ──────────────────────────────────────────────────────
     def row(self, law, name, ok, detail="", scope="list", severity="error"):
@@ -4513,7 +4548,7 @@ class _Laws:
         gap_vals = int(getattr(cfg, "TIMECODE_LAW_GAP_VALUES", 4))
         run_cap = int(getattr(cfg, "TIMECODE_LAW_REPEAT_RUN", 2))
         nslots = self.s.steps_per_bar
-        bad_a, bad_b, bad_c = [], [], []
+        bad_a, bad_b, bad_c, bad_e = [], [], [], []
         windows = 0
         for sec in self.s.sections:
             if sec.kind != "build" and not sec.is_drop:
@@ -4544,21 +4579,11 @@ class _Laws:
                                  "%.0f %% (cap %.0f %%), %d slot(s) (floor %d)"
                                  % (tag, ent, ent_floor, 100.0 * top,
                                     100.0 * share_cap, len(hist), slots_floor))
-                # (b) gap histogram, quantised to 1/16
-                ts = sorted({round(e.t_s, 4) for e in evs})
-                q = self.s.sixteenth_s
-                gaps = {}
-                for i in range(1, len(ts)):
-                    g = max(1, int(round((ts[i] - ts[i - 1]) / q)))
-                    gaps[g] = gaps.get(g, 0) + 1
-                if gaps:
-                    gt = float(sum(gaps.values()))
-                    gtop = max(gaps.values()) / gt
-                    if gtop > gap_cap or len(gaps) < gap_vals:
-                        bad_b.append("%s modal gap %.0f %% (cap %.0f %%), %d "
-                                     "distinct value(s) (floor %d)"
-                                     % (tag, 100.0 * gtop, 100.0 * gap_cap,
-                                        len(gaps), gap_vals))
+                # (b) gap histogram — PER LANE, against the music each lane
+                #     answers. See _l7_gap_rows for the re-pricing and its
+                #     arithmetic reason.
+                bad_b.extend(self._l7_gap_rows(evs, lo, hi, tag))
+                bad_e.extend(self._l7_lane_echo(evs, tag))
                 # (c) identical consecutive bar vectors
                 vecs = {}
                 for e in evs:
@@ -4585,14 +4610,194 @@ class _Laws:
                  " · ".join(bad_a[:3]) if bad_a else
                  "%d window(s) clear entropy %.2f, top-slot %.0f %%, %d slots"
                  % (windows, ent_floor, 100.0 * share_cap, slots_floor))
-        self.row("L7b", "gap histogram", not bad_b,
+        self.row("L7b", "gap histogram per lane, against the music's own",
+                 not bad_b,
                  " · ".join(bad_b[:3]) if bad_b else
-                 "%d window(s) clear modal-gap %.0f %% / %d values"
-                 % (windows, 100.0 * gap_cap, gap_vals))
+                 "%d window(s): every onset-derived lane is inside its own "
+                 "source lane's modal gap + %.0f %%, and the bar-grid lanes "
+                 "clear %.0f %% / %d values"
+                 % (windows, 100.0 * float(getattr(
+                     cfg, "TIMECODE_LAW_GAP_EXCESS", 0.10)),
+                    100.0 * gap_cap, gap_vals))
+        self.row("L7b2", "no two lanes running one rhythm", not bad_e,
+                 " · ".join(bad_e[:3]) if bad_e else
+                 "no two lanes with different sources share their instants")
+        if self._gap_note:
+            # The pre-v2.0 row, kept as a NUMBER and not as a gate: on music
+            # at ~18.6 onsets/bar it measures the music's density, not the
+            # show's periodicity (see _l7_gap_rows).
+            self.row("L7b", "merged-timeline modal gap (informational)", True,
+                     " · ".join(self._gap_note[:3]), severity="warn")
         self.row("L7c", "max identical bar run", not bad_c,
                  " · ".join(bad_c[:3]) if bad_c else
                  "no window repeats a bar more than %d times" % run_cap)
         self._l7_odd()
+
+    # ── L7b, RE-PRICED (engine_integration.json open issue 2) ─────────
+    #
+    # L7b was written as: inter-event gaps on the MERGED laser timeline,
+    # quantised to 1/16; the modal gap holds <= 35 % of gaps. The
+    # integrator proved that row and L5 (>= 90 % of transcribed onsets
+    # answered within +-1/32) are arithmetically unsatisfiable together on
+    # Overthinker's drops, which carry 18.6 onsets/bar:
+    #
+    #   the MINIMUM point cover of the drop's own onsets is 74 points over
+    #   8 bars (9.11/bar) for 100 % coverage, and its gap histogram is
+    #   {1: 48, 2: 15, 3: 6, 4: 3, 6: 1} -> a 66 % modal gap. That is a
+    #   LOWER BOUND for any event set that answers this music: the onsets
+    #   themselves cluster a sixteenth apart, so anything landing on them
+    #   inherits the distribution. With integer gaps >= 1 and mean gap m
+    #   sixteenths, p(gap == 1) >= 2 - m; the density L5 needs (~11/bar)
+    #   puts m ~ 1.37, forcing p(gap == 1) >= 0.63. A 35 % cap therefore
+    #   implies <= 9.7 distinct laser instants per bar — below what L5
+    #   needs. Measured: the probe's best periodic configuration inside the
+    #   L4 cap reaches 92.6 % coverage at a 74 % modal gap; the best that
+    #   clears 35 % reaches 67.8 % coverage, 22 points under the L5 floor.
+    #
+    # L5 is the point of the rebuild ("every single beat, every note"), so
+    # the CAP is what was wrong. The merged 1/16 row was measuring the
+    # MUSIC's density. What L7 exists to catch is periodicity the music
+    # does NOT have — a generator's metronome — and that is measured per
+    # LANE, against the lane's own source:
+    #
+    #   * a lane authored on an onset grid (`grid: {onsets: X}`) is
+    #     measured on its own instants, at its own quantise, against lane
+    #     X's onset histogram inside the same window. Its modal gap may
+    #     exceed the source's by at most TIMECODE_LAW_GAP_EXCESS, and it
+    #     may never carry fewer distinct gap values than its source (down
+    #     to the configured floor). A size lane following the wubs is
+    #     ALLOWED to mirror the wub rhythm — that is the lane doing its
+    #     job. What it may not do is be MORE regular than the bass.
+    #   * every other lane — bar-grid patterns, gestures, hand-authored
+    #     steps — is merged and measured exactly as before: 35 % modal,
+    #     >= 4 distinct values, at 1/16. A show with no transcription
+    #     annex therefore runs the v1.x law verbatim.
+    #   * L7b2 adds the tell the merged row could never see: two lanes
+    #     whose instants are the SAME rhythm while answering different
+    #     sources.
+    #
+    # L7a (entropy / slot spread) and L7c (identical bar vectors, repeat
+    # runs) are untouched and stay the anti-generator guards.
+    def _lane_source(self, e) -> tuple:
+        """(the onset lane this event's cue was authored against, the
+        quantise it was authored at). '' when the cue is on the bar grid."""
+        c = self._src.get(e.src)
+        g = (c.params or {}).get("grid") if c is not None else None
+        if c is not None and c.action == "step"                 and (c.params or {}).get("onsets"):
+            # a hand-written step that DECLARES the lane it was authored on
+            # (the generator's derived ticks) is priced with that lane
+            return str(c.params["onsets"]), int(getattr(
+                cfg, "TIMECODE_LANE_QUANTIZE", 32) or 32)
+        if isinstance(g, dict):
+            qz = int(g.get("quantize", getattr(cfg, "TIMECODE_LANE_QUANTIZE",
+                                               32)) or 32)
+            return str(g.get("onsets", "") or ""), max(1, qz)
+        if isinstance(g, (int, float)) and not isinstance(g, bool) \
+                and int(g) > 0:
+            return "", int(g)
+        return "", int(self.s.steps_per_bar)
+
+    @staticmethod
+    def _gap_hist(times, q: float) -> dict:
+        ts = sorted({round(float(t), 4) for t in times})
+        h = {}
+        for i in range(1, len(ts)):
+            k = max(1, int(round((ts[i] - ts[i - 1]) / max(1e-9, q))))
+            h[k] = h.get(k, 0) + 1
+        return h
+
+    @staticmethod
+    def _modal(h: dict) -> float:
+        return (max(h.values()) / float(sum(h.values()))) if h else 0.0
+
+    def _l7_gap_rows(self, evs, lo: float, hi: float, tag: str) -> list:
+        cap0 = float(getattr(cfg, "TIMECODE_LAW_GAP_SHARE", 0.35))
+        vals0 = int(getattr(cfg, "TIMECODE_LAW_GAP_VALUES", 4))
+        excess = float(getattr(cfg, "TIMECODE_LAW_GAP_EXCESS", 0.10))
+        lane_min = int(getattr(cfg, "TIMECODE_LAW_GAP_LANE_MIN", 6))
+        lanes = self.s.lanes or {}
+        bad = []
+        # the pre-v2.0 number, reported and not gated
+        merged = self._gap_hist([e.t_s for e in evs], self.s.sixteenth_s)
+        self._gap_note.append(
+            "%s %.0f %% over %d distinct value(s) on the merged 1/16 "
+            "timeline (the pre-v2.0 row; on onset-derived music this "
+            "measures the MUSIC's density — L7b now prices each lane "
+            "against its own source)"
+            % (tag, 100.0 * self._modal(merged), len(merged)))
+        onset_lanes, grid_evs = {}, []
+        for e in evs:
+            nm, qz = self._lane_source(e)
+            if nm:
+                onset_lanes.setdefault((e.dim, nm, qz), []).append(e)
+            else:
+                grid_evs.append(e)
+        for (dim, nm, qz), es in sorted(onset_lanes.items()):
+            if len(es) < lane_min:
+                grid_evs.extend(es)     # too few instants to be a rhythm
+                continue
+            q = self.bar_s / float(max(1, qz))
+            h = self._gap_hist([e.t_s for e in es], q)
+            ref = [t for t in (lanes.get(nm) or ())
+                   if isinstance(t, (int, float)) and lo <= t < hi]
+            hr = self._gap_hist(ref, q)
+            cap = max(cap0, min(1.0, self._modal(hr) + excess))
+            floor = min(vals0, len(hr)) if hr else vals0
+            m = self._modal(h)
+            if m > cap + 1e-9 or len(h) < floor:
+                bad.append(
+                    "%s lane %s<-%s modal gap %.0f %% (cap %.0f %% = the %s "
+                    "onsets' own %.0f %% + %.0f %%), %d distinct value(s) "
+                    "(floor %d)"
+                    % (tag, dim, nm, 100.0 * m, 100.0 * cap, nm,
+                       100.0 * self._modal(hr), 100.0 * excess, len(h), floor))
+        # the residual: everything the author placed on the bar grid
+        if len(grid_evs) >= max(8, vals0 + 1):
+            h = self._gap_hist([e.t_s for e in grid_evs], self.s.sixteenth_s)
+            m = self._modal(h)
+            if m > cap0 + 1e-9 or len(h) < vals0:
+                bad.append("%s bar-grid lanes modal gap %.0f %% (cap %.0f %%),"
+                           " %d distinct value(s) (floor %d)"
+                           % (tag, 100.0 * m, 100.0 * cap0, len(h), vals0))
+        return bad
+
+    def _l7_lane_echo(self, evs, tag: str) -> list:
+        """Two lanes answering different things on identical instants — the
+        generator tell the merged histogram could never see, because it
+        merged exactly the lanes that would have shown it."""
+        thr = float(getattr(cfg, "TIMECODE_LAW_LANE_ECHO", 0.90))
+        lane_min = int(getattr(cfg, "TIMECODE_LAW_GAP_LANE_MIN", 6))
+        by = {}
+        for e in evs:
+            nm, qz = self._lane_source(e)
+            row = by.setdefault(e.dim, {"src": set(), "qz": 16, "t": []})
+            row["src"].add(nm)
+            row["qz"] = max(row["qz"], qz)
+            row["t"].append(e.t_s)
+        dims = sorted(d for d, r in by.items() if len(r["t"]) >= lane_min)
+        bad = []
+        for i, a in enumerate(dims):
+            for b in dims[i + 1:]:
+                ra, rb = by[a], by[b]
+                sa = {x for x in ra["src"] if x}
+                sb = {x for x in rb["src"] if x}
+                if sa and sb and sa == sb:
+                    continue     # two lanes following the SAME onset lane
+                q = self.bar_s / float(max(1, ra["qz"], rb["qz"]))
+                ka = {int(round(t / q)) for t in ra["t"]}
+                kb = {int(round(t / q)) for t in rb["t"]}
+                union = len(ka | kb)
+                if not union:
+                    continue
+                jac = len(ka & kb) / float(union)
+                if jac >= thr:
+                    bad.append("%s lanes %s and %s share %.0f %% of their "
+                               "instants (cap %.0f %%) while answering %s and "
+                               "%s — one rhythm wearing two dimensions"
+                               % (tag, a, b, 100.0 * jac, 100.0 * thr,
+                                  "/".join(sorted(sa)) or "the bar grid",
+                                  "/".join(sorted(sb)) or "the bar grid"))
+        return bad
 
     def _l7_odd(self) -> None:
         """(d) every drop runs at least one lane on a cycle coprime with the
@@ -4965,16 +5170,41 @@ class _Laws:
     def _l13_budget(self, bursts) -> None:
         """RL-BRIEF §6: under exclusive authority the AUTHOR is the budget,
         inside the hard ceilings. The validator prices it so the room's own
-        meter never has to degrade a step."""
+        meter never has to degrade a step — and since v2.0 that is a
+        promise the two halves can keep, because Director._tc_strobe_meter
+        bills exactly this sum and nothing else (open issue 1). Whatever is
+        priced here is metered there; whatever is metered there is priced
+        here. That includes the strobe-class carriers a show HOLDS: a
+        `room.hold strobe` is real strobe seconds on the wire and the room
+        meter charges for them, so the price has to see them too."""
         gate_s = sum(e.dur_s for e in self.laser if e.dim == "gate")
+        hold_s, held = 0.0, []
+        led_w = max(0.0, float(getattr(cfg, "LED_STROBE_WEIGHT", 0.5)))
+        for c in (self.s.source_cues or ()):
+            if c.track != "room" or c.action != "hold" or c.dur <= 0.0:
+                continue
+            carrier = str(c.params.get("carrier", "") or "")
+            if carrier in _HOLD_STROBE_CLASS:
+                hold_s += float(c.dur)
+                held.append("%s %.2f s" % (carrier, c.dur))
+            elif carrier == _HOLD_LED_STROBE and led_w > 0.0:
+                hold_s += led_w * float(c.dur)
+                held.append("%s %.2f s x %.2f" % (carrier, c.dur, led_w))
+        gate_s += hold_s
         budget = self.s.strobe_budget()
         hz_cap = float(getattr(cfg, "LASER_STROBE_MAX_HZ", 8.0))
         over_hz = [e for e in bursts if e.hz > hz_cap + 1e-6]
         self.row("L13", "authored strobe budget", gate_s <= budget + 1e-6,
-                 "%.2f s of authored CH1 gate time against a %.2f s budget "
-                 "(header `strobe_budget_s`). A refused grant degrades to a "
-                 "size stab and increments frame.laser_gate_refused; a valid "
-                 "show renders 0 of them." % (gate_s, budget))
+                 "%.2f s of authored strobe time against a %.2f s budget "
+                 "(header `strobe_budget_s`)%s. This is the SAME number the "
+                 "room's meter bills under exclusive authority, so a refused "
+                 "grant — which degrades to a size stab and increments "
+                 "frame.laser_gate_refused — is exactly a show that is over "
+                 "this line; a valid show renders 0 of them."
+                 % (gate_s, budget,
+                    (" (CH1 gate %.2f s + held carriers %.2f s: %s)"
+                     % (gate_s - hold_s, hold_s, ", ".join(held[:3])))
+                    if held else ""))
         self.row("L13", "no burst above the strobe ceiling", not over_hz,
                  ("%d burst(s) above %.1f Hz (worst %.1f) — the fixture hard-"
                   "clamps at 10 Hz on every path, so this would be authored "
@@ -5006,6 +5236,163 @@ class _Laws:
                   "position or colour."
                   % (len(clash), " · ".join(clash[:4])))
                  if clash else "no dimension carries two live excursions")
+        self.dark_collisions()
+
+    # ── CH1 collisions (engine_integration.json open issue 4) ─────────
+    #
+    # The same-dimension overlap law above deliberately SKIPS `gate`,
+    # because a chop is a momentary excursion that legitimately rides on
+    # top of whatever the statement is doing. The cost was that a chop
+    # authored inside darkness the author had already written — a `lit: 0`
+    # step, a `lit: 0` statement, a `solo` (which expands to a gate on the
+    # other unit), or simply another chop — had no byte to move and no row
+    # saw it. Measured on the integration probe: 2 of its 61 gate steps
+    # landed inside its own `lit: 0` void and moved nothing, and once the
+    # strobe meter stopped refusing the rest, a third landed inside another
+    # chop. The converse costs more: CH1 is ONE byte, so a chop covering an
+    # impact's `lit: 1` re-light holds the slam dark for the chop's length
+    # — the probe's DROP 2B keeper lands its size, colour and crossing on
+    # time and its beam 47 ms late.
+    #
+    # A WARNING, not an error: this is a composition judgement (an author
+    # may want the chop to win), and it is reported with instants so the
+    # judgement can be made.
+    def _dark_spans(self) -> dict:
+        """Per unit, the windows in which the beam is already OFF."""
+        spans = {"L": [], "R": []}
+        lit = {"L": True, "R": True}
+        opened = {"L": None, "R": None}
+        for e in sorted(self.states, key=lambda x: x.t_s):
+            if not isinstance(e.value, dict) or "lit" not in e.value:
+                continue
+            on = bool(float(e.value.get("lit") or 0.0))
+            units = ("L", "R") if e.unit in ("both", "alt") else (e.unit,)
+            for u in units:
+                if u not in spans:
+                    continue
+                if not on and lit[u]:
+                    opened[u] = e.t_s
+                elif on and not lit[u] and opened[u] is not None:
+                    spans[u].append((opened[u], e.t_s, "statement lit:0", -1))
+                    opened[u] = None
+                lit[u] = on
+        for u in ("L", "R"):
+            if opened[u] is not None:
+                spans[u].append((opened[u], self.s.end_s,
+                                 "statement lit:0", -1))
+        for e in self.laser:
+            if e.control or not e.is_dark:
+                continue
+            if e.dim == "gate" and str(e.value) == "burst":
+                continue   # a BURST toggles CH1 at its rate; it does not
+                           # hold the unit dark, so an event inside one
+                           # still has a byte to move
+            why = ("gate %s" % e.value) if e.dim == "gate" else "lit:0 step"
+            t1 = e.t_s + max(e.dur_s, 1e-6)
+            for u in (("L", "R") if e.unit in ("both", "alt") else (e.unit,)):
+                if u in spans:
+                    spans[u].append((e.t_s, t1, why, e.seq))
+        for u in spans:
+            spans[u].sort()
+        return spans
+
+    def dark_collisions(self) -> None:
+        spans = self._dark_spans()
+        lost = []
+        for e in self.laser:
+            if e.control or e.dim not in ("gate", "lit"):
+                continue
+            relight = e.dim == "lit" and bool(float(e.value or 0.0))
+            if e.dim == "lit" and not relight:
+                continue          # a rest inside a rest is still a rest
+            for u in (("L", "R") if e.unit in ("both", "alt") else (e.unit,)):
+                for a, b, why, sq in spans.get(u, ()):
+                    if sq == e.seq or b <= e.t_s + 1e-6 or a > e.t_s + 1e-6:
+                        continue
+                    if relight and not why.startswith("gate"):
+                        continue  # a `lit: 1` inside a lit:0 IS the re-light
+                    lost.append("%s %s on %s at %.3f s inside %s (%.3f-%.3f)"
+                                % ("re-light" if relight else "chop",
+                                   str(e.value)[:8], u, e.t_s, why, a, b))
+                    break
+        self.row("L11", "no chop or re-light lost inside authored darkness",
+                 not lost,
+                 ("%d event(s) have no byte to move — CH1 is already low on "
+                  "that unit at that instant: %s%s"
+                  % (len(lost), " · ".join(lost[:4]),
+                     " · …" if len(lost) > 4 else ""))
+                 if lost else
+                 "every gate step and re-light lands on a lit unit",
+                 severity="warn")
+        self.canon_skips()
+
+    # ── the canon boundary (measured on the integration probe) ────────
+    #
+    # Under `symmetry: canon` the delayed unit evaluates the schedule at
+    # `pos - canon_offset` (dmx.laser_authored.render). When the canon
+    # statement ENDS, that unit's evaluation position jumps FORWARD by the
+    # offset in one frame — so every excursion authored into the last
+    # `canon_offset` of the canon window is stepped over on that unit and
+    # never renders. Measured on the integration probe: `canon 1/8` runs
+    # 208.001 -> 213.335 s at 90 BPM (offset 333 ms), and the R chop
+    # authored at 213.194 s put no byte on the wire although nothing
+    # refused it — dmx.laser_authored.STATS reported gate_refused 0 and
+    # edge_refused 0 on that render.
+    #
+    # The mirror image at the START of a canon window (the unit's position
+    # jumps BACK, so it replays the offset) is a REPEAT, not a loss, and is
+    # reported as a count rather than gated.
+    def canon_skips(self) -> None:
+        beat = self.s.beat_s
+        spans, sym, off, opened = [], "", 0.5 * beat, None
+        for e in sorted(self.states, key=lambda x: x.t_s):
+            if not isinstance(e.value, dict):
+                continue
+            v = e.value
+            if v.get("canon_offset") is not None:
+                try:
+                    off = _rate_beats(v["canon_offset"]) * beat
+                except (TypeError, ValueError):          # noqa: BLE001
+                    pass
+            if "symmetry" not in v:
+                continue
+            new = str(v["symmetry"] or "")
+            if new == "canon" and sym != "canon":
+                opened = e.t_s
+            elif new != "canon" and sym == "canon" and opened is not None:
+                spans.append((opened, e.t_s, off))
+                opened = None
+            sym = new
+        # a canon window still open at show end never jumps, so it skips
+        # nothing: the show simply finishes an offset late on that unit
+        lost, half = [], 0
+        for a, b, o in spans:
+            lo = b - max(0.0, o)
+            for e in self.laser:
+                if e.control or not (lo - 1e-9 <= e.t_s < b - 1e-9):
+                    continue
+                if e.unit == "R":
+                    lost.append("%s %s on R at %.3f s (canon %.0f ms ends "
+                                "%.3f s)" % (e.dim, str(e.value)[:8], e.t_s,
+                                             1000.0 * o, b))
+                elif e.unit in ("both", "alt"):
+                    half += 1
+        self.row("L11", "no excursion stepped over at a canon boundary",
+                 not lost,
+                 ("%d event(s) addressed to the DELAYED unit fall in the "
+                  "last %.0f ms of a canon window: that unit's position "
+                  "jumps the offset when the statement ends, so it never "
+                  "reaches them — %s%s. Author them before the window's "
+                  "last %s, or end the canon a beat later."
+                  % (len(lost), 1000.0 * max((o for _a, _b, o in spans),
+                                             default=0.0),
+                     " · ".join(lost[:4]), " · …" if len(lost) > 4 else "",
+                     "offset"))
+                 if lost else
+                 ("%d canon window(s), nothing authored into the jump"
+                  % len(spans)) + ("; %d `both` event(s) lose their delayed "
+                                   "half there" % half if half else ""),
+                 severity="warn")
 
     # ── L15 ───────────────────────────────────────────────────────────
     def l15(self) -> None:
@@ -5130,6 +5517,12 @@ def _keeper_instants(show) -> tuple:
     return ()
 
 
+def _state_key(st: dict) -> tuple:
+    """A hashable signature of one per-unit statement, so the dry-render's
+    dedupe can be keyed on the picture an event is painted on."""
+    return tuple(sorted((str(k), repr(v)) for k, v in (st or {}).items()))
+
+
 class _RenderProbe:
     """Dry-renders authored states and events on a real pair of
     ZQ03251Laser objects and reports what moved no byte.
@@ -5170,7 +5563,11 @@ class _RenderProbe:
         las.color(cb if cb >= 0 else 5,
                   int(round(10 + 117 * flow)) if flow > 0.0 else 0)
         spin = st.get("spin")
-        if isinstance(spin, dict):
+        # (revise_ot) the RENDERER hands CH10 back to `angle` when spin.v
+        # is 0 (dmx.laser_authored: `if spin > 0.0`); the probe used to key
+        # on the dict's presence alone, so every angle event after a
+        # `spin: {v: 0}` statement probed dead - the critic's P2-4.
+        if isinstance(spin, dict) and float(spin.get("v", 0.0) or 0.0) > 0.0:
             las.rotate_speed(float(spin.get("v", 0.0)),
                              bool(spin.get("ccw", False)))
         else:
@@ -5249,22 +5646,35 @@ class _RenderProbe:
                 if abs(want - got) > 0.05:
                     extent.append("%.3f s %s: authored %.2f -> rendered %.2f"
                                   % (st_ev.t_s, u, want, got))
-        # every distinct (dim, value-class) an event uses must move a byte
+        # every distinct (dim, value-class, STATEMENT IN FORCE) an event
+        # uses must move a byte.
+        #
+        # The statement belongs in the key (engine_integration.json open
+        # issue 3). Keying on (dim, value-class) alone renders only the
+        # FIRST event of each dimension in the whole show, so a dimension a
+        # later statement CAPTURES is never probed again: the probe
+        # authored an off-grid `angle 0.22` at 205.050 s, bar 70's
+        # statement had already set `spin`, and `spin` owns CH10 for the
+        # rest of the show — the event had no byte to move and L11 passed,
+        # because the only angle event ever rendered was the one authored
+        # before the spin. `state_at` already exists for exactly this
+        # reason; the dedupe now uses it, so the question the row asks is
+        # "does this dimension render ON THE PICTURE IT IS PAINTED ON".
         for e in events:
             if e.track != "lasers" or e.kind == "state" or e.control:
                 continue
             if e.dim not in LANE_KINDS["lasers"]:
                 continue        # `flash` / `dim` on the laser surface are
                                 # the MOMENT question, not the byte one
+            u = "R" if e.unit == "R" else "L"
+            st = state_at(e.t_s, u)
             key = (e.dim, str(e.value)[:16] if e.dim in _TOKEN_LANES
-                   or e.dim == "gate" else "")
+                   or e.dim == "gate" else "", _state_key(st))
             if key in seen:
                 continue
             seen.add(key)
             self.n_names += 1
-            u = "R" if e.unit == "R" else "L"
             las = self.L if u == "L" else self.R
-            st = state_at(e.t_s, u)
             if not st.get("lit", True) and e.dim not in ("lit",):
                 continue          # nothing is painted on a dark unit
             before = self._apply(las, st)

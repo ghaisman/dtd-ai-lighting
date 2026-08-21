@@ -1,4 +1,15 @@
-# TIMECODE — hand-authored show contract (v2.0, 2026-08-20)
+# TIMECODE — hand-authored show contract (v2.0.1, 2026-08-20)
+
+> **v2.0.1 — the integrator's open issues, closed.** The strobe budget
+> the validator PRICES is now the number the room's meter BILLS (§5b);
+> L7b is re-priced per lane against the music each lane answers, with
+> the arithmetic that forced it (§5a); the dry render judges an event
+> against the statement in force at its own instant; a chop lost inside
+> authored darkness, an excursion stepped over at a canon boundary and
+> two lanes running one rhythm are all named rows now; `eval_show`'s
+> wire metrics scope to the LOCKED_HARD window and report the whole
+> render beside it; `authored` is exempt from the resolved-cue hold cap
+> because it is the schedule player, not a look.
 
 > **v2.0 (2026-08-20) — THE AUTHORED SHOW OWNS THE CLOCK.** A contract
 > change, not a patch. `RL-diagnosis.md` measured what v1.x's craft law
@@ -712,13 +723,13 @@ validator is not the one keeping.
 | **L4** | laser ev/bar and all-surface ev/bar against the per-section FLOOR/CAP table, beats touched, and **the impact bar** (≥ 10 laser / ≥ 16 all-surface on ≥ 4 surfaces in 4/4) |
 | **L5** | one lane per dimension per section; transcribed kick+snare+wub onsets answered within ±1/32; no two excursions live on one dimension at once |
 | **L6** | longest statement hold (≤ 8 bars in a drop, ≤ 16 elsewhere); statement changes per drop; gestures per 8-bar drop window |
-| **L7a–d** | normalised sixteenth-slot entropy, max single-slot share, distinct slots; the inter-event gap histogram; identical consecutive bar vectors; and an odd-cycle lane per drop |
+| **L7a–d** | normalised sixteenth-slot entropy, max single-slot share, distinct slots; **the gap histogram PER LANE against the music that lane answers** (§5a); no two lanes running one rhythm; identical consecutive bar vectors; and an odd-cycle lane per drop |
 | **L8** | laser-dark share inside a drop; rests per 2 bars; a void of 1/8–2 beats before every impact; CH4/CH5 changes hidden in the dark |
 | **L9** | white ≤ 4 frames; at most two hues across both units at any instant |
 | **L10** | symmetry changes per drop ∈ [2, 4] |
-| **L11** | **the dry render** — every authored name moves ≥ 1 byte on a real `ZQ03251Laser`; every bench-unverified byte refused; every laser accent names a moment the laser layer actually consumes; and a warning row for events that merely restate what is already on the wire |
+| **L11** | **the dry render** — every authored name moves ≥ 1 byte on a real `ZQ03251Laser` **against the statement in force at its own instant**; every bench-unverified byte refused; every laser accent names a moment the laser layer actually consumes; and three warning rows — events that merely restate what is already on the wire, a chop or re-light lost inside authored darkness, and an excursion stepped over at a canon boundary |
 | **L12** | the bed rests at the authored level; every wash surface has an authored dim |
-| **L13** | the 2-frame / 50 ms floor; no sustained 1/16 gate at a 3-beat bar; bursts ≤ 2 per bar and ≤ 0.5 s; the authored strobe budget; no burst above the ceiling |
+| **L13** | the 2-frame / 50 ms floor; no sustained 1/16 gate at a 3-beat bar; bursts ≤ 2 per bar and ≤ 0.5 s; **the authored strobe budget — the same number the room's meter bills** (§5b); no burst above the ceiling |
 | **L14** | `_apply_extent` — a silent extent cap is an AUTHORING error: the fan the author drew is not the fan the room gets |
 | **L15** | the escalation score strictly increasing per drop rank, bar-1 count increasing, distinct primitives increasing, bar-1 sequence hashes distinct |
 | **L16** | the six keeper instants present within ±10 ms |
@@ -735,6 +746,98 @@ plays is half the room's darkness.
 Everything else the v1 validator warned about — off-grid authoring, the
 annex cross-check, `confirm_n` coverage, anchor ambiguity and the per-anchor
 skew — is unchanged and still reported.
+
+## 5a. L7b, re-priced (v2.0.1; engine_integration.json open issue 2)
+
+**L7b as written and L5 are arithmetically unsatisfiable together on music
+that carries 18.6 onsets per bar.** The integrator proved it rather than
+asserting it, and the proof is the reason this row changed:
+
+> the MINIMUM point cover of Overthinker's DROP 2 onsets is 74 points over
+> 8 bars (9.11/bar) for 100 % coverage, and its own gap histogram is
+> `{1: 48, 2: 15, 3: 6, 4: 3, 6: 1}` — a **66 % modal gap**. That is a
+> LOWER BOUND for any event set that answers this music: the onsets cluster
+> a sixteenth apart, so anything landing on them inherits the distribution.
+> With integer gaps ≥ 1 and mean gap *m* sixteenths, p(gap = 1) ≥ 2 − *m*;
+> the density L5 needs (~11/bar) puts *m* ≈ 1.37, forcing p(gap = 1) ≥ 0.63.
+> A 35 % cap therefore implies ≤ 9.7 distinct laser instants per bar, which
+> is below what L5 needs. Measured: the best periodic configuration inside
+> the L4 cap reaches 92.6 % onset coverage at a 74 % modal gap; the best
+> that clears 35 % reaches 67.8 % — 22 points under the L5 floor.
+
+**L5 is the point of the rebuild** ("every single beat, every note"), so the
+CAP was what was wrong. The merged 1/16 row was measuring the MUSIC's
+density. What L7 exists to catch is periodicity the music does **not** have
+— a generator's metronome — and that is measured per LANE:
+
+* a lane authored on an onset grid (`grid: {onsets: "wub"}`) is measured on
+  **its own** instants, at **its own** quantise, against **that onset
+  lane's** histogram inside the same window. Its modal gap may exceed the
+  source's by at most `TIMECODE_LAW_GAP_EXCESS` (10 %), never below the old
+  35 % floor, and it may not carry fewer distinct gap values than its
+  source. *A size lane following the wubs is allowed to mirror the wub
+  rhythm — that is the lane doing its job. What it may not do is be more
+  regular than the bass.*
+* every other lane — bar-grid patterns, gestures, hand-authored steps — is
+  merged and measured **exactly as before**: 35 % modal, ≥ 4 distinct
+  values, at 1/16. A show with no transcription annex therefore runs the
+  v1.x law verbatim, and a metronome lane still fails it.
+* **L7b2** adds the tell the merged row could never see, because it merged
+  exactly the lanes that would have shown it: two lanes whose instants are
+  the same rhythm (Jaccard ≥ `TIMECODE_LAW_LANE_ECHO`) while answering
+  different sources. Two lanes following the SAME onset lane are exempt.
+* the old merged number is still **printed**, as an informational row with
+  the reason it is not gated.
+
+**L7a (entropy / slot spread) and L7c (identical bar vectors, repeat runs)
+are untouched and remain the anti-generator guards**, together with L7b2.
+
+## 5b. The strobe budget is ONE number (v2.0.1; open issue 1)
+
+v2.0 priced the authored gate layer against `strobe_budget_s` in the header
+and then metered it against a different number entirely: the Director's room
+meter read the genre profile's 8 s and kept billing the **generative**
+licensed windows — the drop envelope's hit/burst, the halftime plateau, the
+arc FILL bars, the build-end `lift` term, the `tl_level`/`bars_to_drop` term
+— while an `exclusive` show was conducting and that whole layer was inert.
+Measured on the integration probe: `_strobe_used` climbed ≈ 1 s per second
+through the drops, hit the budget five seconds into DROP 2, pinned
+`strobe_budget_left` at 0.0, and **55 of 61 authored gate steps** were
+refused and degraded to size stabs — on a show priced at 6.74 s against
+12.00 s.
+
+Under `exclusive` authority the meter is now the price:
+
+* the budget **is** `Director.strobe_budget_for()` — the show header's
+  number, hard-capped at `TIMECODE_STROBE_BUDGET_MAX`;
+* the spend is each authored gate step's own `dur_s`, billed **once**, on
+  dispatch — exactly `sum(e.dur_s for gate events)`, which is what L13
+  prices — plus any strobe-class carrier the show or the operator HOLDS
+  (`room.hold strobe`), which L13 now prices too;
+* **no generative window is billed**, because the layer that would render
+  it is standing down. `shared` authority and every auto show take the v1.x
+  path unchanged, byte for byte;
+* **no one-bar reserve.** The reserve exists so the generative surfaces'
+  soft stop can finish the bar the budget dies in; withholding a bar of an
+  author's own number would refuse the last steps of a show the validator
+  passed.
+
+So "`gate_s ≤ budget`" in the validator and "this show renders 0 refusals"
+in the room are the same statement, and a show over the line still degrades
+exactly as specified.
+
+**None of this touches a ceiling.** `LASER_STROBE_MAX_HZ`, the 10 Hz CH1
+house rule inside `blit()`, `gate_pulse()`'s 2-frame floor and 500 ms cap,
+the ≤ 2 bursts/bar rule and the WLED strobe caps all live in the fixtures
+and bind byte-for-byte whatever the budget says. The budget prices how much
+of a rate a show may spend; it can never raise one. `test_laser_authored`'s
+110 000-frame fuzz and group 19's own edge probe both re-assert it.
+
+**One counter, not two.** `frame.laser_gate_refused` publishes
+`dmx.laser_authored.STATS` — the layer that actually renders the size stab —
+whenever that layer is running, and the Director's dispatch-time count
+otherwise. `timecode_state()` carries both, named for what they are:
+`gate_refused` (rendered) and `gate_refused_dispatch`.
 
 ## 6. Verification (v2.0)
 
@@ -762,8 +865,25 @@ skew — is unchanged and still reported.
 * **18** end to end: expand → validate → the real Director → the schedule,
   every expanded event within one frame of its authored instant, and the
   state cues at an impact dispatching AFTER it.
+* **19** (v2.0.1) the METER: the budget is the header's, the spend is
+  exactly what L13 prices, a licensed GENERATIVE window bills 0.0 s under
+  `exclusive` and `dt` under `shared` (the control), a show over budget
+  still degrades and one inside it renders 0 refusals, the published
+  counter is the RENDERING layer's, the CH1 gate ceiling still binds with
+  an enormous budget published, L7b is the per-lane row and a metronome
+  lane still fails it, the dry render sees the statement in force (an
+  `angle` step under a `spin` is caught), a chop inside authored darkness
+  and an excursion inside a canon jump are both named with their instants,
+  and `cross` finally reads the `frames` it declares.
+
+Group 17's tail asserts the gate still names the diagnosis's regressions on
+a **frozen v1.x fixture the test writes itself** rather than on
+`docs/shows/`, which the choreographers own: a green engine must not report
+a red suite because an authored v2.0 show landed in that directory.
 
 **A `shared` show file written before v2.0 loads and behaves identically.**
-The two shipped INZO shows are `shared` by omission, still load through
-`load_registry`, and are exercised by groups 9 and 17 — they are being
-replaced, and until they are they must not break the registry.
+Whatever is in `docs/shows/` must still load through `load_registry` with
+zero errors — group 17 asserts that and nothing more about those files.
+Byte identity for the AUTO (non-timecoded) room is asserted separately by
+`logs/gate/wire_harness/auto_identity.py`, which still reproduces the three
+hashes in the T4 report on this tree.

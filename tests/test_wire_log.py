@@ -610,6 +610,114 @@ def group_10(g: Group) -> None:
             "wire_summary produced no readable report")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 11 — the WINDOW the show owns, and the container that is not a pin
+#            (logs/gate/engine_integration.json open issues 5 and 6)
+# ══════════════════════════════════════════════════════════════════════
+def group_11(g: Group) -> None:
+    # A render in two halves: a GENERATIVE room for 4 s (full-bright
+    # movers, a rotating cue, no dispatches), then an authored show that
+    # locks and holds the bed at 25 % with `authored` on the pair. This is
+    # the probe's shape at 1/50 scale: unscoped, every §5.7 row reports the
+    # generative half; scoped to the show, it reports the show.
+    n_pre, n_post = 160, 480                       # 4 s + 12 s at 40 Hz
+    n = n_pre + n_post
+    heads, lasers, buffers = blank_rig()
+    log = ev.WireLog(heads, lasers, hz=1.0 / DT, label="window")
+    for i in range(n):
+        pre = i < n_pre
+        for u in buffers:
+            for k in range(len(buffers[u])):
+                buffers[u][k] = 0
+        for h in heads:
+            buffers[h.universe][h.addr - 1 + h.DIMMER] = 255 if pre else 63
+        f = frame(dim_ceiling=1.0 if pre else 0.25,
+                  dim_triangle=1.0 if pre else 0.25,
+                  laser_cue="ambient_lines" if pre else "authored",
+                  led_program="breathe" if pre else "bed",
+                  mover_program="drift" if pre else "held")
+        log.add(i * DT, buffers, f, cue_name="ambient_lines" if pre
+                else "authored")
+        if not pre and (i - n_pre) % 40 == 0:      # an authored dispatch/s
+            log.dispatches.append((i * DT, i, "lasers", "step", "tick",
+                                   False, True, "", i * DT))
+    log.trim()
+
+    lock_t = n_pre * DT
+    unscoped = metrics(log, window="all")
+    scoped = metrics(log)
+    g.check(unscoped["window"]["scoped"] is False
+            and scoped["window"]["scoped"] is True,
+            "wire_metrics must report WHICH window it measured: %r / %r"
+            % (unscoped["window"], scoped["window"]))
+    g.check(abs(scoped["window"]["t0"] - lock_t) <= DT + 1e-9,
+            "the default window must be the LOCKED_HARD span the log's own "
+            "dispatches carry (%.3f, expected %.3f)"
+            % (scoped["window"]["t0"], lock_t))
+    g.check(unscoped["metrics"]["mover_dimmer_byte_max"]["value"] == 255
+            and scoped["metrics"]["mover_dimmer_byte_max"]["value"] == 63,
+            "the pre-lock generative room must be OUT of the show's rows: "
+            "unscoped %r, scoped %r"
+            % (unscoped["metrics"]["mover_dimmer_byte_max"]["value"],
+               scoped["metrics"]["mover_dimmer_byte_max"]["value"]))
+    g.check(scoped["metrics"]["ceiling_gain_max"]["value"] <= 0.2501
+            < unscoped["metrics"]["ceiling_gain_max"]["value"],
+            "same for the ceiling gain: unscoped %r, scoped %r"
+            % (unscoped["metrics"]["ceiling_gain_max"]["value"],
+               scoped["metrics"]["ceiling_gain_max"]["value"]))
+    g.check("whole_render" in scoped
+            and scoped["whole_render"]["metrics"]
+            ["mover_dimmer_byte_max"]["value"] == 255,
+            "BOTH numbers must be reported — the unscoped row is an upper "
+            "bound, not a secret")
+    g.check(scoped["wire_sha"] == unscoped["wire_sha"]
+            and scoped["surface_sha"] == unscoped["surface_sha"],
+            "byte identity is the RENDER's and must not move because a "
+            "report was scoped (%s vs %s)"
+            % (scoped["wire_sha"][:12], unscoped["wire_sha"][:12]))
+    explicit = metrics(log, window=(lock_t, None))
+    g.check(explicit["metrics"]["mover_dimmer_byte_max"]["value"] == 63,
+            "an explicit window must measure exactly what it names")
+    empty = metrics(log, window=(1e6, 1e6 + 1.0))
+    g.check(empty["frames"] == n and empty["window"]["scoped"] is False,
+            "a window holding no frames must fall back to the whole render "
+            "rather than measure nothing")
+
+    # ── `authored` is a container, not a pin (open issue 6) ──────────
+    #
+    # It plays the schedule and is resolved for the whole show BY
+    # CONSTRUCTION, so the row that catches the diagnosis's 88-second
+    # `ambient_lines` pin would be a guaranteed false failure on exactly
+    # the shows the rebuild is for.
+    bar_s = 4 * 60.0 / GRID["bpm"]
+    g.check(scoped["detail"]["laser_cue_holds"][0]["cue"] == "authored",
+            "the raw hold is still REPORTED in the detail: %r"
+            % scoped["detail"]["laser_cue_holds"][:2])
+    g.check(scoped["metrics"]["laser_cue_hold_s_max"]["value"]
+            > 16.0 * bar_s * 0.0,
+            "the seconds row keeps the raw number")
+    g.check(scoped["metrics"]["laser_cue_hold_bars_max"]["pass"] is not False,
+            "`authored` must be EXEMPT from the capped hold row (%r bars, "
+            "%s)" % (scoped["metrics"]["laser_cue_hold_bars_max"]["value"],
+                     scoped["metrics"]["laser_cue_hold_bars_max"].get("note")))
+    g.check(unscoped["metrics"]["laser_cue_hold_bars_max"]["value"]
+            <= n_pre * DT / bar_s + 0.05,
+            "... and the capped row must report the longest hold of a REAL "
+            "cue instead (%r)"
+            % unscoped["metrics"]["laser_cue_hold_bars_max"]["value"])
+    # the exemption is for the container only: a real cue pinned too long
+    # still fails, which is the whole point of the row
+    n_pin = int(round(17.0 * bar_s / DT))          # one bar over the cap
+    pin = ev.WireLog(heads, lasers, hz=1.0 / DT, label="pin")
+    for i in range(n_pin):
+        pin.add(i * DT, buffers, frame(), cue_name="ambient_lines")
+    pin.trim()
+    rep = metrics(pin, window="all")
+    g.check(rep["metrics"]["laser_cue_hold_bars_max"]["pass"] is False,
+            "a REAL cue held %0.1f bars must still fail the row"
+            % (n_pin * DT / bar_s))
+
+
 def main() -> int:
     groups = [Group(1, "cue resolution IS DMXShow._resolve_cue"),
               Group(2, "the log reads the blitted buffer, not las.ch"),
@@ -621,9 +729,12 @@ def main() -> int:
               Group(8, "byte identity: room changes move the hash, names do "
                        "not"),
               Group(9, "the log is lazy"),
-              Group(10, "the real render path, end to end")]
+              Group(10, "the real render path, end to end"),
+              Group(11, "the LOCKED_HARD window, and `authored` is a "
+                        "container not a pin")]
     for i, fn in enumerate((group_1, group_2, group_3, group_4, group_5,
-                            group_6, group_7, group_8, group_9, group_10)):
+                            group_6, group_7, group_8, group_9, group_10,
+                            group_11)):
         fn(groups[i])
     ok = True
     for grp in groups:

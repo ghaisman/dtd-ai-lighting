@@ -75,7 +75,8 @@ import math
 import os
 
 from .laser import (FIXED_COLORS, GROUP_BANDS, LASER_CUES, LaserCue,
-                    _cfg, _clampi, _clip01, _flow_forward, _frame, _lr, _now,
+                    _bar_index, _cfg, _clampi, _clip01, _ctx_knobs,
+                    _flow_forward, _frame, _lr, _now,
                     angle_room, palette_laser, pos_room, preview_extent,
                     spin_room, worst_dev_size_cap)
 
@@ -1655,6 +1656,41 @@ class AuthoredLaserCue(LaserCue):
         lo, hi = draw_band(band)
         return _clampi(lo + int(round(v * (hi - lo))), lo, hi)
 
+    def _strobe_grant(self, ctx, hz: float) -> float:
+        """The authored cue's grant (revise_ot P0-2). While the Director
+        publishes a per-song budget (`frame.strobe_budget_left` >= 0 - the
+        v2.0.1 exclusive meter, which bills exactly what L13 priced) the
+        cue-LOCAL per-song belt stands down: it billed `dt` per UNIT per
+        CALL against the PROFILE's number (14 s, not the header's), so a
+        50 ms chop cost 0.075 s per head and the validator's 12.2 s of gate
+        ran out at bar 73.8 - every gate event from there to the end of the
+        song degraded to a size stab (52 refusals on the Overthinker wire).
+        The Hz caps, the operator's STROBE-RATE and the Director's soft
+        stop are untouched and still win. With NO published budget (an
+        unmetered room) the parent's local meter applies, v2 exactly."""
+        try:
+            left = float(_frame(ctx, "strobe_budget_left", -1.0))
+        except (TypeError, ValueError):
+            left = -1.0
+        if left < 0.0:
+            return LaserCue._strobe_grant(self, ctx, hz)
+        if hz <= 0.0:
+            return 0.0
+        try:
+            hz *= max(0.0, float(_frame(ctx, "strobe_rate", 1.0)))
+        except (TypeError, ValueError):
+            pass
+        if hz <= 0.0:
+            return 0.0
+        try:
+            hz = min(hz, float(_ctx_knobs(ctx).get("strobe_max_hz", 10.0)))
+        except (TypeError, ValueError):
+            pass
+        if left < 1e-3 and self._sb_grant_bar != _bar_index(ctx):
+            return 0.0
+        self._sb_grant_bar = _bar_index(ctx)
+        return hz
+
     def _gate(self, ctx, side, las, e, pos, now) -> None:
         """T3. Every gate event walks _strobe_grant; a refused grant renders
         a SIZE STAB instead of nothing (RL-BRIEF 4.4.5) and is counted."""
@@ -1682,7 +1718,9 @@ class AuthoredLaserCue(LaserCue):
                               (e.t1 - e.t0) * 1000.0, now):
             self._bill_refusal(side, pos, e)
             return
-        self._sb_used += max(0.0, e.t1 - e.t0)
+        # (revise_ot P0-2) the pulse is NOT billed a second time here: the
+        # grant above already metered it (Director's ledger under exclusive
+        # authority; the local belt otherwise).
 
     def _bill_refusal(self, side, pos, e) -> None:
         self.gate_refused += 1

@@ -1445,6 +1445,13 @@ class Director(threading.Thread):
         self._tc_laser_state = {"L": {}, "R": {}}   # the statement in force
         self._tc_steps = 0             # expanded steps dispatched this show
         self._tc_gate_refused = 0      # gate steps a strobe grant refused
+                                       #   at DISPATCH (a log line: the
+                                       #   Director does not render lasers)
+        self._tc_gate_stat0 = None     # dmx.laser_authored.STATS baseline at
+                                       #   the hard lock, so the frame can
+                                       #   publish the RENDERING layer's own
+                                       #   refusal count per show
+        self._tc_gate_pub = 0          # ... that number, published
         self._tc_matcher = None        # show.timecode.AnchorMatcher
         self._tc_bands = tc.LiveBands(
             seconds=float(getattr(cfg, "TIMECODE_BAND_BUFFER_S", 10.0)),
@@ -3570,6 +3577,115 @@ class Director(threading.Thread):
         except (AttributeError, TypeError, ValueError):   # noqa: BLE001
             return -1.0
 
+    # ── the meter that GRANTS the gate (open issue 1) ─────────────────
+    #
+    # v2.0 priced the authored gate layer against `strobe_budget_s` in the
+    # show header and then metered it against a completely different
+    # number: `_update_strobe_budget` read the genre profile's 8 s and
+    # billed the GENERATIVE licensed windows (the drop envelope, the
+    # halftime plateau, the arc fills, the build-end `lift` term, the
+    # tl_level/bars_to_drop term) while an exclusive show was conducting
+    # and that whole layer was inert. Measured on the integration probe:
+    # `_strobe_used` climbed ~1 s per second through the drops, reached the
+    # profile budget five seconds into DROP 2, pinned `strobe_budget_left`
+    # at 0.0, and 55 of the show's 61 authored gate steps were refused and
+    # degraded to size stabs — a show priced at 6.74 s against 12.00 s.
+    #
+    # Under exclusive authority the budget IS the header's priced budget
+    # and the meter bills exactly what the validator priced: each authored
+    # gate step's own `dur_s`, once, when it is dispatched (L13's
+    # `sum(e.dur_s for gate events)`), plus any strobe-class carrier the
+    # show or the operator is HOLDING, which L13 prices the same way. So
+    # `gate_s <= budget` in the validator is the same statement as "this
+    # show renders 0 refusals" in the room.
+    #
+    # SAFETY: none of this can raise a ceiling. LASER_STROBE_MAX_HZ, the
+    # 10 Hz CH1 house rule inside blit(), gate_pulse()'s 2-frame floor and
+    # 500 ms cap, the <= 2 bursts/bar rule and the WLED strobe caps all
+    # live in the fixtures and bind byte-for-byte whatever this says. The
+    # budget prices how much of a rate the room may spend, never the rate.
+    def _tc_strobe_meter(self, now: float, dt: float) -> None:
+        """Room strobe metering while an EXCLUSIVE show conducts."""
+        show = self._tc_show
+        budget = self.strobe_budget_for()
+        key = "tc:%s" % (getattr(show, "key", "") or
+                         getattr(show, "song", "") or "?")
+        if key != self._strobe_song:
+            self._strobe_song = key
+            self._strobe_used = 0.0
+        if budget < 0.0:
+            self._strobe_left = -1.0
+            return
+        # The only windows that put a strobe on the wire without an
+        # authored gate step behind them: a strobe-class carrier HELD
+        # (BUSKING §3 / `room.hold`) — the operator's word over the show,
+        # and the author's own held carrier, both real seconds of strobe.
+        # Every generative term is absent because the layer that renders
+        # it is standing down (`_tc_exclusive`).
+        if self._strobe_class_held():
+            self._strobe_used += dt
+        led_w = max(0.0, float(getattr(cfg, "LED_STROBE_WEIGHT", 0.5)))
+        if led_w > 0.0:
+            with self._lock:
+                led_held = "led_strobe" in self._held
+            if led_held:
+                self._strobe_used += led_w * dt
+        # NO reserve. The one-bar reserve exists so the generative
+        # surfaces' soft stop can finish the bar the budget dies in; under
+        # exclusive authority the author's number is the author's number,
+        # and withholding a bar of it would refuse the last steps of a
+        # show the validator passed.
+        self._strobe_left = max(0.0, budget - self._strobe_used)
+
+    def _tc_gate_refused_rendered(self) -> int:
+        """The refusal count from the layer that actually DEGRADES.
+
+        Open issue 7: there were two counters called `laser_gate_refused`.
+        The Director's branch increments one at DISPATCH and then returns —
+        it does not render lasers. The size stab is produced in the DMX
+        thread by `AuthoredLaserCue._bill_refusal`, which counts on the cue
+        and on `dmx.laser_authored.STATS`, one frame earlier (the schedule
+        is evaluated at `song_pos_s + LASER_SCHEDULE_LEAD_S`, i.e. AHEAD of
+        dispatch). The frame publishes the rendering layer's number, which
+        is the one the wire gate reads; the Director's stays a log line in
+        `timecode_state()`. Baselined at the hard lock so the published
+        count is THIS show's.
+
+        The import is lazy and guarded: `show/` must stay importable on a
+        tree where `dmx/` cannot (the validator makes the same promise). If
+        that layer is not RENDERING this show — an offline sim, a headless
+        Director, a rig with no lasers — its counter is a constant 0 and
+        publishing it would turn "a valid show renders 0 refusals" into a
+        statement about nothing, so the Director's own dispatch count is
+        published instead. `STATS['frames']` advancing since the lock is
+        the liveness proof: it is incremented once per frame the
+        `authored` cue evaluates the schedule."""
+        try:
+            from dmx import laser_authored as _la      # noqa: WPS433
+            total = int(_la.STATS.get("gate_refused", 0))
+            frames = int(_la.STATS.get("frames", 0))
+        except Exception:                              # noqa: BLE001
+            self._tc_gate_pub = int(self._tc_gate_refused)
+            return self._tc_gate_pub
+        if self._tc_gate_stat0 is None:
+            self._tc_gate_stat0 = (total, frames)
+        base_r, base_f = self._tc_gate_stat0
+        if frames <= base_f:                 # that layer never ran
+            self._tc_gate_pub = int(self._tc_gate_refused)
+        else:
+            self._tc_gate_pub = max(0, total - int(base_r))
+        return self._tc_gate_pub
+
+    def _tc_strobe_bill(self, dur_s: float) -> None:
+        """Bill one AUTHORED strobe window, exactly as L13 priced it, and
+        settle `_strobe_left` in the same breath — several steps can be
+        dispatched inside one tick, and the DMX thread reads the published
+        number a frame later."""
+        self._strobe_used += max(0.0, float(dur_s))
+        budget = self.strobe_budget_for()
+        if budget >= 0.0:
+            self._strobe_left = max(0.0, budget - self._strobe_used)
+
     # ── per-surface accent lanes (RL-BRIEF §4.5.2) ────────────────────
     #
     # The diagnosis's root cause 7: `frame.moment` is ONE field held for
@@ -4740,7 +4856,12 @@ class Director(threading.Thread):
             "expanded": (len(getattr(show, "expanded", ()) or ())
                          if show is not None else 0),
             "steps": int(self._tc_steps),
-            "gate_refused": int(self._tc_gate_refused),
+            # two numbers on purpose (open issue 7): `gate_refused` is what
+            # the ROOM rendered as a size stab (the published frame's
+            # number, from dmx.laser_authored), `gate_refused_dispatch` is
+            # the Director's own branch, which degrades nothing.
+            "gate_refused": int(self._tc_gate_pub),
+            "gate_refused_dispatch": int(self._tc_gate_refused),
             "strobe_budget_s": round(self.strobe_budget_for(), 2),
             "bed_level": (round(float(getattr(show, "bed_level", 1.0)), 3)
                           if show is not None else 1.0),
@@ -5228,6 +5349,14 @@ class Director(threading.Thread):
         self._excl_cast = (f.mover_program, f.laser_cue, f.led_program)
         self._tc_steps = 0
         self._tc_gate_refused = 0
+        # The gate meter starts the show cold: from here the budget is the
+        # HEADER's and the spend is the show's own authored windows, so
+        # whatever the generative room billed before the lock is not this
+        # show's. `_strobe_song` re-keys on exit and resets it back.
+        self._strobe_song = ""
+        self._strobe_used = 0.0
+        self._tc_gate_stat0 = None
+        self._tc_gate_pub = 0
         self._tc_laser_state = {"L": {}, "R": {}}
         del self._accents[:]
         self._tc_install_model(self._tc_show, now)
@@ -5628,12 +5757,20 @@ class Director(threading.Thread):
         dur_s = float(p.get("dur_ms", 0.0) or 0.0) / 1000.0
         if cue.track == "lasers":
             self._tc_steps += 1
-            if dim == "gate" and not self._strobe_ok(now):
-                # RL-BRIEF §4.4.5: a refused gate degrades to a size stab,
-                # never to nothing — and the frame COUNTS it, so a show
-                # whose budget the validator priced correctly renders 0.
-                self._tc_gate_refused += 1
-                return True, "gate refused -> size stab"
+            if dim == "gate":
+                if not self._strobe_ok(now):
+                    # RL-BRIEF §4.4.5: a refused gate degrades to a size
+                    # stab, never to nothing. The DEGRADATION is rendered in
+                    # the DMX thread by AuthoredLaserCue._bill_refusal and
+                    # the frame publishes THAT layer's count; this counter
+                    # is the dispatch log's own opinion of the same event.
+                    self._tc_gate_refused += 1
+                    return True, "gate refused -> size stab"
+                # Billed exactly as L13 priced it: this step's own window,
+                # once, whichever units it addresses. A REFUSED step is not
+                # billed — it renders a size stab, and a size stab is not
+                # CH1 gate time.
+                self._tc_strobe_bill(dur_s)
             return True, "%s %s" % (dim, val)
         surf = cue.track
         if dim == "dim":
@@ -6021,7 +6158,16 @@ class Director(threading.Thread):
         reserve is what keeps the measured total inside the budget. Metered
         only while a song is LOCKED (a per-song budget needs a song
         identity); unlocked publishes -1 and the surfaces' local per-song
-        meters remain the cap, exactly v2."""
+        meters remain the cap, exactly v2.
+
+        v2.0 (open issue 1): while an EXCLUSIVE show conducts, the whole
+        licensed-window union below belongs to a layer that is inert, and
+        the budget belongs to the show header — see `_tc_strobe_meter`.
+        `shared` authority and every auto show take the path unchanged."""
+        if self._tc_exclusive() and bool(getattr(
+                cfg, "TIMECODE_STROBE_METER_EXCLUSIVE", True)):
+            self._tc_strobe_meter(now, dt)
+            return
         model = self._model if self._tl_conf > 0.0 else None
         if model is None:
             self._strobe_left = -1.0
@@ -6502,7 +6648,11 @@ class Director(threading.Thread):
                         and getattr(cfg, "TIMECODE_SCHEDULE_PUBLISH", True))
                     else None),
                 accents=self._tc_accents_now(now),
-                laser_gate_refused=self._tc_gate_refused,
+                # open issue 7: the RENDERING layer's count, not the
+                # dispatcher's — see _tc_gate_refused_rendered.
+                laser_gate_refused=(self._tc_gate_refused_rendered()
+                                    if self._tc_state == "LOCKED_HARD"
+                                    else 0),
             )
 
     def _tick(self, state, now: float, dt: float) -> None:

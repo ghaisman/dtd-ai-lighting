@@ -2449,7 +2449,13 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             "look_override": busk.get("pins", {}).get("look"),
             "dims": {"movers": round(float(getattr(f, "dim_movers", 1.0)), 4),
                      "lasers": round(float(getattr(f, "dim_lasers", 1.0)), 4),
-                     "ceiling": round(float(getattr(f, "dim_ceiling", 1.0)), 4)},
+                     "ceiling": round(float(getattr(f, "dim_ceiling", 1.0)), 4),
+                     # v2.0 (TIMECODE.md §1d): the authorable triangle dim,
+                     # published so a gate can read the whole wash bed off
+                     # /status. Read-only here - `triangle` is NOT in the
+                     # operator's DIM_SURFACES, and the dashboard's dim
+                     # sliders gate on that list, so this adds no control.
+                     "triangle": round(float(getattr(f, "dim_triangle", 1.0)), 4)},
             "strobe_rate": round(float(getattr(f, "strobe_rate", 1.0)), 4),
             "speed": round(float(getattr(f, "motion_scale", 1.0)), 4),
             # v4.3 (BUSKING §5): the r6 floor-solo pin's latch field (the

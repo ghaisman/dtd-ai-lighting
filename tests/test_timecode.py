@@ -115,6 +115,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -2653,7 +2654,10 @@ def x_drop(b0, rank, c_a, c_b, tag):
                      "lasers", "gesture",
                      {"kind": "strobe_burst", "hz": 7.0, "ms": 300.0},
                      section=tag, rank=rank))
-    out.append(x_cue({"bar": b0 + 5, "beat16": 14}, "%s fill black" % tag,
+    # beat16 10, not 14: the NEXT drop's approach void owns the last half
+    # beat of this bar, and a chop inside a void has no byte to move (the
+    # L11 darkness row names exactly that).
+    out.append(x_cue({"bar": b0 + 5, "beat16": 10}, "%s fill black" % tag,
                      "lasers", "gesture", {"kind": "black_stab", "frames": 4},
                      section=tag, rank=rank))
     if rank >= 2:
@@ -2669,7 +2673,10 @@ def x_drop(b0, rank, c_a, c_b, tag):
                          "lasers", "gesture",
                          {"kind": "color_snap", "color": c_b},
                          section=tag, rank=rank))
-        out.append(x_cue({"bar": b0 + 2, "beat16": 12}, "%s solo" % tag,
+        # beat16 6: the tick lanes put their gate chops on slots 4/9/12/13,
+        # and a solo is per-unit DARKNESS — a chop landing inside it on the
+        # soloed unit moves nothing.
+        out.append(x_cue({"bar": b0 + 2, "beat16": 6}, "%s solo" % tag,
                          "lasers", "gesture",
                          {"kind": "solo", "unit": "L", "beats": 0.5},
                          section=tag, rank=rank))
@@ -2689,7 +2696,7 @@ def x_drop(b0, rank, c_a, c_b, tag):
 
 
 def excl_show(wav: str, *, authority="exclusive", anchors=(4.0, 8.0, 12.0),
-              confirm_n=1) -> dict:
+              confirm_n=1, strobe_budget_s=12.0) -> dict:
     cues = [
         # bar 0: the SETUP, deliberately outside every section — arming the
         # rig is not choreography and must not be metered as it.
@@ -2764,7 +2771,7 @@ def excl_show(wav: str, *, authority="exclusive", anchors=(4.0, 8.0, 12.0),
                             "wub": "size_follow", "vocal": "yflip"},
                      "D2": {"kick": "size", "snare": "gate",
                             "wub": "size_follow", "vocal": "yflip"}},
-        "strobe_budget_s": 12.0,
+        "strobe_budget_s": float(strobe_budget_s),
         "grid": {"bpm": BPM, "downbeat0_s": 0.0, "constant": True,
                  "beats_per_bar": 4},
         "hard_lock": {"confirm_n": confirm_n, "tol_ms": 60,
@@ -3359,22 +3366,38 @@ def group_17(g: Group) -> None:
         b["strobe_budget_s"] = 0.2
     _break(g, "strobe_budget", budget, "L13", "budget")
 
-    # ── a `shared` v1.x show still LOADS, and the registry still works ─
+    # ── whatever is SHIPPED still loads, and the registry still works ──
+    #
+    # This used to also assert `all(s.authority == "shared")` and then run
+    # the gate over the shipped Overthinker file, expecting the v1.x
+    # faults. Both were hostages to a directory the CHOREOGRAPHERS own: the
+    # moment an authored v2.0 show lands there, a green engine reports a
+    # red suite for a reason that has nothing to do with the engine. What
+    # the check MEANT — "the gate still names the diagnosis's own
+    # regressions on a v1.x-shaped show" — is now asserted against a frozen
+    # fixture written right here, which no other team can move.
     shows, errors = tc.load_registry(tc.shows_dir())
     g.check(not errors,
-            "the shipped v1.x shows must keep loading under v2.0: %s"
+            "every shipped show must keep loading under v2.0: %s"
             % "; ".join(errors))
-    g.check(len(shows) >= 2 and all(s.authority == "shared" for s in shows),
-            "the shipped shows are `shared` by default (%r)"
-            % [(s.song, s.authority) for s in shows])
-    ot = [s for s in shows if "overthink" in s.song.lower()]
-    if ot:
-        r = tc.check_laws(ot[0])
-        names = {x.law + " " + x.name for x in r.failures}
-        g.check(any("L3" in n for n in names) and any("L6" in n for n in names),
-                "the gate must NAME the shipped show's measured faults (the "
-                "9 laser dims below 1.0, the 36-bar statement hold): %r"
-                % sorted(names))
+    v1 = excl_show(FIX.wav, authority="shared")
+    for k, c in enumerate(v1["cues"]):
+        # the pin the diagnosis measured: `lasers.dim` used as a level
+        if c.get("track") == "lasers" and c.get("action") == "dim":
+            c["params"]["level"] = 0.5
+    # ... and one statement pinned across the whole show with no release
+    v1["cues"] = [c for c in v1["cues"]
+                  if not (c.get("track") == "lasers"
+                          and c.get("action") == "state"
+                          and float(c["at"].get("bar", 0)) > 1)]
+    r = tc.check_laws(tc.load_show(
+        write_show(FIX.dir, "v1x.timecode.json", v1), expectations="off"))
+    names = {x.law + " " + x.name for x in r.failures}
+    g.check(any(n.startswith("L3") for n in names)
+            and any(n.startswith("L6") for n in names),
+            "the gate must NAME the v1.x regressions the diagnosis measured "
+            "(the laser dims below 1.0, the statement held with no release): "
+            "%r" % sorted(names))
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -3471,6 +3494,275 @@ def group_18(g: Group) -> None:
             "the cue sheet prints the AUTHORED list, containers and all")
 
 
+# ══════════════════════════════════════════════════════════════════════
+# group 19 — v2.0 the STROBE METER the gate actually reads, the counter
+#            that actually degrades, and L7b re-priced
+#            (logs/gate/engine_integration.json open issues 1, 2, 3, 4, 7, 8)
+# ══════════════════════════════════════════════════════════════════════
+def _run_budget(name: str, budget: float):
+    """The reference show at one header budget, through the REAL Director."""
+    show = load_excl(name, armed=True, strobe_budget_s=budget)
+    lock = FakeLock(4000.0, 0.0)
+    d = make_director(lock, [show])
+    rows = run(d, lock, 4000.0, 36.5)
+    return show, d, rows
+
+
+def group_19(g: Group) -> None:
+    # ══ the METER: priced == metered ═════════════════════════════════
+    #
+    # The integration probe measured the defect: the meter took its budget
+    # from the genre profile (8 s) instead of the header, and kept billing
+    # GENERATIVE licensed windows while the generative layer was inert, so
+    # `_strobe_used` climbed ~1 s/s, hit the budget five seconds into DROP
+    # 2 and refused 55 of 61 authored gate steps.
+    show, d, rows = _run_budget("meter_ok.timecode.json", 12.0)
+    gate_s = sum(e.dur_s for e in show.expanded
+                 if e.track == "lasers" and e.dim == "gate")
+    g.check(d._tc_state == "LOCKED_HARD" and d._tc_excl,
+            "the exclusive show never took the clock")
+    g.check(gate_s > 1.0, "the reference show authors no gate time to meter")
+    g.check(abs(d._strobe_used - gate_s) < 1e-6,
+            "under exclusive authority the meter must bill EXACTLY the "
+            "authored gate windows L13 prices — priced %.4f s, metered "
+            "%.4f s" % (gate_s, d._strobe_used))
+    g.check(abs(d._strobe_left - (12.0 - gate_s)) < 1e-6,
+            "the published remaining budget must be the HEADER's budget "
+            "minus what the show spent (%.4f, expected %.4f)"
+            % (d._strobe_left, 12.0 - gate_s))
+    g.check(d._profile.strobe_budget_s != 12.0,
+            "this check is only meaningful while the profile's budget "
+            "differs from the header's (profile %.2f)"
+            % d._profile.strobe_budget_s)
+    g.check(abs(rows[-1][2].strobe_budget_left - d._strobe_left) < 1e-6,
+            "the frame must publish the meter the DMX layer reads")
+    g.check(d._tc_gate_refused == 0 and rows[-1][2].laser_gate_refused == 0,
+            "a show INSIDE its priced budget must render 0 refusals, got "
+            "%d dispatch / %d published"
+            % (d._tc_gate_refused, rows[-1][2].laser_gate_refused))
+
+    # ── ... and one OVER budget still degrades, on the same path ─────
+    tiny = 0.5
+    show2, d2, rows2 = _run_budget("meter_tight.timecode.json", tiny)
+    g.check(d2._tc_gate_refused > 0,
+            "a show priced over its budget (%.2f s authored against %.2f s) "
+            "must still be refused and degraded — the meter is not a "
+            "rubber stamp" % (gate_s, tiny))
+    g.check(d2._strobe_used <= tiny + 1e-6,
+            "the meter must stop billing at the budget (%.4f > %.2f)"
+            % (d2._strobe_used, tiny))
+    g.check(rows2[-1][2].strobe_budget_left == 0.0,
+            "an exhausted budget publishes 0.0, which is what "
+            "dmx.laser._strobe_grant reads to refuse")
+    steps2 = [r for r in real_cues(d2) if r.track == "lasers"]
+    g.check(len(steps2) >= len([r for r in real_cues(d) if r.track ==
+                                "lasers"]) - 1,
+            "a refused gate DEGRADES, it never silences: the same number of "
+            "laser steps must still dispatch (%d vs %d)"
+            % (len(steps2), len([r for r in real_cues(d)
+                                 if r.track == "lasers"])))
+    rep2 = tc.check_laws(show2)
+    g.check(any(r.law == "L13" and "budget" in r.name for r in rep2.failures),
+            "the validator must FAIL the same show it made the room refuse "
+            "— pricing and metering are one number")
+
+    # ── the generative windows are not billed while the layer is inert ─
+    #    with the control: the same tick under `shared` DOES bill. Without
+    #    the control a zero proves nothing.
+    st_audio = audio(4000.0, 20.0, 0)
+    d._look, d._beat_reliable = "lift", True
+    d._tl_level, d._tl_bars_to_drop = 2, 0.25
+    d._bar_in_phrase, d._phrase_bars = 3, 4
+    for excl, want in ((True, 0.0), (False, DT)):
+        d._tc_excl = excl
+        d._update_strobe_budget(st_audio, 4040.0, DT, "hit")   # settle the key
+        before = d._strobe_used
+        d._update_strobe_budget(st_audio, 4040.0 + DT, DT, "hit")
+        moved = d._strobe_used - before
+        g.check(abs(moved - want) < 1e-6,
+                "a licensed GENERATIVE window (drop `hit`, look `lift`, "
+                "bars_to_drop 0.25) must bill %.4f s under %s authority, "
+                "billed %.4f"
+                % (want, "exclusive" if excl else "shared", moved))
+    d._tc_excl = True
+
+    # ══ the two counters (open issue 7) ══════════════════════════════
+    #
+    # The Director's branch refuses at DISPATCH and renders nothing; the
+    # size stab is produced in the DMX thread by
+    # AuthoredLaserCue._bill_refusal. The frame publishes THAT layer's
+    # number whenever that layer is running, and falls back to the
+    # dispatcher's when it is not — a counter that is structurally 0
+    # would make "a valid show renders 0" a statement about nothing.
+    from dmx import laser_authored as la
+    st = la.STATS
+    keep = dict(st)
+    try:
+        st["frames"] += 100
+        st["gate_refused"] += 7
+        d2._tc_gate_stat0 = (keep["gate_refused"], keep["frames"])
+        g.check(d2._tc_gate_refused_rendered() == 7,
+                "the frame must publish the RENDERING layer's refusal count "
+                "(got %d, expected 7)" % d2._tc_gate_refused_rendered())
+        st["frames"] = keep["frames"]
+        g.check(d2._tc_gate_refused_rendered() == d2._tc_gate_refused,
+                "with the DMX layer not rendering, the frame must fall back "
+                "to the dispatch count instead of a structural 0")
+    finally:
+        st.clear()
+        st.update(keep)
+    ts = d2.timecode_state()
+    g.check("gate_refused" in ts and "gate_refused_dispatch" in ts,
+            "timecode_state must carry BOTH numbers, named for what they "
+            "are: %r" % sorted(ts))
+
+    # ══ the HARD ceilings are untouched by any of this ═══════════════
+    #
+    # The budget prices how much of a rate a show may spend. It can never
+    # raise one. Driven here the way the G1 attack drives it — on() toggled
+    # every frame — with an enormous header budget published.
+    from dmx.laser import ZQ03251Laser
+    las = ZQ03251Laser(name="ceil", universe=0, addr=1, mirror=False)
+    buf = {0: bytearray(512)}
+    rises, prev = 0, 0
+    for i in range(80):                       # 2 s at 40 fps
+        las.set_gate(True, False, 1.0)
+        las.on(i % 2 == 0)
+        las.blit(buf)
+        cur = int(buf[0][las.addr - 1 + las.SWITCH])
+        if cur > 9 >= prev:
+            rises += 1
+        prev = cur
+    # the 10 Hz house rule, hard-coded in dmx.laser (config may only LOWER
+    # it): <= 10 RISES per second is what "10 Hz" names.
+    hz = min(10.0, float(getattr(cfg, "LASER_EDGE_MAX_HZ", 10.0)))
+    g.check(0 < rises <= 2.0 * hz + 1,
+            "the CH1 gate-cycle ceiling lives in the FIXTURE and must bind "
+            "whatever the show's budget says: %d rises in 2 s against a "
+            "%.0f Hz house rule" % (rises, hz))
+
+    # ══ L7b RE-PRICED (open issue 2) ═════════════════════════════════
+    #
+    # L5 (>= 90 % of onsets answered within 1/32) and L7b as written
+    # (modal gap <= 35 % on the MERGED 1/16 timeline) are arithmetically
+    # unsatisfiable together on music at 18.6 onsets/bar. L7b now measures
+    # each ONSET-DERIVED lane against the onset lane it answers.
+    laws = tc.check_laws(load_excl("laws.timecode.json"))
+    rows7 = {r.name: r for r in laws.rows if r.law.startswith("L7b")}
+    g.check(any("per lane" in n for n in rows7),
+            "L7b must be the per-lane row now: %r" % sorted(rows7))
+    g.check(any("one rhythm" in n for n in rows7),
+            "L7b2 (no two lanes running one rhythm) is missing")
+    g.check(all(r.ok for r in rows7.values()),
+            "the reference show has NO onset annex, so L7b must run the "
+            "v1.x law verbatim and pass: %s"
+            % " | ".join(r.detail[:80] for r in rows7.values() if not r.ok))
+
+    # a metronome lane still fails, exactly as before — the re-pricing
+    # relaxed the reference, not the rule
+    def metronome(b):
+        b["cues"].append({
+            "at": {"bar": 5}, "label": "metronome", "track": "lasers",
+            "action": "pattern", "section": "D1", "rank": 1,
+            "params": {"len_bars": 1, "repeat": 6, "grid": 16,
+                       "lanes": {"y": {"unit": "both", "range": [0.4, 0.7],
+                                       "steps": "8...8...8...8..."}}}})
+    _break(g, "metronome", metronome, "L7b", "modal gap")
+
+    # ══ the dry-render sees the STATEMENT IN FORCE (open issue 3) ════
+    #
+    # `spin` owns CH10. An `angle` step authored AFTER a spin statement has
+    # no byte to move — and the old dedupe, keyed on (dim, value-class),
+    # rendered only the FIRST angle event of the whole show, so the gate
+    # never asked.
+    def captured_angle(b):
+        b["cues"].append({
+            "at": {"bar": 5}, "label": "spin owns CH10", "track": "lasers",
+            "action": "state", "section": "D1", "rank": 1,
+            "params": {"unit": "both", "spin": {"v": 0.2, "ccw": False}}})
+        b["cues"].append({
+            "at": {"bar": 7, "beat16": 4}, "label": "angle under the spin",
+            "track": "lasers", "action": "step", "section": "D1", "rank": 1,
+            "params": {"dim": "angle", "value": 0.22, "dur_ms": 200}})
+    _break(g, "captured_angle", captured_angle, "L11", "angle")
+
+    # ══ a chop inside authored darkness is NAMED (open issue 4) ══════
+    dark = excl_show(FIX.wav)
+    dark["cues"].append({
+        "at": {"bar": 6}, "label": "void", "track": "lasers",
+        "action": "step", "section": "D1", "rank": 1,
+        "params": {"dim": "lit", "value": 0, "dur_ms": 600}})
+    dark["cues"].append({
+        "at": {"bar": 6, "beat16": 2}, "label": "chop inside the void",
+        "track": "lasers", "action": "step", "section": "D1", "rank": 1,
+        "params": {"dim": "gate", "value": "chop", "dur_ms": 60}})
+    rep = tc.check_laws(tc.load_show(
+        write_show(FIX.dir, "dark.timecode.json", dark), expectations="off"))
+    lost = [r for r in rep.rows if "authored darkness" in r.name]
+    g.check(len(lost) == 1 and not lost[0].ok
+            and lost[0].severity == "warn",
+            "a gate chop inside an authored dark window must be a WARNING "
+            "row: %r" % [(r.name, r.ok, r.severity) for r in lost])
+    g.check(lost and "chop" in lost[0].detail
+            and re.search(r"at \d+\.\d{3} s inside", lost[0].detail),
+            "... reported WITH its instant: %r"
+            % (lost[0].detail if lost else ""))
+    clean = tc.check_laws(load_excl("laws.timecode.json"))
+    g.check(all(r.ok for r in clean.rows if "authored darkness" in r.name),
+            "... and silent on a show whose chops all land on a lit unit")
+
+    # ══ the CANON boundary, measured on the integration probe ════════
+    #
+    # Under `symmetry: canon` the delayed unit evaluates the schedule at
+    # `pos - canon_offset`; when the statement ends, that position jumps
+    # the offset in one frame and steps over everything authored into it.
+    # The probe's R chop at 213.194 s put no byte on the wire although
+    # dmx.laser_authored refused nothing.
+    canon = excl_show(FIX.wav)
+    canon["cues"].append({
+        "at": {"bar": 6}, "label": "canon opens", "track": "lasers",
+        "action": "state", "section": "D1", "rank": 1,
+        "params": {"unit": "both", "symmetry": "canon",
+                   "canon_offset": "1/8"}})
+    canon["cues"].append({
+        "at": {"bar": 8}, "label": "canon closes", "track": "lasers",
+        "action": "state", "section": "D1", "rank": 1,
+        "params": {"unit": "both", "symmetry": "mirror"}})
+    canon["cues"].append({
+        "at": {"bar": 7, "beat16": 15}, "label": "into the jump",
+        "track": "lasers", "action": "step", "unit": "R",
+        "section": "D1", "rank": 1,
+        "params": {"dim": "gate", "value": "chop", "unit": "R",
+                   "dur_ms": 60}})
+    rep = tc.check_laws(tc.load_show(
+        write_show(FIX.dir, "canon.timecode.json", canon), expectations="off"))
+    jump = [r for r in rep.rows if "canon boundary" in r.name]
+    g.check(len(jump) == 1 and not jump[0].ok and jump[0].severity == "warn",
+            "an excursion authored into the canon jump must be a WARNING "
+            "row: %r" % [(r.name, r.ok) for r in jump])
+    g.check(jump and "on R at" in jump[0].detail,
+            "... naming the unit and the instant: %r"
+            % (jump[0].detail if jump else ""))
+    g.check(all(r.ok for r in clean.rows if "canon boundary" in r.name),
+            "... and silent on the reference show, which authors nothing "
+            "into a canon jump")
+
+    # ══ `cross` reads the parameter it declares (open issue 8) ═══════
+    for frames, want in ((4, 4), (9, 9)):
+        p = write_show(FIX.dir, "cross_%d.timecode.json" % frames, {
+            **show_dict(FIX.wav, cues=[], confirm_n=1, anchors=(4.0,)),
+            "cues": [x_cue({"bar": 1}, "cross", "lasers", "gesture",
+                           {"kind": "cross", "frames": frames})]})
+        evs = [e for e in tc.load_show(p, expectations="off").expanded
+               if e.dim == "x"]
+        g.check(evs and all(abs(e.dur_s - want * tc.frame_s()) < 1e-9
+                            for e in evs),
+                "`cross` declares `frames` in `reads`, so both ops must use "
+                "it: frames=%d should give %.3f s events, got %r"
+                % (frames, want * tc.frame_s(),
+                   sorted({round(e.dur_s, 4) for e in evs})))
+
+
 def main() -> int:
     global FIX
     print("=" * 70)
@@ -3508,6 +3800,9 @@ def main() -> int:
                  "every regression the diagnosis named is refused", group_17),
             (18, "v2.0 end to end: expand -> validate -> the real Director "
                  "-> the schedule, +-1 frame", group_18),
+            (19, "v2.0 the STROBE METER the gate reads, the counter that "
+                 "degrades, L7b re-priced and the statement-aware dry "
+                 "render", group_19),
         ]
         ok = True
         for num, title, fn in groups:

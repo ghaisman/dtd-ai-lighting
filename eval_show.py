@@ -520,6 +520,13 @@ STROBE_CLASS_LED = ("strobe_wall", "white_strobe", "blinder", "strobe")
 STROBE_CLASS_MOMENT = ("white_pop", "unison_hit", "flash", "blinder",
                        "strobe", "gasp", "crowd_dip")
 
+# Resolved laser-cue names that are CONTAINERS, not looks: `authored` plays
+# the show's own schedule and is pinned once at bar 0, so it is resolved for
+# the whole show by construction and cannot be "held too long".
+# `laser_cue_hold_bars_max` exempts these; `laser_statement_hold_bars_max`
+# (the statement underneath, measured on the wire) is what carries the row.
+AUTHORED_CUE_NAMES = ("authored",)
+
 
 def _wclip01(v, default: float = 1.0) -> float:
     try:
@@ -951,10 +958,135 @@ def _sec_mask(log, kinds, sections) -> np.ndarray:
     return m
 
 
+def _wire_lock_span(log: "WireLog") -> tuple:
+    """(t0, t1) of the LOCKED_HARD window this log carries, or None.
+
+    A driver that knows the transitions can stamp `log.locked_hard_t`. When
+    it has not, the AUTHORED DISPATCHES are the evidence already in the
+    log: nothing authored may fire on an unproven position, so the Director
+    dispatches its first cue at the hard lock (it seeks with
+    `reassert=True` there) and never before. An auto render has no
+    dispatches at all and therefore no window — which is right, because a
+    generative room has no show to scope to."""
+    if log.n <= 1:
+        return None
+    t_end = float(log.t[-1]) + log.dt
+    lock = getattr(log, "locked_hard_t", None)
+    if lock is None and log.dispatches:
+        try:
+            lock = min(float(d[0]) for d in log.dispatches)
+        except (TypeError, ValueError, IndexError):
+            lock = None
+    if lock is None:
+        return None
+    lock = max(float(log.t[0]), float(lock))
+    return (lock, t_end) if t_end - lock > 1e-9 else None
+
+
+def _wire_view(log: "WireLog", t0: float, t1: float) -> "WireLog":
+    """A read-only slice of a log, shaped exactly like a log.
+
+    Deliberately a shallow copy with sliced columns rather than a new
+    capture: every metric below reads the same attributes, so windowing is
+    one function instead of a mask threaded through four hundred lines."""
+    import copy                                          # noqa: WPS433
+    i0 = int(np.searchsorted(log.t[:log.n], t0, "left"))
+    i1 = int(np.searchsorted(log.t[:log.n], t1, "right"))
+    sub = copy.copy(log)
+    sub.t = log.t[i0:i1]
+    sub.las = log.las[i0:i1]
+    for k in ("mdim", "mstrobe", "mpan", "mtilt"):
+        setattr(sub, k, getattr(log, k)[i0:i1])
+    sub.flags = log.flags[i0:i1]
+    for k in WireLog._COLS_F32 + WireLog._COLS_I32:
+        setattr(sub, k, getattr(log, k)[i0:i1])
+    sub.n = max(0, i1 - i0)
+    sub.accents = [a for a in log.accents
+                   if t0 - 1e-9 <= float(a[-1]) < t1]
+    sub.dispatches = [d for d in log.dispatches
+                      if t0 - 1e-9 <= float(d[0]) < t1]
+    return sub
+
+
 def wire_metrics(log: "WireLog", *, grid: dict, sections=(), events=(),
                  regime: str = "A", label: str = "",
                  authored_rests=(), y_band: tuple = None,
-                 speed_cap: int = None) -> dict:
+                 speed_cap: int = None, window=None) -> dict:
+    """Every RL-BRIEF §5 row the WIRE can answer, over the window the SHOW
+    owns — with the whole render reported beside it.
+
+    `window`:
+      * omitted — the LOCKED_HARD span when the log carries the evidence
+        (`locked_hard_t`, or the first authored dispatch), else the whole
+        render. This is the fix for engine_integration.json open issue 5:
+        unscoped, the integration probe reported 43 unrequested state
+        changes, mover dimmer byte 255, triangle gain 1.0 and a ceiling
+        exceedance window of 0.000-69.900 s. Scoped to its LOCKED_HARD
+        window the SAME render reports 0, 63, 0.25 and one 0.4 s exempt
+        window. Every one of those pre-lock numbers is the generative room
+        behaving correctly before the show takes over — `exclusive` binds
+        from LOCKED_HARD to show end, and the probe locks at 69.9 s
+        because its first anchor is at 69.335. Reported unscoped they are
+        an upper bound on the show, not the show's own number.
+      * `(t0, t1)` — measure exactly that span (`None` on either end means
+        "from the first frame" / "to the last").
+      * `"all"` / `False` — the whole render, the pre-v2.0 behaviour.
+
+    `metrics` and `detail` are the WINDOW's. `whole_render.metrics` carries
+    the unscoped numbers so nothing is hidden, and `wire_sha` /
+    `surface_sha` stay the WHOLE render's — they are the byte-identity
+    handle and must not move because a report was scoped.
+    """
+    kw = dict(grid=grid, sections=sections, events=events, regime=regime,
+              label=label, authored_rests=authored_rests, y_band=y_band,
+              speed_cap=speed_cap)
+    if window is None:
+        span = _wire_lock_span(log)
+        source = "LOCKED_HARD (from the log's own transitions)"
+    elif window is False or (isinstance(window, str)
+                             and str(window).lower() == "all"):
+        span, source = None, "whole render (requested)"
+    else:
+        a, b = (list(window) + [None, None])[:2]
+        span = (float(log.t[0]) if a is None else float(a),
+                (float(log.t[-1]) + log.dt) if b is None else float(b))
+        source = "caller"
+    t_all = (round(float(log.t[0]), 3),
+             round(float(log.t[-1]) + log.dt, 3)) if log.n else (0.0, 0.0)
+    if span is not None:
+        held = int(np.count_nonzero((log.t[:log.n] >= span[0])
+                                    & (log.t[:log.n] <= span[1])))
+        if held < 2 or held == log.n:
+            # an empty window measures nothing, and a window that IS the
+            # render must not pay for a second pass
+            source = ("whole render (the requested window holds %d frame(s))"
+                      % held) if held < 2 else source + " = the whole render"
+            span = None
+    if span is None:
+        rep = _wire_metrics_span(log, **kw)
+        rep["window"] = {"t0": t_all[0], "t1": t_all[1], "source": source,
+                         "frames": rep["frames"], "scoped": False,
+                         "render_t0": t_all[0], "render_t1": t_all[1]}
+        return rep
+    rep = _wire_metrics_span(_wire_view(log, span[0], span[1]), **kw)
+    whole = _wire_metrics_span(log, **kw)
+    rep["window"] = {"t0": round(span[0], 3), "t1": round(span[1], 3),
+                     "source": source, "frames": rep["frames"],
+                     "scoped": True,
+                     "render_t0": t_all[0], "render_t1": t_all[1]}
+    rep["whole_render"] = {"frames": whole["frames"],
+                           "dur_s": whole["dur_s"],
+                           "metrics": whole["metrics"]}
+    # identity is the RENDER's, never the window's
+    rep["wire_sha"] = log.wire_sha()
+    rep["surface_sha"] = log.surface_sha()
+    return rep
+
+
+def _wire_metrics_span(log: "WireLog", *, grid: dict, sections=(), events=(),
+                       regime: str = "A", label: str = "",
+                       authored_rests=(), y_band: tuple = None,
+                       speed_cap: int = None) -> dict:
     """Every RL-BRIEF §5 row the WIRE can answer, from one trimmed log.
 
     What this deliberately does NOT do: anything that needs the EXPANDED
@@ -1036,14 +1168,28 @@ def wire_metrics(log: "WireLog", *, grid: dict, sections=(), events=(),
     cue_rows.sort(key=lambda r: -r["dur_s"])
     detail["laser_cue_holds"] = cue_rows[:12]
     worst_cue = cue_rows[0] if cue_rows else {"cue": "", "dur_s": 0.0}
+    # `authored` is EXEMPT from the capped row. It is not a look held too
+    # long — it is the CONTAINER that plays the schedule, pinned once at
+    # bar 0 and resolved for the whole show by construction, so the row
+    # that catches the diagnosis's 88-second `ambient_lines` pin would be a
+    # guaranteed false failure on exactly the shows the rebuild is for
+    # (the integration probe holds it 149.1 s / 55.9 bars). The hold that
+    # matters underneath it is `laser_statement_hold_bars_max`, which the
+    # same probe clears at 2.1 bars — and T2's L6 measures the authored
+    # statement list the same way. The seconds row keeps the raw number.
+    gated = [r for r in cue_rows if r["cue"] not in AUTHORED_CUE_NAMES]
+    worst_gated = gated[0] if gated else {"cue": "", "dur_s": 0.0}
     out_metrics["laser_cue_hold_s_max"] = _m(
         worst_cue["dur_s"],
         spec="§5.3 laser statement hold (resolved cue on the wire)",
         unit="s", note="cue %r" % worst_cue["cue"])
     out_metrics["laser_cue_hold_bars_max"] = _m(
-        round(worst_cue["dur_s"] / bar_s, 2),
+        round(worst_gated["dur_s"] / bar_s, 2),
         spec="§5.3 laser statement hold anywhere", cap=16.0, unit="bars",
-        note="cue %r" % worst_cue["cue"])
+        note="cue %r (the %s container is exempt: it is the schedule "
+             "player, not a look — laser_statement_hold_bars_max carries "
+             "the hold underneath it)"
+             % (worst_gated["cue"], "/".join(sorted(AUTHORED_CUE_NAMES))))
 
     # Per-surface distinct-state durations + static stretch.
     def _surface_stats(key_chg, name):

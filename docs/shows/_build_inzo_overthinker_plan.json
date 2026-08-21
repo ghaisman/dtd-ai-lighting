@@ -1,0 +1,810 @@
+{
+ "0": {
+  "section": "watts_intro",
+  "statement": "DARK (a cappella)",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "1": {
+  "section": "watts_intro",
+  "statement": "line held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "2": {
+  "section": "watts_intro",
+  "statement": "5.334: one cyan LIQUID line, low, size 0.25 (the pad/sub entry)",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "3": {
+  "section": "watts_intro",
+  "statement": "line held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "4": {
+  "section": "watts_intro",
+  "statement": "dark from 12.16 (the pause)",
+  "ticks": "-",
+  "gestures": "rest from 12.16",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "5": {
+  "section": "watts_intro",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "6": {
+  "section": "watts_intro",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "7": {
+  "section": "watts_intro",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "8": {
+  "section": "watts_intro",
+  "statement": "21.33: the line breathes back in (the pause)",
+  "ticks": "-",
+  "gestures": "re-entry at 21.33",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "9": {
+  "section": "watts_intro",
+  "statement": "line held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
+  "why": "Speech: atmospheric (the user's choice for the Watts passages) - one liquid line under the pad, resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses"
+ },
+ "10": {
+  "section": "sub_groove",
+  "statement": "the line turns BLUE (frost), y 0.62, grows over 2 beats",
+  "ticks": "size write-on ladder",
+  "gestures": "-",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "11": {
+  "section": "sub_groove",
+  "statement": "blue line held",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "-",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "12": {
+  "section": "sub_groove",
+  "statement": "blue line held",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "-",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "13": {
+  "section": "sub_groove",
+  "statement": "lifts to y 0.92",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "FLYOVER across the band (b16 8) + dark beat (b16 12)",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "14": {
+  "section": "sub_groove",
+  "statement": "cyan, y 0.62",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "-",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "15": {
+  "section": "sub_groove",
+  "statement": "blue line held",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "-",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "16": {
+  "section": "sub_groove",
+  "statement": "blue, y 0.74",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "-",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "17": {
+  "section": "sub_groove",
+  "statement": "blue line held",
+  "ticks": "wub -> size (2 bass notes in 5)",
+  "gestures": "cyan stab (b16 4) + dark beat (b16 12)",
+  "bed": "movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the line, the bed takes the off-beats"
+ },
+ "18": {
+  "section": "build1",
+  "statement": "FAN PAIR mirror CYAN, x 0.25 y 0.70 (drums enter)",
+  "ticks": "kick roll -> size; wub -> x converge/diverge (0.16)",
+  "gestures": "-",
+  "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "19": {
+  "section": "build1",
+  "statement": "y 0.92",
+  "ticks": "lead -> size; wub -> x",
+  "gestures": "FLYOVER across the band (b16 8)",
+  "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "20": {
+  "section": "build1",
+  "statement": "BLUE, y 0.70",
+  "ticks": "lead -> size; wub -> x",
+  "gestures": "angle sweep 0 -> 40 deg",
+  "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "21": {
+  "section": "build1",
+  "statement": "tilt holds 40 deg",
+  "ticks": "lead -> size; wub -> x",
+  "gestures": "WIPE through each other + dark beat",
+  "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "22": {
+  "section": "build1",
+  "statement": "SHEET (line, unison, y 0.80, blue) begins its descent ON THE SNARE ROLL",
+  "ticks": "snare roll -> y descent + alt gate chops; lead -> size ladder; wub -> x shifts",
+  "gestures": "-",
+  "bed": "movers FROZEN on focus, dims 0.25 -> 0.10; ceiling 0.25 -> 0.10; triangle decays; void = all three dark (state) + blackout",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "23": {
+  "section": "build1",
+  "statement": "cyan sheet, descending",
+  "ticks": "snare roll -> y descent + alt gate chops; lead -> size ladder; wub -> x shifts",
+  "gestures": "-",
+  "bed": "movers FROZEN on focus, dims 0.25 -> 0.10; ceiling 0.25 -> 0.10; triangle decays; void = all three dark (state) + blackout",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "24": {
+  "section": "build1",
+  "statement": "the roll accelerates, the descent with it; size -> 0.30",
+  "ticks": "snare roll -> y descent + alt gate chops; lead -> size ladder; wub -> x shifts",
+  "gestures": "-",
+  "bed": "movers FROZEN on focus, dims 0.25 -> 0.10; ceiling 0.25 -> 0.10; triangle decays; void = all three dark (state) + blackout",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "25": {
+  "section": "build1",
+  "statement": "bar -1: 2 x 0.5 s bursts + white stabs, then VOID beats 3-4 (bed dark as state)",
+  "ticks": "kick lane answers the bar-25 kicks; hand-authored",
+  "gestures": "strobe bursts x2 (0.5 s), white stabs x2, VOID",
+  "bed": "movers FROZEN on focus, dims 0.25 -> 0.10; ceiling 0.25 -> 0.10; triangle decays; void = all three dark (state) + blackout",
+  "why": "Build: architectural - width (fans) then depth (the sheet), cool hues desaturating to white, the descent authored on the snare roll's own accelerating onsets (musical, and it is the roll's histogram, not a metronome's); the void is the contrast the slam is made of"
+ },
+ "26": {
+  "section": "drop1 (r1)",
+  "statement": "scene CROSSED pink fans (behind the void) -> WHITE crossed 4 LIT fr -> RED at +100 ms -> un-cross at once (r1) -> mirror x 0.28",
+  "ticks": "hand-authored ON the transcribed wub/kick/snare: slots 0.5, 3.8, 5.2, 6.3, 10.1, 13.9, 16 (declared lanes)",
+  "gestures": "white_hit, UN-CROSS (+270 ms, 0.65 beat), STAIRS 0.06 -> 0.46 (the kick at 5.15), 8 Hz stab (beat 3), x jump 0.28 -> 0.46 (beat 4), black stab (and-of-4)",
+  "bed": "void dark as state -> movers 0.25 + crossover + pose AUTO (they move); ceiling WHITE POP + shockwave, rests at 0.10 from +400 ms; triangle 0.25 + dips; hue dusk",
+  "why": "THE DROP TEMPLATE bar 1: void -> white X (a real X now: the scene is crossed) -> colour -> ticks -> geometry on beat 2 -> snare stab -> cut -> black; r1's word is the un-held cross"
+ },
+ "27": {
+  "section": "drop1 (r1)",
+  "statement": "CARRIER A: fans wide + HIGH (y 0.92, 0.70)",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels), snare -> alt chop, kick -> x punch >= 0.15",
+  "gestures": "FLYOVER across the band (snare, beat 3) · rest in the music's gap (1 per 2 bars)",
+  "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
+  "why": "ride: every bass note moves the aperture, the crack chops, the kick punches the pair >= 19 bytes - on the sound; the flyover uses the whole band"
+ },
+ "28": {
+  "section": "drop1 (r1)",
+  "statement": "pair narrows x 0.36, y 0.70",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels), snare -> alt chop, kick -> x punch >= 0.15",
+  "gestures": "- · rest in the music's gap (1 per 2 bars)",
+  "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
+  "why": "change SOMETHING every 2 bars: a position statement"
+ },
+ "29": {
+  "section": "drop1 (r1)",
+  "statement": "held",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels), snare -> alt chop, kick -> x punch >= 0.15",
+  "gestures": "WIPE-THROUGH (beat 3) + black stab (beat 4) · rest in the music's gap (1 per 2 bars)",
+  "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
+  "why": "bar 4 = the wipe: the two-head signature, fans travel THROUGH each other"
+ },
+ "30": {
+  "section": "drop1 (r1)",
+  "statement": "PINK (colour event); pair narrows x 0.42; beat 3: tilt 40 deg",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels), snare -> alt chop, kick -> x punch >= 0.15",
+  "gestures": "- · rest in the music's gap (1 per 2 bars)",
+  "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
+  "why": "the 4-bar colour event (pink) + a position statement + the tilt - the second half must not repeat the first"
+ },
+ "31": {
+  "section": "drop1 (r1)",
+  "statement": "HERO: CROSSED X on the WIDE FAN (the swap, in the dark), red, y 0.92, bed 0.10 - arrives with the bass roll",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels), snare -> alt chop, kick -> x punch >= 0.15",
+  "gestures": "8 Hz stab (the one snare) · rest in the music's gap (1 per 2 bars)",
+  "bed": "bed DUCKED (state): ceiling 0.08 / triangle 0.08 / movers 0.10 under the hero X",
+  "why": "crossed is reserved for impacts and HERO bars; the wide fan is the largest visible change this fixture has, hidden in the music's own gap - the bed ducks on the wire now"
+ },
+ "32": {
+  "section": "drop1 (r1)",
+  "statement": "held",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels), snare -> alt chop, kick -> x punch >= 0.15",
+  "gestures": "FREEZE at 86.29 (vocal break), 0.8 s · rest in the music's gap (1 per 2 bars)",
+  "bed": "bed DUCKED (state): ceiling 0.08 / triangle 0.08 / movers 0.10 under the hero X",
+  "why": "speech break inside the drop: silence in the loudest voice is the accent"
+ },
+ "33": {
+  "section": "drop1 (r1)",
+  "statement": "mirror x 0.30 (fill)",
+  "ticks": "the snare fill -> chops, stairs under it",
+  "gestures": "STAIRS 0.06 -> 0.46 under the snare-fill chops, VOID beat 4 · rest in the music's gap (1 per 2 bars)",
+  "bed": "movers frozen on the bar line; void = all three dark (state)",
+  "why": "fill bar: stairs + chops + the void that makes the 1B hit land"
+ },
+ "34": {
+  "section": "drop1b (r2)",
+  "statement": "scene CROSSED red WIDE fans (behind the void) -> WHITE crossed 4 LIT fr -> PINK at +100 ms -> the X HELD the WHOLE bar, aperture pumping on the kicks",
+  "ticks": "hand-authored ON the kicks: slots 0.7, 3.2(wub), 4.1, 5.5, 6.8, 8.7, 9.5, 10.8 - the kick is the sub (the 14.17 kick and the 12.05 colour stab share the beat-4 word)",
+  "gestures": "white_hit, 8 Hz stab (beat 3), RED colour stab (beat 4 - the r2 word keeps the X), black stab (13.3), UN-CROSS begins on the pickup snare",
+  "bed": "void dark (state) -> movers 0.25 + scatter_chase + pose auto; ceiling WHITE POP + beat_bloom, rests 0.10; triangle 0.25 + dips; hue ember",
+  "why": "Rank 2's bar-1 word is the HELD cross: nothing moves the X for a whole bar, the aperture pumps on it, beat 4 is a colour stab instead of a jump; the un-cross is bar 2's first beat"
+ },
+ "35": {
+  "section": "drop1b (r2)",
+  "statement": "UN-CROSS (from the pickup) -> MIRROR x 0.35 y 0.92 on beat 2",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "black stab (kick 12.05) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "the kick-driven variant: the aperture answers the kick because the bass patch is gone; the X opens on bar 2's downbeat"
+ },
+ "36": {
+  "section": "drop1b (r2)",
+  "statement": "CANON (R an 8th late) for 4 bars, x 0.28, pink",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "FLYOVER across the band (beat 3) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "canon is the pair's signature rhythmic move, reserved for rank >= 2 - FOUR bars of it, measurable"
+ },
+ "37": {
+  "section": "drop1b (r2)",
+  "statement": "beat 3: FAN PAIR (swap in the 99.3 gap), y 0.62",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "hiding window in the gap (99.35), WIPE-THROUGH (pushed kick), black stab · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "the fan pair is the drop's visible 'something changed', hidden in the music's own gap; bar 4 = the wipe"
+ },
+ "38": {
+  "section": "drop1b (r2)",
+  "statement": "RED (colour event), x 0.40; L/R split flip per 2 beats (38-39)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "8 Hz stab (beat 3) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "the 4-bar colour event + the per-2-beat split (r2 word)"
+ },
+ "39": {
+  "section": "drop1b (r2)",
+  "statement": "x 0.44, size 0.66 (the roll tightens the room)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "the hiding window opens on the last snare · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "the roll tightens the geometry"
+ },
+ "40": {
+  "section": "drop1b (r2)",
+  "statement": "HERO: two-plane SHEET (line mirror 0.35/0.65) + seg-8 gradient (swap in the dark)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "STAIRS 0.15 -> 0.55 (beat 3) · rest in the gap",
+  "bed": "bed DUCKED (state) under the gradient hero",
+  "why": "depth after width: two planes, not one stack - and the gradient, one bank, drop body only; the bed ducks"
+ },
+ "41": {
+  "section": "drop1b (r2)",
+  "statement": "planes drop to y 0.40",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15; R an 8th late under canon",
+  "gestures": "8 Hz stab, black stab (last 8th)",
+  "bed": "bed DUCKED (state) under the gradient hero",
+  "why": "change something every 2 bars"
+ },
+ "42": {
+  "section": "drop1b (r2)",
+  "statement": "tail: one plane, pink, small",
+  "ticks": "4 quarter gate stabs + aperture steps down",
+  "gestures": "-",
+  "bed": "bed decays with the music",
+  "why": "exit: four quarter stabs then the cut on the downbeat of 43"
+ },
+ "43": {
+  "section": "breakdown",
+  "statement": "CUT to black on the downbeat; dark 13.3 s",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "44": {
+  "section": "breakdown",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "45": {
+  "section": "breakdown",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "46": {
+  "section": "breakdown",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "47": {
+  "section": "breakdown",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "48": {
+  "section": "breakdown",
+  "statement": "ARRIVAL 128.001: cyan LINE, y 0.40, draws in over 2 beats",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "49": {
+  "section": "breakdown",
+  "statement": "cyan line held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "50": {
+  "section": "breakdown",
+  "statement": "cyan line held",
+  "ticks": "-",
+  "gestures": "breath at 134.86 (size dip on the real sentence pause)",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "51": {
+  "section": "breakdown",
+  "statement": "cyan line held",
+  "ticks": "-",
+  "gestures": "beams out for the last word (138.0)",
+  "bed": "movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event; the bed is choreographed to the Watts sentences' real pauses, not a clock"
+ },
+ "52": {
+  "section": "return",
+  "statement": "FAN PAIR mirror cyan 0.42 (music returns)",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "-",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "53": {
+  "section": "return",
+  "statement": "held",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "-",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "54": {
+  "section": "return",
+  "statement": "y 0.92",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "FLYOVER across the band (b16 8)",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "55": {
+  "section": "return",
+  "statement": "held",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "dark beat",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "56": {
+  "section": "return",
+  "statement": "blue, x 0.32, y 0.62",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "-",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "57": {
+  "section": "return",
+  "statement": "held",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "cyan stab",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "58": {
+  "section": "return",
+  "statement": "held",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "STAIRS 0.06 -> 0.46",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "59": {
+  "section": "return",
+  "statement": "held",
+  "ticks": "wub -> size (2/5)",
+  "gestures": "dark beat",
+  "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
+  "why": "Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans vs line, cyan vs blue)"
+ },
+ "60": {
+  "section": "build2",
+  "statement": "WIDE FAN mirror blue x 0.25 y 0.70 (drums re-enter; a different carrier from build 1)",
+  "ticks": "kick roll -> size; wub -> x (0.2)",
+  "gestures": "WIPE-THROUGH (b16 10) + black stab",
+  "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "61": {
+  "section": "build2",
+  "statement": "held",
+  "ticks": "lead -> size; wub -> x",
+  "gestures": "angle sweep to 40 deg",
+  "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "62": {
+  "section": "build2",
+  "statement": "tilt 40 deg, cyan, y 0.92",
+  "ticks": "lead -> size; wub -> x",
+  "gestures": "FLYOVER across the band",
+  "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "63": {
+  "section": "build2",
+  "statement": "blue, y 0.70, tilt sweeps back flat; beat 4: FAN PAIR y 0.80",
+  "ticks": "lead -> size; wub -> x",
+  "gestures": "counter angle sweep back to flat + dark beat",
+  "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "64": {
+  "section": "build2",
+  "statement": "held",
+  "ticks": "snare roll -> alt gate; wub -> size; lead -> x shifts",
+  "gestures": "-",
+  "bed": "movers frozen on focus, dims 0.25 -> 0.12; ceiling -> 0.08; at 179.850 dims 0.12/0.08/0 (KEEPER); 180.585 all dark",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "65": {
+  "section": "build2",
+  "statement": "the pair CONVERGES: x 0.33 -> 0.38, cyan",
+  "ticks": "snare roll -> alt gate; wub -> size; lead -> x shifts",
+  "gestures": "STAIRS 0.08 -> 0.48 (converge)",
+  "bed": "movers frozen on focus, dims 0.25 -> 0.12; ceiling -> 0.08; at 179.850 dims 0.12/0.08/0 (KEEPER); 180.585 all dark",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "66": {
+  "section": "build2",
+  "statement": "x 0.44 - one narrow V",
+  "ticks": "snare roll -> alt gate; wub -> size; lead -> x shifts",
+  "gestures": "size thinning",
+  "bed": "movers frozen on focus, dims 0.25 -> 0.12; ceiling -> 0.08; at 179.850 dims 0.12/0.08/0 (KEEPER); 180.585 all dark",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "67": {
+  "section": "build2",
+  "statement": "bar 67: the pair DESCENDS; 179.850 narrows to 0.24",
+  "ticks": "hand-authored",
+  "gestures": "2 x 0.5 s bursts + white stabs, pre-hit flash 180.45, VOID 180.585 (bed dark as state), blackout 181.013 (0.22 s)",
+  "bed": "movers frozen on focus, dims 0.25 -> 0.12; ceiling -> 0.08; at 179.850 dims 0.12/0.08/0 (KEEPER); 180.585 all dark",
+  "why": "Build 2 is a different SHAPE: a wide-fan carrier that tilts and flies, then a fan pair that CONVERGES to a narrow V over 64-66 and descends only in the gated bar 67; the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word"
+ },
+ "68": {
+  "section": "drop2 (r3)",
+  "statement": "scene CROSSED pink fans (behind the gate) -> pre-hit flash 180.45 -> WHITE crossed 4 LIT fr at 181.335 -> GREEN +100 ms -> un-cross beat 2 -> mirror beat 3",
+  "ticks": "hand-authored ON the wub roll: slots 0.9, 5.5, 6.8, 8.2 (L solo), 9.4, 10.8 (R solo), 12.2 (jump), 14.1 (black)",
+  "gestures": "white_hit, UN-CROSS, L/R SOLO alternation on the wub pair (beat 3 - the r3 word; bar 68 has no snare), x jump outward (beat 4), black stab (and-of-4)",
+  "bed": "void dark (state) from 180.585 -> movers 0.25 + down_matrix + pose auto; ceiling WHITE POP + shockwave, rests 0.10; triangle 0.25; hue aurora",
+  "why": "Rank 3: the pre-hit flash, the held cross and the solo alternation - strictly more events and primitives than 1B; GREEN out of a blue build is the arrival of colour"
+ },
+ "69": {
+  "section": "drop2 (r3)",
+  "statement": "CARRIER A: fans wide + HIGH (y 0.92), green",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15",
+  "gestures": "FLYOVER across the band (wub 8.5) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "ride: change something every 2 bars"
+ },
+ "70": {
+  "section": "drop2 (r3)",
+  "statement": "CARRIER C: SCISSOR (opposed spin 0.10), bed 0.10",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15",
+  "gestures": "8 Hz stab, R solo (5.53) · rest in the gap",
+  "bed": "bed DUCKED (state) under the scissor",
+  "why": "the scissor is the between-drops wow, reserved for rank 3; the bed ducks so the blades read"
+ },
+ "71": {
+  "section": "drop2 (r3)",
+  "statement": "held",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15",
+  "gestures": "WIPE-THROUGH (beat 3) + black stab (beat 4), pink stab (14.65) · rest in the gap",
+  "bed": "bed DUCKED (state) under the scissor",
+  "why": "bar 4 = the wipe, through the scissor"
+ },
+ "72": {
+  "section": "drop2 (r3)",
+  "statement": "PINK (colour event); MIRROR wide 0.74 x 0.22",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15",
+  "gestures": "STAIRS 0.06 -> 0.46 · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "carrier order rotated vs drop 1; the 4-bar colour event: PINK after four bars of green (the r3 two-colour ride: green 68-71, pink 72-73, green X 74)"
+ },
+ "73": {
+  "section": "drop2 (r3)",
+  "statement": "held (pink)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15",
+  "gestures": "- · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "ride: change something every 2 bars"
+ },
+ "74": {
+  "section": "drop2 (r3)",
+  "statement": "HERO: CROSSED X on the WIDE FAN, y 0.92 (swap in the dark downbeat), bed 0.10",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15",
+  "gestures": "8 Hz stab, black stab (last kick) · rest in the gap",
+  "bed": "bed DUCKED (state) under the hero X",
+  "why": "hero X before the break, on the WIDE fan (the drop's pattern swap) - the dark downbeat makes the X an arrival on the 2"
+ },
+ "75": {
+  "section": "drop2 (r3)",
+  "statement": "held",
+  "ticks": "ticks to 200.477, FREEZE 0.82 s, the snare fill pulls the beams back (201.3-202.2)",
+  "gestures": "FREEZE 200.477; VOID 202.20 (bed dark as state); pickup pop 202.501 (ceiling)",
+  "bed": "bed DUCKED (state) under the hero X",
+  "why": "speech break: freeze, the fill as the pickup, then the void the dragged slam needs"
+ },
+ "76": {
+  "section": "drop2b (r4)",
+  "statement": "scene WIDE FAN CROSSED yellow (behind the void) -> WHITE crossed 4 LIT fr ON THE SOUND 202.728 -> RED +100 ms -> un-cross on the syncopated snare (4.6) -> CANON from the second snare (8.8) -> L yellow split (10.8)",
+  "ticks": "hand-authored ON the syncopated kick/wub/snare: slots 3.4, 4.6 (burst), 6.1, 6.5 (chop), 7.5, 8.8 (burst + yellow), 10.3, 11.7, 13.05 (jump), 14.3 (flip-back + black), 15.3",
+  "gestures": "white_hit, UN-CROSS, TWO 8 Hz stabs on the syncopated snares, yellow stab, x jump + flip-back, black stab",
+  "bed": "void dark (state) -> movers 0.25 + ballyhoo + pose auto; ceiling WHITE POP + shockwave (the 202.501 pickup pop was the call), rests 0.10; triangle 0.25; hue ember",
+  "why": "Rank 4: the hit is authored to the dragged onset, not the grid; the canon begins inside bar 1; two real bursts on the syncopation; more events and primitives than drop 2"
+ },
+ "77": {
+  "section": "drop2b (r4)",
+  "statement": "CANON holds; fans wide + HIGH (y 0.92), red",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "8 Hz stab (slot 5.5), yellow stab (wub 7.03), black stab (kick 14.03) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "canon for 8 bars is the r4 reserved word - on a triplet-leaning syncopated section the echo IS the rhythm"
+ },
+ "78": {
+  "section": "drop2b (r4)",
+  "statement": "L yellow 2 beats in 4 against R red (78-79, the colour event)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "FLYOVER across the band, L solo (6.46), hiding window from the snare 14.94 · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "ride: the syncopation is answered on its own onsets"
+ },
+ "79": {
+  "section": "drop2b (r4)",
+  "statement": "FAN PAIR canon x 0.34 y 0.62 yellow (swap in the dark)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "WIPE-THROUGH (slot 7.4) + black stab, 8 Hz stab (13.85) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "bar 4 = the pattern swap + the wipe"
+ },
+ "80": {
+  "section": "drop2b (r4)",
+  "statement": "beat 3.5: CARRIER A' callback - fans + seg-8 gradient, half size (change hidden in the 214.7 gap)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "8 Hz stab (the double snare), rest in the gap (214.73) · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "the callback carrier with the gradient, hidden in the music's own gap - nothing shared with drop 2 for more than 4 bars"
+ },
+ "81": {
+  "section": "drop2b (r4)",
+  "statement": "y 0.70, x 0.30",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "COUNTER angle sweep to 40 deg, 8 Hz stab · rest in the gap",
+  "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
+  "why": "the lost word: a counter-sweep under the gradient (P2-4)"
+ },
+ "82": {
+  "section": "drop2b (r4)",
+  "statement": "HERO: the gradient fans wide and low (x 0.22, y 0.60), bed 0.10",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "rest in the gap, black stab · rest in the gap",
+  "bed": "bed DUCKED (state) under the gradient",
+  "why": "ride: the syncopation is answered on its own onsets"
+ },
+ "83": {
+  "section": "drop2b (r4)",
+  "statement": "held",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels), snare -> chop (an uneven cycle), kick -> x punch >= 0.15 - R an 8th late under canon",
+  "gestures": "STAIRS 0.08 -> 0.48 (wub 1.40), yellow stab (wub 4.22), 8 Hz stab (11.19), black stab (last 8th)",
+  "bed": "bed DUCKED (state) under the gradient",
+  "why": "ride: the syncopation is answered on its own onsets"
+ },
+ "84": {
+  "section": "drop2b (r4)",
+  "statement": "EXIT: mirror red 0.50",
+  "ticks": "THE FOUR-STAB EXIT: 2-frame cuts on the music's last four hits, the aperture stepping down between them",
+  "gestures": "THE EXIT (4 cuts + 4 aperture steps)",
+  "bed": "decays with the music",
+  "why": "the exit: the rig says goodbye on the music's last hits, then hands to the voice"
+ },
+ "85": {
+  "section": "drop2b (r4)",
+  "statement": "226.662 the voice: beams narrow to 0.24; 227.950 CUT",
+  "ticks": "two last kicks as small stabs",
+  "gestures": "the cut at 227.950 (KEEPER)",
+  "bed": "decays with the music",
+  "why": "the outro falls with the music at 227.950 - an omission as a gesture, kept"
+ },
+ "86": {
+  "section": "outro_speech",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Outro speech: the lasers fell with the music at 227.950; one line returns for the last sentences; the bed is authored to the voice"
+ },
+ "87": {
+  "section": "outro_speech",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Outro speech: the lasers fell with the music at 227.950; one line returns for the last sentences; the bed is authored to the voice"
+ },
+ "88": {
+  "section": "outro_speech",
+  "statement": "cyan LIQUID line arrives, y 0.38, wave 0.12",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Outro speech: the lasers fell with the music at 227.950; one line returns for the last sentences; the bed is authored to the voice"
+ },
+ "89": {
+  "section": "outro_speech",
+  "statement": "line held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Outro speech: the lasers fell with the music at 227.950; one line returns for the last sentences; the bed is authored to the voice"
+ },
+ "90": {
+  "section": "outro_speech",
+  "statement": "line held",
+  "ticks": "-",
+  "gestures": "breath at 242.16",
+  "bed": "movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Outro speech: the lasers fell with the music at 227.950; one line returns for the last sentences; the bed is authored to the voice"
+ },
+ "91": {
+  "section": "outro_speech",
+  "statement": "line held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
+  "why": "Outro speech: the lasers fell with the music at 227.950; one line returns for the last sentences; the bed is authored to the voice"
+ },
+ "92": {
+  "section": "tail",
+  "statement": "blue liquid line y 0.34",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "93": {
+  "section": "tail",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "94": {
+  "section": "tail",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "95": {
+  "section": "tail",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "96": {
+  "section": "tail",
+  "statement": "size 0.34 (the swell begins)",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "97": {
+  "section": "tail",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "98": {
+  "section": "tail",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "99": {
+  "section": "tail",
+  "statement": "CREST 263.994: widens to 0.62, y 0.50",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ },
+ "100": {
+  "section": "tail",
+  "statement": "OUT - ends dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+  "why": "Ambient tail: <= 0.5 laser ev/bar; one line rides the filter to the crest and the show ends dark"
+ }
+}

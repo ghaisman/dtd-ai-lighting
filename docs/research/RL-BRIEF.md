@@ -58,7 +58,7 @@ STATEMENT (shape family, symmetry mode, base colour, height) changes only on phr
 ### L7 — Anti-periodicity (the measurable rule)
 Evaluated per 8-bar window inside every build and drop, on the laser events of the expanded list:
 - **(a) Subdivision distribution.** Histogram of event positions over the bar's sixteenth slots. Normalised Shannon entropy **≥ 0.75** (4/4) / **≥ 0.70** (3/4); no single slot holds **> 25 %** of the window's events; **≥ 8** distinct slots used (4/4) / **≥ 6** (3/4). (Today: 21 of 26 OT drop one-shots on four slots.)
-- **(b) Gap histogram.** Inter-event gaps quantised to 1/16. The modal gap holds **≤ 35 %** of gaps; **≥ 4** distinct gap values per window.
+- **(b) Gap histogram — PER LANE, against the music that lane answers** (re-priced 2026-08-20; the merged 1/16 form is arithmetically unsatisfiable with L5 on music at 18.6 onsets/bar — the proof, the measurements and the reason are in §5.4). A lane authored on an onset grid: its modal gap **≤ its source onset lane's own modal share + 10 %** (never below 35 %), with **≥ min(4, the source's distinct-gap count)** values. Every other lane, merged: modal gap **≤ 35 %**, **≥ 4** distinct values, at 1/16 — the original row, which is what a show with no transcription annex runs. And: no two lanes answering DIFFERENT sources may share ≥ 90 % of their instants.
 - **(c) Max repeat run.** Bar vectors (the set of (lane, slot, value) in a bar): identical consecutive bars **≤ 2** (AAB, then A′). Identical gesture kind on consecutive turnarounds **≤ 2**. Identical bar-1 impact sequence across drops in a song: **0**.
 - **(d) Odd cycle.** Every drop runs at least one lane on a cycle coprime with the bar — 3 or 6 beats inside 4/4, 4 beats inside 3/4 — so the composite repeats only every 12 beats. Test: the lane's step-vector autocorrelation has its first peak at a lag ≠ 1 bar.
 - **(e) Subdivision tracking.** Wherever the transcription's wub LFO changes rate (1/4 → 1/8 → 1/16 T), the size lane changes with it within one beat. A constant 1/8 pulse under a 1/16-triplet bass is a gate failure.
@@ -446,12 +446,56 @@ Replace `SurfaceRig`'s laser path with a **wire logger**: record both units' 16 
 | Normalised slot entropy (16 slots 4/4; 12 slots 3/4) | ≥ 0.75 / ≥ 0.70 |
 | Max single-slot share | ≤ 25 % |
 | Distinct slots used | ≥ 8 (4/4) / ≥ 6 (3/4) |
-| Modal inter-event gap share | ≤ 35 %; ≥ 4 distinct gap values |
+| Modal inter-event gap share, **per lane** (re-priced — see below) | onset-derived lane: ≤ its own source onset lane's modal share **+ 10 %** (never below 35 %), and ≥ min(4, the source's own distinct-gap count) · every other lane, merged: ≤ 35 %; ≥ 4 distinct gap values |
+| Two lanes running one rhythm (instant-set Jaccard) while answering different sources | < 90 % |
 | Identical consecutive bar vectors | ≤ 2 |
 | Identical gesture kind on consecutive turnarounds | ≤ 2 |
 | Odd-cycle lane present per drop | ≥ 1 (autocorrelation first peak ≠ 1 bar) |
 | Size-lane rate tracks each transcribed LFO-rate change within 1 beat | 100 % of changes |
 | Same bar-1 sequence hash across drops (per song, and across the two songs) | 0 |
+
+**Why the gap row is priced per lane (2026-08-20, engine_integration.json
+open issue 2).** As originally written — inter-event gaps on the MERGED
+laser timeline, quantised to 1/16, modal gap ≤ 35 % — this row and **L5**
+(≥ 90 % of transcribed kick+snare+wub onsets answered within ±1/32) are
+**arithmetically unsatisfiable together** on music at Overthinker's drop
+density of 18.6 onsets/bar. The integrator's proof:
+
+> the minimum point cover of DROP 2's own onsets is 74 points over 8 bars
+> (9.11/bar) for 100 % coverage, with gap histogram
+> `{1: 48, 2: 15, 3: 6, 4: 3, 6: 1}` → a **66 % modal gap**. That is a
+> lower bound for any event set that answers this music: the onsets
+> themselves cluster a sixteenth apart, so anything landing on them
+> inherits the distribution. With integer gaps ≥ 1 and mean gap *m*
+> sixteenths, p(gap = 1) ≥ 2 − *m*; §5.2's own drop floor of 6 laser
+> events/bar puts *m* ≤ 2.67 and the density L5 needs (~11/bar) puts
+> *m* ≈ 1.37, forcing p(gap = 1) ≥ 0.63. A 35 % cap therefore implies
+> ≤ 9.7 distinct laser instants per bar — below what L5 needs with periodic
+> step strings. Measured on the probe: the best periodic configuration
+> inside the §5.2 cap reaches **92.6 %** onset coverage at a **74 %** modal
+> gap; the best that clears 35 % reaches **67.8 %**, twenty-two points
+> under the L5 floor.
+
+**L5 is the point of the rebuild** — "every single beat, every note" is the
+user's own direction — so the CAP is what was mis-priced: on onset-derived
+music the merged 1/16 row was measuring the MUSIC's density, not the show's
+periodicity. Re-priced, this row measures what it was written for —
+**periodicity the music does not have**:
+
+* a lane authored on an onset grid is measured on its OWN instants, at its
+  OWN quantise, against the histogram of the onset lane it answers. A size
+  lane following the wubs may mirror the wub rhythm; what it may not do is
+  be more regular than the bass.
+* every other lane is merged and measured exactly as before, so a show with
+  no transcription annex runs the original row verbatim and a metronome
+  lane still fails.
+* the tell the merged row could never see — because it merged exactly the
+  lanes that would have shown it — becomes its own row: identical rhythm
+  across lanes answering different sources.
+* the entropy/slot rows and the identical-bar-vector / repeat-run rows are
+  **unchanged**, and remain the anti-generator guards.
+* the old merged number is still reported, as an informational row carrying
+  the reason it is not gated.
 
 ### 5.5 Laser change rate, pin and colour
 
