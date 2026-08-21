@@ -601,6 +601,18 @@ LASER_XFLIP_MIN = 0       # CH11 allowed band (0 = flat)
 LASER_XFLIP_MAX = 0
 LASER_MAX_SPEED_VAL = 220 # scanner-protection cap on all speed-range writes
 LASER_STROBE_MAX_HZ = 8.0 # CH1 gate-strobe cap (< 10 Hz house rule)
+# ── G1 closure: the STRUCTURAL CH1 edge ceiling (RL-fixture-envelope 2.5) ──
+# The 10 Hz photosensitivity rule used to live only inside strobe(): a cue
+# toggling on()/off() per frame produced 20 Hz at 40 fps and spent no strobe
+# budget. dmx/laser.py's blit() now rate-limits the RISING edge of CH1 on
+# every path. 10.0 is the house ceiling and is HARD-CODED there as well —
+# this key may only ever SLOW the gate down.
+LASER_EDGE_MAX_HZ = 10.0
+# gate_pulse() dark-window bounds. The floor is the 2-frame authoring
+# minimum (RL-BRIEF L13: below it, jitter is half the event and one lost
+# UDP datagram erases it); the ceiling is the burst cap.
+LASER_GATE_PULSE_MIN_MS = 50.0
+LASER_GATE_PULSE_MAX_MS = 500.0
 
 # ══════════════════════════════════════════════════════════════════════
 # TEAM S6 — TRAINING / LABEL SEMANTICS (SONGBRAIN.md section 6)
@@ -1137,7 +1149,12 @@ LASER_PATTERN_TAGS = {
     "draw_manual_hi": 63,      #   2-63); bench 'drawtest' confirms the edges
     "draw_verified": False,
     "yflip_clean": True,       # CH12 flip has no visible intermediate frames
-                               #   (assumed clean; 'yfliptest' verifies)
+                               #   (ASSUMED clean; 'yfliptest' verifies)
+    "yflip_verified": False,   # flipped by the bench 'yfliptest' command.
+                               #   yflip_clean above is the ASSUMPTION the
+                               #   legacy M11 cut rides; THIS is the
+                               #   measurement, and the authored cue's T6
+                               #   yflip lane is refused until it is True.
     "whip_x_lo": 0.15,         # M2 whip travel; bench 'whiptest' halves this
     "whip_x_hi": 0.85,         #   to 0.30-0.70 if CH13 stepping is visible
     # ── RB2 (laser vocabulary v2) bench-gated bytes ────────────────────
@@ -1186,6 +1203,46 @@ LASER_PILLARS_PER_NIGHT = 1    # M10 dueling pillars novelty budget
 LASER_NIGHT_S = 21600.0        # the "night" window for per-night budgets (6 h)
 LASER_SHEET_PER_HOUR = 2       # M1 sheet-descend hero budget (RB: <= 2/hour)
 LASER_SHEET_MIN_CONF = 0.75    # M1 gate: ceremony >= 2 AND conf >= this
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM T1 — AUTHORED LASER CUE (RL-BRIEF 4.4; dmx/laser_authored.py)
+# ══════════════════════════════════════════════════════════════════════
+# The `authored` cue walks a pre-expanded per-step schedule by song
+# position inside the 40 Hz DMX thread. Every key here is read through
+# getattr with the same default, so removing this block degrades the
+# lasers to the 15-cue registry instead of breaking.
+
+# How far AHEAD of the song instant the schedule is read (RL-BRIEF Q7).
+# MEASURED-COMPOSED, not guessed:
+#     transport, LASER_BEAT_LEAD_S (R1)              52.0 ms
+#   + mean sampling lateness at DMX_FPS = 40         12.5 ms   = 64.5 ms
+#     R1 end-to-end measured laser path           72 .. 78 ms
+#   + our sampling term (R1 could not see it)        12.5 ms   = 84.5..90.5
+# The schedule path has no accent_due() to add half a poll period for it,
+# so the sampling term has to be in the constant. 0.075 s sits inside R1's
+# band and one half-frame above the configured transport; the residual
+# (which end of R1's 6 ms band THIS room is) is a bench calibration — film
+# the rig against a click track — not a code change.
+LASER_SCHEDULE_LEAD_S = 0.075
+# THE ONE DEFINITION. The TIMECODE v2.0 block further down used to
+# re-state this key at the same value; the duplicate is gone, because
+# Python takes the LAST assignment and the copy would have silently
+# owned the number the moment the two disagreed.
+
+# The bench-tag GATE is data, not code: dmx/laser_bench.json holds every
+# pattern byte, colour byte and channel capability with a `verified` flag
+# and a named REASON, and an unverified byte is refused. Point this
+# somewhere else to swap tables; leave it None for the shipped one.
+LASER_BENCH_TABLE = None
+# The direct unlock door for anything LASER_PATTERN_TAGS has no key for:
+#   {"patterns": {"cone": True}, "colors": {"seg16": True},
+#    "capabilities": {"yflip_cut": True, "pattern_chop": True}}
+# Unlocking after the user's bench session is an edit HERE (or in
+# LASER_PATTERN_TAGS), never a code change.
+LASER_BENCH_VERIFIED = {}
+# Until laser_test 'whiptest' measures CH13 stepping visibility at 40 fps,
+# continuous X travel is capped at this many spans per beat (envelope P6).
+LASER_X_TRAVEL_MAX_SPAN_PER_BEAT = 0.4
 
 # ══════════════════════════════════════════════════════════════════════
 # TEAM A — DIRECTOR CORE v4 (CHOREOGRAPHY.md §8.3/§8.4; docs/research/
@@ -1633,3 +1690,142 @@ TIMECODE_PREVIEW_TOL_S = 0.2   # /show/timecode/{song}/preview/{t} fires the
                                # one-shots within this of t (state cues are
                                # always rebuilt from the start)
 TIMECODE_LOG_MAX = 512         # fired-cue records kept for the dashboard
+
+# ══════════════════════════════════════════════════════════════════════
+# TEAM T — TIMECODE v2.0: THE AUTHORED SHOW OWNS THE CLOCK
+# (RL-BRIEF.md §4 THE ENGINE ASK; RL-diagnosis.md root causes 1-7)
+#
+# v1.x authored ARRIVALS and delegated per-beat texture to the running
+# programs. Measured, that produced 0.2 authored events per beat inside the
+# drops, a laser statement held 88 s across two drops, 15 of 18 authored
+# laser gestures rendering nothing, and a hero scheduler dimming the main
+# Angst drop four times. The law is repealed: under `authority: exclusive`
+# the author owns every beat and the generative layer is a bed, not a
+# collaborator.
+#
+# Every key below is read through getattr with the same default, so an
+# older config still loads and every v1.x show file behaves exactly as it
+# did (they are `authority: shared`, which is the default).
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Expansion (RL-BRIEF §4.1: the PATTERN cue type) ───────────────────
+# A note-resolution show is ~950 events. Hand-written per-event JSON is the
+# right form for statements, gestures and off-grid hits (~120 entries) and
+# the wrong form for the tick layer, which is a rhythm applied to a lane.
+# `lasers.pattern` (and the same grammar on the bed tracks) is a bar-length
+# deterministic step sequencer, EXPANDED AT LOAD into ordinary per-step
+# events. Nothing is random: variety is authored through enumerated cycles.
+TIMECODE_EXPAND_WRITE = True   # write <song>.timecode.expanded.json beside
+                               # the show file at load. The expanded list is
+                               # what the validator, the gate and a human
+                               # read to know exactly what will fire.
+TIMECODE_EXPAND_MAX = 20000    # refuse a show whose expansion runs away (a
+                               # mis-typed `repeat` is otherwise a 40-minute
+                               # load and an unreadable file)
+TIMECODE_FRAME_S = 0.025       # the DMX frame. The 2-frame / 50 ms floor
+                               # (RL-BRIEF L13) is measured in these.
+TIMECODE_MIN_EVENT_FRAMES = 2  # nothing shorter than this may be authored
+
+# ── The laser schedule (RL-BRIEF §4.4.1) ──────────────────────────────
+# The expanded laser steps are published on the ShowFrame as an immutable
+# schedule; dmx.laser's `authored` cue evaluates it at
+# `frame.song_pos_s + LASER_SCHEDULE_LEAD_S` in the 40 Hz DMX thread rather
+# than waiting for Director tick dispatch, so steps land at FRAME precision
+# and a seek / late lock re-assertion is free.
+# LASER_SCHEDULE_LEAD_S lives in the LASER block above, next to the
+# measurement that fixed it (transport 52.0 ms + a measured 12.4 ms mean
+# sampling lateness at DMX_FPS = 40, inside R1's 72..78 ms end-to-end
+# band). It was assigned in BOTH blocks at the same value; Python takes
+# the last, so the copy down here silently owned the number while the
+# measurement sat upstairs. One key, one owner.
+TIMECODE_SCHEDULE_PUBLISH = True   # False = the schedule field stays None
+                                   # and the laser side runs v1.x exactly
+
+# ── Authority (RL-BRIEF L1) ───────────────────────────────────────────
+# `authority: "exclusive"` in a show header. From LOCKED_HARD to show end
+# EVERY change of published room state must trace to an authored cue: the
+# hero scheduler, ring rotation (lasers 40-bar, movers 16-bar, LEDs 24-bar),
+# the fallback moment injector, the ceremony/drop envelope machinery, the
+# palette rotator, the structural look engine and the v1.1 slam overlay all
+# stand down. `shared` (the default) is v1.x, byte for byte.
+TIMECODE_AUTHORITY_DEFAULT = "shared"
+TIMECODE_EXCLUSIVE_ENABLED = True  # False = `exclusive` loads and validates
+                                   # but conducts as `shared` (the switch you
+                                   # want at 22:00 if the new path misbehaves)
+
+# ── The release-order glitch (RL-diagnosis §4, 181.32 and 78.17) ──────
+# A `look: auto` release authored at the same instant as an impact landed
+# ONE TICK BEFORE it, and for 10 ms the room published the generative scene
+# at the most important instant of the show. State cues and releases sharing
+# an instant with an impact-class one-shot are deliberately deferred by one
+# frame, so the impact is always the first thing that happens at its own
+# instant.
+TIMECODE_IMPACT_ORDER_S = 0.025   # one DMX frame
+TIMECODE_IMPACT_WINDOW_S = 0.030  # "the same instant" for that rule
+
+# ── The 25 % bed and the STROBE EXEMPTION (RL-BRIEF L12 / §4.6) ───────
+# The user's decision: movers + ceiling + triangle held at 0.25 HARD for the
+# whole show, with ONE exemption — strobe-class WLED ceiling events may
+# flash full. Movers have NO exemption (a lit mover at full through a snap
+# move is the DARK-MOVE rule's problem, and the apron cap is eye safety).
+TIMECODE_BED_LEVEL_DEFAULT = 0.25
+TIMECODE_BED_EPS = 0.005          # float slack when the validator compares an
+                                  # authored level against the bed level
+TIMECODE_STROBE_EXEMPT = True     # False = the bed dim binds even strobes
+TIMECODE_STROBE_CLASS = (         # the ceiling/triangle events that may
+    "strobe_wall", "white_pop", "strobe", "blinder", "strobe_burst",
+    "led_strobe", "white_hit", "pre_hit_flash",
+)
+TIMECODE_STROBE_EXEMPT_MAX_S = 0.60   # one exemption window may not exceed
+                                      # this (a "strobe" held for a bar is a
+                                      # dim excursion wearing a strobe's name)
+
+# ── The strobe budget the AUTHOR owns (RL-BRIEF §6 / Q6) ──────────────
+# Under exclusive authority the author IS the budget, inside the hard
+# ceilings: the show header names its own `strobe_budget_s` and the
+# validator prices every authored gate step and burst against it. Nothing
+# here can raise LASER_STROBE_MAX_HZ or the 10 Hz house rule.
+TIMECODE_STROBE_BUDGET_DEFAULT = 12.0   # seconds of authored CH1 gate time
+                                        # per show when the header is silent
+TIMECODE_STROBE_BUDGET_MAX = 45.0       # a header above this is refused
+TIMECODE_GATE_BURSTS_PER_BAR = 2        # RL-BRIEF L13: <= 2 bursts per bar
+TIMECODE_GATE_BURST_MAX_S = 0.5         # ... each <= 0.5 s
+TIMECODE_CH1_EDGES_PER_S = 16           # sliding-1 s CH1 edge ceiling (8 Hz
+                                        # gate = 16 edges; the wire gate
+                                        # measures the same number)
+
+# ── The law gate (RL-BRIEF §5) ────────────────────────────────────────
+# The validator is a gate in itself: it DRY-RENDERS every authored name
+# (a cue that produces no byte change on any surface is an ERROR — the
+# diagnosis found 15 of 18 authored laser one-shots rendering nothing),
+# refuses bench-unverified bytes, and computes every L4-L16 metric on the
+# EXPANDED list with numbers.
+TIMECODE_LAWS_ENFORCE = True   # False = every law row is reported as a
+                               # WARNING instead of an error (authoring aid;
+                               # a gate run never sets it)
+TIMECODE_DRY_RENDER = True     # import dmx.laser and prove each name moves
+                               # a byte. Off only where dmx/ cannot import.
+TIMECODE_LAW_ENTROPY_44 = 0.75    # L7a normalised slot entropy, 4/4
+TIMECODE_LAW_ENTROPY_34 = 0.70    # ... and 3/4
+TIMECODE_LAW_SLOT_SHARE = 0.25    # L7a: no single sixteenth slot holds more
+TIMECODE_LAW_SLOTS_44 = 8         # L7a: distinct slots used per 8-bar window
+TIMECODE_LAW_SLOTS_34 = 6
+TIMECODE_LAW_GAP_SHARE = 0.35     # L7b: modal inter-event gap share
+TIMECODE_LAW_GAP_VALUES = 4       # L7b: distinct gap values per window
+TIMECODE_LAW_REPEAT_RUN = 2       # L7c: identical consecutive bar vectors
+TIMECODE_LAW_STATEMENT_DROP_BARS = 8.0    # L6: statement hold inside a drop
+TIMECODE_LAW_STATEMENT_BARS = 16.0        # ... and anywhere else
+TIMECODE_LAW_LASER_SHARE = 0.60   # L2: laser share of build/drop events
+TIMECODE_LAW_DARK_CAP = 0.15      # L8: total laser-dark time inside a drop
+TIMECODE_LAW_ONSET_ANSWER = 0.90  # L5: transcribed kick+snare+wub onsets
+                                  # answered within +-1/32
+TIMECODE_LAW_ESCALATION = 1.15    # L15: S(r+1) >= this x S(r)
+TIMECODE_KEEPER_TOL_S = 0.010     # L16: the six keeper instants, +-10 ms
+
+# ── The timeline annex's onset lanes (RL-BRIEF §4.7) ──────────────────
+# docs/shows/<song>_timeline.json gains a "lanes" key, NORMATIVE like the
+# landmarks. A pattern cue may address {"onsets": "wub", "quantize": 32}
+# instead of a grid, and the lane's steps are then applied to successive
+# transcribed onsets in the window.
+TIMECODE_LANES = ("kick", "snare", "wub", "wub_lfo", "vocal", "lead")
+TIMECODE_LANE_QUANTIZE = 32    # default onset quantisation (1/32 grid)

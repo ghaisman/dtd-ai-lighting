@@ -42,7 +42,11 @@ Commands (type + Enter; every prompt defaults to the SAFE answer):
     y <0-127>       raw CH14 (clamped to the safe band unless you are in ycal)
     angle <0-1>     CH10 static rotation      rot <0-1> [ccw]   CH10 spin speed
     wave <0-1>      CH15 X wave               draw <0-255>      CH16 gradual draw
-    ch <1-16> <0-255>   raw channel poke (the blit gate still clamps 1/11/14)
+    ch <1-16> <0-255>   raw channel poke. The blit gate still binds: CH1 is
+                    gated AND rate-limited AND normalised to 0/235, CH11 and
+                    CH14 are band-clamped, CH12 and CH13 are held out of
+                    their auto/speed bands, CH6/CH9 are pinned at 0-1/0 and
+                    CH4 can never reach an anim clipart group
 
     ycal            guided CH14 orientation + safe-band capture -> config block
     loss            guided DMX-signal-loss test (stop the stream and watch)
@@ -68,6 +72,25 @@ v4.4 bench-verify additions (RB2 — the gradient license + carrier swap):
                     (x, angle) pose marks with the accent pop, eyeball the
                     swap that retired the geo 0.50 "weird shape" byte
 
+RL note-resolution session (RL-BRIEF §4.7 / RL-fixture-envelope §8.3) — the
+four measurements the authored laser engine is BLOCKED on. Until they run,
+dmx/laser_authored.py refuses the bytes they cover, by name, with a reason:
+    bench           print exactly what the engine refuses right now and why
+                    (no emission — safe to run before you arm)
+    wheel [grp]     FULL CH5 SWEEP of a graphics group: walk 0-255, name and
+                    tag every distinct shape you can see. This is the single
+                    thing that unlocks per-note PATTERN CHOPPING — we own 4
+                    bytes of a 768-value legal space today
+    chop            PATTERN-SWITCH GLITCH: alternate two CH5 bytes at 1/4,
+                    1/8 and 1/16 and watch for mid-scan tearing. This one
+                    unknown decides whether T7 is a primitive or a mistake
+    gatetest        CH1 legibility at 2 / 3 / 4 frames — confirms the 50 ms
+                    authoring floor on THIS clone through the real
+                    rate-limited gate_pulse() path
+    steptest        CH13 / CH14 / CH10-angle stepping visibility at the
+                    show's own frame rate — sets the travel budgets for the
+                    wipe (P6), the flyover (P7) and the angle sweep (P8)
+
 BEFORE YOU ARM: aim both units at a wall or ceiling ABOVE head height, clear the
 room downrange, remove mirrors/glass from the beam path, and wear the glasses.
 The show's safety band exists so cues cannot point output at people — this tool
@@ -87,7 +110,11 @@ from dmx.laser import FIXED_COLORS, GROUP_BANDS, load_lasers
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-_TX_FPS = 30                 # bench refresh; DMX only needs continuity here
+# The bench streams at the SHOW's own frame rate, not a convenience rate:
+# 'gatetest' and 'steptest' measure what 2 frames and N bytes/frame look
+# like, and those answers are only worth having at the cadence the show
+# will actually run (config.DMX_FPS). DMX512 tops out near 44 Hz.
+_TX_FPS = max(1, min(44, int(getattr(cfg, "DMX_FPS", 40) or 40)))
 _ARM_WORD = "ARM"
 
 _BANNER = """\
@@ -301,8 +328,8 @@ class LaserBench:
                 val = _clampi(args[1], 0, 255)
                 for las in sel:
                     las.ch[num - 1] = val
-                print(f"ch{num} = {val}  (blit still gates CH1 and clamps "
-                      f"CH11/CH14 + speed channels)")
+                print(f"ch{num} = {val}  (blit still gates + rate-limits "
+                      f"CH1 and clamps CH4/6/9/11/12/13/14 + speeds)")
         elif cmd == "stream" and args:
             self.streaming = args[0].lower() in ("on", "1", "start", "true")
             print("streaming ON" if self.streaming else
@@ -325,6 +352,16 @@ class LaserBench:
             self.seg_test()
         elif cmd == "carrier":
             self.carrier_test()
+        elif cmd == "bench":
+            self.bench_status()
+        elif cmd == "wheel":
+            self.wheel_sweep(args[0] if args else "")
+        elif cmd == "chop":
+            self.chop_test()
+        elif cmd in ("gatetest", "gate"):
+            self.gate_test()
+        elif cmd == "steptest":
+            self.step_test()
         elif cmd == "tags":
             self.print_tags()
         elif cmd == "show":
@@ -587,8 +624,17 @@ class LaserBench:
                 las.yflip(0.0)
                 las.on(False)
         a = _ask("Was every flip an INSTANT clean mirror? [y/n]", "n")
-        self.tags["yflip_clean"] = a[:1].lower() == "y"
-        print("tagged yflip_clean = %r" % self.tags["yflip_clean"])
+        clean = a[:1].lower() == "y"
+        self.tags["yflip_clean"] = clean
+        # yflip_clean has shipped as True since before anyone looked at the
+        # fixture — it is the ASSUMPTION the legacy M11 cut rides. This is
+        # the measurement, and the authored engine's T6 yflip lane stays
+        # refused until it is True.
+        self.tags["yflip_verified"] = clean
+        print("tagged yflip_clean = %r, yflip_verified = %r" % (clean, clean))
+        if not clean:
+            print("CH12 stays REFUSED for the authored cue (T6 yflip cuts); "
+                  "author yflip chops as X jump-cuts (T5) instead.")
 
     def whip_test(self) -> None:
         """M2 beam whip smoothness: CH13 eased across the travel in ~1 beat
@@ -824,6 +870,297 @@ class LaserBench:
         print("measured extent rows (with 10%% margin): %r" % (rows,))
         print("run 'tags' for the config paste block.")
 
+    # ── RL note-resolution bench session ──────────────────────────────
+    def bench_status(self) -> None:
+        """What the authored laser engine refuses RIGHT NOW, and why.
+
+        No emission, so this is safe to run before arming — and it is the
+        thing to run FIRST, because it tells you which of the sessions
+        below is actually blocking the show you want to author."""
+        try:
+            import dmx.laser_authored as la
+        except Exception as e:          # noqa: BLE001
+            print("dmx.laser_authored unavailable (%s) - the authored cue "
+                  "is not registered on this checkout." % e)
+            return
+        table = la.bench_table()
+        print("=" * 70)
+        print("BENCH GATE — dmx/laser_bench.json + config.LASER_PATTERN_TAGS")
+        print("=" * 70)
+        for section, resolver in (("patterns", None), ("colors", None),
+                                  ("capabilities", None)):
+            ents = table.get(section) or {}
+            print("\n%s:" % section.upper())
+            for name in sorted(ents):
+                if section == "patterns":
+                    _g, _s, ext, ok, why = la.resolve_pattern(name)
+                    extra = " [%s]" % ext
+                elif section == "colors":
+                    byte, ok, why = la.resolve_color(name)
+                    extra = " [CH2 %d]" % byte
+                else:
+                    ok, why, _e = la.capability(name)
+                    extra = ""
+                print("  %-16s %-9s%s" % (name, "OK" if ok else "REFUSED",
+                                          extra))
+                if not ok:
+                    print("      %s" % why)
+        print("\nUnlock after this session by editing DATA, never code:")
+        print("  * paste 'tags' output over config.LASER_PATTERN_TAGS, or")
+        print("  * set config.LASER_BENCH_VERIFIED (this tool prints it too)")
+        print("=" * 70)
+
+    def wheel_sweep(self, group: str = "") -> None:
+        """FULL CH5 SWEEP of one graphics group — the highest-leverage hour
+        of this whole session.
+
+        We own FOUR pattern bytes out of a 768-value legal space (3 legal
+        groups x 256 selects), and per-note pattern chopping is the defining
+        primitive of a note-resolution show. Walk the wheel, name what you
+        see, and every name becomes an authorable shape."""
+        if not self._need_armed():
+            return
+        grp = (group or _ask("group [geo|edge|dots]", "geo")).strip().lower()
+        if grp not in ("geo", "edge", "dots"):
+            print("group must be geo, edge or dots (the anim groups are "
+                  "contract-banned and blit() clamps CH4 below 192).")
+            return
+        found = dict(self.tags.get("wheel_%s" % grp) or {})
+        sel = 0
+        step = 4
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern(grp, 0.0)
+            las.size(0.55)
+            las.pos(0.5, 0.75)
+            las.on(True)
+        print("Walking CH5 through the %s group. For every DISTINCT shape:" % grp)
+        print("  name <word>   record this byte under that name")
+        print("  + / -         step by %d      ++ / --   step by 1" % step)
+        print("  =<v>          jump to byte v  list      what you have")
+        print("  done          finish and tag")
+        try:
+            while True:
+                for las in self.selected:
+                    las.ch[las.PATTERN] = sel
+                c = _ask("%s CH5=%d (%d named) [name X|+|-|++|--|=v|list|done]"
+                         % (grp, sel, len(found)), "+").strip()
+                low = c.lower()
+                if low in ("done", "d", "abort"):
+                    break
+                if low == "list":
+                    for nm in sorted(found):
+                        print("    %-18s CH5 %d" % (nm, found[nm]))
+                    continue
+                if low.startswith("name "):
+                    nm = c[5:].strip().replace(" ", "_").lower()
+                    if nm:
+                        found[nm] = sel
+                        print("    recorded %s = CH5 %d" % (nm, sel))
+                    continue
+                if low.startswith("="):
+                    sel = _clampi(low[1:], 0, 255)
+                elif low in ("++", "+1"):
+                    sel = min(255, sel + 1)
+                elif low in ("--", "-1"):
+                    sel = max(0, sel - 1)
+                elif low.startswith("+"):
+                    sel = min(255, sel + (_clampi(low[1:], 1, 255)
+                                          if len(low) > 1 else step))
+                elif low.startswith("-"):
+                    sel = max(0, sel - (_clampi(low[1:], 1, 255)
+                                        if len(low) > 1 else step))
+                else:
+                    print("  name X / + / - / ++ / -- / =v / list / done")
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        if not found:
+            print("nothing named - the wheel stays at the four "
+                  "field-verified selects.")
+            return
+        self.tags["wheel_%s" % grp] = found
+        print("tagged %d %s selects. 'tags' prints the paste block, "
+              "INCLUDING the dmx/laser_bench.json entries." % (len(found), grp))
+        print("Each one still needs an EXTENT CLASS before the authored cue "
+              "will chop to it - run 'extent' with the shape selected, or "
+              "hand-classify it as fanlike / line / dot in the json.")
+
+    def chop_test(self) -> None:
+        """PATTERN-SWITCH GLITCH — the one unknown that decides whether the
+        per-note pattern chop (T7 / envelope P1) is a primitive or a
+        mistake. The scanner is mid-draw when the new CH5 byte lands; it
+        either finishes the frame and redraws (fine) or tears (fatal)."""
+        if not self._need_armed():
+            return
+        beat = 60.0 / 90.0                       # the Overthinker grid
+        pairs = [("SAME extent class: edge fan <-> geo wide fan",
+                  ("edge", 51), ("geo", 158)),
+                 ("ACROSS extent classes: edge fan <-> geo LINE "
+                  "(expect a size AND height jump - that is the rule, not a "
+                  "glitch)", ("edge", 51), ("geo", 7))]
+        clean = False
+        try:
+            for label, a, b in pairs:
+                print("\n%s" % label)
+                for note, div in (("1/4", 4.0), ("1/8", 8.0), ("1/16", 16.0)):
+                    period = beat * 4.0 / div
+                    print("  chopping at %s (%.0f ms) for 3 s" % (note,
+                                                                  period * 1000))
+                    t_end = time.perf_counter() + 3.0
+                    k = 0
+                    while time.perf_counter() < t_end:
+                        grp, byte = a if k % 2 == 0 else b
+                        for las in self.selected:
+                            las.reset_defaults()
+                            las.color(FIXED_COLORS["green"], 0)
+                            las.pattern(grp, byte / 255.0)
+                            las.size(0.55)
+                            las.pos(0.5, 0.75)
+                            las.on(True)
+                        k += 1
+                        time.sleep(period)
+                for las in self.lasers:
+                    las.on(False)
+                time.sleep(0.5)
+                if a[0] == "edge" and b[1] == 158:
+                    ans = _ask("Did the SAME-CLASS chop switch cleanly at "
+                               "every rate (no tearing, no half-drawn "
+                               "frames)? [y/n]", "n")
+                    clean = ans[:1].lower() == "y"
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        self.tags["chop_verified"] = clean
+        if clean:
+            fastest = _ask("Fastest rate that stayed clean [1/4|1/8|1/16]",
+                           "1/8")
+            self.tags["chop_min_note"] = fastest.strip()
+            print("tagged chop_verified = True at %s. Pattern chops are now "
+                  "a TICK primitive inside one extent class." % fastest)
+        else:
+            print("chop_verified = False: T7 stays a STATEMENT-only "
+                  "primitive and every CH4/CH5 change keeps its 1-beat dark "
+                  "window (RL-BRIEF L8).")
+
+    def gate_test(self) -> None:
+        """CH1 legibility at 2 / 3 / 4 frames, through the REAL rate-limited
+        gate_pulse() path — so what you see is exactly what the authored
+        show's black stabs will look like, edge ceiling included."""
+        if not self._need_armed():
+            return
+        fr = 1.0 / float(_TX_FPS)
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern("edge", 0.20)
+            las.size(0.55)
+            las.pos(0.5, 0.75)
+            las.on(True)
+        best = 0
+        try:
+            for n in (2, 3, 4):
+                print("\n%d-frame dark stab (%.0f ms) x 6, 0.8 s apart"
+                      % (n, n * fr * 1000.0))
+                for _rep in range(6):
+                    now = time.perf_counter()
+                    for las in self.selected:
+                        if not las.gate_pulse(n * fr * 1000.0, now):
+                            print("    (refused by the gate ceiling - too "
+                                  "soon after the last pulse)")
+                    time.sleep(0.8)
+                a = _ask("Did you SEE every one of those six stabs? [y/n]",
+                         "n")
+                if a[:1].lower() == "y" and not best:
+                    best = n
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        if best:
+            self.tags["gate_min_frames"] = best
+            print("tagged gate_min_frames = %d (%.0f ms). The authoring "
+                  "floor stands." % (best, best * fr * 1000.0))
+        else:
+            self.tags["gate_min_frames"] = 4
+            print("nothing legible below 4 frames - tagged "
+                  "gate_min_frames = 4; author black stabs at 100 ms.")
+
+    def step_test(self) -> None:
+        """CH13 / CH14 / CH10-angle STEPPING VISIBILITY at the show's frame
+        rate. Every continuous laser gesture is a per-frame write, so these
+        three numbers are the travel budgets for the wipe (P6), the flyover
+        (P7) and the software angle sweep (P8) — the last of which is the
+        only phase-lockable rotation the fixture has."""
+        if not self._need_armed():
+            return
+        fr = 1.0 / float(_TX_FPS)
+        beat = 60.0 / 90.0
+        for las in self.selected:
+            las.reset_defaults()
+            las.color(FIXED_COLORS["green"], 0)
+            las.pattern("edge", 0.20)
+            las.size(0.45)
+            las.pos(0.5, 0.70)
+            las.on(True)
+        results = {}
+        try:
+            for label, key, spans in (
+                    ("CH13 X wipe, span per BEAT", "x_travel_max_span_per_beat",
+                     (0.2, 0.4, 0.6, 1.0)),
+                    ("CH14 Y flyover, span per BEAT", "y_travel_max_span_per_beat",
+                     (0.3, 0.6, 1.0)),
+                    ("CH10 angle sweep, half-turn over N BARS",
+                     "angle_sweep_min_bars", (4.0, 2.0, 1.0, 0.5))):
+                print("\n%s" % label)
+                ok_val = None
+                for span in spans:
+                    if key.startswith("angle"):
+                        dur = span * 4.0 * beat
+                        print("  half turn over %.1f bars (%.1f s)"
+                              % (span, dur))
+                    else:
+                        dur = beat
+                        print("  %.2f span in one beat (%.1f bytes/frame)"
+                              % (span, span * 127.0 * fr / beat))
+                    steps = max(2, int(dur / fr))
+                    for _rep in range(3):
+                        for i in range(steps + 1):
+                            t = i / float(steps)
+                            for las in self.selected:
+                                if key.startswith("x_"):
+                                    las.pos(0.5 - span / 2 + span * t, 0.70)
+                                elif key.startswith("y_"):
+                                    las.pos(0.5, 0.35 + span * t * 0.6)
+                                else:
+                                    las.rotate_angle(t)
+                            time.sleep(fr)
+                        time.sleep(0.25)
+                    a = _ask("    Smooth (no visible stair-step)? [y/n]", "n")
+                    if a[:1].lower() == "y":
+                        ok_val = span
+                    else:
+                        break
+                results[key] = ok_val
+                for las in self.selected:
+                    las.rotate_angle(0.0)
+                    las.pos(0.5, 0.70)
+        finally:
+            for las in self.lasers:
+                las.on(False)
+        for key, val in results.items():
+            if val is None:
+                print("%s: nothing was smooth - keeping the conservative "
+                      "default." % key)
+                continue
+            self.tags[key] = val
+            print("tagged %s = %s" % (key, val))
+        if results.get("x_travel_max_span_per_beat"):
+            self.tags["whiptest_verified"] = True
+            print("whiptest_verified = True: config."
+                  "LASER_X_TRAVEL_MAX_SPAN_PER_BEAT may go to %.2f."
+                  % results["x_travel_max_span_per_beat"])
+
     def print_tags(self) -> None:
         """The paste block: LASER_PATTERN_TAGS (+ LASER_EXTENT_RULE when the
         extent session ran). Paste over the TEAM C block in config.py."""
@@ -841,6 +1178,36 @@ class LaserBench:
         else:
             print("# LASER_EXTENT_RULE: not measured this session - the")
             print("# conservative table in config.py stays in force.")
+        # The authored engine's gate is DATA: this block is the whole unlock.
+        unlock = {"patterns": {}, "colors": {}, "capabilities": {}}
+        if self.tags.get("circle_verified"):
+            unlock["patterns"]["cone"] = True
+        if self.tags.get("seg_verified"):
+            unlock["colors"]["seg16"] = True
+            unlock["colors"]["seg32"] = True
+        if self.tags.get("yflip_verified"):
+            unlock["capabilities"]["yflip_cut"] = True
+        if self.tags.get("draw_verified"):
+            unlock["capabilities"]["draw_band1"] = True
+        if self.tags.get("chop_verified"):
+            unlock["capabilities"]["pattern_chop"] = True
+        if self.tags.get("whiptest_verified"):
+            unlock["capabilities"]["x_travel"] = True
+        unlock = {k: v for k, v in unlock.items() if v}
+        print("# ...and the authored-cue bench gate (dmx/laser_authored.py).")
+        print("# Unlocking is a DATA edit; nothing below is a code change.")
+        print("LASER_BENCH_VERIFIED = %r" % (unlock,))
+        for grp in ("geo", "edge", "dots"):
+            wheel = self.tags.get("wheel_%s" % grp)
+            if not wheel:
+                continue
+            print("# new dmx/laser_bench.json \"patterns\" entries from "
+                  "'wheel %s' - set extent_class yourself:" % grp)
+            for nm in sorted(wheel):
+                print('#   "%s": {"group": "%s", "sel_byte": %d, '
+                      '"extent_class": "fanlike|line|dot", "verified": true, '
+                      '"reason": "bench %s sweep"},'
+                      % (nm, grp, wheel[nm], grp))
         print("=" * 60)
 
     # ── Guided DMX-loss behaviour test ────────────────────────────────

@@ -145,7 +145,36 @@ MOMENT_BARS = {"room_wave": 2, "unison_hit": 1, "spotlight": 2,
                "white_pop": 1, "fan_wipe": 1, "strobe_chase": 8}
 
 # /show/dim/{surface}/{v}
+# The OPERATOR's dim surfaces — the three APC faders (0x30/0x31/0x32), the
+# three dashboard sliders, BUSKING §1.8's contract. Unchanged since v4, and
+# deliberately: the busk vocabulary is a frozen contract that the pads, the
+# faders and two suites all check against.
 DIM_SURFACES = ("movers", "lasers", "ceiling")
+
+# v2.0 (RL-fixture-envelope §7.4): the SHOW's dim surfaces. The triangle
+# finally has an authorable dim. Before this it was a runtime-only operator
+# level owned by EffectRunner._triangle_dim, so "hold the booth at 25 % for
+# THIS show" had no spelling — only a config default that applies to every
+# show all night. Joining this list gives it state re-assertion,
+# release-on-show-end and the busk gate for free; the operator's own TRI
+# slider stays as a second multiplier on the wire, so the two levels
+# compose instead of fighting.
+#
+# It is a SECOND name rather than a wider DIM_SURFACES on purpose: the
+# triangle has no APC fader and is not part of the busk contract, and a
+# surface appearing in the operator's vocabulary that no operator control
+# reaches is a worse lie than two lists. `set_dim` accepts this one.
+SHOW_DIM_SURFACES = DIM_SURFACES + ("triangle",)
+
+# The ONE exemption to the 25 % bed (the user's decision, RL-BRIEF L12):
+# strobe-class WLED ceiling/triangle events flash FULL while everything else
+# on those surfaces is multiplied by the authored bed level. Movers have no
+# exemption — a lit mover at full through a snap move is the DARK-MOVE
+# rule's problem and MH_APRON_DIM_MAX is eye safety.
+LED_STROBE_CLASS = frozenset(getattr(
+    cfg, "TIMECODE_STROBE_CLASS",
+    ("strobe_wall", "white_pop", "strobe", "blinder", "strobe_burst",
+     "led_strobe", "white_hit", "pre_hit_flash")))
 
 # v4.3 (BUSKING §5): the per-fixture pad vocabulary (rows r4-r6). mid1-4 =
 # the middle line, booth1-8 = the booth line, floor = the whole middle line
@@ -747,6 +776,11 @@ class ShowFrame:
     dim_movers: float = 1.0     # per-surface dims, multiplicative UNDER the
     dim_lasers: float = 1.0     #   grand master (panic still wins outright)
     dim_ceiling: float = 1.0
+    dim_triangle: float = 1.0   # v2.0: the booth triangle's authorable dim.
+                                #   EffectRunner._apply_output_gain folds it
+                                #   in as master x dim_triangle x the
+                                #   operator's own slider, so 1.0 is the
+                                #   pre-v2 behaviour byte for byte.
     strobe_rate: float = 1.0    # scales AUTHORED strobe rates, never the
                                 #   structural caps (10 Hz house rule stands)
     motion_scale: float = 1.0   # speed multiplier 0.25..2.0; the lit-motion
@@ -771,6 +805,38 @@ class ShowFrame:
     # is entitled to see which one the room is running on.
     timecode: str = ""          # "" | "REFINING" | "HARD"
     timecode_pos: float = -1.0  # authored-show seconds (-1 = not tracking)
+    # ── TIMECODE v2.0 (RL-BRIEF §4.4/§4.5). Frozen defaults ARE the v1.5
+    # show: authority "", no schedule, no accents, so every consumer
+    # renders exactly as before and a `shared` show file is unchanged. ──
+    authority: str = ""         # "" | "shared" | "exclusive". L1: under
+                                #   `exclusive` every change of published
+                                #   room state traces to an authored cue —
+                                #   the hero scheduler, the ring rotations,
+                                #   the fallback moment, the drop envelope
+                                #   machinery and the look/palette engines
+                                #   are all inert between lock and show end.
+    song_pos_s: float = -1.0    # the LOCKED position in library seconds,
+                                #   published every tick (grid clock + micro
+                                #   nudges). -1 before LOCKED_HARD. This is
+                                #   what lets a 40 Hz surface evaluate an
+                                #   authored schedule at frame precision
+                                #   instead of waiting for tick dispatch.
+    laser_schedule: object = None   # show.timecode.LaserSchedule: the whole
+                                #   expanded laser step list, immutable, for
+                                #   dmx.laser's `authored` cue. None = no
+                                #   authored laser show is conducting.
+    accents: tuple = ()         # PER-SURFACE accent lanes, replacing the
+                                #   single `moment` slot for authored shows:
+                                #   ((surface, name, t0, dur_s), ...). The
+                                #   diagnosis's root cause 7 — a `white_pop`
+                                #   held the one moment slot for a full bar
+                                #   although the pop lasts 150 ms, so two
+                                #   accents in one bar could not coexist.
+                                #   `moment` is still published underneath
+                                #   for every surface that reads it today.
+    laser_gate_refused: int = 0  # gate steps a strobe grant refused (they
+                                #   degrade to a size stab, never to
+                                #   nothing). A valid show renders 0.
 
 
 # ── Lazy registry lookups (wave-2 modules) ────────────────────────────
@@ -1314,7 +1380,8 @@ class Director(threading.Thread):
         # name -> {"t0": press, "ping": last keepalive, "source": who}
         self._held: dict = {}
         self._pose = ""
-        self._dims = {"movers": 1.0, "lasers": 1.0, "ceiling": 1.0}
+        self._dims = {"movers": 1.0, "lasers": 1.0, "ceiling": 1.0,
+                      "triangle": 1.0}
         self._strobe_rate = 1.0
         self._motion_scale = 1.0
         self._led_override: str | None = None
@@ -1366,6 +1433,18 @@ class Director(threading.Thread):
         self._tc_state = ""            # "" | "REFINING" | "LOCKED_HARD"
         self._tc_show = None           # the show file we are tracking
         self._tc_player = None         # show.timecode.TimecodePlayer
+        # ── v2.0 (RL-BRIEF L1 + §4.5) ─────────────────────────────────
+        self._tc_excl = False          # authority `exclusive` is CONDUCTING
+        self._excl_cast = ()           # (mover, laser, led) frozen at lock:
+                                       #   under exclusive the rings do not
+                                       #   rotate, so the published auto cast
+                                       #   is whatever the room was wearing
+                                       #   when the author took the clock
+        self._accents = []             # per-surface accent lanes:
+                                       #   [surface, name, t0, until]
+        self._tc_laser_state = {"L": {}, "R": {}}   # the statement in force
+        self._tc_steps = 0             # expanded steps dispatched this show
+        self._tc_gate_refused = 0      # gate steps a strobe grant refused
         self._tc_matcher = None        # show.timecode.AnchorMatcher
         self._tc_bands = tc.LiveBands(
             seconds=float(getattr(cfg, "TIMECODE_BAND_BUFFER_S", 10.0)),
@@ -1499,6 +1578,7 @@ class Director(threading.Thread):
                 dim_movers=self._dims["movers"],
                 dim_lasers=self._dims["lasers"],
                 dim_ceiling=self._dims["ceiling"],
+                dim_triangle=self._dims["triangle"],
                 strobe_rate=self._strobe_rate,
                 motion_scale=self._motion_scale,
             )
@@ -1911,7 +1991,7 @@ class Director(threading.Thread):
         if not self._busk_on:
             return False
         key = self._norm(surface)
-        if key not in DIM_SURFACES:
+        if key not in SHOW_DIM_SURFACES:
             log.warning("Director: unknown dim surface %r", surface)
             return False
         try:
@@ -3451,6 +3531,90 @@ class Director(threading.Thread):
             want = "peak"
         return want
 
+    # ══════════════════════════════════════════════════════════════
+    # TIMECODE v2.0 — L1: THE SHOW OWNS THE CLOCK
+    #
+    # `authority: "exclusive"` in the show header. From LOCKED_HARD to show
+    # end every change of published room state must trace to an authored
+    # cue. The diagnosis measured what the alternative costs: inside Angst's
+    # main drop the peak laser ring (40 bars), the mover ring (16) and the
+    # LED ring (24) rotated on clocks of their own, the fallback moment
+    # injector took the single moment slot an authored accent needed, and
+    # the hero scheduler dimmed the whole room to 40 % four times — 9.4 s of
+    # the loudest 35 s of the song, at instants nobody authored.
+    #
+    # So under exclusive authority all of it stands down: `_update_heroes`
+    # returns before it can arm, `_update_ceremony` and `_update_moments`
+    # go inert, `_update_palette` and the structural look engine hold, and
+    # the published auto cast is frozen to what the room was wearing when
+    # the lock armed. Restored the instant the show ends or the lock is
+    # lost — `_tc_exit` clears the flag, and everything above resumes on
+    # the next tick exactly as it always did.
+    # ══════════════════════════════════════════════════════════════
+    def _tc_exclusive(self) -> bool:
+        """Is an exclusive-authority show conducting RIGHT NOW?"""
+        return bool(self._tc_excl and self._tc_state == "LOCKED_HARD")
+
+    def strobe_budget_for(self, song=None) -> float:
+        """The authored CH1 gate-seconds budget for the conducting show
+        (RL-BRIEF §6). Under exclusive authority the AUTHOR is the budget,
+        inside the hard ceilings: LASER_STROBE_MAX_HZ and the 10 Hz house
+        rule still bind every edge, and this only prices how much of it the
+        show may spend. -1 when no authored show is conducting, which is
+        the surfaces' own per-song meters, exactly v1.x."""
+        show = self._tc_show if song is None else song
+        if show is None:
+            return -1.0
+        try:
+            return float(show.strobe_budget())
+        except (AttributeError, TypeError, ValueError):   # noqa: BLE001
+            return -1.0
+
+    # ── per-surface accent lanes (RL-BRIEF §4.5.2) ────────────────────
+    #
+    # The diagnosis's root cause 7: `frame.moment` is ONE field held for
+    # MOMENT_BARS, so a `white_pop` occupied a whole bar although the pop
+    # lasts 150 ms and two accents in one bar could not coexist. An
+    # authored show needs the opposite — a ceiling pop on the "and of 2"
+    # and a triangle bump on beat 3 are two different surfaces answering
+    # two different notes, and both are one bar long only by accident.
+    def _tc_accent_lane(self, surface: str, name: str, t0: float,
+                        dur_s: float) -> None:
+        surf = str(surface)
+        end = float(t0) + max(0.0, float(dur_s))
+        # one lane per surface: a second accent on the same surface REPLACES
+        # the first (the newer note is the one the author meant to hear)
+        self._accents = [a for a in self._accents if a[0] != surf]
+        self._accents.append([surf, str(name), float(t0), end])
+
+    def _tc_accents_now(self, now: float) -> tuple:
+        live = [a for a in self._accents if now < a[3]]
+        # keep the list short even if a consumer never reads it
+        del self._accents[:]
+        self._accents.extend(live)
+        return tuple((a[0], a[1], a[2], max(0.0, a[3] - a[2])) for a in live)
+
+    def _tc_strobe_exempt(self, now: float) -> frozenset:
+        """Which wash surfaces are inside a STROBE-CLASS accent right now.
+
+        The user's one exemption to the 25 % hard bed: strobe-class WLED
+        ceiling events may flash full. Explicitly a CLASS, not a level —
+        `LED_STROBE_CLASS` names it — and capped at
+        TIMECODE_STROBE_EXEMPT_MAX_S so a "strobe" held for a bar cannot
+        become a dim excursion wearing a strobe's name. Movers are never in
+        the set: they have no exemption.
+        """
+        if not getattr(cfg, "TIMECODE_STROBE_EXEMPT", True):
+            return frozenset()
+        cap = float(getattr(cfg, "TIMECODE_STROBE_EXEMPT_MAX_S", 0.60))
+        out = set()
+        for surf, name, t0, end in self._accents:
+            if surf not in ("ceiling", "triangle"):
+                continue
+            if name in LED_STROBE_CLASS and t0 <= now < min(end, t0 + cap):
+                out.add(surf)
+        return frozenset(out)
+
     def _tc_slam_overlay(self, want: str) -> bool:
         """TIMECODE v1.1 (gate blocker 2): may the structural promotion
         OVERLAY an authored look pin right now?
@@ -3476,7 +3640,11 @@ class Director(threading.Thread):
         did, byte for byte — the gate hashes 120 s of a studied session
         with the show registry attached and empty to keep that true.
         """
-        return (self._tc_state == "LOCKED_HARD"
+        # v2.0: under EXCLUSIVE authority there is no slam machinery to
+        # hand the look to — `ceremony.drop` is refused by the validator and
+        # the envelope never opens — so the overlay has nothing to overlay
+        # and the authored pin is simply the truth.
+        return (self._tc_state == "LOCKED_HARD" and not self._tc_excl
                 and self._cur_drop_phase in ("hit", "burst", "sustain")
                 and want in ("impact", "peak"))
 
@@ -3489,6 +3657,12 @@ class Director(threading.Thread):
             forced = self._forced_look
         if forced is not None and not self._tc_slam_overlay(want):
             self._enter_look(forced, now)
+            return
+        # L1: an exclusive show states the scene itself. With no pin the
+        # look HOLDS rather than following the structural engine — a look
+        # change the author did not write is exactly the "unrequested state
+        # change" the law counts, and the rendered timeline diff must be 0.
+        if self._tc_exclusive():
             return
         if want == self._look:
             return
@@ -3629,6 +3803,11 @@ class Director(threading.Thread):
             forced = self._forced_palette
         if forced is not None:
             self._palette = forced
+            return
+        # L1: the palette is the cheapest large-scale change the rig has
+        # (every surface obeys it), which is exactly why an exclusive show
+        # authors every step of it. The rotator holds.
+        if self._tc_exclusive():
             return
         if self._second_wind:
             return       # RC rec 6: palette HELD between paired drops
@@ -4034,6 +4213,18 @@ class Director(threading.Thread):
         dim_target). The STAGE itself is not a frame field: surfaces derive
         it from drop_ceremony + bars_to_drop, which cannot skew against each
         other the way a separate enum could."""
+        # L1: an exclusive authored show writes its own approach, its own
+        # void and its own impact as a SEQUENCE of per-beat events (the
+        # brief's §3 template). `ceremony.drop` is refused by the validator
+        # for such a file, so there is no planned slam to prepare and the
+        # whole state machine is inert — no trench, no strip, no
+        # convergence, no blinks, no gasp, and no 3-second envelope that
+        # governs 2.6 s of a 35-second drop and then hands the room to a
+        # ring (RL-diagnosis §2).
+        if self._tc_exclusive():
+            if self._cer_stage not in ("", "abort"):
+                self._abort_ceremony(now, "authored show owns the clock")
+            return -1.0, 0, 1.0
         # candidate drop
         drop = None
         if model is not None and pos_beats >= 0.0:
@@ -4272,6 +4463,14 @@ class Director(threading.Thread):
         target (1.0 = none) so the caller can fold it into room_dim."""
         if self._moment and now >= self._moment_until:
             self._moment = ""
+        # L1: under an exclusive show every moment, every section gesture
+        # and every palette step is AUTHORED. The fallback injector already
+        # stood down under a hard lock (v1.x); the section-entry palettes
+        # and the plan's own moments do so now too, because both fire on a
+        # clock the author did not write.
+        if self._tc_exclusive():
+            self._seen_section_idx = -2
+            return 1.0
         if model is None or pos_beats < 0.0 or conf < 0.7:
             self._seen_section_idx = -2
             return 1.0
@@ -4526,7 +4725,31 @@ class Director(threading.Thread):
             "cues": len(show.cues) if show is not None else 0,
             "fired": player.fired_count if player is not None else 0,
             "song_key": show.key if show is not None else "",
+            # ── v2.0: what an operator needs to see about an AUTHORED show
+            # that owns the clock. `authority` says whether the generative
+            # layer is standing down; `steps` and `gate_refused` say whether
+            # the note-resolution layer is actually landing. A refused gate
+            # step degrades to a size stab rather than to nothing, so it is
+            # never a fault the room shows — but it IS a number the
+            # validator promised would be zero.
+            "authority": (getattr(show, "authority", "shared")
+                          if show is not None else ""),
+            "exclusive": bool(self._tc_exclusive()),
+            "source_cues": (len(getattr(show, "source_cues", ()) or ())
+                            if show is not None else 0),
+            "expanded": (len(getattr(show, "expanded", ()) or ())
+                         if show is not None else 0),
+            "steps": int(self._tc_steps),
+            "gate_refused": int(self._tc_gate_refused),
+            "strobe_budget_s": round(self.strobe_budget_for(), 2),
+            "bed_level": (round(float(getattr(show, "bed_level", 1.0)), 3)
+                          if show is not None else 1.0),
         }
+        if show is not None and getattr(show, "schedule", None) is not None:
+            out["laser_schedule"] = {
+                "events": len(show.schedule),
+                "lead_ms": round(show.schedule.lead_s * 1000.0, 1),
+                "live": bool(self._tc_state == "LOCKED_HARD")}
         # v1.3: "locked hard on a song, and no show file claims it" — the
         # failure that used to be an absence. Present ONLY while it is
         # true; entering REFINING clears it.
@@ -4995,13 +5218,33 @@ class Director(threading.Thread):
         self._tc_state = "LOCKED_HARD"
         self._tc_hard_t0 = now
         self._tc_last_confirm_t = now
+        # L1 arms HERE, not at REFINING: before the lock nothing authored
+        # may fire, so the generative show is still the only show and must
+        # keep running. `_excl_cast` freezes the three rings at whatever
+        # the room was wearing on this instant, so from here the published
+        # auto cast cannot change on a clock the author did not write.
+        self._tc_excl = bool(getattr(self._tc_show, "is_exclusive", False))
+        f = self._frame
+        self._excl_cast = (f.mover_program, f.laser_cue, f.led_program)
+        self._tc_steps = 0
+        self._tc_gate_refused = 0
+        self._tc_laser_state = {"L": {}, "R": {}}
+        del self._accents[:]
         self._tc_install_model(self._tc_show, now)
         if self._tc_player is not None:
             self._tc_player.reset()
             self._tc_player.seek(pos, now, reassert=True, why="hard lock")
         log.warning("TIMECODE LOCKED_HARD: %r at %.3f s — the authored show "
-                    "is conducting (%d cues, rivals and demotion disabled)",
-                    self._tc_show.song, pos, len(self._tc_show.cues))
+                    "is conducting (%d cues, %s authority, rivals and "
+                    "demotion disabled)", self._tc_show.song, pos,
+                    len(self._tc_show.cues),
+                    getattr(self._tc_show, "authority", "shared"))
+        if self._tc_excl:
+            log.warning("TIMECODE AUTHORITY EXCLUSIVE: heroes, ring rotation, "
+                        "fallback moments, the ceremony/drop envelope, the "
+                        "palette rotator and the structural look engine are "
+                        "INERT until this show ends — every change of room "
+                        "state from here traces to a cue")
 
     # ── §2 diagnosability (v1.5): the tracker's dissent ───────────────
     #
@@ -5206,6 +5449,12 @@ class Director(threading.Thread):
         self._tc_show = None
         self._tc_player = None
         self._tc_matcher = None
+        # the generative layers resume on the very next tick: a show that
+        # ends must leave the room exactly as generative as it found it
+        self._tc_excl = False
+        self._excl_cast = ()
+        self._tc_laser_state = {"L": {}, "R": {}}
+        del self._accents[:]
         self._tc_song = ""
         self._tc_title = ""
         self._tc_confirms = 0
@@ -5255,6 +5504,20 @@ class Director(threading.Thread):
                 return ok, "" if ok else "unknown look"
             ok = self.force_palette(None if name in ("auto", "") else name)
             return ok, "" if ok else "unknown palette"
+        # ── v2.0: the expanded step (RL-BRIEF §4.1) ──────────────────
+        # Every pattern and every gesture is expanded AT LOAD into these,
+        # and each one is dispatched individually — the missed-cue policy
+        # applies per EVENT, so a jump past a step drops that step and
+        # nothing else.
+        if a == "step":
+            return self._tc_step(cue, wall_t, now, period, pos_beats)
+        if t == "lasers" and a == "state":
+            return self._tc_laser_statement(cue)
+        if a in ("pattern", "gesture"):
+            # containers: the loader expands them and removes them from the
+            # dispatch list, so reaching here means an expansion was skipped
+            return False, ("%s.%s is a container — it expands at load and "
+                           "never dispatches" % (t, a))
         if t == "movers":
             if a == "program":
                 name = str(p["name"])
@@ -5286,6 +5549,13 @@ class Director(threading.Thread):
                 return ok, "" if ok else "unknown LED program"
             ok = self.set_dim("ceiling", float(p["level"]))
             return ok, "" if ok else self._tc_busk_hint("dim refused")
+        if t == "triangle" and a == "dim":
+            # v2.0 (RL-fixture-envelope §7.4): the booth's own level, at
+            # last authorable. It inherits state re-assertion, release on
+            # show end and the busk gate from SHOW_DIM_SURFACES; the
+            # TRI slider stays as a second multiplier on the wire.
+            ok = self.set_dim("triangle", float(p["level"]))
+            return ok, "" if ok else self._tc_busk_hint("dim refused")
         if t == "room":
             if a == "hold":
                 return self.timecode_hold(str(p["carrier"]), True, now)
@@ -5309,6 +5579,101 @@ class Director(threading.Thread):
             return self._tc_drop(cue, wall_t, now, period, pos_beats)
         return False, "unknown track %r" % t
 
+    def _tc_laser_statement(self, cue) -> tuple:
+        """`lasers.state` — the STATEMENT layer (RL-BRIEF §4.3).
+
+        The bytes do not come from here. dmx.laser's `authored` cue holds
+        the per-unit base and composes it with the active excursions from
+        the published schedule, every DMX frame, through the EXISTING
+        setters — so extent, the Y band, the speed cap and blit()'s
+        re-assertion all apply unchanged and there is no second renderer to
+        keep in step. What the Director owns is the record: which statement
+        is in force, so `timecode_state()` can say so and a seek can prove
+        the room was rebuilt correctly.
+
+        A state cue re-bases only the dimensions it NAMES — that is what
+        makes a statement change readable in the file ("same fan, new
+        colour" is one line) and it is why this update()s rather than
+        replaces.
+        """
+        p = dict(cue.params)
+        unit = str(p.pop("unit", "both"))
+        for u in (("L", "R") if unit in ("both", "alt") else (unit,)):
+            if u in self._tc_laser_state:
+                self._tc_laser_state[u].update(p)
+        return True, "statement %s" % unit
+
+    def _tc_step(self, cue, wall_t: float, now: float, period: float,
+                 pos_beats: float) -> tuple:
+        """One EXPANDED step (RL-BRIEF §4.1/§4.3).
+
+        The lasers are the special case and the reason the schedule exists:
+        a laser step's bytes are produced by the `authored` cue evaluating
+        the published schedule at `song_pos_s + LASER_SCHEDULE_LEAD_S` in
+        the 40 Hz DMX thread, which lands it at FRAME precision on the
+        surface's own path instead of at whatever tick the Director happens
+        to notice it. Dispatching it here is still what makes it an EVENT —
+        it is counted, it is logged, and the missed-cue policy applies to it
+        individually — but the Director does not race the DMX thread for
+        the byte.
+
+        The bed's steps have no such thread, so they land the ordinary way:
+        a `dim` lane is a dim, a `flash` lane is a per-surface accent with
+        its own duration, `pose`/`program` are the same setters an authored
+        state cue calls.
+        """
+        p = cue.params
+        dim = str(p.get("dim", ""))
+        val = p.get("value")
+        dur_s = float(p.get("dur_ms", 0.0) or 0.0) / 1000.0
+        if cue.track == "lasers":
+            self._tc_steps += 1
+            if dim == "gate" and not self._strobe_ok(now):
+                # RL-BRIEF §4.4.5: a refused gate degrades to a size stab,
+                # never to nothing — and the frame COUNTS it, so a show
+                # whose budget the validator priced correctly renders 0.
+                self._tc_gate_refused += 1
+                return True, "gate refused -> size stab"
+            return True, "%s %s" % (dim, val)
+        surf = cue.track
+        if dim == "dim":
+            ok = self.set_dim(surf, float(val))
+            return ok, "" if ok else self._tc_busk_hint("dim refused")
+        if dim == "flash":
+            name = str(val or "")
+            self._tc_accent_lane(surf, name, wall_t, dur_s)
+            if surf == "movers":
+                keys = JAM_FIXTURES
+                self._jam_flashes.append(
+                    (wall_t - tc.surface_lead_s("movers"), keys,
+                     cue.beat16 == 0.0))
+                return True, "flash x%d" % len(keys)
+            ok, why = self._tc_moment(name, 0, wall_t, now, period, pos_beats,
+                                      dur_s=dur_s)
+            return (True, "accent %s on %s" % (name, surf)) if ok else (
+                True, "accent lane %s (%s)" % (surf, why))
+        if dim == "pose":
+            name = str(val or "")
+            ok = self.set_pose(None if name in ("auto", "") else name)
+            return ok, "" if ok else self._tc_busk_hint("pose refused")
+        if dim == "program":
+            name = str(val or "")
+            if surf == "ceiling":
+                ok = self.set_led_override(None if name in ("auto", "")
+                                           else name)
+            else:
+                ok = self.set_mover_override(None if name in ("auto", "")
+                                             else name)
+            return ok, "" if ok else "unknown program"
+        return False, "no renderer for %s.%s" % (surf, dim)
+
+    def _strobe_ok(self, now: float) -> bool:
+        """Is there strobe budget left for one more authored gate step?
+        The room's meter is the authority; the author's own budget is
+        priced by the validator BEFORE the night, which is why this is
+        expected to be True on every step of a valid show."""
+        return not (self._strobe_left >= 0.0 and self._strobe_left <= 0.0)
+
     def _tc_busk_hint(self, what: str) -> str:
         if not self._busk_on:
             if not self._tc_busk_warned:
@@ -5320,7 +5685,8 @@ class Director(threading.Thread):
         return what
 
     def _tc_moment(self, name: str, bars: int, t0: float, now: float,
-                   period: float, pos_beats: float) -> tuple:
+                   period: float, pos_beats: float, dur_s: float = 0.0
+                   ) -> tuple:
         """An authored one-shot, through _fire_busk_moment — the existing
         path for "someone with a plan asked for this", which bypasses the
         novelty SPACING (the author IS the novelty budget) and leaves the
@@ -5337,6 +5703,12 @@ class Director(threading.Thread):
             log.info("TIMECODE: authored %s preempts the running moment %s",
                      name, self._moment)
         self._fire_busk_moment(name, max(1, bars), t0, period)
+        # v2.0: an accent with its OWN length ends when the author said,
+        # not MOMENT_BARS later. Root cause 7 in one line — a `white_pop`
+        # held the single moment slot for a full bar although the pop lasts
+        # 150 ms, so the next authored accent in that bar had nowhere to go.
+        if dur_s > 0.0:
+            self._moment_until = t0 + max(dur_s, 2.0 * (1.0 / max(1, self._fps)))
         if pos_beats >= 0.0:
             self._last_moment_beat = pos_beats
         return True, ""
@@ -5360,8 +5732,15 @@ class Director(threading.Thread):
         """
         p = cue.params
         surfs = tuple(p.get("surfaces") or tc.ACCENT_SURFACES)
+        dur_s = float(p.get("dur_ms", 0.0) or 0.0) / 1000.0
         detail = []
         ok = False
+        # v2.0: every addressed surface gets its own lane entry, so two
+        # accents in one bar on two surfaces coexist instead of fighting
+        # over one `frame.moment` slot.
+        for s in surfs:
+            self._tc_accent_lane(s, str(p.get("moment", "") or "hit"),
+                                 wall_t - tc.surface_lead_s(s), dur_s)
         if "movers" in surfs:
             keys = tuple(p.get("keys") or ())
             if not keys or "all" in keys:
@@ -5376,7 +5755,8 @@ class Director(threading.Thread):
         if name and others:
             lead = max(tc.surface_lead_s(s) for s in others)
             m_ok, m_why = self._tc_moment(name, int(p.get("bars", 0) or 0),
-                                          wall_t - lead, now, period, pos_beats)
+                                          wall_t - lead, now, period,
+                                          pos_beats, dur_s=dur_s)
             detail.append("moment %s" % name if m_ok else "moment refused (%s)"
                           % m_why)
             ok = ok or m_ok
@@ -5428,7 +5808,12 @@ class Director(threading.Thread):
         """Hand every dial the show pinned back to auto. A show that ends
         must leave the room exactly as generative as it found it."""
         for key in keys:
-            track, action = key
+            # v2.0: `("lasers", "state", unit)` is a THREE-part key (the L
+            # and R statements are two dials), so the unpack is defensive.
+            track, action = key[0], key[1]
+            if track == "lasers" and action == "state":
+                self._tc_laser_state = {"L": {}, "R": {}}
+                continue
             if track == "look" and action == "look":
                 self.force_look(None)
             elif track == "look" and action == "palette":
@@ -5783,6 +6168,17 @@ class Director(threading.Thread):
         (the 'deepest breakdown of the night' proxy). The cue's own DUTY
         ledger enforces the night budget structurally and renders the
         starfield fallback when spent, so casting it is always safe."""
+        # L1: under an exclusive authored show the hero scheduler is
+        # INERT. This is the machinery that dimmed Angst's main drop to
+        # 40 % four times, for 9.4 s of its loudest 35 s, at instants
+        # nobody authored — "never over a ceremony, a live drop envelope,
+        # a running moment" was true and still left the whole ride open.
+        if self._tc_exclusive():
+            if self._hero_cue or self._hero_room != 1.0:
+                self._hero_cue = ""
+                self._hero_room = 1.0
+                self._hero_phrase = -1
+            return
         # Same standing as the ceremony machinery: while WLED's built-in
         # effects own the ceiling the room is not ours to dim — no hero
         # arms, and a running one ends (locked flips False below).
@@ -5916,6 +6312,19 @@ class Director(threading.Thread):
             self._cast_ring(getattr(spec, "leds", ()) or (), "led_programs"),
             int(getattr(spec, "led_phrases", 0) or 0),
             self._phrase_count, "breathe")
+        # L1: under an exclusive authored show the three rings do not
+        # rotate. The diagnosis measured them rotating THROUGH the drops on
+        # clocks of their own — the peak laser ring every 40 bars (107 s at
+        # 90 BPM, longer than any drop, which is why both halves of each
+        # Overthinker drop pair wore the same laser statement), the mover
+        # ring every 16, the LED ring every 24 — so "which ring member
+        # happened to be on deck" was the differentiator between drops.
+        # Frozen to whatever the room was wearing when the author took the
+        # clock; the authored overrides still win downstream exactly as
+        # they always did.
+        excl = self._tc_exclusive()
+        if excl and self._excl_cast:
+            led_auto = self._excl_cast[2]
         # ── v4.3 jam publications (tick-owned state; inert defaults) ──
         fl_keys: list = []
         fl_white, fl_t = False, 0.0
@@ -5942,9 +6351,22 @@ class Director(threading.Thread):
             # _fx, so the soloed head itself never dims)
             dim_l = 0.0 if "lasers_dark" in held_pub else self._dims["lasers"]
             dim_c = 0.0 if "strips_dark" in held_pub else self._dims["ceiling"]
+            dim_t = self._dims["triangle"]
             if jam_solo:
                 dim_l *= self._jam_solo_dim
                 dim_c *= self._jam_solo_dim
+            # THE STROBE EXEMPTION (the user's decision; RL-BRIEF L12).
+            # Movers + ceiling + triangle are held at 0.25 HARD for the
+            # whole show — a drop slam renders at 25 % too, which is the
+            # point: the lasers are the voice. The single exemption is a
+            # strobe-class WLED event, which flashes full and then falls
+            # straight back to the bed. It is a CLASS (LED_STROBE_CLASS),
+            # it is time-capped, and the movers are never in it.
+            for _s in self._tc_strobe_exempt(now):
+                if _s == "ceiling" and "strips_dark" not in held_pub:
+                    dim_c = 1.0
+                elif _s == "triangle":
+                    dim_t = 1.0
             self._frame = ShowFrame(
                 t=now,
                 beat_count=self._beat_count,
@@ -6014,18 +6436,22 @@ class Director(threading.Thread):
                 # look exits impact deterministically, but the movers keep
                 # riding the arc sequencer instead of the peak ring.
                 mover_program=(
-                    "drop_ride"
-                    if (self._arc_id and drop_phase == "sustain"
-                        and self._ride_available())
-                    else _ring(
-                        self._cast_ring(spec.movers, "mover_programs"),
-                        spec.mover_phrases, self._phrase_count, "drift")),
+                    self._excl_cast[0] if (excl and self._excl_cast) else
+                    ("drop_ride"
+                     if (self._arc_id and drop_phase == "sustain"
+                         and self._ride_available())
+                     else _ring(
+                         self._cast_ring(spec.movers, "mover_programs"),
+                         spec.mover_phrases, self._phrase_count, "drift"))),
                 # A scheduled HERO (scissor / pillars) overrides the ring
                 # for exactly its slot (8.5) — never the operator's own
                 # laser_override, which still wins downstream in manual.
-                laser_cue=(self._hero_cue or _ring(
-                    self._cast_ring(spec.lasers, "laser_cues"),
-                    spec.laser_phrases, self._phrase_count, "off")),
+                laser_cue=(self._excl_cast[1]
+                           if (excl and self._excl_cast)
+                           else (self._hero_cue or _ring(
+                               self._cast_ring(spec.lasers, "laser_cues"),
+                               spec.laser_phrases, self._phrase_count,
+                               "off"))),
                 mode=self._mode,
                 mover_override=self._mover_override,
                 laser_override=self._laser_override,
@@ -6045,6 +6471,7 @@ class Director(threading.Thread):
                 dim_movers=self._dims["movers"],
                 dim_lasers=_clip01(dim_l),
                 dim_ceiling=_clip01(dim_c),
+                dim_triangle=_clip01(dim_t),
                 strobe_rate=self._strobe_rate,
                 motion_scale=self._motion_scale,
                 busk_flash=tuple(sorted(set(fl_keys))),
@@ -6058,6 +6485,24 @@ class Director(threading.Thread):
                           else self._tc_state),
                 timecode_pos=(self._tc_position(now) if self._tc_state
                               else -1.0),
+                # ── v2.0 ──────────────────────────────────────────────
+                authority=(self._tc_show.authority
+                           if self._tc_show is not None else ""),
+                # The LOCKED position, published every tick so a 40 Hz
+                # surface can evaluate the authored schedule at frame
+                # precision instead of waiting for tick dispatch. None
+                # before LOCKED_HARD: nothing may fire on an unproven
+                # position, and that has not changed since v1.
+                song_pos_s=(self._tc_position(now)
+                            if self._tc_state == "LOCKED_HARD" else -1.0),
+                laser_schedule=(
+                    getattr(self._tc_show, "schedule", None)
+                    if (self._tc_state == "LOCKED_HARD"
+                        and self._tc_show is not None
+                        and getattr(cfg, "TIMECODE_SCHEDULE_PUBLISH", True))
+                    else None),
+                accents=self._tc_accents_now(now),
+                laser_gate_refused=self._tc_gate_refused,
             )
 
     def _tick(self, state, now: float, dt: float) -> None:

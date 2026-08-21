@@ -117,6 +117,25 @@ log = logging.getLogger("laser")
 # Grand-master below this counts as "off" for emission (invariant 6).
 _MASTER_MIN = 0.05
 
+# ── G1 CLOSURE (RL-fixture-envelope §2.5) — the CH1 edge-rate ceiling ──
+# The 10 Hz photosensitivity house rule used to live ONLY inside strobe():
+# a cue toggling las.on(True/False) on a frame schedule produced 20 Hz at
+# 40 fps, spent zero strobe budget, and nothing in the fixture, blit() or
+# the Director stopped it. It is now STRUCTURAL, exactly like the Y band
+# and the speed cap: blit() — the single wire point, called once per DMX
+# frame — rate-limits the RISING edge of CH1 so no path can exceed the
+# ceiling. Two asymmetries are deliberate:
+#   * DARK is never delayed. Only the 0 -> ON transition is limited, so a
+#     panic, a lost gate or an authored kill still lands on the next frame.
+#     Limiting the rises alone bounds the GATE CYCLE rate, which is what
+#     photosensitivity is about: <= 10 rises per second IS 10 Hz. (Counting
+#     raw edges instead, a closed 1 s window can show 2*hz + 1 of them —
+#     the same 10 cycles plus one boundary half-cycle.)
+#   * The dwell is counted in DMX FRAMES, not wall time. blit() is one
+#     frame by construction, so the ledger cannot be fooled by a stalled
+#     thread, a jittery clock or a bench tool with its own cadence.
+_EDGE_MAX_HZ_HARD = 10.0        # config may only LOWER this (LASER_EDGE_MAX_HZ)
+
 # Patch used when cfg.DMX_LASERS isn't there yet: (name, universe, addr, mirror).
 _DEFAULT_LASERS = [("laser_l", 0, 450, False), ("laser_r", 0, 470, True)]
 
@@ -500,6 +519,135 @@ class ZQ03251Laser:
     _sphase = 0.0
     _stime = -1.0
 
+    # ── G1 edge ledger (see _EDGE_MAX_HZ_HARD) ────────────────────────
+    # Class-level defaults so no constructor signature changes: every one
+    # of these is replaced by an instance attribute the first time blit()
+    # or gate_pulse() touches it.
+    _wire_sw = 0                  # the CH1 byte the WIRE last carried
+    _frame_n = 0                  # blit() calls == DMX frames, monotonic
+    _last_rise_n = -1 << 30       # frame index of the last 0 -> ON edge
+    _rise_hist = None             # frame indices of the last second's RISES
+    _gp_left = 0                  # gate_pulse dark FRAMES still to serve
+    _gp_t0 = -1e9                 # last accepted gate_pulse arm time
+    edge_refused = 0              # rising edges the ceiling refused (metered)
+    gate_refused = 0              # gate_pulse() calls the ceiling refused
+
+    def _edge_max_hz(self) -> float:
+        """The CH1 gate-CYCLE ceiling in Hz. 10 Hz is the photosensitivity
+        house rule: hard-coded exactly like strobe()'s, so config
+        (LASER_EDGE_MAX_HZ) may only ever SLOW the gate down."""
+        try:
+            v = float(_cfg("LASER_EDGE_MAX_HZ", _EDGE_MAX_HZ_HARD))
+        except (TypeError, ValueError):
+            v = _EDGE_MAX_HZ_HARD
+        if v != v:                                   # NaN
+            v = _EDGE_MAX_HZ_HARD
+        return max(0.5, min(v, _EDGE_MAX_HZ_HARD))
+
+    def _fps(self) -> float:
+        """Frames per second on this path — blit() is called once per DMX
+        frame, so the edge dwell is counted in frames and converted here."""
+        try:
+            f = float(_cfg("DMX_FPS", 40))
+        except (TypeError, ValueError):
+            f = 40.0
+        if f != f:
+            f = 40.0
+        return max(1.0, min(240.0, f))
+
+    def _gate_edge(self, want: int, n: int) -> int:
+        """G1: the structural CH1 edge-rate limiter, applied at the wire.
+
+        Returns the byte that may actually go out this frame.
+
+        The quantity being limited is the GATE CYCLE rate — how many times
+        a second the beam turns back on — because that is what the
+        photosensitivity rule is about, and it is what "10 Hz" names. So
+        the ledger counts RISES: a rising edge passes only if (a) at least
+        one full gate period has elapsed since the last rise and (b) fewer
+        than hz rises sit inside the trailing one-second window.
+
+        Falling edges always pass and are never counted. Darkness must
+        never be delayed, whatever asked for it — a panic, an authored
+        kill and a lost gate all have to land on the next frame. (The
+        arithmetic consequence is that a closed 1 s window can hold up to
+        2*hz + 1 EDGES: hz cycles plus one boundary half-cycle. That is 10
+        gate cycles per second either way.)
+
+        Both tests are counted in DMX FRAMES, not wall time: blit() is one
+        frame by construction, so the ceiling holds on a stalled thread, on
+        a bench tool running at its own cadence, and on a cue hand-rolling
+        per-frame on() calls."""
+        prev = self._wire_sw
+        if want == prev:
+            return want
+        if not want:
+            return want                       # dark is never delayed
+        hist = self._rise_hist
+        if hist is None:
+            hist = self._rise_hist = []
+        hz, fps = self._edge_max_hz(), self._fps()
+        win = max(1, int(round(fps)))
+        while hist and n - hist[0] >= win:
+            hist.pop(0)
+        rise_gap = max(1, int(math.ceil(fps / hz)))
+        if (n - self._last_rise_n) < rise_gap or len(hist) >= int(hz):
+            self.edge_refused += 1
+            return prev
+        self._last_rise_n = n
+        hist.append(n)
+        return want
+
+    def gate_pulse(self, ms: float, now: float) -> bool:
+        """T3 GATE CHOP / P3 blackout stab: a DARK window of `ms` on CH1
+        with every other channel held, so the pattern returns identically.
+
+        This is the sanctioned per-note darkness path (the other one is
+        strobe(); per-frame on() toggling is what gap G1 was about). The
+        window is floored at the 2-frame authoring minimum, capped at the
+        burst ceiling, and rate-limited to one pulse per gate period —
+        a refused pulse returns False and darkens NOTHING, so the caller
+        can degrade to a size stab (RL-BRIEF §4.4.5) instead of losing the
+        note. Per-unit darkness is this call on one unit: there is no
+        per-unit arm or dim and none is invented.
+
+        The window is served in DMX FRAMES, not wall seconds. blit() is one
+        frame by construction, so a 75 ms stab is 3 frames whether it is
+        rendered live at 40 fps, replayed by the gate's offline sim faster
+        than real time, or stepped by hand at the bench — the same reason
+        the edge ledger counts frames. `now` is only the caller's clock for
+        the inter-pulse rate limit, so it never has to agree with anything
+        blit() can see."""
+        try:
+            dur = float(ms) / 1000.0
+            t = float(now)
+        except (TypeError, ValueError):
+            return False
+        if dur != dur or t != t:                     # NaN
+            return False
+        lo = max(2.0 / self._fps(),
+                 max(0.0, float(_cfg("LASER_GATE_PULSE_MIN_MS", 50.0))) / 1000.0)
+        hi = max(lo, float(_cfg("LASER_GATE_PULSE_MAX_MS", 500.0)) / 1000.0)
+        dur = min(max(dur, lo), hi)
+        if self._gp_left > 0:                        # one already running
+            return True
+        if t - self._gp_t0 < 1.0 / self._edge_max_hz():
+            self.gate_refused += 1
+            return False
+        self._gp_t0 = t
+        self._gp_left = max(2, int(round(dur * self._fps())))
+        return True
+
+    def gate_pulse_active(self) -> bool:
+        """True while a gate_pulse() dark window still has frames to serve."""
+        return self._gp_left > 0
+
+    def wire_switch(self) -> int:
+        """The CH1 byte the last blit() actually put on the wire. ch[SWITCH]
+        is the REQUEST; this is the fact (they differ for exactly one frame
+        when the edge ceiling refuses a rise)."""
+        return int(self._wire_sw)
+
     def strobe(self, hz: float, now: float) -> bool:
         """Gate-strobe CH1 at `hz` (capped at LASER_STROBE_MAX_HZ). Phase is
         INTEGRATED from the timestamps rather than read as (now * hz) % 1:
@@ -648,20 +796,55 @@ class ZQ03251Laser:
     def blit(self, buffers: dict) -> None:
         """Write our 16 channels into the universe buffer at addr (1-based) and
         re-assert every invariant on the way out: CH1 dies unless this fixture
-        is armed AND cleared to emit, CH11/CH14 are re-clamped into their
-        manual-only bands, every speed channel is re-capped. Setters already do
-        this; doing it again here means a raw ch[] poke — from a cue, a bench
-        tool, or a future bug — still cannot escape the envelope."""
+        is armed AND cleared to emit, CH11/CH12/CH13/CH14 are re-clamped into
+        their manual-only bands, CH4/CH6/CH9 are held out of their banned
+        bands, the CH1 edge rate is capped and every speed channel is
+        re-capped. Setters already do this; doing it again here means a raw
+        ch[] poke — from a cue, a bench tool, or a future bug — still cannot
+        escape the envelope.
+
+        This is also the frame tick for the two CH1 ledgers (the gate_pulse
+        window and the G1 edge ceiling): blit() is called exactly once per
+        DMX frame by every caller there is, so counting frames here needs no
+        clock and cannot be fooled by a stalled thread, an offline sim
+        running faster than real time, or a bench tool at its own cadence."""
         buf = buffers.get(self.universe)
         if buf is None:
             return
         out = [_clampi(c, 0, 255) for c in self.ch]
+        # ── CH1: the gate, the pulse window, then the G1 edge ceiling ──
+        # CH1 is BINARY by design (RL-fixture-envelope §2.1): 0 or ON_VALUE.
+        # Normalising here makes "CH1 in {0, 235}" a structural fact rather
+        # than a convention every writer has to remember.
+        want = self.ON_VALUE if out[self.SWITCH] > 0 else 0
         if not (self.armed and self.emit_ok):
-            out[self.SWITCH] = 0
+            want = 0
+        elif self._gp_left > 0:
+            self._gp_left -= 1
+            want = 0                          # gate_pulse() dark window
+        self._frame_n = n = self._frame_n + 1
+        want = self._gate_edge(want, n)
+        self._wire_sw = want
+        out[self.SWITCH] = want
         ylo, yhi = _y_band(self.cal_unlocked)
         out[self.POS_Y] = _clampi(out[self.POS_Y], ylo, yhi)
         xlo, xhi = _xflip_band(self.cal_unlocked)
         out[self.XFLIP] = _clampi(out[self.XFLIP], xlo, xhi)
+        # ── G2 CLOSURE (RL-fixture-envelope §2.5) ─────────────────────
+        # CH13 and CH12 were prevented by their SETTERS only: a raw poke of
+        # ch[POS_X] = 200 survived as a legal AUTO-MOVE SPEED (the fixture
+        # pans the pattern by itself), and ch[YFLIP] = 200 as a free-running
+        # flip. Both are position-mode-only channels, so both are re-clamped
+        # here exactly the way CH14 and CH11 already were. CH6/CH7 built-in
+        # dynamics, CH9 auto-scaling and CH4's anim-clipart groups are
+        # contract-BANNED (SHOW_ARCHITECTURE §0.1 invariants); they had no
+        # wire-side gate at all, so a hand-written primitive could reach the
+        # fixture's own show. Now nothing can.
+        out[self.POS_X] = _clampi(out[self.POS_X], 0, 127)
+        out[self.YFLIP] = _clampi(out[self.YFLIP], 0, 127)
+        out[self.DYN] = _clampi(out[self.DYN], 0, 1)
+        out[self.SCALE] = 0
+        out[self.GROUP] = _clampi(out[self.GROUP], 0, 191)
         cap = _speed_cap()
         for i in self.SPEED_CHANNELS:
             if i == self.ROTATE:
@@ -719,6 +902,110 @@ def _frame(ctx, attr: str, default):
 
 def _lasers(ctx) -> list:
     return getattr(ctx, "lasers", None) or []
+
+
+# ══════════════════════════════════════════════════════════════════════
+# PER-UNIT ADDRESSING + ROOM SPACE (RL-fixture-envelope §6.3, §4.4.3)
+# ══════════════════════════════════════════════════════════════════════
+# Every one of the 15 legacy cues writes IDENTICAL values to both units and
+# lets `mirror=True` on the right unit make the pair symmetric inside the
+# setters. That is free and correct for symmetric looks and useless for
+# everything else — call-and-response, canon, solo, an L/R colour split.
+#
+# The trap the envelope names: `mirror` is applied INSIDE the setters, so
+# per-unit authoring still happens in MIRROR SPACE — `right.pos(0.20, y)`
+# puts CH13 at 127-25 = 102, i.e. visually x ~ 0.80. The helpers below are
+# the ROOM-SPACE door (0 = house left, 1 = house right, whatever the patch
+# says): an author writes "left beam at x=0.3" and the mirror flag is
+# handled for them. Y is NOT mirrored by the fixture and is not mirrored
+# here — a flyover is already in unison on both units, which is correct.
+#
+# The legacy cues keep the mirror-space path untouched; the authored cue is
+# the only caller of these.
+def _lr(ctx) -> tuple:
+    """(left, right) — per-unit authoring for L/R interplay. Either entry is
+    None when the patch is short, so a one-laser rig degrades to solo_L
+    instead of index-erroring."""
+    ls = _lasers(ctx)
+    return (ls[0] if ls else None, ls[1] if len(ls) > 1 else None)
+
+
+def room_x(las, x_room: float) -> float:
+    """ROOM x (0 = house left, 1 = house right) -> the value to hand pos()."""
+    x = _clip01(x_room)
+    return (1.0 - x) if getattr(las, "mirror", False) else x
+
+
+def room_angle(las, a_room: float) -> float:
+    """ROOM rotation (0..1 across CH10's 0-127 angle band) -> rotate_angle()."""
+    a = _clip01(a_room)
+    return (1.0 - a) if getattr(las, "mirror", False) else a
+
+
+def room_ccw(las, ccw: bool) -> bool:
+    """ROOM spin direction -> rotate_speed()'s ccw (the mirror flips it)."""
+    return (not bool(ccw)) if getattr(las, "mirror", False) else bool(ccw)
+
+
+def pos_room(las, x_room: float, y: float) -> None:
+    """pos() in room space. y is untouched: the fixture does not mirror it."""
+    las.pos(room_x(las, x_room), y)
+
+
+def angle_room(las, a_room: float) -> None:
+    """rotate_angle() in room space (UNISON); pass the mirrored value
+    yourself when you want the pair to counter-rotate."""
+    las.rotate_angle(room_angle(las, a_room))
+
+
+def spin_room(las, v: float, ccw: bool = False) -> None:
+    """rotate_speed() in room space (UNISON spin, same visual direction)."""
+    las.rotate_speed(v, room_ccw(las, ccw))
+
+
+def preview_extent(size: float, y: float, angle: float, group: str,
+                   sel: float, spin: float = 0.0) -> tuple:
+    """(rendered_size, rendered_y) for an authored state, WITHOUT touching a
+    fixture — the validator's L14 door (RL-BRIEF §4.4.7). Runs the real
+    extent_apply() on the real byte formulas, so `|authored - rendered| >
+    0.05` is measurable before the show ever renders."""
+    lo, hi = GROUP_BANDS.get(str(group).lower(), GROUP_BANDS["geo"])
+    grp_b = (lo + hi) // 2
+    sel_b = int(_clip01(sel) * 255)
+    invert = bool(_cfg("LASER_Y_INVERT", False))
+    band = _y_band(False)
+    yv = _clip01(y)
+    if invert:
+        yv = 1.0 - yv
+    y_raw = _clampi(band[0] + int(round(yv * (band[1] - band[0]))), band[0],
+                    band[1])
+    if spin and spin > 0.0:
+        rot = _cap_rotate(128 + int(_clip01(spin) * 63))
+    else:
+        rot = int(_clip01(angle) * 127)
+    size_b, y_b = extent_apply(rot, grp_b, sel_b, int(_clip01(size) * 255),
+                               y_raw, band, invert)
+    span = max(1, band[1] - band[0])
+    y_out = (_clampi(y_b, band[0], band[1]) - band[0]) / float(span)
+    if invert:
+        y_out = 1.0 - y_out
+    return size_b / 255.0, y_out
+
+
+def worst_dev_size_cap(y: float, dev: float = 1.0) -> float:
+    """The size an author must write so a rotation sweep does NOT pump
+    (RL-fixture-envelope P8 / L14): the proportional table's cap at the
+    WORST deviation the move reaches. dev 1.0 = through vertical, which is
+    also what any continuous spin costs."""
+    band = _y_band(False)
+    invert = bool(_cfg("LASER_Y_INVERT", False))
+    yv = _clip01(y)
+    if invert:
+        yv = 1.0 - yv
+    y_raw = _clampi(band[0] + int(round(yv * (band[1] - band[0]))), band[0],
+                    band[1])
+    raw = _clampi(int(round(_clip01(dev) * 90.0 / 180.0 * 127.0)), 0, 127)
+    return extent_size_cap(raw, y_raw, band, invert) / 255.0
 
 
 def _now(ctx) -> float:
@@ -2897,3 +3184,22 @@ CUE_ORDER = ["off", "ambient_lines", "sky_fan", "converge_diverge",
              "gradient_line", "dot_scan", "beat_step", "matrix_pop",
              "fan_wipe", "mirror_cross", "scissor", "build_spin",
              "drop_burst", "breakdown_dots", "pillars"]
+
+# ── The `authored` cue (RL-BRIEF §4.4) ────────────────────────────────
+# Imported LAST so laser_authored can import every helper above without a
+# circular-import dance, and registered into LASER_CUES (which is what
+# DMXShow._resolve_cue looks a name up in) but deliberately NOT into
+# CUE_ORDER: that list builds the dashboard chips and the 8x8 busk grid,
+# and an authored show's cue is not a buskable look — with no schedule on
+# the frame it renders dark, which is right for a show and useless as a pad.
+# A failure here degrades the rig to the 15-cue registry instead of taking
+# the whole laser module down with it.
+# `from . import <mod>` (never `from .mod import <name>`) so the import is
+# safe in BOTH directions: when laser_authored is imported first it is
+# already in sys.modules, half-built, and asking it for a name it has not
+# defined yet would raise. It registers itself on its own last line.
+try:                                                        # noqa: E402
+    from . import laser_authored as _laser_authored         # noqa: F401,E402
+except Exception:  # noqa: BLE001
+    log.exception("dmx.laser_authored unavailable - the `authored` cue is "
+                  "not registered; an authored show will resolve to `off`")

@@ -1,0 +1,905 @@
+{
+ "_README": [
+  "INTEGRATION PROBE - not a show to arm. The leading underscore keeps",
+  "it out of load_registry (docs/shows/_*.timecode.json are designers'",
+  "references), so this file can never take the room.",
+  "",
+  "It is the INTEGRATOR's contract mesh: bars 66-82 of INZO -",
+  "Overthinker (the DROP 2 / DROP 2B crux, and five of the six keeper",
+  "instants) authored against ALL FOUR landed contracts at once --",
+  "  T3  the transcribed onset lanes (wub -> size, snare -> gate)",
+  "  T2  authority: exclusive, pattern / gesture / state, the 25 % bed",
+  "  T1  the `authored` cue, room-space L/R, solo, cross, white_hit",
+  "  T4  rendered through the real Director under the wire logger",
+  "",
+  "duration_s is clipped to 219 s (bar 82 + a bar) so the harness",
+  "renders the probe's own span rather than the whole 268 s song. The",
+  "grid, the hard_lock anchors and every keeper instant are verbatim",
+  "from docs/shows/inzo_overthinker_timeline.json."
+ ],
+ "song": "INZO - Overthinker (integration probe)",
+ "source_file": "music/INZO - Overthinker.wav",
+ "duration_s": 219.0,
+ "notes": "Integration probe for the v2.0 engine contract. Bars 66-82.",
+ "authority": "exclusive",
+ "bed": {
+  "regime": "A",
+  "level": 0.25
+ },
+ "strobe_budget_s": 12.0,
+ "laser_palettes": {
+  "bloodmoon": {
+   "c1": "red",
+   "c2": "pink",
+   "bed_hue_deg": 345
+  }
+ },
+ "lanes_file": "inzo_overthinker_timeline.json",
+ "lane_map": {
+  "drop2": {
+   "wub": "size",
+   "snare": "gate",
+   "kick": "x"
+  },
+  "drop2b": {
+   "wub": "size",
+   "snare": "gate",
+   "lead": "color"
+  }
+ },
+ "grid": {
+  "_": "Verbatim from the annex bpm block.",
+  "bpm": 90.0,
+  "downbeat0_s": 0.0013,
+  "beats_per_bar": 4,
+  "constant": true
+ },
+ "hard_lock": {
+  "_": [
+   "A subset of the shipped Overthinker anchors - verbatim.",
+   "5.335 is deliberately NOT here: precompute measures a +52 ms live-publish skew on it, past the 40 ms calibration cap, and a probe that measures event timing on the wire must not seed its own position from an uncalibrated anchor."
+  ],
+  "confirm_n": 1,
+  "tol_ms": 60,
+  "anchors": [
+   {
+    "t": 69.335,
+    "feature_note": "first slam: drums 14.7 -> 40.9 dB and high band 17.5 -> 38.7 dB inside one 1.45 ms frame"
+   },
+   {
+    "t": 118.372,
+    "feature_note": "speech re-entry with the rhythm section completely absent (drums -72.5 dB, bass -74.0 dB)"
+   },
+   {
+    "t": 179.85,
+    "feature_note": "the final spoken line OVER the build-2 climax (dominance -0.51 dB, drums at build level)"
+   },
+   {
+    "t": 181.17,
+    "feature_note": "the 0.32 s hard lowpass gate before DROP 2: high band pinned -29..-35 dB"
+   },
+   {
+    "t": 202.728,
+    "feature_note": "DROP 2B's dragged slam - 64 ms after its own bar line; the off-grid signature IS the fingerprint"
+   }
+  ]
+ },
+ "sections": [
+  {
+   "name": "build2_tail",
+   "kind": "build",
+   "from": {
+    "bar": 66,
+    "beat16": 0
+   },
+   "to": {
+    "t_s": 181.013
+   },
+   "note": "the last two bars of build 2"
+  },
+  {
+   "name": "drop2",
+   "kind": "drop",
+   "rank": 1,
+   "from": {
+    "t_s": 181.013
+   },
+   "to": {
+    "bar": 76,
+    "beat16": 0
+   },
+   "note": "the main drop"
+  },
+  {
+   "name": "drop2b",
+   "kind": "drop",
+   "rank": 2,
+   "from": {
+    "bar": 76,
+    "beat16": 0
+   },
+   "to": {
+    "bar": 82,
+    "beat16": 0
+   },
+   "note": "the dragged re-entry - the show's thesis statement"
+  }
+ ],
+ "cues": [
+  {
+   "at": {
+    "bar": 0,
+    "beat16": 0
+   },
+   "label": "laser pin: arm",
+   "track": "lasers",
+   "action": "arm",
+   "params": {
+    "on": true
+   }
+  },
+  {
+   "at": {
+    "bar": 0,
+    "beat16": 0
+   },
+   "label": "laser pin: dim 1.0 (a GATE, not a level - L3)",
+   "track": "lasers",
+   "action": "dim",
+   "params": {
+    "level": 1.0
+   }
+  },
+  {
+   "at": {
+    "bar": 0,
+    "beat16": 0
+   },
+   "label": "laser pin: the authored cue owns the beams",
+   "track": "lasers",
+   "action": "cue",
+   "params": {
+    "name": "authored"
+   }
+  },
+  {
+   "at": {
+    "bar": 0,
+    "beat16": 0
+   },
+   "label": "bed: movers to 25 %",
+   "track": "movers",
+   "action": "dim",
+   "params": {
+    "level": 0.25
+   }
+  },
+  {
+   "at": {
+    "bar": 0,
+    "beat16": 0
+   },
+   "label": "bed: ceiling to 25 %",
+   "track": "ceiling",
+   "action": "dim",
+   "params": {
+    "level": 0.25
+   }
+  },
+  {
+   "at": {
+    "bar": 0,
+    "beat16": 0
+   },
+   "label": "bed: triangle to 25 % (v2.0 triangle dim)",
+   "track": "triangle",
+   "action": "dim",
+   "params": {
+    "level": 0.25
+   }
+  },
+  {
+   "at": {
+    "bar": 66,
+    "beat16": 0
+   },
+   "label": "statement: the riser line, narrow and unison",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "lit": true,
+    "pattern": "line",
+    "color": "c2",
+    "size": 0.4,
+    "x": 0.5,
+    "y": 0.62,
+    "angle": 0.0,
+    "symmetry": "unison",
+    "palette": "bloodmoon"
+   }
+  },
+  {
+   "at": {
+    "bar": 66,
+    "beat16": 0
+   },
+   "label": "build: size ladder into the gate",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 2,
+    "repeat": 1,
+    "grid": 16,
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.3,
+      "hit": 0.8,
+      "env": [
+       0,
+       2,
+       6
+      ],
+      "steps": [
+       "3.4.5.5.6.6.7.7.",
+       "8.8.9.9.x.x.x.x."
+      ]
+     },
+     "gate": {
+      "unit": "alt",
+      "ms": 60,
+      "steps": [
+       "................",
+       "....x...x......."
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "t_s": 179.85
+   },
+   "label": "KEEPER: the beams narrow for the last spoken line",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.22,
+    "color": "c2"
+   }
+  },
+  {
+   "at": {
+    "t_s": 180.5013
+   },
+   "label": "the void before DROP 2 - lasers out for the lowpass gate",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "lit",
+    "value": 0,
+    "dur_ms": 833.3
+   }
+  },
+  {
+   "at": {
+    "t_s": 181.013
+   },
+   "label": "KEEPER: the 0.32 s hard lowpass gate - room dark",
+   "track": "room",
+   "action": "hold",
+   "params": {
+    "carrier": "blackout"
+   },
+   "dur": 0.3
+  },
+  {
+   "at": {
+    "t_s": 181.168
+   },
+   "label": "DROP 2 scene, built BEHIND the dark window (the CH4/CH5 change)",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "lit": true,
+    "pattern": "fan",
+    "color": "c1",
+    "size": 0.6,
+    "x": 0.3,
+    "y": 0.55,
+    "angle": 0.0,
+    "symmetry": "mirror"
+   }
+  },
+  {
+   "at": {
+    "bar": 68,
+    "beat16": 0
+   },
+   "label": "KEEPER: DROP 2 - the impact, heads cross",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "cross",
+    "frames": 4
+   }
+  },
+  {
+   "at": {
+    "bar": 70,
+    "beat16": 0
+   },
+   "label": "statement: opposed - the pair counter-rotates",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.68,
+    "y": 0.5,
+    "symmetry": "opposed",
+    "spin": {
+     "v": 0.1,
+     "ccw": false
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 72,
+    "beat16": 0
+   },
+   "label": "statement: crossed - each head aims past centre",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.72,
+    "x": 0.35,
+    "symmetry": "crossed"
+   }
+  },
+  {
+   "at": {
+    "bar": 74,
+    "beat16": 0
+   },
+   "label": "statement: back to unison for the approach",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.62,
+    "x": 0.5,
+    "y": 0.58,
+    "symmetry": "unison",
+    "angle": 0.0
+   }
+  },
+  {
+   "at": {
+    "bar": 68,
+    "beat16": 0
+   },
+   "label": "tick: the bass owns the aperture (wub onsets -> size)",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 8,
+    "repeat": 1,
+    "grid": {
+     "onsets": "wub",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.45,
+      "hit": 0.88,
+      "env": [
+       0,
+       2,
+       6
+      ],
+      "steps": "x96x9x."
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 68,
+    "beat16": 0
+   },
+   "label": "tick: the crack chops the gate, alternating heads",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 8,
+    "repeat": 1,
+    "grid": {
+     "onsets": "snare",
+     "quantize": 32
+    },
+    "lanes": {
+     "gate": {
+      "unit": "alt",
+      "ms": 60,
+      "steps": "x.xx..x"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 68,
+    "beat16": 0
+   },
+   "label": "odd cycle: one colour mark per 2 bars, re-phased on 3 beats",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 2,
+    "repeat": 4,
+    "grid": 16,
+    "lanes": {
+     "color": {
+      "unit": "both",
+      "tokens": {
+       "a": "c2"
+      },
+      "steps": [
+       "......a.........",
+       "................"
+      ]
+     }
+    },
+    "vary": {
+     "cycle_beats": 3
+    }
+   }
+  },
+  {
+   "at": {
+    "t_s": 186.195
+   },
+   "label": "off-grid hit: the dragged wub the lane skips",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "angle",
+    "value": 0.18,
+    "dur_ms": 120
+   }
+  },
+  {
+   "at": {
+    "bar": 68,
+    "beat16": 12
+   },
+   "label": "rest: L solo, the other head out",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "L",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "bar": 70,
+    "beat16": 1
+   },
+   "label": "rest: R solo, the other head out",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "R",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "bar": 72,
+    "beat16": 8
+   },
+   "label": "rest: L solo, the other head out",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "L",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "bar": 75,
+    "beat16": 7
+   },
+   "label": "rest: R solo, the other head out",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "R",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "t_s": 202.501
+   },
+   "label": "KEEPER: the pickup 16th - the ceiling answers while the beams are out",
+   "track": "accent",
+   "action": "hit",
+   "params": {
+    "moment": "white_pop",
+    "surfaces": [
+     "ceiling"
+    ],
+    "white": true,
+    "dur_ms": 400
+   }
+  },
+  {
+   "at": {
+    "t_s": 202.0013
+   },
+   "label": "the void before DROP 2B - the beams hold their breath",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "lit",
+    "value": 0,
+    "dur_ms": 726
+   }
+  },
+  {
+   "at": {
+    "t_s": 202.728
+   },
+   "label": "KEEPER: DROP 2B - the dragged slam, 60 ms behind bar 76",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "white_hit",
+    "frames": 4,
+    "crossed": true,
+    "size": 1.0
+   }
+  },
+  {
+   "at": {
+    "bar": 76,
+    "beat16": 0
+   },
+   "label": "DROP 2B scene, built behind the void: dots, unison, wide open",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "lit": true,
+    "pattern": "dots",
+    "color": "c1",
+    "size": 0.8,
+    "x": 0.5,
+    "y": 0.52,
+    "symmetry": "unison"
+   }
+  },
+  {
+   "at": {
+    "bar": 78,
+    "beat16": 0
+   },
+   "label": "statement: canon - R replays L an 8th late",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.7,
+    "symmetry": "canon",
+    "canon_offset": "1/8"
+   }
+  },
+  {
+   "at": {
+    "bar": 80,
+    "beat16": 0
+   },
+   "label": "statement: mirror, the ride settles",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.66,
+    "x": 0.34,
+    "y": 0.56,
+    "symmetry": "mirror"
+   }
+  },
+  {
+   "at": {
+    "bar": 81,
+    "beat16": 0
+   },
+   "label": "statement: opposed for the last bar",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "size": 0.58,
+    "symmetry": "opposed",
+    "spin": {
+     "v": 0.12,
+     "ccw": true
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 76,
+    "beat16": 0
+   },
+   "label": "tick: the bass owns the aperture, and every third note takes the colour",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 6,
+    "repeat": 1,
+    "grid": {
+     "onsets": "wub",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.5,
+      "hit": 0.92,
+      "env": [
+       0,
+       2,
+       6
+      ],
+      "steps": ".9.x6x"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 76,
+    "beat16": 0
+   },
+   "label": "tick: the crack chops, alternating heads",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 6,
+    "repeat": 1,
+    "grid": {
+     "onsets": "snare",
+     "quantize": 32
+    },
+    "lanes": {
+     "gate": {
+      "unit": "alt",
+      "ms": 60,
+      "steps": "x.xx"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 76,
+    "beat16": 0
+   },
+   "label": "odd cycle: a y step per 2 bars, re-phased on 3 beats",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 2,
+    "repeat": 3,
+    "grid": 16,
+    "lanes": {
+     "y": {
+      "unit": "both",
+      "range": [
+       0.42,
+       0.66
+      ],
+      "steps": [
+       ".....c..........",
+       "................"
+      ]
+     }
+    },
+    "vary": {
+     "cycle_beats": 3
+    }
+   }
+  },
+  {
+   "at": {
+    "t_s": 205.05
+   },
+   "label": "off-grid hit: the pushed crack the lane skips",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "x",
+    "value": 0.72,
+    "dur_ms": 120
+   }
+  },
+  {
+   "at": {
+    "bar": 77,
+    "beat16": 8
+   },
+   "label": "gesture: the pair travels through each other",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "wipe_through",
+    "beats": 1.0,
+    "span": 0.35
+   }
+  },
+  {
+   "at": {
+    "bar": 79,
+    "beat16": 0
+   },
+   "label": "gesture: colour snap to c2",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "color_snap",
+    "color": "c2"
+   }
+  },
+  {
+   "at": {
+    "bar": 77,
+    "beat16": 4
+   },
+   "label": "rest: R solo",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "R",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "bar": 78,
+    "beat16": 14
+   },
+   "label": "rest: L solo",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "L",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "bar": 80,
+    "beat16": 8
+   },
+   "label": "rest: R solo",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "kind": "solo",
+    "unit": "R",
+    "beats": 0.75
+   }
+  },
+  {
+   "at": {
+    "bar": 66,
+    "beat16": 0
+   },
+   "label": "bed: mover dimmer chase (never above the 25 % ceiling)",
+   "track": "movers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 2,
+    "repeat": 8,
+    "grid": 16,
+    "lanes": {
+     "dim": {
+      "base": 0.04,
+      "hit": 0.25,
+      "steps": [
+       "x...6...x...4...",
+       "x...9...x...6..."
+      ]
+     }
+    },
+    "vary": {
+     "cycle": [
+      "A",
+      "A",
+      "B",
+      "A"
+     ],
+     "B": {
+      "lanes": {
+       "dim": {
+        "steps": [
+         "x...4...x...9...",
+         "x...6...x...4..."
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 66,
+    "beat16": 0
+   },
+   "label": "bed: ceiling breathes under the beams",
+   "track": "ceiling",
+   "action": "pattern",
+   "params": {
+    "len_bars": 4,
+    "repeat": 4,
+    "grid": 16,
+    "lanes": {
+     "dim": {
+      "base": 0.06,
+      "hit": 0.25,
+      "steps": [
+       "x.......6.......",
+       "................",
+       "x.......4.......",
+       "................"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 66,
+    "beat16": 0
+   },
+   "label": "bed: the booth triangle answers the bar line only",
+   "track": "triangle",
+   "action": "pattern",
+   "params": {
+    "len_bars": 4,
+    "repeat": 4,
+    "grid": 16,
+    "lanes": {
+     "dim": {
+      "base": 0.05,
+      "hit": 0.25,
+      "steps": [
+       "x...............",
+       "................",
+       "6...............",
+       "................"
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

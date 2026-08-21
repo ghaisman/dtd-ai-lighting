@@ -1,0 +1,451 @@
+# AUTHORING.md — how to write a v2.0 timecode show
+
+**Audience:** the choreographer. **Status:** practical guide, written by the
+INTEGRATOR against the four landed engines (T1 laser, T2 timecode/director,
+T3 lanes, T4 wire logger) and proved by
+`docs/shows/_integration_probe.timecode.json`, which is the working example
+every snippet below is copied from.
+
+The normative documents are `docs/research/RL-BRIEF.md` (the laws),
+`RL-fixture-envelope.md` (what the fixture can do) and `TIMECODE.md` (the
+file schema). This file is the part you need at 2 a.m.
+
+---
+
+## 0. The five commands
+
+```
+:: does it load, does the annex agree, and what do the laws say?
+.venv\Scripts\python.exe -m show.timecode validate  docs\shows\<song>.timecode.json
+
+:: the L1-L16 gate on its own, PASS/FAIL per row WITH THE NUMBER
+.venv\Scripts\python.exe -m show.timecode laws      docs\shows\<song>.timecode.json
+
+:: expand every pattern and gesture -> <song>.timecode.expanded.json
+.venv\Scripts\python.exe -m show.timecode expand    docs\shows\<song>.timecode.json
+
+:: the show on paper (authority, bed, sections, law verdict, every cue)
+.venv\Scripts\python.exe -m show.timecode cuesheet  docs\shows\<song>.timecode.json --write
+
+:: measure the anchors off the WAV and write the .anchors.npz sidecar.
+:: REQUIRED before the show can lock, and re-run after ANY edit - the
+:: sidecar is keyed on the file's own content.
+.venv\Scripts\python.exe -m show.timecode precompute docs\shows\<song>.timecode.json
+```
+
+Render it through the real Director and read the wire:
+
+```
+:: the integrator's five wire assertions, on the probe
+.venv\Scripts\python.exe logs\gate\wire_harness\integration_probe.py
+
+:: the full RL-BRIEF section 5 wire gate on the shipped shows
+.venv\Scripts\python.exe logs\gate\wire_harness\wire_gate.py --loo lasers
+```
+
+A file whose name starts with `_` is **never armed**: `load_registry`
+skips `docs/shows/_*.timecode.json`. Draft there, rename when it is ready.
+
+---
+
+## 1. File layout
+
+```json
+{
+  "song": "INZO - Overthinker",
+  "source_file": "music/INZO - Overthinker.wav",
+  "duration_s": 268.0,
+
+  "authority": "exclusive",
+  "bed": {"regime": "A", "level": 0.25},
+  "strobe_budget_s": 12.0,
+  "laser_palettes": {"bloodmoon": {"c1": "red", "c2": "pink",
+                                   "bed_hue_deg": 345}},
+  "lanes_file": "inzo_overthinker_timeline.json",
+  "lane_map": {"drop2": {"wub": "size", "snare": "gate", "kick": "x"}},
+
+  "grid": {"bpm": 90.0, "downbeat0_s": 0.0013,
+           "beats_per_bar": 4, "constant": true},
+  "hard_lock": {"confirm_n": 1, "tol_ms": 60,
+                "anchors": [{"t": 69.335, "feature_note": "first slam ..."}]},
+  "sections": [
+    {"name": "drop2", "kind": "drop", "rank": 1,
+     "from": {"bar": 68}, "to": {"bar": 76}}
+  ],
+  "cues": [ ... ]
+}
+```
+
+* **`authority: "exclusive"`** is the whole point: between `LOCKED_HARD`
+  and show end nothing the show did not write may change the room. The
+  hero scheduler, the three ring rotations, the drop envelope, the fallback
+  moments, the palette rotator and the structural look engine all stand
+  down. Measured on the probe: **0 unrequested state changes.**
+* **`bed`** — `regime: "A"` is the hard 25 % ceiling on movers + ceiling +
+  triangle. Author `movers.dim`, `ceiling.dim` and `triangle.dim` at bar 0;
+  the validator refuses a show that leaves any of the three unpinned.
+* **`grid`** is copied verbatim from the annex's `bpm` block. `constant`
+  must be `true`.
+* **`sections`** are the metering buckets. Every density floor, every
+  anti-periodicity window and the escalation score is per section, so a
+  section with the wrong `kind` is worse than no section. Kinds: `intro`
+  `speech` `ambient` `groove` `verse` `breakdown` `build` `drop`
+  `drop_body` `fill` `outro` `void`. `rank` is the drop rank (L15).
+* **`lanes_file`** names T3's transcribed onset annex. Without it the
+  onset-grid patterns have nothing to sit on.
+* Any key beginning with `_` is a comment. `at` is `{"bar": n, "beat16": k}`
+  (beat16 counts SIXTEENTHS from the bar line) or `{"t_s": 202.728}` for an
+  instant the grid cannot say. `t_s` is never snapped.
+
+### Sidecar files the loader writes beside yours
+
+| file | what |
+|---|---|
+| `<song>.timecode.expanded.json` | every pattern and gesture step, with its instant, unit, dimension, value and source cue. **Read this.** It is what fires. |
+| `<song>.timecode.anchors.npz` | the measured anchor expectations. Re-run `precompute` after every edit. |
+| `<song>_show.md` | the cue sheet, from `cuesheet --write` |
+
+---
+
+## 2. The three layers
+
+**STATEMENT** (`lasers.state`) — the per-unit base the beams hold until the
+next one. Eleven dimensions, all optional; a statement re-bases only what it
+names, which is what makes "same fan, new colour" one line.
+
+```json
+{"at": {"t_s": 181.168},
+ "label": "DROP 2 scene, built BEHIND the dark window",
+ "track": "lasers", "action": "state",
+ "params": {"unit": "both", "lit": true, "pattern": "fan", "color": "c1",
+            "size": 0.60, "x": 0.30, "y": 0.55, "angle": 0.0,
+            "symmetry": "mirror"}}
+```
+
+Fields: `unit` (both/L/R) · `lit` · `pattern` · `color` · `flow` · `size` ·
+`x` · `y` (ROOM space, 0 = house left) · `angle` **or** `spin {v, ccw}` ·
+`yflip` · `wave` · `draw` · `symmetry` · `canon_offset` · `palette`.
+
+Symmetries: `mirror` `unison` `opposed` `crossed` `canon` `solo_L` `solo_R`.
+
+**TICK** (`lasers.pattern`) — a bar-length deterministic step sequencer,
+expanded at LOAD into ordinary per-step events.
+
+**GESTURE** (`lasers.gesture`) — one of the 15 macros in
+`docs/shows/_gestures.json`, expanded the same way.
+
+A **fourth** form exists for the one hit the grammar cannot say:
+`lasers.step`, one expanded step written by hand. Use it for genuinely
+off-grid notes and for authored darkness.
+
+```json
+{"at": {"t_s": 180.5013},
+ "label": "the void before DROP 2 - lasers out for the lowpass gate",
+ "track": "lasers", "action": "step",
+ "params": {"dim": "lit", "value": 0, "dur_ms": 833.3}}
+```
+
+---
+
+## 3. Lane names
+
+| track | lanes |
+|---|---|
+| `lasers` | `size` `size_follow` `gate` `color` `x` `y` `angle` `yflip` `draw` `pattern` `lit` `canon` `freeze` `symmetry` |
+| `movers` | `dim` `pose` `flash` |
+| `ceiling` | `dim` `flash` `program` |
+| `triangle` | `dim` `flash` |
+
+The bed answers notes only as the rhythm echo — a dimmer chase while the
+lasers hold. Never geometry, and never a lane the lasers are playing in the
+same bar (L2).
+
+---
+
+## 4. Pattern grammar
+
+```json
+{"at": {"bar": 66}, "label": "build: size ladder into the gate",
+ "track": "lasers", "action": "pattern",
+ "params": {
+   "len_bars": 2, "repeat": 1, "grid": 16,
+   "lanes": {
+     "size": {"unit": "both", "base": 0.30, "hit": 0.80, "env": [0, 2, 6],
+              "steps": ["3.4.5.5.6.6.7.7.", "8.8.9.9.x.x.x.x."]},
+     "gate": {"unit": "alt", "ms": 60,
+              "steps": ["................", "....x...x......."]}
+   }}}
+```
+
+`len_bars` × `repeat` is the window. `grid` is steps per bar — **16** in
+4/4, **12** in a 3-beat bar. One character per step; a list of strings is
+one string per bar (and `|` also separates bars). **A step string that does
+not fill its window is a load error** — a miscount is a rhythm you did not
+write.
+
+### Step characters
+
+| char | meaning |
+|---|---|
+| `.` | rest |
+| `x` | hit at the lane's `hit` |
+| `1`–`9` | hit at `base + (hit − base)·n/9` |
+| `0`–`9`,`a`–`f` | on `x` / `y` / `angle` lanes: 16 positions across `range` |
+| `-` | **extends the previous event** (no new event) |
+| `_` | forced return to `base` |
+| `s` | on a `gate` lane: a burst at `hz` for `ms` |
+| `0` / `1` | on `yflip` / `lit`: the value |
+
+Lane keys: `unit` · `base` · `hit` · `range` (position lanes) ·
+`env` = `[attack, hold, release]` in FRAMES (size lanes) · `ms` / `hz`
+(gate lanes) · `tokens` (colour / pattern / pose / program / flash lanes,
+which spell their values out so the cue sheet reads).
+
+`unit` ∈ `both` / `L` / `R` / `alt` (alternate per hit).
+
+### The onset grid — the reason this rebuild exists
+
+Replace `grid: 16` with `grid: {"onsets": "<lane>", "quantize": 32}` and the
+step string is applied to **T3's transcribed onsets** in the window instead
+of to grid slots. The response lands on the SOUND.
+
+```json
+{"at": {"bar": 68}, "label": "tick: the bass owns the aperture",
+ "track": "lasers", "action": "pattern",
+ "params": {"len_bars": 8, "repeat": 1,
+   "grid": {"onsets": "wub", "quantize": 32},
+   "lanes": {"size": {"unit": "both", "base": 0.45, "hit": 0.88,
+                      "env": [0, 2, 6], "steps": "x96x9x."}}}}
+```
+
+Onset lanes available (from the annex): `kick` `snare` `wub` `wub_lfo`
+`vocal` `lead`. `kick`/`snare` are **band roles** (30–110 Hz transient,
+180–450 Hz + 2–8 kHz crack), not a drum-kit taxonomy — a layered kick+clap
+is in both.
+
+The step string cycles over successive onsets, so `"x96x9x."` answers six of
+every seven and skips the seventh. **The skip is positional, not by
+distance**: this is the one place the grammar is weaker than a hand, and it
+is why L5 and L7b pull against each other (see §8).
+
+### `size_follow` — the aperture tracks the bass LFO
+
+```json
+"size_follow": {"unit": "both",
+                "follow": {"lane": "wub_lfo", "amp": 0.25}}
+```
+
+One event per extremum, and it **switches rate when the bass does**. Where
+the annex publishes no LFO segment for a bar, fall back to
+`grid: {"onsets": "wub"}` — do not invent a rate T3 refused to measure.
+
+### `vary` — variety without randomness
+
+```json
+"vary": {"cycle": ["A", "A", "B", "A"],
+         "B": {"lanes": {"dim": {"steps": ["x...4...x...9...", "..."]}}},
+         "swap_units_every_bars": 4,
+         "cycle_beats": 3}
+```
+
+* `cycle` picks a named sub-pattern per repetition; a variant overrides
+  lanes field by field, so a variant that only changes one step string keeps
+  every other lane verbatim.
+* `swap_units_every_bars` rotates the L/R roles.
+* `cycle_beats` re-phases the lane on an odd cycle — **3 against a 4-beat
+  bar** is what L7d asks for, and it needs `repeat` > 1 to have anything to
+  re-phase. It only applies to a GRID pattern; in onset mode it is inert.
+
+There is **no randomness anywhere**. Two loads of one file expand
+byte-identically.
+
+---
+
+## 5. The gestures
+
+All 15 live in `docs/shows/_gestures.json` as DATA — add a sixteenth there,
+no engine code. A parameter the macro does not `read` is a load error.
+
+| kind | reads (defaults) | what it is |
+|---|---|---|
+| `wipe_through` | beats 1.0, span 0.4 | L and R travel through each other, crossing at centre |
+| `flyover` | beats 2.0, to 0.35 | the sheet dives over the room and returns (unison by construction) |
+| `stairs` | beats 4.0, steps 8, from 0.2, to 0.8 | eight X steps across a bar |
+| `strobe_burst` | hz 6.0, ms 250 | CH1 gate burst over the held shape; grant-metered |
+| `black_stab` | frames 3 | the beam out for 2–3 frames |
+| `color_snap` | color "c1" | colour jump |
+| `white_hit` | frames 4, crossed true, size 1.0 | **impact**: lit + white + full size + crossed |
+| `cross` | frames 4 | **impact**: each head aims past centre |
+| `uncross` | beats 1.0, span 0.4 | the pair comes back through |
+| `write_on` | beats 2.0, to 63 | CH16 draw ramp — **bench-blocked, do not author** |
+| `angle_sweep` | bars 1.0, to 0.5 | CH10 static-angle sweep, extent-protected |
+| `solo` | unit "L", beats 1.0 | the OTHER head goes dark |
+| `canon` | offset "1/8", bars 4.0 | control marker: R replays L late |
+| `freeze` | beats 4.0 | control marker: excursions suppressed |
+| `rehit` | size 0.7, color "c1", frames 4 | **impact**: the re-hit stab |
+
+```json
+{"at": {"t_s": 202.728}, "label": "KEEPER: DROP 2B - the dragged slam",
+ "track": "lasers", "action": "gesture",
+ "params": {"kind": "white_hit", "frames": 4, "crossed": true, "size": 1.0}}
+```
+
+`white_hit`, `cross` and `rehit` are **impact** gestures: a state cue at the
+same instant is deliberately deferred one DMX frame behind them, and each
+one needs a void in front of it (§6).
+
+---
+
+## 6. The laws the validator enforces
+
+`python -m show.timecode laws <file>` prints 43 rows with the number that
+decided each. Under `authority: exclusive` a failed row is an ERROR.
+
+| law | the row, and the number it uses |
+|---|---|
+| **L1** | no `ceremony.drop`; the only legal `lasers.cue` names are `off` and `authored` |
+| **L2** | lasers are ≥ 60 % of the events in every build/drop section |
+| **L3** | no `lasers.dim` below 1.0 anywhere; `arm on` + `dim 1.0` authored. CH1 is BINARY — a dim authored as a level is a level nobody will see |
+| **L4** | events/bar per section against the table (drop: 6–12 laser, ≥ 8 all-surface, ≥ 90 % of beats touched); **the impact bar** needs ≥ 10 laser and ≥ 16 all-surface events on ≥ 4 surfaces |
+| **L5** | one transcribed lane per laser dimension per section; **≥ 90 % of the kick+snare+wub onsets inside drops answered within ±1/32**; no two excursions live on one dimension |
+| **L6** | longest statement hold ≤ 8 bars inside a drop / 16 outside; ≥ 4 statement changes per drop; ≥ 3 gesture instants per 8-bar drop window |
+| **L7a** | subdivision entropy ≥ 0.75, no slot over 25 %, ≥ 8 distinct slots per 8-bar window |
+| **L7b** | modal inter-event gap ≤ 35 %, ≥ 4 distinct gap values |
+| **L7c** | never more than 2 identical consecutive bars |
+| **L7d** | every drop runs one lane on a cycle coprime with the bar (`cycle_beats: 3`, `repeat` > 1) |
+| **L8** | laser-dark ≤ 15 % of a drop; ≥ 1 rest of ≥ 1/8 per 2 bars; **a void of 1/8–2 beats ending on every impact**; every CH4/CH5 change hidden inside a ≥ 1 beat dark window |
+| **L9** | white ≤ 4 frames; ≤ 2 distinct hues at any instant |
+| **L10** | 2–4 symmetry changes per drop |
+| **L11** | every authored name DRY-RENDERS ≥ 1 byte on a real `ZQ03251Laser`; only bench-verified bytes; every laser accent names a moment the laser layer actually consumes |
+| **L12** | movers/ceiling/triangle never above `bed.level`; all three have an authored dim |
+| **L13** | nothing shorter than 2 frames / 50 ms; ≤ 2 gate bursts per bar, ≤ 0.5 s each; the authored gate seconds fit `strobe_budget_s`; no burst above 8 Hz |
+| **L14** | `|authored − rendered|` size ≤ 0.05 after the extent rule |
+| **L15** | each ranked drop escalates: score ≥ 1.15 × the previous, strictly more bar-1 events, strictly more distinct primitives, a different bar-1 hash |
+| **L16** | the song's keeper instants are authored within ±10 ms |
+
+Five more rows are measured on the WIRE, not here (CH1 = 235 on every lit
+frame, every event matched to a byte delta, CH1 edges/s, mover dimmer byte,
+unrequested state changes) — that is `logs/gate/wire_harness/`.
+
+---
+
+## 7. Do not author these (bench-unverified)
+
+The bench session has never run. Everything below is refused by the
+validator with a named reason; `laser_test.py bench` prints tonight's list.
+
+| refused | why |
+|---|---|
+| pattern `cone` | CH5 geo 71 is a GUESS — run `laser_test circle` |
+| pattern `pose127` | renders, but retired as a carrier |
+| the `pattern` LANE (chops) | the clone's mid-scan CH4/CH5 switch glitch is UNMEASURED — run `laser_test chop` |
+| colours `seg16` `seg32` | band centres are guesses — run `laser_test segtest` |
+| colours `seg3` `seg4` `rainbow7` `flow_whole` `pattern_default` | never written on this clone |
+| the `yflip` lane and `yflip` > 0 | CH12 cleanliness is an assumption — run `laser_test yfliptest` |
+| the `draw` lane, `write_on` | CH16 manual bands unconfirmed — run `laser_test drawtest` |
+| x travel > 0.4 span per beat | CH13 stepping visibility at 40 fps unknown — run `laser_test whiptest` |
+
+**Verified and free:** patterns `fan` `wide_fan` `line` `dots`; colours
+`white` `red` `blue` `pink` `cyan` `yellow` `green` `seg2` `seg8`;
+capabilities `gate` `size` `x_step` `y_move` `angle_band` `spin` `flow`
+`wave` `colour_stab`.
+
+---
+
+## 8. Traps this probe walked into (read before you author)
+
+1. **The pin is not a statement.** `lasers.arm on`, `lasers.dim 1.0` and
+   `lasers.cue authored` go at bar 0 and never change. Everything after
+   that is `lasers.state`.
+2. **A statement is CUMULATIVE, and `spin` owns CH10.** Once any statement
+   sets `spin`, an `angle` event has no byte to move until a later statement
+   replaces it. The probe lost an off-grid `angle` hit to exactly this and
+   had to author it on `x`. The validator's dry-render dedupes by dimension
+   and only probes the FIRST event of each, so it will not catch the second.
+3. **A gate chop on a beam that is already out moves nothing.** `gate` is
+   deliberately exempt from the same-dimension overlap law, so the validator
+   cannot see a chop that lands inside a `solo`, a `lit: 0` void or a
+   `room.hold blackout`. Place solos where the chop lane is silent on the
+   darkened head.
+4. **Build the scene behind the void.** A CH4/CH5 change must sit inside a
+   ≥ 1 beat dark window (L8), so author the DROP's `lasers.state` a 16th
+   BEFORE the impact, inside the void, and let the impact gesture reveal it.
+   Make the void END on the impact instant, not after it.
+5. **`unit: "alt"` and `symmetry: "canon"` are the same idea twice.** Under
+   canon the right unit evaluates the schedule `canon_offset` beats late, so
+   an R-addressed tick lands late as well. Measured, correct, and
+   surprising: the probe's R chops arrive 333 ms behind their step.
+6. **The schedule LEAD.** The `authored` cue evaluates at
+   `song_pos_s + LASER_SCHEDULE_LEAD_S` (0.075 s), so the wire moves 75 ms
+   BEFORE the authored instant and the photons land on it. Never
+   compensate for it in the file.
+7. **L5 and L7b pull against each other.** Overthinker's drops carry ~18.6
+   lane onsets per bar. Answering 90 % of them needs ~11 laser events per
+   bar, and events that dense sit one sixteenth apart, which puts the modal
+   gap at 65–75 % against L7b's 35 % cap. Even the theoretically optimal
+   placement (100 % coverage at 9.1 events/bar) measures a 66 % modal gap.
+   Author for L5 — answering the music is the point of the rebuild — and
+   expect the L7b row to fail on this song until the law is re-priced.
+8. **`precompute` after every edit.** The anchors sidecar is keyed on the
+   file's content; without a fresh one the show cannot reach `LOCKED_HARD`,
+   and nothing fires at all.
+9. **Do not seed the lock from an uncalibrated anchor.** `precompute` warns
+   when an anchor's evidence peaks more than 40 ms off its authored instant;
+   that anchor will pull the position by that much on every play. Drop it,
+   or make sure it is not the one `confirm_n` reaches first.
+10. **The strobe budget is not yours yet.** The header's
+    `strobe_budget_s` is priced by the validator but does not reach the
+    room's meter, which keeps billing generative windows while an exclusive
+    show conducts. On the probe, 57 of 61 authored gate steps were refused
+    and degraded to size stabs. Author gates knowing the CH1 chop may not
+    arrive until that is wired (see `logs/gate/engine_integration.json`).
+
+---
+
+## 9. The bed
+
+```json
+{"at": {"bar": 66}, "track": "movers", "action": "pattern",
+ "params": {"len_bars": 2, "repeat": 8, "grid": 16,
+   "lanes": {"dim": {"base": 0.04, "hit": 0.25,
+                     "steps": ["x...6...x...4...", "x...9...x...6..."]}},
+   "vary": {"cycle": ["A", "A", "B", "A"],
+            "B": {"lanes": {"dim": {"steps": ["x...4...x...9...",
+                                              "x...6...x...4..."]}}}}}}
+```
+
+`hit` never exceeds `bed.level`. The bed is a rhythm echo under the beams,
+and the wire proves it: mover dimmer byte max **63** against the cap of 64.
+
+**The one exemption** is a strobe-class accent on the ceiling. You do not
+author a dim excursion for it — the engine lifts the surface for exactly the
+accent's own duration and drops it straight back:
+
+```json
+{"at": {"t_s": 202.501},
+ "label": "the pickup 16th - the ceiling answers while the beams are out",
+ "track": "accent", "action": "hit",
+ "params": {"moment": "white_pop", "surfaces": ["ceiling"],
+            "white": true, "dur_ms": 400}}
+```
+
+Strobe-class names: `strobe_wall` `white_pop` `strobe` `blinder`
+`strobe_burst` `led_strobe` `white_hit` `pre_hit_flash`. One window may not
+exceed 0.60 s. Name **one** surface unless you mean both — the exemption is
+per surface, and the probe's first draft lifted the triangle by accident.
+
+---
+
+## 10. What "done" looks like
+
+The integration probe, 16 bars of Overthinker, at the end of the wave:
+
+```
+42 of 43 law rows PASS (L7b is the documented L5/L7b contradiction)
+193 expanded laser events: 0 dead, timing mean +2.0 ms, max +19.6 ms
+                           (one DMX frame is 25 ms)
+mover dimmer byte max 63/64 · ceiling above the bed in exactly 1 window,
+                              strobe-class exempt · triangle 0.25 flat
+CH1: 1 gate cycle/s, 3 edges/s, 0 frames outside {0, 235}, 0 out of band
+0 unrequested generative state changes under LOCKED_HARD
+```

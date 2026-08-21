@@ -1,0 +1,416 @@
+{
+ "schema": "timecode.gestures/1",
+ "doc": "The 15 gesture macros (RL-BRIEF 4.3), as DATA. `lasers.gesture {kind: ...}` expands at load into per-step events through this table, so a choreographer can add the sixteenth macro without engine code and the validator can still dry-render every one of them against a real ZQ03251Laser. That is the direct answer to RL-diagnosis root cause 3: `beam_whip`, `triple_pop`, `scissor_arm`, `sheet_drop` and `laser_dark` were names in a dictionary that no surface rendered, and the old validator only checked the dictionary.",
+ "grammar": {
+  "reads": "the parameter names this macro accepts; anything else is a load error, because a parameter the macro ignores is a note that never lands",
+  "defaults": "what those parameters are when the cue is silent",
+  "impact": "true = this gesture IS an impact instant; state cues at the same instant are deferred one frame behind it",
+  "ops": "the expansion. `op` is one of: set (one value) - ramp (N events from -> to over `beats`/`bars`) - ramp_return (out and back) - ladder (N discrete steps) - burst (CH1 gate at `hz` for `ms`) - dark (CH1 off for N frames) - dark_other (the OTHER unit dark) - pulse (a level stab with an [attack, hold, release] envelope) - mark (a control marker the renderer obeys and does not draw)",
+  "values": "a number, \"$param\" (this macro's own parameter), \"$state.<dim>\" (the statement in force on that unit), or \"+0.4\"/\"-$span\" (relative to the statement). Nothing else: a registry that can compute is a registry nobody can audit.",
+  "units": "both | L | R, in ROOM space (0 = house left, 1 = house right). The engine converts for the mirrored right unit."
+ },
+ "gestures": {
+  "wipe_through": {
+   "doc": "G1 \u2014 L and R travel toward and THROUGH each other, crossing at centre on the half-beat. The bar-4/8 turnaround.",
+   "reads": [
+    "beats",
+    "span"
+   ],
+   "defaults": {
+    "beats": 1.0,
+    "span": 0.4
+   },
+   "ops": [
+    {
+     "dim": "x",
+     "op": "ramp",
+     "unit": "L",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$state.x",
+     "to": "+$span",
+     "steps": 8
+    },
+    {
+     "dim": "x",
+     "op": "ramp",
+     "unit": "R",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$state.x",
+     "to": "-$span",
+     "steps": 8
+    }
+   ]
+  },
+  "flyover": {
+   "doc": "G2 \u2014 the sheet dives over the room and returns. Y is not mirrored, so this is unison by construction.",
+   "reads": [
+    "beats",
+    "to"
+   ],
+   "defaults": {
+    "beats": 2.0,
+    "to": 0.35
+   },
+   "ops": [
+    {
+     "dim": "y",
+     "op": "ramp_return",
+     "unit": "both",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$state.y",
+     "to": "$to",
+     "steps": 8
+    }
+   ]
+  },
+  "stairs": {
+   "doc": "G3 \u2014 eight X steps across at most a bar. The honest substitute for a per-beam chase, which this fixture cannot do.",
+   "reads": [
+    "beats",
+    "steps",
+    "from",
+    "to"
+   ],
+   "defaults": {
+    "beats": 4.0,
+    "steps": 8,
+    "from": 0.2,
+    "to": 0.8
+   },
+   "ops": [
+    {
+     "dim": "x",
+     "op": "ladder",
+     "unit": "both",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$from",
+     "to": "$to",
+     "steps": "$steps"
+    }
+   ]
+  },
+  "strobe_burst": {
+   "doc": "G4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat 3, fill bars. Grant-metered.",
+   "reads": [
+    "hz",
+    "ms"
+   ],
+   "defaults": {
+    "hz": 6.0,
+    "ms": 250.0
+   },
+   "ops": [
+    {
+     "dim": "gate",
+     "op": "burst",
+     "at": 0.0,
+     "hz": "$hz",
+     "ms": "$ms"
+    }
+   ]
+  },
+  "black_stab": {
+   "doc": "G5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-entry, any authored rest. Free, and counted.",
+   "reads": [
+    "frames"
+   ],
+   "defaults": {
+    "frames": 3
+   },
+   "ops": [
+    {
+     "dim": "gate",
+     "op": "dark",
+     "at": 0.0,
+     "frames": "$frames"
+    }
+   ]
+  },
+  "color_snap": {
+   "doc": "G6 \u2014 the whole pair changes hue on an instant. Downbeats, section boundaries, impact + 100 ms.",
+   "reads": [
+    "color"
+   ],
+   "defaults": {
+    "color": "c1"
+   },
+   "ops": [
+    {
+     "dim": "color",
+     "op": "set",
+     "unit": "both",
+     "at": 0.0,
+     "value": "$color"
+    }
+   ]
+  },
+  "white_hit": {
+   "doc": "G7 \u2014 impact only, once per drop. White at size 1.0 for four frames: the slam is an accent, not a colour.",
+   "reads": [
+    "frames",
+    "crossed",
+    "size"
+   ],
+   "defaults": {
+    "frames": 4,
+    "crossed": true,
+    "size": 1.0
+   },
+   "impact": true,
+   "ops": [
+    {
+     "dim": "lit",
+     "op": "set",
+     "unit": "both",
+     "at": 0.0,
+     "value": 1.0,
+     "frames": "$frames"
+    },
+    {
+     "dim": "color",
+     "op": "set",
+     "unit": "both",
+     "at": 0.0,
+     "value": "white",
+     "frames": "$frames"
+    },
+    {
+     "dim": "size",
+     "op": "set",
+     "unit": "both",
+     "at": 0.0,
+     "value": "$size",
+     "frames": "$frames"
+    },
+    {
+     "dim": "x",
+     "op": "set",
+     "unit": "L",
+     "at": 0.0,
+     "value": 0.75,
+     "frames": "$frames",
+     "when": "$crossed"
+    },
+    {
+     "dim": "x",
+     "op": "set",
+     "unit": "R",
+     "at": 0.0,
+     "value": 0.25,
+     "frames": "$frames",
+     "when": "$crossed"
+    }
+   ]
+  },
+  "cross": {
+   "doc": "G8a \u2014 the pair jumps to crossed (L 0.75 / R 0.25 in room space). The biggest word two heads have; it reads as VOLUME. Fans stay flat, so the extent rule is not in play.",
+   "reads": [
+    "frames"
+   ],
+   "defaults": {
+    "frames": 4
+   },
+   "impact": true,
+   "ops": [
+    {
+     "dim": "x",
+     "op": "set",
+     "unit": "L",
+     "at": 0.0,
+     "value": 0.75
+    },
+    {
+     "dim": "x",
+     "op": "set",
+     "unit": "R",
+     "at": 0.0,
+     "value": 0.25
+    }
+   ]
+  },
+  "uncross": {
+   "doc": "G8b \u2014 out of the cross over one beat. 0.40 of span is the whiptest cap until CH13 stepping is measured.",
+   "reads": [
+    "beats",
+    "span"
+   ],
+   "defaults": {
+    "beats": 1.0,
+    "span": 0.4
+   },
+   "ops": [
+    {
+     "dim": "x",
+     "op": "ramp",
+     "unit": "L",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": 0.75,
+     "to": "-$span",
+     "steps": 8
+    },
+    {
+     "dim": "x",
+     "op": "ramp",
+     "unit": "R",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": 0.25,
+     "to": "+$span",
+     "steps": 8
+    }
+   ]
+  },
+  "write_on": {
+   "doc": "G9 \u2014 the pattern draws itself in over two beats (CH16 manual band). Arrivals, chorus entries, every second statement.",
+   "reads": [
+    "beats",
+    "to"
+   ],
+   "defaults": {
+    "beats": 2.0,
+    "to": 63
+   },
+   "ops": [
+    {
+     "dim": "draw",
+     "op": "ramp",
+     "unit": "both",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": 2,
+     "to": "$to",
+     "steps": 8
+    }
+   ]
+  },
+  "angle_sweep": {
+   "doc": "G10 \u2014 the only phase-lockable rotation: a fan that ARRIVES vertical on the downbeat. Size must be authored for the worst deviation in the move or the fan pumps.",
+   "reads": [
+    "bars",
+    "to"
+   ],
+   "defaults": {
+    "bars": 1.0,
+    "to": 0.5
+   },
+   "ops": [
+    {
+     "dim": "angle",
+     "op": "ramp",
+     "unit": "both",
+     "at": 0.0,
+     "bars": "$bars",
+     "from": "$state.angle",
+     "to": "$to",
+     "steps": 8
+    }
+   ]
+  },
+  "solo": {
+   "doc": "G11 \u2014 one unit dark. An accent, or the stereo pan of a synth. Per-unit darkness is a gate event: arm and dim are single scalars on this rig and are never split.",
+   "reads": [
+    "unit",
+    "beats"
+   ],
+   "defaults": {
+    "unit": "L",
+    "beats": 1.0
+   },
+   "ops": [
+    {
+     "dim": "gate",
+     "op": "dark_other",
+     "at": 0.0,
+     "beats": "$beats",
+     "unit": "$unit"
+    }
+   ]
+  },
+  "canon": {
+   "doc": "G12 \u2014 R answers L one 8th (or one beat) later, for N bars. The two-head signature. A marker: the renderer delays the right unit's excursions, it draws nothing of its own.",
+   "reads": [
+    "offset",
+    "bars"
+   ],
+   "defaults": {
+    "offset": "1/8",
+    "bars": 4.0
+   },
+   "ops": [
+    {
+     "dim": "canon",
+     "op": "mark",
+     "at": 0.0,
+     "value": "$offset",
+     "bars": "$bars"
+    }
+   ]
+  },
+  "freeze": {
+   "doc": "The speech break inside a drop: hold the shape, no tick, no gestures, for N beats. The diagnosis's `laser_dark` at 200.48 that rendered nothing becomes a real freeze.",
+   "reads": [
+    "beats"
+   ],
+   "defaults": {
+    "beats": 4.0
+   },
+   "ops": [
+    {
+     "dim": "freeze",
+     "op": "mark",
+     "at": 0.0,
+     "value": "$beats",
+     "beats": "$beats"
+    }
+   ]
+  },
+  "rehit": {
+   "doc": "The internal re-entry (bar 9 / 17 of a long drop): COLOURED, not white, and smaller than the impact \u2014 the second hit must not out-shout the first.",
+   "reads": [
+    "size",
+    "color",
+    "frames"
+   ],
+   "defaults": {
+    "size": 0.7,
+    "color": "c1",
+    "frames": 4
+   },
+   "impact": true,
+   "ops": [
+    {
+     "dim": "lit",
+     "op": "set",
+     "unit": "both",
+     "at": 0.0,
+     "value": 1.0,
+     "frames": "$frames"
+    },
+    {
+     "dim": "color",
+     "op": "set",
+     "unit": "both",
+     "at": 0.0,
+     "value": "$color"
+    },
+    {
+     "dim": "size",
+     "op": "pulse",
+     "unit": "both",
+     "at": 0.0,
+     "value": "$size",
+     "env": [
+      0,
+      2,
+      6
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -72,6 +72,41 @@ non-negotiable.
            REFINING on both live views, that tolerant matching refuses
            fragments and ambiguity, that the WHY-NOT is recorded once per
            song, and that a wrapped frame_counter of 0 is deduped.
+  group 13 v2.0 THE PATTERN LANGUAGE (RL-BRIEF 4.1/4.3). The step grammar
+           one character at a time, the expansion's DETERMINISM (two
+           loads, byte-identical lists -- "no randomness anywhere" is the
+           language's own rule), `vary.cycle` / `cycle_beats`, onset lanes
+           read from the timeline annex, the `size_follow` lane changing
+           RATE with the transcribed bass, the expanded json, and the rule
+           that a pattern or gesture cue is a CONTAINER which never
+           dispatches itself.
+  group 14 v2.0 `lasers.state` / `lasers.gesture`: all fifteen macros in
+           the registry expand to real events, `beam_whip` is refused at
+           LOAD (it was 4 of the 15 dead gestures the diagnosis found), a
+           parameter the macro ignores is refused, and the LaserSchedule
+           the DMX thread reads answers window / active / state_at /
+           index_at with its own lead and its palette.
+  group 15 v2.0 L1: under `authority: exclusive` a full-length show
+           renders ZERO generative state changes -- with the SAME show at
+           `shared` as the control, so the result means something. The
+           hero scheduler, the ceremony machine and the three rings are
+           each proved inert, and all of it comes back on exit.
+  group 16 v2.0 the user's 25 %: the triangle's authorable dim end to end
+           (Director -> ShowFrame -> EffectRunner), the movers held HARD
+           with no exemption at all, and the one exemption -- strobe-class
+           ceiling events flashing full -- firing, capped, and never
+           landing on some third value. Plus the per-surface accent lanes
+           that let two accents in one bar coexist.
+  group 17 v2.0 THE LAW GATE. The reference show clears every L1-L16 row
+           the validator computes; then eleven deliberately broken
+           variants, one per regression the diagnosis named, each caught
+           by its own law with numbers. Ends on the shipped v1.x shows:
+           they must still LOAD, and the gate must still NAME their
+           measured faults.
+  group 18 v2.0 end to end: the reference show expands, validates, plays
+           through the real Director, every expanded event lands within
+           one frame of its authored instant, the schedule reaches the
+           ShowFrame, and the state cues at an impact dispatch AFTER it.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_timecode.py
 """
@@ -2451,6 +2486,991 @@ def group_12(g: Group) -> None:
 
 
 # ══════════════════════════════════════════════════════════════════════
+
+
+# ══════════════════════════════════════════════════════════════════════
+# THE v2.0 REFERENCE SHOW  (RL-BRIEF §3, in miniature)
+#
+# 19 bars at 120 BPM = 38 s, inside the synthetic WAV, and built to CLEAR
+# every L1-L16 row the validator can compute on the expanded list — so the
+# end-to-end group proves the whole path rather than a fragment of it.
+#
+# Read it as the drop template at 1:4 scale: the approach subtracts, the
+# void is authored and long enough to hide the CH4/CH5 change the impact
+# makes, bar 1 is a SEQUENCE (white hit, colour snap, uncross, snare stab,
+# and-of-4 black), the ride changes statement every two bars and symmetry
+# twice, bar 6 is the FILL, and the bed answers on its own three surfaces
+# at 25 % while the lasers carry the rhythm.
+# ══════════════════════════════════════════════════════════════════════
+X_BAR = 4 * 60.0 / BPM            # 2.0 s
+X_S16 = BEAT_S / 4.0              # 0.125 s
+
+# One bar of tick lanes per named variant, cycled S A B C D over the five
+# tick bars of a drop (bar 6 is the fill). `S` keeps the first beat clear —
+# the impact owns it. The strings are chosen so the sixteenth histogram
+# spreads (L7a) and the merged inter-event gap histogram does not collapse
+# onto one value (L7b): the modal gap under them is 34 %, against the 35 %
+# cap. They are literals on purpose — "no randomness anywhere" is the
+# pattern language's own rule, and a fixture that re-derived them would be
+# testing a search instead of the engine.
+X_TICKS = {
+    "S": {"size": "....6...6x...9..", "gate": "............x...",
+          "color": ".......a.......b"},
+    "A": {"size": ".....9.7..8..6..", "gate": ".........x......",
+          "color": "......a.b......."},
+    "B": {"size": "x....6...x....9.", "gate": "............x...",
+          "color": "...a..b........."},
+    "C": {"size": "......x...68...x", "gate": "....x...........",
+          "color": "a...........b..."},
+    "D": {"size": ".....6x.6......x", "gate": ".............x..",
+          "color": "..........ab...."},
+}
+
+
+def x_cue(at, label, track, action, params, **kw):
+    d = {"at": at, "label": label, "track": track, "action": action,
+         "params": params}
+    d.update(kw)
+    return d
+
+
+def x_sec(name, kind, b0, b1, rank=0):
+    return {"name": name, "kind": kind, "from": {"bar": b0},
+            "to": {"bar": b1}, "rank": rank}
+
+
+def x_ticks(c_a, c_b):
+    def lanes(v):
+        t = X_TICKS[v]
+        return {"size": {"unit": "both", "steps": t["size"], "hit": 0.55,
+                         "env": [0, 2, 4]},
+                "gate": {"unit": "both", "steps": t["gate"], "ms": 50},
+                "color": {"unit": "L", "steps": t["color"],
+                          "tokens": {"a": c_a, "b": c_b}}}
+    order = ["S", "A", "B", "C", "D"]
+    vary = {"cycle": order, "cycle_beats": 3, "cycle_lane": "size"}
+    for v in order:
+        if v != "A":                  # "A" IS the base; the rest override it
+            vary[v] = {"lanes": lanes(v)}
+    # Five repetitions, not six: bar 6 is the FILL. A tick lane running into
+    # the next impact would leave a size envelope still ringing when the
+    # white hit lands — a same-dimension overlap, and a validator error.
+    return {"len_bars": 1, "repeat": 5, "grid": 16, "lanes": lanes("A"),
+            "vary": vary}
+
+
+def x_drop(b0, rank, c_a, c_b, tag):
+    out = []
+    imp = b0 * X_BAR
+    # the VOID: one beat of dark ENDING on the impact instant. Long enough
+    # to hide the CH4/CH5 change (L8), inside the 2-beat cap.
+    out.append(x_cue({"t_s": imp - 0.5}, "%s void" % tag, "lasers", "gesture",
+                     {"kind": "black_stab", "frames": 20}))
+    out.append(x_cue({"bar": b0}, "%s geometry out of the void" % tag,
+                     "lasers", "state",
+                     {"unit": "both", "lit": True, "pattern": "fan",
+                      "symmetry": "mirror", "y": 0.65, "size": 0.9},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0}, "%s white hit" % tag, "lasers", "gesture",
+                     {"kind": "white_hit", "frames": 4, "crossed": True},
+                     section=tag, rank=rank))
+    out.append(x_cue({"t_s": imp + 0.100}, "%s colour snap" % tag, "lasers",
+                     "state", {"unit": "both", "color": c_a, "x": 0.25},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0, "beat16": 4}, "%s uncross" % tag, "lasers",
+                     "gesture", {"kind": "uncross", "beats": 1, "span": 0.4},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0, "beat16": 8}, "%s snare stab" % tag,
+                     "lasers", "gesture",
+                     {"kind": "strobe_burst", "hz": 6.0, "ms": 250.0},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0, "beat16": 14}, "%s and-of-4 black" % tag,
+                     "lasers", "gesture", {"kind": "black_stab", "frames": 3},
+                     section=tag, rank=rank))
+    for b16, surf, name in ((0, "movers", "unison_hit"),
+                            (0, "ceiling", "strobe_wall"),
+                            (0, "triangle", "white_pop"),
+                            (6, "ceiling", "white_pop"),
+                            (8, "movers", "unison_hit"),
+                            (10, "triangle", "white_pop"),
+                            (12, "ceiling", "white_pop"),
+                            (14, "movers", "unison_hit")):
+        out.append(x_cue({"bar": b0, "beat16": b16},
+                         "%s bed %s %s" % (tag, surf, name), "accent", "hit",
+                         {"moment": name, "surfaces": [surf], "dur_ms": 120},
+                         section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 2}, "%s carrier B" % tag, "lasers", "state",
+                     {"unit": "both", "color": c_b, "size": 0.55, "y": 0.5,
+                      "symmetry": "unison"}, section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 4}, "%s carrier A-prime" % tag, "lasers",
+                     "state", {"unit": "both", "color": c_a, "size": 0.75,
+                               "x": 0.3, "symmetry": "opposed"},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 5}, "%s callback" % tag, "lasers", "state",
+                     {"unit": "both", "size": 0.65}, section=tag, rank=rank))
+    out.append(x_cue({"bar": b0}, "%s tick" % tag, "lasers", "pattern",
+                     x_ticks(c_a, c_b), section=tag, rank=rank))
+    out.append(x_cue({"bar": b0}, "%s ceiling chase" % tag, "ceiling",
+                     "pattern",
+                     {"len_bars": 2, "repeat": 3, "grid": 8,
+                      "lanes": {"flash": {"unit": "both",
+                                          "steps": ["x...x...", "..x...x."],
+                                          "tokens": {"x": "white_pop"}}}},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0}, "%s mover breath" % tag, "movers",
+                     "pattern",
+                     {"len_bars": 6, "repeat": 1, "grid": 2,
+                      "lanes": {"flash": {"unit": "both",
+                                          "steps": ".x.x.x.x.x.x",
+                                          "tokens": {"x": "unison_hit"}}}},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0}, "%s triangle sub" % tag, "triangle",
+                     "pattern",
+                     {"len_bars": 3, "repeat": 2, "grid": 2,
+                      "lanes": {"flash": {"unit": "both", "steps": ".x...x",
+                                          "tokens": {"x": "white_pop"}}}},
+                     section=tag, rank=rank))
+    for b in (b0 + 1, b0 + 3):
+        out.append(x_cue({"bar": b, "beat16": 15}, "%s rest" % tag, "lasers",
+                         "gesture", {"kind": "black_stab", "frames": 10},
+                         section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 1, "beat16": 12}, "%s wipe" % tag, "lasers",
+                     "gesture", {"kind": "wipe_through", "beats": 1,
+                                 "span": 0.3}, section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 3, "beat16": 12}, "%s stairs" % tag,
+                     "lasers", "gesture",
+                     {"kind": "stairs", "beats": 1, "steps": 6, "from": 0.25,
+                      "to": 0.75}, section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 4, "beat16": 8}, "%s flyover" % tag,
+                     "lasers", "gesture",
+                     {"kind": "flyover", "beats": 2, "to": 0.4},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 5}, "%s fill stairs" % tag, "lasers",
+                     "gesture", {"kind": "stairs", "beats": 2, "steps": 8,
+                                 "from": 0.2, "to": 0.8},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 5, "beat16": 8}, "%s fill burst" % tag,
+                     "lasers", "gesture",
+                     {"kind": "strobe_burst", "hz": 7.0, "ms": 300.0},
+                     section=tag, rank=rank))
+    out.append(x_cue({"bar": b0 + 5, "beat16": 14}, "%s fill black" % tag,
+                     "lasers", "gesture", {"kind": "black_stab", "frames": 4},
+                     section=tag, rank=rank))
+    if rank >= 2:
+        # §3.5: a later drop exceeds an earlier one by adding RESERVED
+        # WORDS — never by starving the first. `write_on` (CH16) and
+        # `rehit` are deliberately absent: the draw band is bench-
+        # unverified, and a re-hit is an internal re-entry, which needs its
+        # own void and a six-bar drop has nowhere to put one.
+        out.append(x_cue({"bar": b0, "beat16": 6}, "%s canon" % tag, "lasers",
+                         "gesture", {"kind": "canon", "offset": "1/8",
+                                     "bars": 2.0}, section=tag, rank=rank))
+        out.append(x_cue({"bar": b0, "beat16": 12}, "%s split flip" % tag,
+                         "lasers", "gesture",
+                         {"kind": "color_snap", "color": c_b},
+                         section=tag, rank=rank))
+        out.append(x_cue({"bar": b0 + 2, "beat16": 12}, "%s solo" % tag,
+                         "lasers", "gesture",
+                         {"kind": "solo", "unit": "L", "beats": 0.5},
+                         section=tag, rank=rank))
+        out.append(x_cue({"bar": b0 + 4, "beat16": 12}, "%s angle" % tag,
+                         "lasers", "gesture",
+                         {"kind": "angle_sweep", "bars": 0.5, "to": 0.3},
+                         section=tag, rank=rank))
+        out.append(x_cue({"bar": b0 + 1, "beat16": 4}, "%s wipe two" % tag,
+                         "lasers", "gesture",
+                         {"kind": "wipe_through", "beats": 1, "span": 0.25},
+                         section=tag, rank=rank))
+        out.append(x_cue({"bar": b0 + 3, "beat16": 8}, "%s second stab" % tag,
+                         "lasers", "gesture",
+                         {"kind": "strobe_burst", "hz": 7.0, "ms": 200.0},
+                         section=tag, rank=rank))
+    return out
+
+
+def excl_show(wav: str, *, authority="exclusive", anchors=(4.0, 8.0, 12.0),
+              confirm_n=1) -> dict:
+    cues = [
+        # bar 0: the SETUP, deliberately outside every section — arming the
+        # rig is not choreography and must not be metered as it.
+        x_cue({"bar": 0}, "lasers armed", "lasers", "arm", {"on": True}),
+        x_cue({"bar": 0}, "laser pin: 100 %, all night", "lasers", "dim",
+              {"level": 1.0}),
+        x_cue({"bar": 0}, "the authored laser cue takes the pair", "lasers",
+              "cue", {"name": "authored"}),
+        x_cue({"bar": 0}, "movers held at 25 %", "movers", "dim",
+              {"level": 0.25}),
+        x_cue({"bar": 0}, "ceiling held at 25 %", "ceiling", "dim",
+              {"level": 0.25}),
+        x_cue({"bar": 0}, "triangle held at 25 %", "triangle", "dim",
+              {"level": 0.25}),
+        # intro: one line materialises, and holds
+        x_cue({"bar": 1}, "intro line", "lasers", "state",
+              {"unit": "both", "lit": True, "pattern": "line", "color": "c1",
+               "size": 0.25, "x": 0.5, "y": 0.7, "wave": 0.10,
+               "symmetry": "mirror", "palette": "test"}, section="intro"),
+        x_cue({"bar": 1, "beat16": 8}, "intro bed", "accent", "hit",
+              {"moment": "heartbeat", "surfaces": ["ceiling"], "dur_ms": 200},
+              section="intro"),
+        x_cue({"bar": 2, "beat16": 8}, "intro bed 2", "accent", "hit",
+              {"moment": "heartbeat", "surfaces": ["triangle"], "dur_ms": 200},
+              section="intro"),
+        # build: the sheet descends and the rate doubles. No pattern change
+        # here, so nothing has to hide behind a dark window.
+        x_cue({"bar": 3}, "build statement", "lasers", "state",
+              {"unit": "both", "size": 0.8, "y": 0.85, "wave": 0.0,
+               "color": "c2"}, section="build"),
+        x_cue({"bar": 3}, "build ticks", "lasers", "pattern",
+              {"len_bars": 2, "repeat": 1, "grid": 16,
+               "lanes": {"size": {"unit": "both",
+                                  "steps": ["x...6..x..7.x...",
+                                            "x..6.x..7.x.6..."],
+                                  "hit": 0.5, "env": [0, 2, 4]}}},
+              section="build"),
+        x_cue({"bar": 3, "beat16": 8}, "build lift", "lasers", "gesture",
+              {"kind": "flyover", "beats": 2, "to": 0.55}, section="build"),
+        x_cue({"bar": 4, "beat16": 8}, "build converge", "lasers", "gesture",
+              {"kind": "wipe_through", "beats": 1, "span": 0.2},
+              section="build"),
+        x_cue({"bar": 3}, "build bed", "ceiling", "pattern",
+              {"len_bars": 2, "repeat": 1, "grid": 4,
+               "lanes": {"flash": {"unit": "both", "steps": "x...x.xx",
+                                   "tokens": {"x": "white_pop"}}}},
+              section="build"),
+        x_cue({"bar": 4}, "build movers", "movers", "pattern",
+              {"len_bars": 1, "repeat": 1, "grid": 2,
+               "lanes": {"flash": {"unit": "both", "steps": "x.",
+                                   "tokens": {"x": "unison_hit"}}}},
+              section="build"),
+    ]
+    cues += x_drop(5, 1, "c1", "c2", "D1")
+    cues += x_drop(11, 2, "c2", "c1", "D2")
+    cues += [
+        # the EXIT belongs to the drop (§3.6), so the outro is empty
+        x_cue({"bar": 16, "beat16": 15}, "exit: cut to black", "lasers",
+              "state", {"unit": "both", "lit": False}, section="D2", rank=2),
+        x_cue({"bar": 17, "beat16": 8}, "outro bed", "accent", "hit",
+              {"moment": "heartbeat", "surfaces": ["ceiling"], "dur_ms": 400},
+              section="outro"),
+    ]
+    return {
+        "song": TITLE, "song_key": SONG_ID, "source_file": wav,
+        "duration_s": WAV_S,
+        "authority": authority,
+        "bed": {"regime": "A", "level": 0.25},
+        "laser_palettes": {"test": {"c1": "red", "c2": "blue",
+                                    "bed_hue_deg": 345}},
+        "lane_map": {"D1": {"kick": "size", "snare": "gate",
+                            "wub": "size_follow", "vocal": "yflip"},
+                     "D2": {"kick": "size", "snare": "gate",
+                            "wub": "size_follow", "vocal": "yflip"}},
+        "strobe_budget_s": 12.0,
+        "grid": {"bpm": BPM, "downbeat0_s": 0.0, "constant": True,
+                 "beats_per_bar": 4},
+        "hard_lock": {"confirm_n": confirm_n, "tol_ms": 60,
+                      "anchors": [{"t": a, "feature_note": "edge %d" % i}
+                                  for i, a in enumerate(anchors)]},
+        "sections": [
+            x_sec("intro", "intro", 1, 3),
+            x_sec("build", "build", 3, 5),
+            x_sec("D1", "drop", 5, 11, rank=1),
+            x_sec("D2", "drop", 11, 17, rank=2),
+            x_sec("outro", "outro", 17, 19),
+        ],
+        "cues": cues,
+    }
+
+
+_EXCL_ARMED: dict = {}
+
+
+def load_excl(name="excl.timecode.json", *, armed=False, **kw):
+    """The reference show, loaded through the REAL loader.
+
+    `armed=True` measures the anchor expectations from the WAV so the show
+    can actually reach LOCKED_HARD — cached per (name, kwargs) because the
+    measurement is a four-second pass over 40 s of audio and the groups
+    that need a lock all want the same file.
+    """
+    if not armed:
+        p = write_show(FIX.dir, name, excl_show(FIX.wav, **kw))
+        return tc.load_show(p, expectations="off")
+    key = (name, tuple(sorted(kw.items())))
+    if key not in _EXCL_ARMED:
+        p = write_show(FIX.dir, name, excl_show(FIX.wav, **kw))
+        _EXCL_ARMED[key] = tc.load_show(p, expectations="build")
+    return _EXCL_ARMED[key]
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 13 — the PATTERN language (RL-BRIEF §4.1/§4.3)
+# ══════════════════════════════════════════════════════════════════════
+def group_13(g: Group) -> None:
+    d = FIX.dir
+
+    def mk(cues, **hdr):
+        body = show_dict(FIX.wav, cues=[], confirm_n=1, anchors=(4.0,))
+        body.update(hdr)
+        body["cues"] = cues
+        return write_show(d, "pat_%d.timecode.json" % len(cues), body)
+
+    # ── the step grammar, one character at a time ────────────────────
+    p = mk([{"at": {"bar": 1}, "label": "grammar", "track": "lasers",
+             "action": "pattern",
+             "params": {"len_bars": 1, "repeat": 1, "grid": 16,
+                        "lanes": {"size": {"unit": "both",
+                                           "steps": "x.5-_.x.........",
+                                           "hit": 0.8, "base": 0.2,
+                                           "env": [0, 2, 6]}}}}])
+    show = tc.load_show(p, expectations="off")
+    steps = [e for e in show.expanded if e.dim == "size"]
+    g.check(len(steps) == 4,
+            "the step string 'x.5-_.x' should expand to 4 events (x, 5, _, "
+            "x — '.' rests and '-' sustains), got %d" % len(steps))
+    vals = [round(float(e.value), 3) for e in steps]
+    g.check(vals[0] == 0.8, "'x' must hit the lane's `hit`, got %r" % vals[0])
+    g.check(abs(vals[1] - (0.2 + 0.6 * 5 / 9.0)) < 1e-3,
+            "'5' must land at base + (hit-base)*5/9, got %r" % vals[1])
+    g.check(vals[2] == 0.2, "'_' must return to base, got %r" % vals[2])
+    g.check(abs(steps[1].dur_s - (0.2 + X_S16)) < 1e-6,
+            "'-' must EXTEND the previous event rather than make a new one "
+            "(dur %.3f, wanted %.3f)" % (steps[1].dur_s, 0.2 + X_S16))
+    # a miscounted step string is a rhythm the author did not write
+    g.raises(lambda: tc.load_show(
+        mk([{"at": {"bar": 1}, "label": "short", "track": "lasers",
+             "action": "pattern",
+             "params": {"len_bars": 1, "grid": 16,
+                        "lanes": {"size": {"steps": "x..."}}}}]),
+        expectations="off"), "has 4 steps but grid 16",
+        "a step string that does not fill its window")
+    # position lanes take 16 places across `range`
+    p = mk([{"at": {"bar": 1}, "label": "pos", "track": "lasers",
+             "action": "pattern",
+             "params": {"len_bars": 1, "grid": 4,
+                        "lanes": {"x": {"unit": "both", "steps": "0.f.",
+                                        "range": [0.2, 0.8]}}}}])
+    xs = [round(float(e.value), 4)
+          for e in tc.load_show(p, expectations="off").expanded
+          if e.dim == "x"]
+    g.check(xs == [0.2, 0.8],
+            "'0' and 'f' must be the ends of `range`, got %r" % (xs,))
+
+    # ── determinism: two loads, byte-identical expansions ────────────
+    a = load_excl("det_a.timecode.json")
+    b = load_excl("det_b.timecode.json")
+    g.check([e.as_json() for e in a.expanded] == [e.as_json()
+                                                  for e in b.expanded],
+            "the expander must be DETERMINISTIC — two loads of the same file "
+            "produced different lists (%d vs %d events)"
+            % (len(a.expanded), len(b.expanded)))
+    g.check(len(a.expanded) > 300,
+            "the reference show should expand to a note-resolution list, got "
+            "%d events" % len(a.expanded))
+
+    # ── vary.cycle / cycle_beats ─────────────────────────────────────
+    base = {"len_bars": 1, "repeat": 4, "grid": 16,
+            "lanes": {"size": {"unit": "both", "steps": "x.......x.......",
+                               "hit": 0.9}}}
+    plain = tc.load_show(mk([{"at": {"bar": 1}, "label": "plain",
+                              "track": "lasers", "action": "pattern",
+                              "params": base}]), expectations="off")
+    slots = [e.slot for e in plain.expanded if e.dim == "size"]
+    g.check(set(slots) == {0, 8},
+            "an un-varied pattern must repeat exactly, got slots %r"
+            % sorted(set(slots)))
+    odd = dict(base)
+    odd["vary"] = {"cycle_beats": 3, "cycle_lane": "size"}
+    rot = tc.load_show(mk([{"at": {"bar": 1}, "label": "odd", "track":
+                            "lasers", "action": "pattern", "params": odd},
+                           {"at": {"bar": 9}, "label": "pad", "track":
+                            "lasers", "action": "arm", "params":
+                            {"on": True}}]), expectations="off")
+    rslots = sorted({e.slot for e in rot.expanded if e.dim == "size"})
+    g.check(len(rslots) > 2,
+            "`cycle_beats: 3` must RE-PHASE the lane every repetition on a "
+            "cycle coprime with the 4-beat bar (L7d) — slots stayed %r"
+            % rslots)
+    # a variant the cycle names but nobody wrote is a silent hole
+    g.raises(lambda: tc.load_show(mk([
+        {"at": {"bar": 1}, "label": "hole", "track": "lasers",
+         "action": "pattern",
+         "params": {"len_bars": 1, "grid": 4,
+                    "lanes": {"size": {"steps": "x..."}},
+                    "vary": {"cycle": ["A", "Q"]}}}]), expectations="off"),
+        "no 'Q' variant", "a vary.cycle naming a variant that is not there")
+
+    # ── the container never dispatches; its steps do ─────────────────
+    show = load_excl("cont.timecode.json")
+    g.check(not any(c.action in ("pattern", "gesture") for c in show.cues),
+            "pattern and gesture cues are CONTAINERS — the loader expands "
+            "them and they must not survive into the dispatch list")
+    g.check(any(c.action == "pattern" for c in show.source_cues),
+            "the source list must still carry the containers, so the cue "
+            "sheet reads as the author wrote it")
+    g.check(all(c.expanded for c in show.cues if c.action == "step"),
+            "every step cue must be marked as machine-expanded")
+    ids = [c.i for c in show.cues]
+    g.check(len(ids) == len(set(ids)),
+            "expanded cue ids must be unique (the fired-set is keyed on them)")
+
+    # ── the expanded file ────────────────────────────────────────────
+    out = tc.write_expanded(show, os.path.join(d, "exp.json"))
+    with open(out, "r", encoding="utf-8") as fh:
+        blob = json.load(fh)
+    g.check(blob["counts"]["events"] == len(show.expanded)
+            and blob["events"][0]["t_s"] <= blob["events"][-1]["t_s"],
+            "the expanded json must carry every event, in time order")
+    g.check(blob["authority"] == "exclusive"
+            and blob["bed"]["level"] == 0.25
+            and len(blob["sections"]) == 5,
+            "the expanded json must carry the header the metrics are "
+            "computed against")
+
+    # ── onset lanes, from the timeline annex ─────────────────────────
+    body = show_dict(FIX.wav, cues=[], confirm_n=1, anchors=(4.0,))
+    body["lanes_file"] = "tl_lanes.json"
+    body["cues"] = [{"at": {"bar": 2}, "label": "onsets", "track": "lasers",
+                     "action": "pattern",
+                     "params": {"len_bars": 4, "repeat": 1,
+                                "grid": {"onsets": "wub", "quantize": 32},
+                                "lanes": {"size": {"unit": "both",
+                                                   "steps": "x6",
+                                                   "hit": 0.9,
+                                                   "base": 0.3}}}}]
+    with open(os.path.join(d, "tl_lanes.json"), "w", encoding="utf-8") as fh:
+        json.dump({"song": TITLE, "source_file": FIX.wav,
+                   "lanes": {"wub": [4.05, 4.37, 4.91, 5.55, 6.02]}}, fh)
+    show = tc.load_show(write_show(d, "ons.timecode.json", body),
+                        expectations="off")
+    ev = [e for e in show.expanded if e.dim == "size"]
+    g.check(len(ev) == 5 and abs(ev[0].t_s - 4.05) < 1e-6
+            and abs(ev[3].t_s - 5.55) < 1e-6,
+            "an onset lane must land its steps on the TRANSCRIBED onsets, "
+            "not on grid slots (got %r)"
+            % [round(e.t_s, 3) for e in ev][:5])
+    g.check(abs(float(ev[0].value) - 0.9) < 1e-6
+            and abs(float(ev[1].value) - (0.3 + 0.6 * 6 / 9.0)) < 1e-6,
+            "the step string must cycle over successive onsets")
+
+    # ── size_follow tracks the transcribed LFO, and switches with it ──
+    with open(os.path.join(d, "tl_lfo.json"), "w", encoding="utf-8") as fh:
+        json.dump({"song": TITLE, "source_file": FIX.wav,
+                   "lanes": {"wub_lfo": [
+                       {"t0": 4.0, "t1": 6.0, "rate": "1/4"},
+                       {"t0": 6.0, "t1": 8.0, "rate": "1/16"}]}}, fh)
+    body["lanes_file"] = "tl_lfo.json"
+    body["cues"] = [{"at": {"bar": 2}, "label": "wub", "track": "lasers",
+                     "action": "pattern",
+                     "params": {"len_bars": 4, "repeat": 1, "grid": 16,
+                                "lanes": {"size_follow": {
+                                    "unit": "both", "base": 0.5,
+                                    "follow": {"lane": "wub_lfo",
+                                               "amp": 0.25}}}}}]
+    show = tc.load_show(write_show(d, "lfo.timecode.json", body),
+                        expectations="off")
+    slow = [e for e in show.expanded if 4.0 <= e.t_s < 6.0]
+    fast = [e for e in show.expanded if 6.0 <= e.t_s < 8.0]
+    g.check(len(fast) == 4 * len(slow) and len(slow) == 8,
+            "the size lane must change RATE with the bass (L7e): 1/4 gave %d "
+            "extrema and 1/16 gave %d over the same 2 s"
+            % (len(slow), len(fast)))
+    g.check(abs(float(slow[0].value) - 0.75) < 1e-6
+            and abs(float(slow[1].value) - 0.25) < 1e-6,
+            "a follow lane alternates base +- amp, one event per extremum")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 14 — lasers.state / gesture, and the SCHEDULE contract
+# ══════════════════════════════════════════════════════════════════════
+def group_14(g: Group) -> None:
+    show = load_excl("sched.timecode.json")
+
+    # ── the 15 macros are DATA, and every one of them expands ────────
+    reg = tc.gesture_registry()
+    want = {"wipe_through", "flyover", "stairs", "strobe_burst", "black_stab",
+            "color_snap", "white_hit", "cross", "uncross", "write_on",
+            "angle_sweep", "solo", "canon", "freeze", "rehit"}
+    g.check(want <= set(reg),
+            "the registry is missing macros: %s" % sorted(want - set(reg)))
+    for kind in sorted(want):
+        body = show_dict(FIX.wav, confirm_n=1, anchors=(4.0,), cues=[])
+        body["laser_palettes"] = {"p": {"c1": "red", "c2": "blue"}}
+        body["cues"] = [
+            {"at": {"bar": 1}, "label": "base", "track": "lasers",
+             "action": "state",
+             "params": {"unit": "both", "lit": True, "pattern": "fan",
+                        "color": "c1", "size": 0.5, "x": 0.5, "y": 0.6,
+                        "palette": "p"}},
+            {"at": {"bar": 2}, "label": kind, "track": "lasers",
+             "action": "gesture", "params": {"kind": kind}}]
+        s = tc.load_show(write_show(FIX.dir, "g_%s.timecode.json" % kind,
+                                    body), expectations="off")
+        ev = [e for e in s.expanded if e.source == "gesture"]
+        g.check(bool(ev), "gesture %r expands to NOTHING — a macro with no "
+                          "expansion is `beam_whip` again" % kind)
+    # a name nobody wrote is refused at LOAD, not shrugged at
+    body = show_dict(FIX.wav, confirm_n=1, anchors=(4.0,), cues=[
+        ({"bar": 1}, "ghost", "lasers", "gesture", {"kind": "beam_whip"}, 0)])
+    g.raises(lambda: tc.load_show(
+        write_show(FIX.dir, "ghost.timecode.json", body), expectations="off"),
+        "not in the registry",
+        "`beam_whip` — the diagnosis's dead gesture — as a v2.0 cue")
+    # a parameter the macro ignores is a note that never lands
+    body = show_dict(FIX.wav, confirm_n=1, anchors=(4.0,), cues=[
+        ({"bar": 1}, "typo", "lasers", "gesture",
+         {"kind": "black_stab", "hz": 6.0}, 0)])
+    g.raises(lambda: tc.load_show(
+        write_show(FIX.dir, "typo.timecode.json", body), expectations="off"),
+        "does not read", "a gesture parameter the macro never reads")
+
+    # ── the schedule the DMX thread reads ────────────────────────────
+    sch = show.schedule
+    g.check(sch is not None and len(sch) > 200,
+            "the show must publish a LaserSchedule (got %r)" % (sch,))
+    g.check(abs(sch.lead_s - float(cfg.LASER_SCHEDULE_LEAD_S)) < 1e-9,
+            "the schedule must carry the laser path's own lead")
+    g.check(list(sch.events) == sorted(sch.events, key=lambda e: e.t_s),
+            "schedule events must be sorted by instant")
+    g.check(all(e.track == "lasers" for e in sch.events),
+            "the laser schedule must carry laser events only")
+    w = sch.window(10.0, 11.0)
+    g.check(w and all(10.0 <= e.t_s < 11.0 for e in w),
+            "window(t0, t1) must return exactly the half-open span")
+    g.check(sch.index_at(10.0) == len(sch.window(0.0, 10.0)),
+            "index_at must be the bisect cursor window() agrees with")
+    st = sch.state_at(12.0)
+    g.check(st["L"].get("pattern") == "fan"
+            and st["L"].get("color") == "c1",
+            "state_at must compose the statement in force (got %r)"
+            % (st["L"],))
+    g.check(sch.palettes.get("test", {}).get("c1") == "red",
+            "the schedule must carry the palette, so `c1` resolves inside "
+            "the DMX thread without reaching back for the show")
+    act = sch.active(10.05)
+    g.check(any(e.dim == "size" for e in act),
+            "active(t) must return the excursions still sounding at t")
+    # a statement is per UNIT, and both survive a seek
+    keys = {c.key for c in show.cues if c.is_state}
+    g.check(("lasers", "state", "both") in keys,
+            "a laser statement's state key must carry its unit, or a seek "
+            "re-asserts only whichever was written last")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 15 — L1: authority `exclusive` (the show owns the clock)
+# ══════════════════════════════════════════════════════════════════════
+GEN_FIELDS = ("look", "palette", "mover_program", "laser_cue", "led_program",
+              "drop_phase", "drop_arc", "room_dim", "moment")
+
+
+def _untraced(rows, d, from_t, tol=0.06):
+    """Every change of published room state that traces to NO authored cue.
+
+    L1, stated exactly: "from LOCKED_HARD to song end, every change of
+    published room state traces to an authored cue". So the test is not
+    "nothing moves" — the show is meant to move the room — it is "nothing
+    moves that nobody asked for". A change is traced when a cue dispatched
+    within `tol` of it.
+    """
+    fired = sorted(r.wall_t for r in fired_list(d))
+    out, prev = [], None
+    for now, _pos, f in rows:
+        cur = tuple(getattr(f, k) for k in GEN_FIELDS)
+        if prev is not None and cur != prev and now >= from_t:
+            # A moment turning "" is an authored accent EXPIRING, which
+            # traces to the cue that started it — just not within `tol` of
+            # it. Everything else has to be asked for.
+            expiry = (prev[GEN_FIELDS.index("moment")]
+                      and not cur[GEN_FIELDS.index("moment")]
+                      and prev[:-1] == cur[:-1])
+            near = expiry or any(abs(w - now) <= tol for w in fired)
+            if not near:
+                out.append((now, [k for k, a, b in zip(GEN_FIELDS, prev, cur)
+                                  if a != b]))
+        prev = cur
+    return out
+
+
+def fired_list(d):
+    p = d._tc_player
+    return list(p.log) if p is not None else []
+
+
+# The fields NOTHING in the reference show authors — the three rings, the
+# look engine, the palette rotator, the drop envelope and the hero dim.
+GENERATIVE_ONLY = ("look", "palette", "mover_program", "laser_cue",
+                   "led_program", "drop_phase", "drop_arc", "room_dim")
+
+
+def _field_changes(rows, from_t, fields) -> dict:
+    out, prev = {}, None
+    for now, _pos, f in rows:
+        cur = tuple(getattr(f, k) for k in fields)
+        if prev is not None and now >= from_t:
+            for k, a, b in zip(fields, prev, cur):
+                if a != b:
+                    out[k] = out.get(k, 0) + 1
+        prev = cur
+    return out
+
+
+def group_15(g: Group) -> None:
+    for authority in ("exclusive", "shared"):
+        show = load_excl("auth_%s.timecode.json" % authority,
+                         armed=True, authority=authority)
+        lock = FakeLock(1000.0, 0.0)
+        d = make_director(lock, [show])
+        rows = run(d, lock, 1000.0, 30.0)
+        hard = [r for r in rows if r[2].timecode == "HARD"]
+        g.check(bool(hard), "%s: the show never reached LOCKED_HARD"
+                % authority)
+        if not hard:
+            continue
+        t0 = hard[0][0] + 0.05
+        untraced = _untraced(rows, d, t0)
+        # The show authors NO look, NO palette and NO program: every one of
+        # these fields is the generative layer's own. Under exclusive
+        # authority they must be frozen; under shared they are free, and
+        # that difference is the whole measurement.
+        gen = _field_changes(rows, t0, GENERATIVE_ONLY)
+        if authority == "exclusive":
+            g.check(not gen,
+                    "L1: the generative layer must be INERT — the rings, the "
+                    "look engine and the palette rotator moved %d time(s) "
+                    "(%s). The diagnosis measured 4 heroes + 3 rotations "
+                    "inside Angst's main drop alone."
+                    % (sum(gen.values()),
+                       ", ".join("%s x%d" % kv for kv in sorted(gen.items()))))
+            g.check(not untraced,
+                    "L1: every change of published room state must trace to "
+                    "an authored cue — %d did not (%s)"
+                    % (len(untraced),
+                       "; ".join("%.2f %s" % (t, ",".join(k))
+                                 for t, k in untraced[:5])))
+            f = rows[-1][2]
+            g.check(f.authority == "exclusive",
+                    "the frame must publish the authority the room is under")
+            g.check(d._tc_exclusive(),
+                    "the Director must know it is conducting exclusively")
+        else:
+            g.check(bool(gen),
+                    "the CONTROL failed: under `shared` authority the SAME "
+                    "show must still let the rings and the look engine move "
+                    "on their own clock, or the exclusive result proves "
+                    "nothing")
+    # ── the guards are individually reachable ────────────────────────
+    show = load_excl("auth_exclusive.timecode.json", armed=True)
+    lock = FakeLock(2000.0, 0.0)
+    d = make_director(lock, [show])
+    run(d, lock, 2000.0, 12.0)
+    g.check(d._tc_exclusive(), "exclusive did not arm")
+    g.check(d._hero_cue == "" and d._hero_room == 1.0,
+            "the hero scheduler must be inert (it dimmed Angst's main drop "
+            "to 40 %% four times, for 9.4 s of its loudest 35 s)")
+    g.check(d._cer_stage in ("", "abort"),
+            "the ceremony state machine must be inert, got %r" % d._cer_stage)
+    cast = d._excl_cast
+    g.check(len(cast) == 3 and d._frame.mover_program == cast[0]
+            and d._frame.laser_cue == cast[1],
+            "the three rings must be FROZEN to what the room was wearing "
+            "when the author took the clock")
+    # ── and it all comes back on the way out ─────────────────────────
+    d._tc_exit("test release", 2100.0)
+    g.check(not d._tc_exclusive() and d._excl_cast == (),
+            "a show that ends must leave the room exactly as generative as "
+            "it found it")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 16 — the 25 % bed, the triangle's dim, and the strobe exemption
+# ══════════════════════════════════════════════════════════════════════
+def group_16(g: Group) -> None:
+    from show.director import DIM_SURFACES, SHOW_DIM_SURFACES
+    g.check(tuple(DIM_SURFACES) == ("movers", "lasers", "ceiling"),
+            "the OPERATOR's dim vocabulary is a frozen busk contract and "
+            "must not grow: %r" % (DIM_SURFACES,))
+    g.check("triangle" in SHOW_DIM_SURFACES,
+            "the SHOW's dim surfaces must include the triangle")
+    g.check("dim" in tc.TRACK_ACTIONS["triangle"]
+            and tc.TRACK_ACTIONS["triangle"]["dim"]["state"],
+            "`triangle.dim` must exist and be a STATE action, so it is "
+            "re-asserted after a seek and handed back at show end")
+
+    show = load_excl("auth_exclusive.timecode.json", armed=True)
+    lock = FakeLock(3000.0, 0.0)
+    d = make_director(lock, [show])
+    rows = run(d, lock, 3000.0, 30.0)
+    hard = [r for r in rows if r[2].timecode == "HARD"]
+    g.check(bool(hard), "no hard lock")
+    after = [r for r in rows if hard and r[0] > hard[0][0] + 0.2]
+    g.check(all(abs(r[2].dim_movers - 0.25) < 1e-6 for r in after),
+            "the movers must be held at 0.25 for the WHOLE show — they have "
+            "no strobe exemption at all")
+    g.check(all(abs(r[2].dim_triangle - 0.25) < 1e-6
+                or r[2].dim_triangle == 1.0 for r in after),
+            "the triangle must sit at the bed level except inside a "
+            "strobe-class window")
+    exempt = [r for r in after if r[2].dim_ceiling > 0.26]
+    g.check(bool(exempt),
+            "THE STROBE EXEMPTION never fired: a strobe-class ceiling event "
+            "(strobe_wall / white_pop) must flash full out of the 25 % bed")
+    cap = float(cfg.TIMECODE_STROBE_EXEMPT_MAX_S)
+    span = sum(DT for r in after if r[2].dim_ceiling > 0.26)
+    g.check(span <= cap * 40.0,
+            "the exemption is time-capped so a 'strobe' held for a bar "
+            "cannot become a dim excursion wearing a strobe's name "
+            "(%.2f s over the show)" % span)
+    g.check(all(abs(r[2].dim_ceiling - 0.25) < 1e-6 or r[2].dim_ceiling == 1.0
+                for r in after),
+            "the ceiling is either at the bed level or fully exempt — never "
+            "at some third value nobody authored")
+
+    # ── the accent LANES: two surfaces, one bar, coexisting ──────────
+    lanes = [r[2].accents for r in after if len(r[2].accents) > 1]
+    g.check(bool(lanes),
+            "two accents on two surfaces must COEXIST — the diagnosis's root "
+            "cause 7 was one `frame.moment` slot held for MOMENT_BARS")
+    surf = {a[0] for row in lanes for a in row}
+    g.check({"ceiling", "triangle"} & surf,
+            "the accent lanes must name their own surfaces, got %r"
+            % sorted(surf))
+
+    # ── the soundserver wire ─────────────────────────────────────────
+    import inspect
+    import soundserver as ss
+    src = inspect.getsource(ss.EffectRunner._apply_output_gain)
+    g.check("_clip_gain(triangle)" in src and "self._triangle_dim" in src,
+            "EffectRunner._apply_output_gain must fold the SHOW's "
+            "dim_triangle in beside the operator's own slider")
+    src2 = inspect.getsource(ss.EffectRunner.run)
+    g.check("dim_triangle" in src2,
+            "the effect loop must read ShowFrame.dim_triangle")
+
+    # ── the pin is handed back at the end ────────────────────────────
+    d._tc_exit("test release", 3100.0)
+    g.check(abs(d._dims["triangle"] - 1.0) < 1e-6,
+            "the triangle dim must be released with every other pin")
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 17 — THE LAW GATE (RL-BRIEF §1 L1-L16, §4.8)
+# ══════════════════════════════════════════════════════════════════════
+def _break(g, name, mutate, law, needle):
+    """Load a deliberately broken variant and demand exactly that law fail."""
+    body = excl_show(FIX.wav)
+    mutate(body)
+    try:
+        show = tc.load_show(write_show(FIX.dir, "brk_%s.timecode.json" % name,
+                                       body), expectations="off")
+    except tc.TimecodeError as e:
+        return g.check(needle.lower() in str(e).lower(),
+                       "%s: refused at LOAD but for the wrong reason (%s)"
+                       % (name, e))
+    rep = tc.check_laws(show)
+    hits = [r for r in rep.failures if r.law.startswith(law)
+            and needle.lower() in r.detail.lower()]
+    return g.check(bool(hits),
+                   "%s: the gate did not catch it. %s rows: %s"
+                   % (name, law, " | ".join(r.detail[:90]
+                                            for r in rep.failures) or "none"))
+
+
+def group_17(g: Group) -> None:
+    show = load_excl("laws.timecode.json")
+    rep = tc.check_laws(show)
+    g.check(rep.ok,
+            "the reference show must CLEAR every computable law row; it "
+            "failed %d: %s" % (len(rep.failures),
+                               " | ".join("%s %s" % (r.law, r.detail[:100])
+                                          for r in rep.failures)))
+    laws = {r.law for r in rep.rows}
+    for want in ("L1", "L2", "L3", "L4", "L5", "L6", "L7a", "L7b", "L7c",
+                 "L7d", "L8", "L9", "L10", "L11", "L12", "L13", "L14",
+                 "L15"):
+        g.check(want in laws, "the report never computes %s" % want)
+    g.check(all(r.detail for r in rep.rows),
+            "every law row must report the NUMBER that decided it")
+
+    # ── each regression the diagnosis named, made impossible ─────────
+    def dim_low(b):
+        b["cues"].append({"at": {"bar": 2}, "label": "half", "track":
+                          "lasers", "action": "dim", "params": {"level": 0.5}})
+    _break(g, "laser_dim", dim_low, "L3", "below 1.0")
+
+    def ceremony(b):
+        b["cues"].append({"at": {"bar": 6}, "label": "slam", "track":
+                          "ceremony", "action": "drop", "params":
+                          {"arc": "chase"}})
+    _break(g, "ceremony", ceremony, "L1", "ceremony.drop")
+
+    def registry_cue(b):
+        b["cues"].append({"at": {"bar": 6}, "label": "pin", "track": "lasers",
+                          "action": "cue", "params": {"name": "ambient_lines"}})
+    _break(g, "registry_cue", registry_cue, "L1", "registry cue name")
+
+    def dead_moment(b):
+        b["cues"].append({"at": {"bar": 6, "beat16": 4}, "label": "whip",
+                          "track": "accent", "action": "hit",
+                          "params": {"moment": "beam_whip",
+                                     "surfaces": ["lasers"], "dur_ms": 100},
+                          "section": "D1", "rank": 1})
+    _break(g, "dead_moment", dead_moment, "L11", "does not read")
+
+    def unverified(b):
+        b["cues"].append({"at": {"bar": 6, "beat16": 8}, "label": "cone",
+                          "track": "lasers", "action": "state",
+                          "params": {"unit": "both", "pattern": "cone"},
+                          "section": "D1", "rank": 1})
+    _break(g, "unverified", unverified, "L11", "unverified")
+
+    def bed_over(b):
+        b["cues"].append({"at": {"bar": 6}, "label": "bright", "track":
+                          "movers", "action": "dim", "params": {"level": 1.0},
+                          "section": "D1", "rank": 1})
+    _break(g, "bed", bed_over, "L12", "above 0.25")
+
+    def hold_forever(b):
+        b["cues"] = [c for c in b["cues"]
+                     if not (c["track"] == "lasers" and c["action"] == "state"
+                             and c["at"].get("bar", -1) in (11, 13, 15, 16))]
+    _break(g, "statement_hold", hold_forever, "L6", "bars at")
+
+    def short_event(b):
+        b["cues"].append({"at": {"bar": 6}, "label": "flicker", "track":
+                          "lasers", "action": "step",
+                          "params": {"dim": "size", "value": 0.5,
+                                     "dur_ms": 20},
+                          "section": "D1", "rank": 1})
+    _break(g, "min_event", short_event, "L13", "below 50 ms")
+
+    def no_void(b):
+        b["cues"] = [c for c in b["cues"] if "void" not in c["label"]]
+    _break(g, "void", no_void, "L8", "void")
+
+    def overlap(b):
+        b["cues"].append({"at": {"bar": 6}, "label": "second size", "track":
+                          "lasers", "action": "step",
+                          "params": {"dim": "size", "value": 0.4,
+                                     "dur_ms": 400},
+                          "section": "D1", "rank": 1})
+    _break(g, "overlap", overlap, "L5", "overlap")
+
+    def budget(b):
+        b["strobe_budget_s"] = 0.2
+    _break(g, "strobe_budget", budget, "L13", "budget")
+
+    # ── a `shared` v1.x show still LOADS, and the registry still works ─
+    shows, errors = tc.load_registry(tc.shows_dir())
+    g.check(not errors,
+            "the shipped v1.x shows must keep loading under v2.0: %s"
+            % "; ".join(errors))
+    g.check(len(shows) >= 2 and all(s.authority == "shared" for s in shows),
+            "the shipped shows are `shared` by default (%r)"
+            % [(s.song, s.authority) for s in shows])
+    ot = [s for s in shows if "overthink" in s.song.lower()]
+    if ot:
+        r = tc.check_laws(ot[0])
+        names = {x.law + " " + x.name for x in r.failures}
+        g.check(any("L3" in n for n in names) and any("L6" in n for n in names),
+                "the gate must NAME the shipped show's measured faults (the "
+                "9 laser dims below 1.0, the 36-bar statement hold): %r"
+                % sorted(names))
+
+
+# ══════════════════════════════════════════════════════════════════════
+# group 18 — end to end: expand -> validate -> the real Director -> the
+#            ShowFrame schedule, with the timing to prove it
+# ══════════════════════════════════════════════════════════════════════
+def group_18(g: Group) -> None:
+    show = load_excl("auth_exclusive.timecode.json", armed=True)
+    show, warns = tc.validate_file(show.path)
+    g.check(show.laws is not None and show.laws.ok,
+            "validate_file must run the gate and pass: %s"
+            % " | ".join(r.detail[:90] for r in (show.laws.failures
+                                                 if show.laws else [])))
+    lock = FakeLock(4000.0, 0.0)
+    d = make_director(lock, [show])
+    rows = run(d, lock, 4000.0, 36.5)
+    hard = [r for r in rows if r[2].timecode == "HARD"]
+    g.check(bool(hard), "the exclusive show never armed")
+    if not hard:
+        return
+    t_arm = hard[0][0]
+
+    # ── every expanded event after the arm was dispatched, on time ───
+    fired_rec = {r.i: r for r in real_cues(d)}
+    due = [c for c in show.cues if c.t_s >= (hard[0][1] + 0.30)]
+    missed = [c for c in due if c.i not in fired_rec]
+    g.check(not missed,
+            "%d of %d expanded events after the lock never dispatched (first: "
+            "%s at %.3f s)" % (len(missed), len(due),
+                               missed[0].label if missed else "",
+                               missed[0].t_s if missed else -1))
+    err = [abs(fired_rec[c.i].error_s - c.delay_s) for c in due
+           if c.i in fired_rec]
+    g.check(err and max(err) <= DT + 1e-6,
+            "every expanded event must land within one Director frame of its "
+            "authored instant (worst %.4f s)" % (max(err) if err else -1))
+
+    # ── the schedule reached the frame, and it is the right one ──────
+    live = [r for r in rows if r[0] > t_arm + 0.1]
+    g.check(all(r[2].laser_schedule is show.schedule for r in live),
+            "the ShowFrame must publish the show's LaserSchedule while the "
+            "lock is hard")
+    g.check(all(r[2].song_pos_s >= 0.0 for r in live),
+            "song_pos_s must be published every tick under LOCKED_HARD — it "
+            "is what lets a 40 Hz surface evaluate the schedule at frame "
+            "precision")
+    worst = max(abs(r[2].song_pos_s - r[1]) for r in live)
+    g.check(worst < 0.05,
+            "the published position must track the real one (worst %.4f s)"
+            % worst)
+    # a laser step is reachable FROM the frame, at the instant it is due
+    row = next(r for r in live if r[1] > 10.5)
+    sch = row[2].laser_schedule
+    at = row[2].song_pos_s + sch.lead_s
+    g.check(sch.index_at(at) > 0 and sch.window(at, at + 0.5),
+            "the schedule must resolve events ahead of the published "
+            "position plus its own lead")
+
+    # ── nothing fired before the lock ────────────────────────────────
+    early = [r for r in real_cues(d) if r.pos < hard[0][1] - 0.05]
+    g.check(not early,
+            "%d cue(s) fired on an unproven position" % len(early))
+
+    # ── the impact ordering fix (RL-diagnosis §4) ────────────────────
+    imp = [c for c in show.cues if c.impact]
+    g.check(bool(imp), "the show authors no impact instant")
+    for c in imp[:2]:
+        same = [o for o in show.cues
+                if o.is_state and abs(o.t_s - c.t_s) <= 0.030]
+        g.check(all(o.delay_s > 0.0 for o in same),
+                "a state cue sharing an instant with an impact must dispatch "
+                "AFTER it (the one-frame glitch at 181.32 / 78.17): %r"
+                % [(o.label, o.delay_s) for o in same if o.delay_s <= 0.0])
+        for o in same:
+            rec = fired_rec.get(o.i)
+            imp_rec = fired_rec.get(c.i)
+            if rec and imp_rec:
+                g.check(rec.pos >= imp_rec.pos,
+                        "%r landed before the impact it should follow"
+                        % o.label)
+
+    # ── the gate budget was priced correctly: no degradations ────────
+    g.check(rows[-1][2].laser_gate_refused == 0,
+            "a show whose strobe budget the validator priced must render 0 "
+            "refused gate steps, got %d" % rows[-1][2].laser_gate_refused)
+
+    # ── and the cue sheet still reads as a human wrote it ────────────
+    md = tc.cue_sheet_md(show, warns)
+    g.check("authority | exclusive" in md and "## Sections" in md
+            and "The law gate" in md,
+            "the cue sheet must carry the v2.0 header, the sections and the "
+            "law verdict")
+    g.check(md.count("| lasers | pattern |") >= 2,
+            "the cue sheet prints the AUTHORED list, containers and all")
+
+
 def main() -> int:
     global FIX
     print("=" * 70)
@@ -2476,6 +3496,18 @@ def main() -> int:
                  "keys arm the REAL view", group_11),
             (12, "v1.5 the arm-time cliff: a late lock confirms the anchor "
                  "the ring still holds; the tracker's dissent", group_12),
+            (13, "v2.0 the PATTERN language: grammar, determinism, vary, "
+                 "onset lanes, the LFO follow, the expanded file", group_13),
+            (14, "v2.0 lasers.state / gesture and the ShowFrame SCHEDULE "
+                 "the DMX thread reads", group_14),
+            (15, "v2.0 L1 authority `exclusive`: ZERO generative state "
+                 "changes, and everything back on the way out", group_15),
+            (16, "v2.0 the 25 % bed, the triangle's own dim, the strobe "
+                 "exemption and the per-surface accent lanes", group_16),
+            (17, "v2.0 THE LAW GATE: the reference show clears L1-L16, and "
+                 "every regression the diagnosis named is refused", group_17),
+            (18, "v2.0 end to end: expand -> validate -> the real Director "
+                 "-> the schedule, +-1 frame", group_18),
         ]
         ok = True
         for num, title, fn in groups:

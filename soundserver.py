@@ -1651,24 +1651,33 @@ class EffectRunner(threading.Thread):
         return dim
 
     def _apply_output_gain(self, master: float, blackout: bool,
-                           ceiling: float = 1.0) -> None:
+                           ceiling: float = 1.0,
+                           triangle: float = 1.0) -> None:
         """Publish this frame's grand master + panic latch to both LED devices.
 
         The ceiling gets the room's master times its own busk dim (v4
         BUSKING §1.8: per-surface dims are MULTIPLICATIVE under the master,
         never a second one — panic still zeroes everything, and 1.0 is the
-        v3 behaviour byte for byte). The triangle gets the master times the
-        operator's triangle dim — one surface quieter, same master, same
-        panic. Applying both here (rather than inside the renderers) keeps
-        them on the single gate every pixel already passes through, so no
-        future renderer path can forget one.
+        v3 behaviour byte for byte). The triangle gets the master times its
+        SHOW dim times the operator's own TRI slider — one surface quieter,
+        same master, same panic. Applying both here (rather than inside the
+        renderers) keeps them on the single gate every pixel already passes
+        through, so no future renderer path can forget one.
+
+        TIMECODE v2.0 (RL-fixture-envelope §7.4): `triangle` is the
+        Director's `ShowFrame.dim_triangle`, the authorable per-show dim the
+        booth never had. It multiplies the operator's runtime slider rather
+        than replacing it, so a show holding the triangle at 25 % and an
+        operator who then pulls TRI to 50 % get 12.5 %, which is what both
+        of them asked for. With no show conducting the field is 1.0 and this
+        line is byte-identical to v1.x.
         """
         self.wled.set_output_gain(master * _clip_gain(ceiling), blackout)
         if self._triangle is None:
             return
         try:
-            self._triangle.wled.set_output_gain(master * self._triangle_dim,
-                                                blackout)
+            self._triangle.wled.set_output_gain(
+                master * _clip_gain(triangle) * self._triangle_dim, blackout)
         except AttributeError:
             pass
 
@@ -1793,7 +1802,9 @@ class EffectRunner(threading.Thread):
             blackout = bool(frame.blackout) if frame is not None else False
             ceil_dim = (float(getattr(frame, "dim_ceiling", 1.0))
                         if frame is not None else 1.0)
-            self._apply_output_gain(master, blackout, ceil_dim)
+            tri_dim = (float(getattr(frame, "dim_triangle", 1.0))
+                       if frame is not None else 1.0)
+            self._apply_output_gain(master, blackout, ceil_dim, tri_dim)
             # ── Predictive beat scheduling ───────────────────────────────
             # If the next grid beat lands within a lead of our render, flag it
             # NOW — the packet arrives at the ESP32 right as the beat hits,

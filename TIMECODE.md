@@ -1,4 +1,59 @@
-# TIMECODE — hand-authored show contract (v1.5, 2026-08-20)
+# TIMECODE — hand-authored show contract (v2.0, 2026-08-20)
+
+> **v2.0 (2026-08-20) — THE AUTHORED SHOW OWNS THE CLOCK.** A contract
+> change, not a patch. `RL-diagnosis.md` measured what v1.x's craft law
+> ("author ARRIVALS, delegate per-beat texture to the running programs";
+> "≤ 5 accents per 8-bar block"; "120–180 events per 4-min track")
+> actually produced on the two shipped INZO shows:
+>
+> * **0.2 authored events per beat inside the drops** — 8 authored instants
+>   for the 32 beats, 128 sixteenths and ~70 onsets of an 8-bar Overthinker
+>   drop, of which 6 rendered.
+> * **One laser statement held 88 s across two drops** (a horizontal line
+>   pinned at bar 10, released at bar 43 — nobody wrote the release), and a
+>   laser image that differed from the previous bar in **13 % of bars**.
+> * **15 of 18 authored laser gestures produced no light at all.**
+>   `beam_whip` ×4, `triple_pop`, `scissor_arm`, `sheet_drop`, `laser_dark`
+>   are names in `MOMENT_BARS` that `dmx/laser.py` never reads. The v1
+>   validator checked that the name was in a dictionary.
+> * **The generative layer fought the show.** Inside Angst's main drop the
+>   hero scheduler dimmed the whole room to 40 % four times (9.4 s of the
+>   loudest 35 s), and three ring rotations changed the laser, the movers
+>   and the LEDs on clocks nobody authored.
+> * **A one-frame glitch at the biggest instant of the show.** At 181.32 s
+>   a `look: auto` release authored on the same instant as the slam landed
+>   one tick *before* it, and for 10 ms the room published
+>   `peak / scatter_chase / scissor / grand_master 0.4`.
+>
+> v2.0 repeals the density law and answers all five, on the user's own
+> direction: *"Every single beat, every note, every moment should be
+> choreographed and dynamic, like a professional laser show."*
+>
+> 1. **§1a — `authority: "exclusive"`.** Under it, from `LOCKED_HARD` to
+>    show end, every change of published room state traces to an authored
+>    cue. The hero scheduler, the three ring rotations, the fallback moment
+>    injector, the ceremony/drop envelope, the palette rotator and the
+>    structural look engine are **inert**. `shared` is v1.x, unchanged, and
+>    is the default — every shipped show keeps loading and behaving exactly
+>    as it did.
+> 2. **§1b — the PATTERN cue type.** A note-resolution show is ~950 events.
+>    Statements, gestures and off-grid hits stay hand-written JSON (~120
+>    entries); the tick layer becomes a bar-length deterministic step
+>    sequencer, **expanded at load** into ordinary per-step events, written
+>    to `<song>.timecode.expanded.json`. No randomness anywhere.
+> 3. **§1c — `lasers.state` / `lasers.gesture`, and the SCHEDULE.** The
+>    laser pair gets its own eleven-dimension address space and fifteen
+>    gesture macros defined as DATA in `docs/shows/_gestures.json`. The
+>    expanded laser list is published on the `ShowFrame` so the DMX thread
+>    evaluates it by song position at frame precision.
+> 4. **§1d — the 25 % bed and the triangle's own dim.** `triangle.dim`
+>    exists at last; `movers`/`ceiling`/`triangle` are held at the bed level
+>    for the whole show, with ONE exemption — strobe-class ceiling events.
+> 5. **§3 — the ordering fix.** State cues sharing an instant with an
+>    impact dispatch one frame AFTER it.
+> 6. **§5 — the validator becomes a GATE.** It dry-renders every authored
+>    name against a real `ZQ03251Laser`, refuses bench-unverified bytes, and
+>    computes every L1–L16 metric on the expanded list with numbers.
 
 > **v1.5 (2026-08-20)** — two amendments, both forced by gate 4's LIVE
 > REALISM run against the real server (logs/timecode_gate4.json), which
@@ -63,7 +118,14 @@
 >    authored look pin and hands it back at the tail: **an authored look
 >    states the scene between slams; the slam machinery owns the slam.**
 
-**Status: build contract.** Annexes: docs/shows/inzo_overthinker_timeline.json +
+**Status: build contract.** v2.0's normative inputs are
+`docs/research/RL-BRIEF.md` (the 16 craft laws, the 28-primitive vocabulary,
+the drop template and the engine ask), `docs/research/RL-fixture-envelope.md`
+(what the 2× ZQ03251 can actually do — ground truth; nothing is authored
+past it), `docs/research/RL-diagnosis.md` (why the shipped shows read as
+boring, with numbers — every failure it names is a regression the validator
+now makes impossible) and `docs/research/RL-lasershow.md` (the craft).
+Annexes: docs/shows/inzo_overthinker_timeline.json +
 _evidence.md, docs/shows/inzo_angst_timeline.json + _evidence.md (verified
 landmark tables — NORMATIVE; every time in a show file must trace to one), and
 the timecode craft brief (analysis workflow result; its authoring laws + density
@@ -85,8 +147,18 @@ deliberately pre-programmed this."
   room, accent} — cue actions ride EXISTING machinery (set look/program/cue/
   pose/moment/arc/hit-variant/room_dim/strobe grants); `accent` = a one-shot
   scheduled multi-surface hit at the exact instant (the timecode signature:
-  syncopated hits reactive systems cannot do). Craft law: author ARRIVALS,
-  delegate per-beat texture to the running programs.
+  syncopated hits reactive systems cannot do).
+- **v2.0 — the craft law is REPEALED.** v1 said "author ARRIVALS, delegate
+  per-beat texture to the running programs", and the density brief beside it
+  said "≤ 5 accents per 8-bar block" and "120–180 events per 4-min track".
+  The shows hit those numbers exactly, and `RL-diagnosis.md` measured the
+  result: 0.2 authored events per beat inside the drops, one laser statement
+  held 88 s across two of them, and a hero scheduler dimming the room to
+  40 % at instants nobody wrote. **The new law: the author owns every beat;
+  the generative layer is a bed, not a collaborator.** See §1a — under
+  `authority: "exclusive"` nothing the show did not write may change the
+  room. Under `shared` the v1 law still stands, and every show written to it
+  still runs.
 - **v1.1 — `auto` releases a pin, on EVERY track that takes a name.**
   `{track: look, action: look, params: {name: auto}}` hands the look back to
   the structural engine; same for `look.palette`, and for the
@@ -98,6 +170,268 @@ deliberately pre-programmed this."
 - All v4 safety/legality laws bind unchanged (budgets, one-fast-voice, dark
   gaps, extent, two-band tilt, gasp gating). Hand authorship changes WHO
   chooses, never what is legal.
+
+## 1a. Authority — who owns the clock (v2.0; RL-BRIEF L1)
+
+Header key, default `"shared"`:
+
+```json
+"authority": "exclusive"
+```
+
+**`shared`** is the v1.x contract, byte for byte: the show authors arrivals
+and the generative Director supplies texture underneath. Every show file
+written before v2.0 is `shared` by omission and behaves exactly as it did.
+
+**`exclusive`** means: from `LOCKED_HARD` to show end, **every change of
+published room state traces to an authored cue.** The Director stands the
+generative layer down for the duration —
+
+| what | where | why it had to go |
+|---|---|---|
+| the hero scheduler | `_update_heroes` returns before it can arm; a running hero ends | it dimmed the room to 40 % four times inside Angst's main drop, 9.4 s of its loudest 35 s, at instants nobody authored |
+| the three ring rotations (lasers 40 bars, movers 16, LEDs 24) | `_publish` freezes the auto cast to whatever the room was wearing at the lock | the peak laser ring is 107 s at 90 BPM — longer than any drop — which is why both halves of each Overthinker drop pair wore the same laser statement, and why "which ring member happened to be on deck" was the only difference between drops |
+| the ceremony / drop envelope | `_update_ceremony` returns inert; `ceremony.drop` is a validator ERROR | a 2.6 s envelope governed 2.6 s of a 35-second drop and then handed the room to a ring; it resets the arc block clock on every re-use, and on a `sustain_locked_only` profile it collapses to the v2 tail |
+| the fallback moment injector, the plan's own moments, the section-entry palettes | `_update_moments` returns 1.0 | all three fire on a clock the author did not write, and the fallback takes the single moment slot an authored accent needs |
+| the palette rotator | `_update_palette` holds | palette is the cheapest large-scale change the rig has, which is exactly why an exclusive show authors every step of it |
+| the structural look engine | `_update_look` responds only to a pin | a look change nobody wrote is an unrequested state change, and the rendered timeline diff must be 0 |
+| the v1.1 slam overlay | `_tc_slam_overlay` returns False | there is no slam machinery left to hand the look to |
+
+All of it is restored on the very next tick after the lock is lost or the
+show ends: **a show that ends must leave the room exactly as generative as
+it found it.** `TIMECODE_EXCLUSIVE_ENABLED = False` forces the whole
+registry back to `shared` without editing a file — the switch you want at
+22:00 if the new path ever misbehaves.
+
+**Test:** `tests/test_timecode.py` group 15 runs the SAME show at both
+authorities. Under `exclusive` the look, palette, mover program, laser cue,
+LED program, drop phase and hero dim change **zero** times, and every other
+published change traces to a dispatch within 60 ms; under `shared` they
+move. A result without that control would prove nothing.
+
+## 1b. The PATTERN cue type (v2.0; RL-BRIEF §4.1)
+
+Count first. A note-resolution Overthinker is ~30 statements + ~70 gestures
++ ~450 laser ticks + ~400 bed events ≈ **950 events** — 7–9 thousand lines
+of per-event JSON, unreviewable by eye, un-auditable against the
+anti-periodicity law, and unfixable in bulk when the bench corrects a byte
+or the transcription corrects a lane.
+
+So hand-written per-event JSON stays the right form for **statements,
+gestures and every off-grid hit** (~120 entries), and the **tick layer** —
+which is by nature a rhythm applied to a lane — is authored as a bar-length
+step sequencer, **EXPANDED AT LOAD** into ordinary per-step events. A
+pattern of one step is a per-event cue, so nothing is lost by having the
+sequencer.
+
+```json
+{"at": {"bar": 27, "beat16": 0}, "track": "lasers", "action": "pattern",
+ "section": "DROP1", "rank": 3, "params": {
+  "len_bars": 2, "repeat": 2, "grid": 16,
+  "lanes": {
+    "size":  {"unit": "both", "steps": "x..6..x.6..x.6..|x..6..x.6..x.x..",
+              "hit": 0.60, "env": [0, 2, 6]},
+    "gate":  {"unit": "both", "steps": "........x.......|........x.....x.",
+              "ms": 75},
+    "color": {"unit": "L", "steps": "a.......b.......|a.......b.......",
+              "tokens": {"a": "c1", "b": "c2"}},
+    "x":     {"unit": "both", "steps": "................|............0246",
+              "range": [0.25, 0.45]}},
+  "vary": {"cycle": ["A", "A", "B"],
+           "B": {"lanes": {"gate": {"steps": "....x.......x...|........x......."}}},
+           "swap_units_every_bars": 4, "cycle_beats": 3}}}
+```
+
+* `len_bars` × `repeat` is the window. `grid` is steps per bar — **16 in
+  4/4, 12 in a 3-beat bar** — or `{"onsets": "wub", "quantize": 32}`, in
+  which case the lane's steps are applied to successive **transcribed
+  onsets** from the timeline annex instead of to grid slots. That is what
+  makes "every note choreographed" literal, and it lands on the SOUND.
+* **Step grammar**, one character per step, `|` and whitespace ignored:
+  `.` rest · `x` hit at the lane's `hit` · `1`–`9` hit at
+  `base + (hit − base)·n/9` · for `x`/`y`/`angle` lanes `0`–`9`,`a`–`f` =
+  16 positions across `range` · `-` **sustain** (extends the previous
+  event; it does not make a new one) · `_` forced return to `base` · `s`
+  (gate lanes) burst at `hz` for `ms`. A step string that does not fill its
+  window is a **load error** — a miscount is a rhythm the author did not
+  write.
+* **Lanes.** Lasers: `size` (T1), `size_follow` (T2 — reads the annex's
+  `wub_lfo` segments and renders one event per extremum, **switching rate
+  when the bass does**), `gate` (T3), `color` (T4), `x`/`y`/`angle` (T5,
+  G1/G2/G10), `yflip` (T6), `draw` (G9), `pattern` (T7), `lit`. The bed:
+  `dim` (the rhythm-echo chase), `pose`, `flash` (a per-surface accent with
+  its own `dur_ms`), `program`.
+* `unit` ∈ `both` / `L` / `R` / `alt` (alternate per HIT — a canon without
+  a second cue), in **room space**: 0 = house left, 1 = house right, and the
+  engine converts for the mirrored right unit.
+* **`vary` is the only variety mechanism, and it is enumerated.**
+  `cycle` selects named sub-patterns per repetition; `swap_units_every_bars`
+  rotates the L/R roles; `cycle_beats` re-phases one lane on a cycle
+  coprime with the bar (L7d) — and needs `repeat` > 1 to have anything to
+  re-phase. **No randomness anywhere:** two loads of the same file produce
+  byte-identical expansions, which is the only way a rehearsal means
+  anything.
+
+The expansion is written to **`<song>.timecode.expanded.json`** — every step
+with its instant, unit, dimension, value and source cue — because the
+validator, the gate and a human all have to audit the same list, and a bulk
+fix has to be visible as a diff. `python -m show.timecode expand <file>`
+writes it on demand.
+
+**Pattern and gesture cues are CONTAINERS.** The loader expands them and
+removes them from the dispatch list; the expanded steps are what fire, and
+the **missed-cue policy of §3 applies per EVENT** — a jump past a step drops
+that step and nothing else. `show.source_cues` keeps the hand-written list,
+so the cue sheet still reads as the author wrote it.
+
+## 1c. `lasers.state`, `lasers.gesture`, and the schedule (v2.0)
+
+**`lasers.state`** is the STATEMENT layer: a per-unit base that persists,
+re-asserted on seek, released at show end. It re-bases only the dimensions
+it NAMES, which is what makes "same fan, new colour" one line.
+
+```json
+{"at": {"bar": 27, "beat16": 0}, "track": "lasers", "action": "state",
+ "params": {"unit": "both", "lit": true, "pattern": "fan", "color": "c1",
+            "size": 0.9, "x": 0.25, "y": 0.65, "angle": 0.0,
+            "symmetry": "mirror", "palette": "bloodmoon"}}
+```
+
+Domains: `unit` both/L/R · `pattern` ∈ `fan` (`edge 51`), `wide_fan`
+(`geo 158`), `line` (`geo 7`), `dots` (`dots 51`) — all four field-verified
+— and `cone` (`geo 71`), **bench-gated on `circle_verified`** · `color` ∈
+white red blue pink cyan yellow green, `c1`/`c2` (through the header's
+`laser_palettes`), `seg2`/`seg8`, and `seg16`/`seg32` bench-gated on
+`seg_verified` · `x`, `y` in ROOM space · `angle` in the static band **or**
+`"spin": {"v": 0.12, "ccw": false}` · `symmetry` ∈ mirror unison opposed
+crossed canon solo_L solo_R · `canon_offset` ∈ 1/8, 1/4, 1/2.
+
+A state cue's identity is `(lasers, state, unit)` — the L and R statements
+are two dials, and collapsing them would re-assert only whichever was
+written last after a seek.
+
+**`lasers.gesture`** fires one of fifteen macros, every one of them defined
+as DATA in **`docs/shows/_gestures.json`** so an author can add the
+sixteenth without engine code and the validator can still dry-render all of
+them: `wipe_through` `flyover` `stairs` `strobe_burst` `black_stab`
+`color_snap` `white_hit` `cross` `uncross` `write_on` `angle_sweep` `solo`
+`canon` `freeze` `rehit`. A macro declares which parameters it `reads`; one
+it ignores is a **load error**, because a parameter the macro never reads is
+a note that never lands. A `kind` that is not in the registry is a load
+error too — that is `beam_whip`, refused at the door.
+
+**The schedule.** The expanded laser list is published on the `ShowFrame` as
+an immutable `LaserSchedule`, together with `song_pos_s` (the locked
+position, every tick, −1 before `LOCKED_HARD`). `dmx/laser.py`'s `authored`
+cue evaluates it at `song_pos_s + LASER_SCHEDULE_LEAD_S` **in the 40 Hz DMX
+thread** rather than waiting for Director tick dispatch, so steps land at
+FRAME precision on the surface's own path and a seek or a late lock
+re-asserts the whole statement for free. The consumer contract is exactly:
+
+```
+sched.lead_s              seconds to add to song_pos_s before lookup
+sched.state_at(t)         the statement in force at t, per unit
+sched.active(t)           events whose [t_s, t_s+dur_s) covers t
+sched.window(t0, t1)      events with t0 <= t_s < t1, in order
+sched.index_at(t)         first index with t_s >= t (bisect cursor)
+sched.palettes            name -> {c1, c2, bed_hue_deg}
+sched.events              the whole tuple, sorted by t_s
+```
+
+Everything is immutable and precomputed. The Director still dispatches every
+step as a cue as well — that is the missed-cue policy, and it is what makes
+a bed step land — but the laser's bytes come from the schedule.
+
+## 1d. The bed: 25 %, and the one exemption (v2.0; RL-BRIEF L12)
+
+Header:
+
+```json
+"bed": {"regime": "A", "level": 0.25}
+```
+
+`movers`, `ceiling` and `triangle` rest at `level` for the whole show.
+**Regime A** is a hard multiplicative ceiling — the drop slam renders at
+25 % too, which is the point: the lasers are the voice. **Regime B** is a
+resting level with authored impact excursions; the file is written for both
+and the loader keeps the half the header asks for (`"regime": "B"` on a cue
+drops it under A, and the reverse). Authoring once for both is what lets the
+user change their mind about the impact without a rewrite.
+
+**The triangle finally has a dim.** `triangle.dim` is a state action,
+`"triangle"` joins `SHOW_DIM_SURFACES`, `ShowFrame` gains `dim_triangle`,
+and `EffectRunner._apply_output_gain` folds it in as
+`master × dim_triangle × the operator's TRI slider` — so a show holding the
+booth at 25 % and an operator who then pulls TRI to 50 % get 12.5 %, which
+is what both of them asked for. It inherits state re-assertion,
+release-on-show-end and the busk gate for free. (`DIM_SURFACES` — the
+OPERATOR's three faders and BUSKING §1.8's frozen vocabulary — is
+deliberately unchanged: a surface in the operator's vocabulary that no
+operator control reaches would be a worse lie than two lists.)
+
+**THE STROBE EXEMPTION.** The single exemption to the hard bed is a
+**strobe-class** WLED ceiling or triangle event, which flashes full and
+falls straight back. It is a CLASS, named in `LED_STROBE_CLASS` /
+`config.TIMECODE_STROBE_CLASS` (`strobe_wall`, `white_pop`, `strobe`,
+`blinder`, `strobe_burst`, `led_strobe`, `white_hit`, `pre_hit_flash`), and
+it is time-capped by `TIMECODE_STROBE_EXEMPT_MAX_S` so a "strobe" held for a
+bar cannot become a dim excursion wearing a strobe's name. **The movers have
+no exemption at all** — a lit mover at full through a snap move is the
+DARK-MOVE rule's problem and `MH_APRON_DIM_MAX` is eye safety.
+
+**The laser pin is a gate, not a level.** CH1 is binary (0/235) and
+`dim_lasers` is a 0.05 threshold: `0.5` and `1.0` are byte-identical on the
+wire. "Pin at 100 %" therefore means `lasers.arm on` + `lasers.dim 1.0` at
+bar 0 and **no `lasers.dim` below 1.0 anywhere in the file** — the validator
+refuses one. Every laser darkness is authored as a gate event or `lit:
+false`.
+
+## 1e. Per-surface accent lanes (v2.0)
+
+`accent.hit` gains **`dur_ms`**, and the Director publishes
+`ShowFrame.accents` — `((surface, name, t0, dur_s), …)` — one lane per
+surface. The diagnosis's root cause 7 was one `frame.moment` field held for
+`MOMENT_BARS`: a `white_pop` occupied a whole bar although the pop lasts
+150 ms, so two accents in one bar could not coexist. With per-surface lanes
+a ceiling pop on the "and of 2" and a triangle bump on beat 3 are two
+different surfaces answering two different notes. `frame.moment` is still
+published underneath for every surface that reads it today, and an accent
+with its own `dur_ms` now ends when the author said rather than
+`MOMENT_BARS` later.
+
+## 1f. The rest of the header (v2.0)
+
+```json
+"laser_palettes": {"bloodmoon": {"c1": "red", "c2": "pink", "bed_hue_deg": 345}},
+"lanes_file": "inzo_overthinker_timeline.json",
+"lane_map": {"DROP1": {"kick": "size", "snare": "gate", "wub": "size_follow",
+                       "vocal": "yflip"}},
+"sections": [{"name": "DROP1", "kind": "drop", "from": {"bar": 26},
+              "to": {"bar": 34}, "rank": 1}],
+"strobe_budget_s": 12.0,
+"allow_unverified": false
+```
+
+`sections` are the §5 metering buckets — every density floor, every
+anti-periodicity window and the escalation score is per section, and a
+metric measured against the wrong column of the L4 table is worse than no
+metric. `kind` ∈ intro speech ambient groove verse breakdown build drop
+drop_body fill outro void; `rank` is the drop rank the reserved-word ladder
+and the escalation score key on. Cues may also carry `section`, `rank` and
+`regime` individually.
+
+`strobe_budget_s` is the show's own CH1 gate-seconds allowance: **under
+exclusive authority the AUTHOR is the budget**, inside the hard ceilings.
+Nothing here can raise `LASER_STROBE_MAX_HZ` or the 10 Hz house rule; the
+validator prices every authored gate step and burst against the budget so
+the room's own meter never has to degrade one. A refused grant degrades to a
+size stab, never to nothing, and increments `frame.laser_gate_refused` — a
+show the validator priced correctly renders **0**.
+
+`allow_unverified` is the bench-tag escape hatch and is **never set on a
+gate run**: `RL-fixture-envelope.md` §0 records that the bench session has
+never run, and a note-resolution show authored against a guessed CH5 select
+is wrong on every one of thousands of cues.
 
 ## 2. Hard lock (the user's recognition contract)
 
@@ -296,6 +630,26 @@ nothing retroactively; resume at the next cue ≥ position; state-type cues
 locks land in the right scene. All cues also dispatchable for bench preview
 (/show/timecode/{song}/preview/{t}).
 
+**v2.0 — the release-order fix. An impact is the FIRST thing that happens
+at its own instant.** The diagnosis found the counter-example at the biggest
+instant of the Overthinker show: a `look: auto` release authored on the same
+instant as the 181.335 slam landed one tick BEFORE it, and for 10 ms the
+room published `peak / scatter_chase / scissor / grand_master 0.4` — a
+glitch frame at the moment everything was building toward. Angst's 78.171
+did the same. So the loader now defers every STATE cue (and every `auto`
+release, which is a state cue) within `TIMECODE_IMPACT_WINDOW_S` of an
+impact-class one-shot by exactly one DMX frame: long enough that the
+impact's own frame is published alone, short enough that the scene the
+author wrote for the drop is standing by the second frame. Impact-class =
+`ceremony.drop`, the `white_hit` / `rehit` / `cross` gestures, or any cue
+tagged `"impact": true`. The deferral is derived at load, printed in the cue
+sheet, and `Cue.due_s` is where the player reads it.
+
+**v2.0 — the missed-cue policy applies per EXPANDED EVENT.** A pattern is
+not one cue that either fires or does not: each of its steps is dispatched
+individually, so a position jump drops the steps it passed and nothing else,
+and a seek re-asserts the statement without replaying the ticks.
+
 **v1.1 — the slam overlay. An authored look states the scene BETWEEN slams;
 the slam machinery owns the slam.** While a drop envelope is live under
 LOCKED_HARD, the structural promotion (`impact` on hit/burst, `peak` on
@@ -312,7 +666,7 @@ non-timecoded session stays byte-identical with the show registry attached
 or empty (§4's hash). It is the slam only — palette pins are never
 overlaid, and neither is any other pinned dial.
 
-## 4. Verification
+## 4. Verification (v1.x, unchanged)
 
 Render BOTH shows end-to-end against the actual WAVs through the real
 analyzer+Director+surfaces (eval_show sweep machinery): every cue fires within
@@ -332,3 +686,84 @@ tautology is what let a structurally unreachable hard lock pass three gates.
 `tests/test_timecode.py` group 11 is that gate, and it asserts up front that
 the v1 exact-name rule still REJECTS the live title, so the regression it
 guards cannot quietly stop being reproducible.
+
+## 5. The law gate (v2.0; RL-BRIEF §1 L1–L16, §4.8, §5)
+
+**The v1 validator checked that a name was in a dictionary.** That is root
+cause 3 of the diagnosis, and it cost 15 of 18 authored laser gestures. From
+v2.0 `validate_file` returns a **verdict**: `python -m show.timecode laws
+<file>` prints PASS/FAIL per law with the number that decided it, and a
+failed row is an **error** for an `exclusive` show (the author asked to own
+the clock, so the author owns the floors too) and a warning for a `shared`
+one, where the generative layer is still supplying texture the law's
+densities were never meant to price.
+
+Rows carry a SCOPE. **list** is computed here from the expansion; **render**
+needs `dmx.laser`; **wire** needs the full render through the real Director
+and `DMXShow` with the byte logger — that is `eval_show`'s gate, and those
+rows are reported as informational so a designer can see which promises this
+validator is not the one keeping.
+
+| law | what it measures here |
+|---|---|
+| **L1** | no `ceremony.drop` under exclusive; the only legal `lasers.cue` values are `off` and `authored` |
+| **L2** | laser share of build/drop events ≥ 60 % |
+| **L3** | no `lasers.dim` < 1.0; `arm on` + `dim 1.0` authored |
+| **L4** | laser ev/bar and all-surface ev/bar against the per-section FLOOR/CAP table, beats touched, and **the impact bar** (≥ 10 laser / ≥ 16 all-surface on ≥ 4 surfaces in 4/4) |
+| **L5** | one lane per dimension per section; transcribed kick+snare+wub onsets answered within ±1/32; no two excursions live on one dimension at once |
+| **L6** | longest statement hold (≤ 8 bars in a drop, ≤ 16 elsewhere); statement changes per drop; gestures per 8-bar drop window |
+| **L7a–d** | normalised sixteenth-slot entropy, max single-slot share, distinct slots; the inter-event gap histogram; identical consecutive bar vectors; and an odd-cycle lane per drop |
+| **L8** | laser-dark share inside a drop; rests per 2 bars; a void of 1/8–2 beats before every impact; CH4/CH5 changes hidden in the dark |
+| **L9** | white ≤ 4 frames; at most two hues across both units at any instant |
+| **L10** | symmetry changes per drop ∈ [2, 4] |
+| **L11** | **the dry render** — every authored name moves ≥ 1 byte on a real `ZQ03251Laser`; every bench-unverified byte refused; every laser accent names a moment the laser layer actually consumes; and a warning row for events that merely restate what is already on the wire |
+| **L12** | the bed rests at the authored level; every wash surface has an authored dim |
+| **L13** | the 2-frame / 50 ms floor; no sustained 1/16 gate at a 3-beat bar; bursts ≤ 2 per bar and ≤ 0.5 s; the authored strobe budget; no burst above the ceiling |
+| **L14** | `_apply_extent` — a silent extent cap is an AUTHORING error: the fan the author drew is not the fan the room gets |
+| **L15** | the escalation score strictly increasing per drop rank, bar-1 count increasing, distinct primitives increasing, bar-1 sequence hashes distinct |
+| **L16** | the six keeper instants present within ±10 ms |
+
+Two definitions decide most of the numbers, and both are RL-BRIEF §5.1's:
+**a sweep counts as ONE event** (its interpolation frames still render and
+still have to hit the wire, but pricing a wipe-through as eight events would
+make one gesture look like a bar of sixteenths, blow the L4 cap and flatten
+the gap histogram onto one value), and **a follow lane counts one event per
+extremum**. Darkness is likewise counted physically: a gate BURST is 50 %
+duty, so it is dark for half its length, and one unit dark while the other
+plays is half the room's darkness.
+
+Everything else the v1 validator warned about — off-grid authoring, the
+annex cross-check, `confirm_n` coverage, anchor ambiguity and the per-anchor
+skew — is unchanged and still reported.
+
+## 6. Verification (v2.0)
+
+`tests/test_timecode.py` groups 13–18, against the real loader, the real
+`ZQ03251Laser` and the real Director on an injected clock:
+
+* **13** the step grammar one character at a time; the expansion's
+  DETERMINISM; `vary.cycle` / `cycle_beats`; onset lanes read from the
+  annex; `size_follow` changing RATE with the transcribed bass; the expanded
+  file; and the rule that a container never dispatches itself.
+* **14** all fifteen macros expand to real events; `beam_whip` is refused at
+  LOAD; a parameter the macro ignores is refused; and the `LaserSchedule`
+  answers `window` / `active` / `state_at` / `index_at` with its own lead
+  and palette.
+* **15** L1, with a CONTROL: the SAME show at `shared` must still let the
+  rings move, or the `exclusive` zero proves nothing.
+* **16** the triangle's dim end to end (Director → ShowFrame →
+  EffectRunner), the movers held HARD, the strobe exemption firing and
+  capped, and two accents on two surfaces coexisting.
+* **17** the reference show clears every computable law; then eleven
+  deliberately broken variants — one per regression the diagnosis named —
+  each caught by its own law. Ends on the shipped v1.x shows: they must
+  still LOAD, and the gate must still NAME their measured faults (the 9
+  laser dims below 1.0, the 36-bar statement hold, the dead `beam_whip`).
+* **18** end to end: expand → validate → the real Director → the schedule,
+  every expanded event within one frame of its authored instant, and the
+  state cues at an impact dispatching AFTER it.
+
+**A `shared` show file written before v2.0 loads and behaves identically.**
+The two shipped INZO shows are `shared` by omission, still load through
+`load_registry`, and are exercised by groups 9 and 17 — they are being
+replaced, and until they are they must not break the registry.
