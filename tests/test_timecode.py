@@ -2692,6 +2692,16 @@ def x_drop(b0, rank, c_a, c_b, tag):
                          "lasers", "gesture",
                          {"kind": "strobe_burst", "hz": 7.0, "ms": 200.0},
                          section=tag, rank=rank))
+        # revise_ot_v22 P0-1: `wipe_through`, `white_hit`, `cross` and
+        # `uncross` are ONE `both` op each now (the symmetry derives the
+        # pair; a per-unit x op was re-mapped by it), so every macro counts
+        # one event instead of two and the rank-2 drop needs one more
+        # reserved word to clear the 1.15x escalation: a bar-4 black on an
+        # off-grid 16th (the template's own `black_stab` vocabulary; slot 11
+        # keeps the bar-grid lanes' modal gap under L7b's 35 %).
+        out.append(x_cue({"bar": b0 + 3, "beat16": 11}, "%s bar-4 black" % tag,
+                         "lasers", "gesture", {"kind": "black_stab", "frames": 3},
+                         section=tag, rank=rank))
     return out
 
 
@@ -3741,8 +3751,13 @@ def group_19(g: Group) -> None:
         "at": {"bar": 8}, "label": "canon closes", "track": "lasers",
         "action": "state", "section": "D1", "rank": 1,
         "params": {"unit": "both", "symmetry": "mirror"}})
+    # The template's own `carrier B` (unison, bar 7) closes the canon window
+    # at bar 7, not at `canon closes` (bar 8): the R chop must sit in the
+    # last offset BEFORE bar 7. (Until revise_ot_v22 the row was tripped by
+    # the old two-op `wipe_through`'s R ramp steps at bar 6.75-7.0 instead,
+    # and the chop authored at bar 7.94 was never inside any window.)
     canon["cues"].append({
-        "at": {"bar": 7, "beat16": 15}, "label": "into the jump",
+        "at": {"bar": 6, "beat16": 15}, "label": "into the jump",
         "track": "lasers", "action": "step", "unit": "R",
         "section": "D1", "rank": 1,
         "params": {"dim": "gate", "value": "chop", "unit": "R",

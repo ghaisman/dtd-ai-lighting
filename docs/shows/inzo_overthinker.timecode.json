@@ -1,9 +1,23 @@
 {
  "_README": [
-  "INZO - Overthinker: v2.1 note-resolution, laser-forward timecode show,",
+  "INZO - Overthinker: v2.2r note-resolution, laser-forward timecode show,",
   "authored FROM SCRATCH against RL-BRIEF (the 16 laws), RL-lasershow (the",
-  "craft), RL-diagnosis (what bored the user), AUTHORING.md, and revised",
-  "against the adversarial critique (logs/gate/critic_ot.md). authority:",
+  "craft), RL-diagnosis (what bored the user), AUTHORING.md, revised",
+  "against the adversarial critique (logs/gate/critic_ot.md) and FITTED",
+  "TO THE MEASURED FIXTURE (dmx/laser_bench.json, 2026-08-21): a 12-step",
+  "CH14 band (Y gestures demoted to X / size / shape / symmetry / yflip),",
+  "the measured extent rule (every rotated or spinning statement sized to",
+  "worst_dev_size_cap, L14 = 0), and the verified wheel of 85 shapes - the",
+  "pattern CHOP is a tick primitive inside one extent class (per-note shape",
+  "switching, never faster than 1/16), the ellipse blooms at the 1B/2B",
+  "slams, the yflip cut is the beat-4 word, seg16/seg32 carry the",
+  "gradients, the gate floor is the measured 3 frames. CH16 draw stays",
+  "refused and is not authored. REVISED (revise_ot_v22) against the wire:",
+  "wipe-throughs and un-crosses are one both-ramp each (the heads really",
+  "pass through each other), every ROUND shape is priced at the flat cap",
+  "0.50 at the top of the band (the engine's extent rule sees rotation",
+  "only), R draws asymmetric shapes upright, the family carries two bars",
+  "of every drop, the voids end at the slam, the exit contracts. authority:",
   "exclusive - from LOCKED_HARD to the end nothing the show did not write",
   "may change the room. The lasers are pinned at 100 % (arm on + dim 1.0,",
   "never lower; darkness is a gate event or lit:false). Movers, ceiling",
@@ -12,24 +26,45 @@
   "pickup. The bed ducks to <= 0.10 under every laser hero statement and",
   "is DARK (state) through every void.",
   "",
-  "Colour plan: COOL in the approaches (cyan/blue line and fans, the builds",
+  "Shape plan (the wheel): Watts passages ring -> spiral -> clock (liquid,",
+  "atmospheric); build 1 fans -> dashed fans -> octagon -> pentagon -> square",
+  "-> triangle -> the line (polygons tightening, the roll a line/dashed-line",
+  "flicker); build 2 wide fan -> picture frame -> double arch -> arch -> the",
+  "pair -> a two_lines plane. Per-drop chop families, escalating: DROP 1 the",
+  "TEETH (saw_wheel / spiky_circle on the bass, triangle_with_vertices on the",
+  "crack), 1B the ANGLES (x_cross / v_shape; square_with_vertices; inside",
+  "the line hero dashed_line / line_with_endpoints; short_line), DROP 2",
+  "STARS & BLADES (star / four_point_star, then + tri_blade_propeller;",
+  "pentagon_with_vertices / pentagon_vertices; under the propeller scissor",
+  "pinwheel / snowflake; ring_of_triangles), 2B the",
+  "CIRCLES (segmented_circle / squiggly_circle / dashed_elipse / flower;",
+  "hexagon /",
+  "octagon_with_vertices). A chop never crosses an extent class; fan ->",
+  "line changes still hide in a >= 1 beat dark window.",
+  "",
+  "Colour plan: COOL in the approaches (cyan/blue ring and fans, the builds",
   "end blue then white), HOT at the drops (DROP 1 red, 1B pink/red split,",
-  "DROP 2 green with the pink split, 2B red/yellow + the seg-8 gradient),",
+  "DROP 2 green with the pink split, 2B red/yellow + the seg-32 gradient;",
+  "1B's hero carries seg-16),",
   "one colour event per 4 bars inside every drop, two hues per instant.",
   "",
   "Three laser layers everywhere the music is dense: a STATEMENT",
   "(lasers.state - symmetry mode, pattern, colour, size, height, angle or",
   "spin) that changes every 2 bars in drops (position every 2 bars, the",
   "carrier every 4), a GESTURE lane (1-2 per bar: wipes through each other",
-  "on bars 4 and 12, flyovers across the whole Y band, stairs >= 0.4 span,",
-  "8 Hz bursts, black stabs, solos, angle sweeps) and a TICK lane that",
+  "at the measured 0.6 span, stairs of 0.6, shape holds, yflip cuts, 8 Hz",
+  "bursts, 3-frame black stabs, solos - no flyover and no angle sweep: Y is",
+  "12 steps and a rotated fan is capped by the extent rule) and a TICK lane that",
   "answers the transcribed kick / snare / wub onsets of",
   "docs/shows/inzo_overthinker_timeline.json: inside the drop rides every",
   "onset cluster (+-1/32) the gesture layer has not already answered gets",
   "ONE laser event placed ON the sound - a bass note moves the aperture",
-  "(stab level = the note's own loudness), a crack without a bass note",
-  "chops the gate on alternating heads, a kick alone punches the pair",
-  ">= 0.15 off the statement in force. Each tick DECLARES the lane it",
+  "(stab level = the note's own loudness) or SWITCHES THE SHAPE (a pattern",
+  "chop to one of the drop's two or three wub shapes, alternating, never",
+  "the carrier, always its extent class), a crack without a bass note",
+  "chops the gate (3 frames) on alternating heads or snaps a vertex",
+  "polygon, a kick alone punches the pair >= 0.15 off the statement in",
+  "force. Each tick DECLARES the lane it",
   "answers (`onsets`) so the anti-periodicity law prices it against the",
   "music. Rests sit in the music's own gaps; the pattern swaps hide in",
   "the longest of them.",
@@ -37,11 +72,14 @@
   "Every drop executes the DROP TEMPLATE frame by frame: void (bed dark",
   "as state, room hold released 110 ms before the slam) -> white crossed",
   "hit, 4 LIT frames -> colour at +100 ms -> ticks on the sound -> a",
-  "DIFFERENT beat-2 / beat-4 word per rank (r1 un-cross at once + stairs;",
-  "r2 cross HELD the whole bar with the aperture pumping on the X and a",
-  "colour stab on beat 4; r3 un-cross then L/R SOLO alternation on the wub",
-  "pair; r4 the dragged onset, two 8 Hz syncopated stabs, canon from beat",
-  "3) -> black stab on the and-of-4.",
+  "DIFFERENT beat-2 / beat-4 word per rank (r1 un-cross at once + stairs,",
+  "the yflip cut on beat 4; r2 the ELLIPSE BLOOM crossed and HELD the whole",
+  "bar with the rings pumping on the kicks and a colour stab on beat 4; r3",
+  "un-cross then L/R SOLO alternation on the wub pair, yflip on beat 4; r4",
+  "the ellipse at the dragged onset, two 8 Hz syncopated stabs, canon from",
+  "beat 3, the yflip cut to the black) -> 3-frame black stab on the",
+  "and-of-4. Every bar 1 also announces its drop's shape family with one",
+  "hand-authored chop.",
   "",
   "KEEPERS verbatim: the crux (179.850 narrows -> 181.013 black on the",
   "lowpass gate -> 181.335 DROP 2), the 202.728 dragged slam with the",
@@ -55,14 +93,14 @@
  "song": "INZO - Overthinker",
  "source_file": "music/INZO - Overthinker.wav",
  "duration_s": 268.0,
- "notes": "v2.1 revision of the from-scratch laser-forward rebuild (2026-08-20): the critic's P0/P1 list applied. authority exclusive, bed regime A at 0.25, lasers pinned 1.0. Four ranked drops (26 / 34 / 68 / 76), every impact a sequence with its own bar-1 word, >= 90 % of the kick/snare/wub onsets inside the drops answered by a laser parameter move within 1/32, a laser rest every 2 bars in the music's own gaps, a position statement every 2 bars, a colour event every 4, the bed dark through every void and ducked under every hero.",
+ "notes": "v2.2r gate 7 (2026-08-21): every CH4/CH5 pattern switch holds a 16th (the bench's chop_min_note, 6 frames) - a chop's return and a statement's pattern change count as switches; chops that cannot hold a 16th fall back to an aperture stab / gate chop / x punch; a ride stab never releases onto a spinning or round-capped statement. v2.2r (2026-08-21, revise_ot_v22): wipes/un-crosses as one both-ramp (P0-1), round shapes at the flat cap 0.50 at the top of the band (P0-2), R upright (P1-1), the family as the carrier (P1-2), voids to the slam + the held exit (P1-3), the DROP 2 split (P1-4). v2.2 (2026-08-21): fitted to the user-measured fixture calibration - 12-step Y band, measured extent rule (L14 0), the verified wheel (pattern chops as a tick primitive, ellipse blooms, yflip cuts, seg16/seg32, 0.6 x travel, 3-frame gate floor). v2.1 revision of the from-scratch laser-forward rebuild (2026-08-20): the critic's P0/P1 list applied. authority exclusive, bed regime A at 0.25, lasers pinned 1.0. Four ranked drops (26 / 34 / 68 / 76), every impact a sequence with its own bar-1 word, >= 90 % of the kick/snare/wub onsets inside the drops answered by a laser parameter move within 1/32, a laser rest every 2 bars in the music's own gaps, a position statement every 2 bars, a colour event every 4, the bed dark through every void and ducked under every hero.",
  "profile": "dubstep_bass",
  "authority": "exclusive",
  "bed": {
   "regime": "A",
   "level": 0.25
  },
- "strobe_budget_s": 16.0,
+ "strobe_budget_s": 18.0,
  "laser_palettes": {
   "watts": {
    "c1": "cyan",
@@ -96,6 +134,11 @@
   }
  },
  "lanes_file": "inzo_overthinker_timeline.json",
+ "_lane_map": [
+  "section table -> {transcribed lane: the laser dimension it owns}. A lane may drive a second dimension",
+  "in alternation (the wub answers on size OR pattern, the snare on gate OR pattern OR x, per an uneven",
+  "cycle); the table names the dimension each lane OWNS, so no two lanes ever share one (L5)."
+ ],
  "lane_map": {
   "watts_intro": {
    "vocal": "size"
@@ -116,8 +159,8 @@
    "lead": "size",
    "wub": "x"
   },
-  "build1_descent": {
-   "snare": "y"
+  "build1_roll": {
+   "snare": "pattern"
   },
   "drop1": {
    "wub": "size",
@@ -235,7 +278,7 @@
     "bar": 10,
     "beat16": 0
    },
-   "note": "a cappella dark; one liquid cyan line under the pad from 5.334, resting through the middle sentences"
+   "note": "a cappella dark; one liquid cyan RING under the pad from 5.334, resting through the middle sentences"
   },
   {
    "name": "sub_groove",
@@ -248,7 +291,7 @@
     "bar": 18,
     "beat16": 0
    },
-   "note": "sub-bass groove under the speech - the line turns blue and grows (the arrival is size + colour)"
+   "note": "sub-bass groove under the speech - the ring turns blue and grows (the arrival is size + colour); it splits at bar 13"
   },
   {
    "name": "build1",
@@ -261,7 +304,7 @@
     "bar": 26,
     "beat16": 0
    },
-   "note": "drums enter; cyan fans -> blue sheet descending on the snare roll -> white stabs; void on beats 3-4 of bar 25"
+   "note": "drums enter; cyan fans -> polygons tightening -> the blue line flickering on the snare roll -> white stabs; void on beats 3-4 of bar 25"
   },
   {
    "name": "drop1",
@@ -275,7 +318,7 @@
     "bar": 34,
     "beat16": 0
    },
-   "note": "first slam - RED arrives; the full template, rank-1 vocabulary"
+   "note": "first slam - RED arrives; the full template, rank-1 vocabulary; shape family THE TEETH"
   },
   {
    "name": "drop1b",
@@ -289,7 +332,7 @@
     "bar": 43,
     "beat16": 0
    },
-   "note": "kick-driven, bass-less; cross held a whole bar, canon for 4 bars, pink/red split, the two-plane sheet + gradient"
+   "note": "kick-driven, bass-less; the ELLIPSE BLOOM crossed and held a whole bar, canon for 4 bars, pink/red split, the two-plane sheet + seg-16 gradient; family THE ANGLES"
   },
   {
    "name": "breakdown",
@@ -302,7 +345,7 @@
     "bar": 52,
     "beat16": 0
    },
-   "note": "everything drops away; Watts a cappella 118.4-138.3; the 128.001 arrival"
+   "note": "everything drops away; Watts a cappella 118.4-138.3; the 128.001 arrival; the spiral from 135.45"
   },
   {
    "name": "return",
@@ -327,7 +370,7 @@
    "to": {
     "t_s": 181.013
    },
-   "note": "drums re-enter on a WIDE fan; the pair converges over 64-66; the descent only in the gated bar 67; the crux"
+   "note": "drums re-enter on a WIDE fan -> picture frame -> arches; the pair converges over 64-66 and collapses to a two_lines plane that contracts in the gated bar 67; the crux"
   },
   {
    "name": "void2",
@@ -353,7 +396,7 @@
     "bar": 76,
     "beat16": 0
    },
-   "note": "the main drop - GREEN arrives; pre-hit flash, solo alternation, scissor carrier, pink split, the wide-fan X"
+   "note": "the main drop - GREEN arrives; pre-hit flash, solo alternation, the propeller scissor at the extent cap, pink split, the wide-fan X; family STARS & BLADES"
   },
   {
    "name": "drop2b",
@@ -366,7 +409,7 @@
    "to": {
     "t_s": 227.95
    },
-   "note": "the dragged re-entry (202.728) - red/yellow, canon for 8 bars, the gradient callback, the counter-sweep, the four-stab exit"
+   "note": "the dragged re-entry (202.728) on the ellipse bloom - red/yellow, canon for 8 bars, the seg-32 gradient callback, the reverse stairs, the four-stab exit; family THE CIRCLES"
   },
   {
    "name": "outro_speech",
@@ -378,7 +421,7 @@
     "bar": 92,
     "beat16": 0
    },
-   "note": "music falls away under the voice at 227.950 - lasers cut with it"
+   "note": "music falls away under the voice at 227.950 - lasers cut with it; a liquid clock for the last sentences"
   },
   {
    "name": "tail",
@@ -390,7 +433,7 @@
    "to": {
     "t_s": 268.0
    },
-   "note": "lowpassed tail and the final swell - one line, ends dark"
+   "note": "lowpassed tail and the final swell - the clock, ends dark"
   }
  ],
  "cues": [
@@ -494,17 +537,17 @@
    "at": {
     "t_s": 5.334
    },
-   "label": "ATMOSPHERE (the base statement): the a cappella is dark; the pad + sub enter (5.334) and one S7 liquid line writes on low under the voice (cyan, wave 0.10, size 0.25)",
+   "label": "ATMOSPHERE (the base statement): the a cappella is dark; the pad + sub enter (5.334) and one thin cyan RING (the user's ellipse, geo 0) breathes in under the voice (wave 0.10 = liquid, size 0.25, at the top of the 12-step band: a round shape hangs below its centre, so it sits high and under the flat cap 0.50) - the bench wheel's atmospheric shape, not a line",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "lit": true,
-    "pattern": "line",
+    "pattern": "ellipse",
     "color": "c1",
     "size": 0.25,
     "x": 0.5,
-    "y": 0.4,
+    "y": 1.0,
     "angle": 0.0,
     "wave": 0.1,
     "flow": 0.0,
@@ -516,7 +559,7 @@
    "at": {
     "t_s": 12.16
    },
-   "label": "the line RESTS through the middle sentences (12.16 -> 21.33, both real pauses): lasers dark > 50 % of the speech; it breathes back in at 21.33",
+   "label": "the ring RESTS through the middle sentences (12.16 -> 21.33, both real pauses): lasers dark > 50 % of the speech; it breathes back in at 21.33",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -772,16 +815,15 @@
     "bar": 10,
     "beat16": 0
    },
-   "label": "ARRIVAL by colour + size: the line turns BLUE and lifts to y 0.62 as the sub-bass groove enters (26.667)",
+   "label": "ARRIVAL by colour + size: the RING turns BLUE as the sub-bass groove enters (26.667)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "lit": true,
-    "pattern": "line",
+    "pattern": "ellipse",
     "color": "c1",
     "size": 0.22,
-    "y": 0.62,
     "wave": 0.1,
     "symmetry": "unison",
     "palette": "frost"
@@ -792,7 +834,7 @@
     "bar": 10,
     "beat16": 0
    },
-   "label": "write-on substitute (CH16 is bench-blocked): the line grows over two beats",
+   "label": "write-on substitute (CH16 draw is still refused): the ring grows over two beats",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -819,7 +861,7 @@
     "bar": 10,
     "beat16": 8
    },
-   "label": "the line has grown: statement size 0.42 holds what the write-on drew",
+   "label": "the ring has grown: statement size 0.42 holds what the write-on drew",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -832,7 +874,7 @@
     "bar": 11,
     "beat16": 0
    },
-   "label": "tick: the sub owns the line's thickness - two bass notes in five",
+   "label": "tick: the sub owns the ring's size - two bass notes in five (peak 0.50 = the flat cap of a round shape, P0-2)",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -846,7 +888,7 @@
      "size": {
       "unit": "both",
       "base": 0.42,
-      "hit": 0.64,
+      "hit": 0.5,
       "env": [
        0,
        3,
@@ -860,28 +902,15 @@
   {
    "at": {
     "bar": 13,
-    "beat16": 0
-   },
-   "label": "statement: the line lifts to y 0.92 (height is a statement variable) so the flyover has the whole band",
-   "track": "lasers",
-   "action": "state",
-   "params": {
-    "unit": "both",
-    "y": 0.92
-   }
-  },
-  {
-   "at": {
-    "bar": 13,
     "beat16": 8
    },
-   "label": "gesture: FLYOVER - the line dives across the whole band (0.92 -> 0.05, 50 bytes) and back over 2 beats",
+   "label": "gesture: SPLIT - the one ring divides: L slides to 0.95, R to 0.05 in a beat (0.45 span; the measured cap is 0.6/beat) and the dark beat hides the snap back (the flyover is gone: 12 steps of Y do not read). `split` is the per-unit macro and is legal ONLY under unison (P0-1)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "beats": 1.0,
+    "span": 0.45,
+    "kind": "split"
    }
   },
   {
@@ -889,7 +918,7 @@
     "bar": 13,
     "beat16": 12
    },
-   "label": "dark beat: one laser-dark beat per phrase",
+   "label": "dark beat: one laser-dark beat per phrase (hides the split's snap back)",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -904,13 +933,12 @@
     "bar": 14,
     "beat16": 0
    },
-   "label": "statement: cyan for the back half of the phrase, back to y 0.62",
+   "label": "statement: cyan for the back half of the phrase",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "color": "c2",
-    "y": 0.62
+    "color": "c2"
    }
   },
   {
@@ -918,12 +946,12 @@
     "bar": 16,
     "beat16": 0
    },
-   "label": "statement: blue, the line at y 0.74",
+   "label": "statement: blue, the ring thicker (size 0.48)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "y": 0.74,
+    "size": 0.48,
     "color": "c1"
    }
   },
@@ -946,7 +974,7 @@
     "bar": 17,
     "beat16": 12
    },
-   "label": "dark beat + the hiding window for the bar-18 pattern change (line -> fans)",
+   "label": "dark beat + the hiding window for the bar-18 pattern change (ring -> fans, a cross-class change)",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -1099,10 +1127,21 @@
     "color": "c2",
     "size": 0.55,
     "x": 0.25,
-    "y": 0.7,
-    "angle": 0.0,
+    "y": 1.0,
     "wave": 0.0,
     "symmetry": "mirror"
+   }
+  },
+  {
+   "at": {
+    "t_s": 47.6677
+   },
+   "label": "P1-1: the RIGHT unit draws every asymmetric shape UPRIGHT - explicit room angle 0 on R (CH10 0; mirror's complement would be 127 = 180 deg); inside the dark beat",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "R",
+    "angle": 0.0
    }
   },
   {
@@ -1110,11 +1149,11 @@
     "bar": 18,
     "beat16": 0
    },
-   "label": "tick: the drum-entry roll (48.03-48.97) AND the bar-25 kicks - every kick an aperture stab (the lane carries the whole build so its gap histogram is the kick's own)",
+   "label": "tick: the drum-entry roll (48.03-48.97) - every kick an aperture stab on the fans (bars 18-19; the lane ends a 16th before the octagon so no 0.90 stab is still releasing when the round shape arrives)",
    "track": "lasers",
    "action": "pattern",
    "params": {
-    "len_bars": 7.6,
+    "len_bars": 1.875,
     "repeat": 1,
     "grid": {
      "onsets": "kick",
@@ -1124,6 +1163,66 @@
      "size": {
       "unit": "both",
       "base": 0.55,
+      "hit": 0.9,
+      "env": [
+       0,
+       2,
+       5
+      ],
+      "steps": "x7x8x7x"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 20,
+    "beat16": 0
+   },
+   "label": "tick: the kicks pump the POLYGONS DOWN from the flat cap 0.50 (bars 20-21: a round shape hangs below its centre, so the stab goes down, the scissor's idiom)",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 1.9375,
+    "repeat": 1,
+    "grid": {
+     "onsets": "kick",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.5,
+      "hit": 0.3,
+      "env": [
+       0,
+       2,
+       5
+      ],
+      "steps": "x7x8x7x"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 21,
+    "beat16": 15
+   },
+   "label": "tick: the kicks of bars 22-25 stab the SHEET (flat) - every kick an aperture stab to the bar-25 kicks",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 3.6625,
+    "repeat": 1,
+    "grid": {
+     "onsets": "kick",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.52,
       "hit": 0.9,
       "env": [
        0,
@@ -1167,11 +1266,11 @@
     "bar": 18,
     "beat16": 8
    },
-   "label": "tick: the LEAD thickens the fans where the kicks are silent (lead -> size, two in three) - from the bar-18 lead at slot 11.8",
+   "label": "tick: the LEAD thickens the fans where the kicks are silent (lead -> size, two in three) - from the bar-18 lead at slot 11.8 to a 16th before the octagon",
    "track": "lasers",
    "action": "pattern",
    "params": {
-    "len_bars": 3.25,
+    "len_bars": 1.375,
     "repeat": 1,
     "grid": {
      "onsets": "lead",
@@ -1194,15 +1293,45 @@
   },
   {
    "at": {
+    "bar": 20,
+    "beat16": 0
+   },
+   "label": "tick: the LEAD pumps the polygons DOWN (lead -> size, two in three) - bars 20-21",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 1.75,
+    "repeat": 1,
+    "grid": {
+     "onsets": "lead",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.5,
+      "hit": 0.34,
+      "env": [
+       0,
+       2,
+       5
+      ],
+      "steps": "x7."
+     }
+    }
+   }
+  },
+  {
+   "at": {
     "bar": 19,
     "beat16": 0
    },
-   "label": "statement: the fans lift to y 0.92 for the flyover",
+   "label": "statement: the fans become DASHED-LINE FANS (edge 40 - the same beam-fan family, a same-class swap in the light: the bench-verified chop) - the geometry starts to tighten",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "y": 0.92
+    "pattern": "dashed_line_fan"
    }
   },
   {
@@ -1210,13 +1339,14 @@
     "bar": 19,
     "beat16": 8
    },
-   "label": "gesture: FLYOVER - the fans dive across the band (0.92 -> 0.05) and return",
+   "label": "gesture: YFLIP CUT - the dashed fans flip for a beat on beat 3 (CH12, verified clean; x belongs to the bass here, Y does not read)",
    "track": "lasers",
-   "action": "gesture",
+   "action": "step",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 667,
+    "unit": "both"
    }
   },
   {
@@ -1224,13 +1354,14 @@
     "bar": 20,
     "beat16": 0
    },
-   "label": "statement: BLUE (desaturating toward the white of bar 25), y 0.70",
+   "label": "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50 - polygons tightening toward the line",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c1",
-    "y": 0.7
+    "pattern": "octagon",
+    "size": 0.5
    }
   },
   {
@@ -1238,13 +1369,12 @@
     "bar": 20,
     "beat16": 8
    },
-   "label": "gesture: the fans tilt to 40 deg over a bar (angle sweep, phase-locked)",
+   "label": "statement: PENTAGON (geo 72) - five sides",
    "track": "lasers",
-   "action": "gesture",
+   "action": "state",
    "params": {
-    "bars": 1.0,
-    "to": 0.22,
-    "kind": "angle_sweep"
+    "unit": "both",
+    "pattern": "pentagon"
    }
   },
   {
@@ -1252,12 +1382,12 @@
     "bar": 21,
     "beat16": 0
    },
-   "label": "statement: the tilt holds at 40 deg - geometry tightening",
+   "label": "statement: SQUARE (geo 60) - four sides (no rotation anywhere in the build: every polygon is flat-angled and capped at 0.50 at the top of the band)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "angle": 0.22
+    "pattern": "square"
    }
   },
   {
@@ -1265,13 +1395,26 @@
     "bar": 21,
     "beat16": 4
    },
-   "label": "gesture: WIPE - the pair travels THROUGH each other (0.4 span) on beat 2 (the bass is silent there)",
+   "label": "gesture: WIPE - the pair travels THROUGH each other at the measured 0.6 span on beat 2 (the bass is silent there): one both-ramp, L to house right, R to house left",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
-    "span": 0.4,
+    "span": 0.6,
     "kind": "wipe_through"
+   }
+  },
+  {
+   "at": {
+    "bar": 21,
+    "beat16": 8
+   },
+   "label": "statement: TRIANGLE (geo 56) - three sides, the last polygon before the line",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "pattern": "triangle"
    }
   },
   {
@@ -1279,7 +1422,7 @@
     "bar": 21,
     "beat16": 14
    },
-   "label": "dark beat: hides the change to the sheet (bar 22)",
+   "label": "dark beat: hides the change to the sheet (bar 22) - polygon -> line is a CROSS-class change",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -1294,7 +1437,7 @@
     "bar": 21,
     "beat16": 15
    },
-   "label": "statement: the SHEET (line, unison, high, BLUE) - one plane; it will descend on the snare roll",
+   "label": "statement: the SHEET (line, unison, BLUE) - one plane; it will flicker on the snare roll",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -1304,8 +1447,6 @@
     "color": "c1",
     "size": 0.52,
     "x": 0.5,
-    "y": 0.8,
-    "angle": 0.0,
     "symmetry": "unison"
    }
   },
@@ -1314,24 +1455,24 @@
     "bar": 22,
     "beat16": 0
    },
-   "label": "build: the sheet DESCENDS y 0.80 -> 0.35 ON THE SNARE ROLL through bar 25 beat 2 (44 cracks; the roll accelerates, so does the descent)",
+   "label": "build: the sheet FLICKERS ON THE SNARE ROLL - line <-> dashed_line (geo 12 <-> 216, both the line class) on four cracks in six through bar 25 beat 2 (43 cracks; the roll accelerates, so does the flicker; every hold a 16th)",
    "track": "lasers",
    "action": "pattern",
    "params": {
-    "len_bars": 4,
+    "len_bars": 3.45,
     "repeat": 1,
     "grid": {
      "onsets": "snare",
      "quantize": 32
     },
     "lanes": {
-     "y": {
+     "pattern": {
       "unit": "both",
-      "range": [
-       0.35,
-       0.8
-      ],
-      "steps": "ffeeedddcccbbaaa9998887776665554433322211100"
+      "tokens": {
+       "a": "dashed_line",
+       "b": "line"
+      },
+      "steps": "ab.a.b"
      }
     }
    }
@@ -1532,13 +1673,13 @@
    "at": {
     "t_s": 67.9995
    },
-   "label": "THE VOID: lasers out for beats 3-4, ending 10 ms before the impact",
+   "label": "THE VOID: lasers out for beats 3-4, ending AT the impact (the white hit's own lit 1.0 re-lights; a 10 ms early end leaked one lit frame of the scene before the white under the 75 ms lead)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "lit",
     "value": 0,
-    "dur_ms": 1323.3,
+    "dur_ms": 1333.3,
     "unit": "both"
    }
   },
@@ -1785,8 +1926,7 @@
     "color": "c2",
     "size": 0.62,
     "x": 0.25,
-    "y": 0.6,
-    "angle": 0.0,
+    "y": 1.0,
     "wave": 0.0,
     "flow": 0.0,
     "symmetry": "crossed",
@@ -1812,38 +1952,40 @@
    "at": {
     "t_s": 69.4328
    },
-   "label": "+100 ms: COLOUR SNAP - RED arrives (the approach was cyan/blue/white; the slam is an accent, the red is the colour)",
+   "label": "+100 ms: COLOUR SNAP - RED arrives (the approach was cyan/blue/white; the slam is an accent, the red is the colour); the statement leaves CROSSED for MIRROR x 0.75 (byte-identical to the X: L 0.75 / R 0.25) so the un-cross can ramp under mirror; the fan settles to the ride aperture 0.50 (the bass pumps it to 0.97; a chop to a round shape inherits a size under the flat cap)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "color": "c1"
+    "color": "c1",
+    "symmetry": "mirror",
+    "x": 0.75,
+    "size": 0.5
    }
   },
   {
    "at": {
     "t_s": 69.6028
    },
-   "label": "r1: the cross is NOT held - UN-CROSS from +270 ms over 0.65 beat (0.47 span)",
+   "label": "r1: the cross is NOT held - UN-CROSS from +270 ms over 0.67 beat (0.40 span = 0.6 span/beat): L 0.75 -> 0.35 while R 0.25 -> 0.65, the X opens into a pair (P0-1: one both-ramp under MIRROR)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "beats": 0.65,
-    "span": 0.47,
+    "beats": 0.67,
+    "span": 0.4,
     "kind": "uncross"
    }
   },
   {
    "at": {
-    "t_s": 70.0528
+    "t_s": 70.0495
    },
-   "label": "the un-cross lands: MIRROR x 0.28 (matches the ramp's end, no jump)",
+   "label": "the un-cross lands: MIRROR x 0.35 (matches the ramp's end, no jump)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "symmetry": "mirror",
-    "x": 0.28
+    "x": 0.35
    }
   },
   {
@@ -1878,13 +2020,13 @@
    "at": {
     "t_s": 71.3375
    },
-   "label": "beat 4: x JUMP 0.28 -> 0.46 (the yflip-cut substitute until CH12 is benched), on the kick",
+   "label": "beat 4 word (T6): YFLIP CUT - the fans flip on the kick and hold the flip to the black stab (CH12, bench-verified clean; v2.1's x-jump substitute is gone)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.46,
-    "dur_ms": 150,
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 300,
     "unit": "both",
     "onsets": "kick"
    }
@@ -1893,19 +2035,34 @@
    "at": {
     "t_s": 71.6626
    },
-   "label": "and-of-4: BLACK STAB, 2 frames, on the snare",
+   "label": "and-of-4: BLACK STAB, 3 frames (the measured gate floor), on the snare",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
+   }
+  },
+  {
+   "at": {
+    "t_s": 71.0182
+   },
+   "label": "bar 1 (r1): the first SHAPE CHOP of the show - fan -> SAW WHEEL (geo 28) on the wub at slot 10.1 for a 16th (T7, bench-verified to 1/16)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "saw_wheel",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
    }
   },
   {
    "at": {
     "t_s": 69.9733
    },
-   "label": "tick bar 26 slot 3.80: wub -> aperture stab 0.92 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap))",
+   "label": "tick bar 26 slot 3.80: wub -> aperture stab 0.92 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap, the one at 10.1 by the shape chop))",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -1925,7 +2082,7 @@
    "at": {
     "t_s": 70.191
    },
-   "label": "tick bar 26 slot 5.15: wub -> aperture stab 0.86 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap))",
+   "label": "tick bar 26 slot 5.15: wub -> aperture stab 0.86 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap, the one at 10.1 by the shape chop))",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -1945,7 +2102,7 @@
    "at": {
     "t_s": 70.3797
    },
-   "label": "tick bar 26 slot 6.30: kick -> aperture stab 0.86 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap))",
+   "label": "tick bar 26 slot 6.30: kick -> aperture stab 0.86 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap, the one at 10.1 by the shape chop))",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -1963,29 +2120,9 @@
   },
   {
    "at": {
-    "t_s": 71.0182
-   },
-   "label": "tick bar 26 slot 10.10: wub -> aperture stab 0.97 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap))",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 150.0,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     4
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
     "t_s": 71.6539
    },
-   "label": "tick bar 26 slot 13.90: wub -> aperture stab 0.92 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap))",
+   "label": "tick bar 26 slot 13.90: wub -> aperture stab 0.92 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap, the one at 10.1 by the shape chop))",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -2005,7 +2142,7 @@
    "at": {
     "t_s": 71.9935
    },
-   "label": "tick bar 26 slot 16.00: snare -> aperture stab 0.80 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap))",
+   "label": "tick bar 26 slot 16.00: snare -> aperture stab 0.80 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap, the one at 10.1 by the shape chop))",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -2181,13 +2318,12 @@
    "at": {
     "t_s": 72.0109
    },
-   "label": "statement: CARRIER A - the fans wide and HIGH (x 0.25, y 0.92, size 0.70) for the flyover",
+   "label": "statement: CARRIER A - the fans wide (x 0.25) at the ride aperture 0.50 (every bass note pumps them to 0.74-0.97)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "size": 0.7,
-    "y": 0.92,
+    "size": 0.5,
     "x": 0.25
    }
   },
@@ -2195,39 +2331,56 @@
    "at": {
     "t_s": 73.3286
    },
-   "label": "gesture bar 2: FLYOVER - the fans dive across the band (0.92 -> 0.05 -> 0.92, 50 bytes each way) over 2 beats, on the snare",
+   "label": "gesture bar 2: L FLIPS on the snare (yflip cut, one beat) - the two-head alternation the brief asks of T6; the flyover is gone (Y is 12 steps)",
    "track": "lasers",
-   "action": "gesture",
+   "action": "step",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 667,
+    "unit": "L",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 74.6609
+   },
+   "label": "gesture bar 2: ... R FLIPS on the pickup snare into bar 3 (L is back by then)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 667,
+    "unit": "R",
+    "onsets": "snare"
    }
   },
   {
    "at": {
     "t_s": 75.3197
    },
-   "label": "statement bar 3 (on the kick): the pair narrows to x 0.36, y 0.70, size 0.60 (position every 2 bars)",
+   "label": "statement bars 3-4 (on the kick): CARRIER B - the SAW WHEELS (geo 28) take over for two bars at the flat cap 0.50 (P1-2: the family is the carrier, the fan the accent it chops back to); the pair narrows to x 0.36 (position every 2 bars); bass stabs go DOWN from the cap",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
+    "pattern": "saw_wheel",
     "x": 0.36,
-    "y": 0.7,
-    "size": 0.6
+    "size": 0.5
    }
   },
   {
    "at": {
     "t_s": 78.6605
    },
-   "label": "gesture bar 4: WIPE-THROUGH - L and R travel through each other (0.4 span, crossing at centre on the half-beat)",
+   "label": "gesture bar 4: WIPE-THROUGH - the saw wheels travel through each other at the measured 0.6 span (one both-ramp: L to house right, R to house left, sign(L-R) flips inside the beat)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
-    "span": 0.4,
+    "span": 0.6,
     "kind": "wipe_through"
    }
   },
@@ -2239,7 +2392,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -2247,27 +2400,27 @@
    "at": {
     "t_s": 80.0276
    },
-   "label": "statement bar 5: COLOUR EVENT - PINK; the pair NARROWS to x 0.42 (position every 2 bars), y 0.55",
+   "label": "statement bar 5: COLOUR EVENT - PINK; back to the FAN PAIR (flat, full stabs) narrowed to x 0.42 (position every 2 bars)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c2",
-    "x": 0.42,
-    "y": 0.55,
-    "size": 0.56
+    "pattern": "fan",
+    "x": 0.42
    }
   },
   {
    "at": {
     "t_s": 81.3192
    },
-   "label": "statement bar 5 beat 3: the fans tilt to 40 deg (angle 0.22) - geometry tightening into the hero bar",
+   "label": "statement bar 5 beat 3: the SAW WHEELS again (geo 28) as the carrier into the hero bar, at the cap 0.50 (same-class swap in the light; v2.1's 40-degree tilt would render at 0.32 under the measured extent rule, L14)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "angle": 0.22
+    "pattern": "saw_wheel",
+    "size": 0.5
    }
   },
   {
@@ -2288,7 +2441,7 @@
    "at": {
     "t_s": 83.2574
    },
-   "label": "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, size 0.74, y 0.92 - arrives WITH the bass roll (31.3.92); bed ducks",
+   "label": "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, at the ride aperture 0.50 (the bass pumps the X to 0.97; every chop to a round shape inherits a safe size) - arrives WITH the bass roll (31.3.92); bed ducks",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -2296,10 +2449,8 @@
     "pattern": "wide_fan",
     "symmetry": "crossed",
     "x": 0.25,
-    "y": 0.92,
-    "size": 0.74,
-    "color": "c1",
-    "angle": 0.0
+    "size": 0.5,
+    "color": "c1"
    }
   },
   {
@@ -2331,15 +2482,14 @@
    "at": {
     "t_s": 88.0036
    },
-   "label": "statement bar 8 (fill): MIRROR x 0.30, size 0.62, y 0.60 - the X opens for the fill (still the wide fan)",
+   "label": "statement bar 8 (fill): MIRROR x 0.30, 0.50 - the X opens for the fill (still the wide fan)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "symmetry": "mirror",
     "x": 0.3,
-    "size": 0.62,
-    "y": 0.6
+    "size": 0.5
    }
   },
   {
@@ -2361,13 +2511,13 @@
    "at": {
     "t_s": 72.661
    },
-   "label": "tick drop1 bar 27 slot 4: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1 bar 27 slot 4: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "L",
     "onsets": "snare"
    }
@@ -2431,29 +2581,14 @@
    "at": {
     "t_s": 73.9962
    },
-   "label": "tick drop1 bar 27 slot 12: kick+snare -> x punch 0.25 -> 0.07 (23 bytes)",
+   "label": "tick drop1 bar 27 slot 12: kick+snare -> POLYGON SNAP fan -> triangle_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.07,
-    "dur_ms": 80,
+    "dim": "pattern",
+    "value": "triangle_with_vertices",
+    "dur_ms": 167.0,
     "unit": "both",
-    "onsets": "kick"
-   }
-  },
-  {
-   "at": {
-    "t_s": 74.6609
-   },
-   "label": "tick drop1 bar 27 slot 16: kick+snare -> gate chop R (2 frames)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -2461,12 +2596,12 @@
    "at": {
     "t_s": 75.3255
    },
-   "label": "tick drop1 bar 28 slot 4: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.70)",
+   "label": "tick drop1 bar 28 slot 4: kick+snare+wub -> aperture stab 0.30 (bass lvl 0.70)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.92,
+    "value": 0.3,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2481,12 +2616,12 @@
    "at": {
     "t_s": 75.6941
    },
-   "label": "tick drop1 bar 28 slot 6: wub -> aperture stab 0.97 (bass lvl 0.89)",
+   "label": "tick drop1 bar 28 slot 6: wub -> aperture stab 0.26 (bass lvl 0.89)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2501,14 +2636,14 @@
    "at": {
     "t_s": 75.9931
    },
-   "label": "tick drop1 bar 28 slot 8: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1 bar 28 slot 8: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -2516,12 +2651,12 @@
    "at": {
     "t_s": 76.1731
    },
-   "label": "tick drop1 bar 28 slot 9: kick+wub -> aperture stab 0.86 (bass lvl 0.58)",
+   "label": "tick drop1 bar 28 slot 9: kick+wub -> aperture stab 0.34 (bass lvl 0.58)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.86,
+    "value": 0.34,
     "dur_ms": 173.9,
     "unit": "both",
     "env": [
@@ -2536,19 +2671,14 @@
    "at": {
     "t_s": 76.353
    },
-   "label": "tick drop1 bar 28 slot 10: snare+wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1 bar 28 slot 10: snare+wub -> SHAPE CHOP saw_wheel -> spiky_circle for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "spiky_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -2556,15 +2686,15 @@
    "at": {
     "t_s": 76.4952
    },
-   "label": "tick drop1 bar 28 slot 11: snare -> x punch 0.36 -> 0.18 (23 bytes)",
+   "label": "tick drop1 bar 28 slot 11: snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.18,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
    }
   },
   {
@@ -2586,12 +2716,12 @@
    "at": {
     "t_s": 77.0119
    },
-   "label": "tick drop1 bar 28 slot 14: snare+wub -> aperture stab 0.97 (bass lvl 0.98)",
+   "label": "tick drop1 bar 28 slot 14: snare+wub -> aperture stab 0.26 (bass lvl 0.98)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2606,13 +2736,13 @@
    "at": {
     "t_s": 77.3283
    },
-   "label": "tick drop1 bar 28 slot 16: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1 bar 28 slot 16: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -2621,12 +2751,12 @@
    "at": {
     "t_s": 77.4792
    },
-   "label": "tick drop1 bar 29 slot 1: wub -> aperture stab 0.86 (bass lvl 0.47)",
+   "label": "tick drop1 bar 29 slot 1: wub -> aperture stab 0.34 (bass lvl 0.47)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.86,
+    "value": 0.34,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2641,19 +2771,14 @@
    "at": {
     "t_s": 77.9987
    },
-   "label": "tick drop1 bar 29 slot 4: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.74)",
+   "label": "tick drop1 bar 29 slot 4: kick+snare+wub -> SHAPE CHOP saw_wheel -> fan for 167 ms (bass lvl 0.74)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -2661,12 +2786,12 @@
    "at": {
     "t_s": 78.3732
    },
-   "label": "tick drop1 bar 29 slot 6: kick+wub -> aperture stab 0.97 (bass lvl 0.81)",
+   "label": "tick drop1 bar 29 slot 6: kick+wub -> aperture stab 0.26 (bass lvl 0.81)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 118.8,
     "unit": "both",
     "env": [
@@ -2681,12 +2806,12 @@
    "at": {
     "t_s": 78.498
    },
-   "label": "tick drop1 bar 29 slot 7: snare+wub -> aperture stab 0.97 (bass lvl 0.91)",
+   "label": "tick drop1 bar 29 slot 7: snare+wub -> aperture stab 0.26 (bass lvl 0.91)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2701,19 +2826,14 @@
    "at": {
     "t_s": 78.8463
    },
-   "label": "tick drop1 bar 29 slot 9: kick+wub -> aperture stab 0.92 (bass lvl 0.70)",
+   "label": "tick drop1 bar 29 slot 9: kick+wub -> SHAPE CHOP saw_wheel -> spiky_circle for 165 ms (bass lvl 0.70)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
+    "dim": "pattern",
+    "value": "spiky_circle",
     "dur_ms": 165.2,
     "unit": "both",
-    "env": [
-     0,
-     1,
-     5
-    ],
     "onsets": "wub"
    }
   },
@@ -2721,12 +2841,12 @@
    "at": {
     "t_s": 79.0175
    },
-   "label": "tick drop1 bar 29 slot 10: snare+wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1 bar 29 slot 10: snare+wub -> aperture stab 0.26 (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 139.1,
     "unit": "both",
     "env": [
@@ -2741,12 +2861,12 @@
    "at": {
     "t_s": 79.1626
    },
-   "label": "tick drop1 bar 29 slot 11: kick+wub -> aperture stab 0.86 (bass lvl 0.54)",
+   "label": "tick drop1 bar 29 slot 11: kick+wub -> aperture stab 0.34 (bass lvl 0.54)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.86,
+    "value": 0.34,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2776,19 +2896,14 @@
    "at": {
     "t_s": 79.6822
    },
-   "label": "tick drop1 bar 29 slot 14: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.70)",
+   "label": "tick drop1 bar 29 slot 14: kick+snare+wub -> SHAPE CHOP saw_wheel -> fan for 167 ms (bass lvl 0.70)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -2796,27 +2911,27 @@
    "at": {
     "t_s": 79.8302
    },
-   "label": "tick drop1 bar 29 slot 15: kick+snare -> x punch 0.36 -> 0.18 (23 bytes)",
+   "label": "tick drop1 bar 29 slot 15: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.18,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
    }
   },
   {
    "at": {
     "t_s": 80.0102
    },
-   "label": "tick drop1 bar 30 slot 0: kick+snare+wub -> aperture stab 0.86 (bass lvl 0.44)",
+   "label": "tick drop1 bar 30 slot 0: kick+snare+wub -> aperture stab 0.34 (bass lvl 0.44)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.86,
+    "value": 0.34,
     "dur_ms": 124.6,
     "unit": "both",
     "env": [
@@ -2851,14 +2966,14 @@
    "at": {
     "t_s": 80.6632
    },
-   "label": "tick drop1 bar 30 slot 4: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1 bar 30 slot 4: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -2866,19 +2981,14 @@
    "at": {
     "t_s": 80.7996
    },
-   "label": "tick drop1 bar 30 slot 5: wub -> aperture stab 0.92 (bass lvl 0.70)",
+   "label": "tick drop1 bar 30 slot 5: wub -> SHAPE CHOP fan -> saw_wheel for 167 ms (bass lvl 0.70)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "saw_wheel",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -2906,12 +3016,12 @@
    "at": {
     "t_s": 81.3279
    },
-   "label": "tick drop1 bar 30 slot 8: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.30)",
+   "label": "tick drop1 bar 30 slot 8: kick+snare+wub -> aperture stab 0.38 (bass lvl 0.30)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.8,
+    "value": 0.38,
     "dur_ms": 121.7,
     "unit": "both",
     "env": [
@@ -2926,12 +3036,12 @@
    "at": {
     "t_s": 81.4556
    },
-   "label": "tick drop1 bar 30 slot 9: wub -> aperture stab 0.80 (bass lvl 0.35)",
+   "label": "tick drop1 bar 30 slot 9: wub -> aperture stab 0.38 (bass lvl 0.35)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.8,
+    "value": 0.38,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2946,12 +3056,12 @@
    "at": {
     "t_s": 81.6791
    },
-   "label": "tick drop1 bar 30 slot 10: snare+wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1 bar 30 slot 10: snare+wub -> aperture stab 0.26 (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -2966,14 +3076,14 @@
    "at": {
     "t_s": 81.9926
    },
-   "label": "tick drop1 bar 30 slot 12: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1 bar 30 slot 12: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dur_ms": 75,
+    "unit": "L",
     "onsets": "snare"
    }
   },
@@ -2981,12 +3091,12 @@
    "at": {
     "t_s": 82.1609
    },
-   "label": "tick drop1 bar 30 slot 13: wub -> aperture stab 0.80 (bass lvl 0.35)",
+   "label": "tick drop1 bar 30 slot 13: wub -> aperture stab 0.38 (bass lvl 0.35)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.8,
+    "value": 0.38,
     "dur_ms": 176.9,
     "unit": "both",
     "env": [
@@ -3001,19 +3111,14 @@
    "at": {
     "t_s": 82.3438
    },
-   "label": "tick drop1 bar 30 slot 14: snare+wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1 bar 30 slot 14: snare+wub -> SHAPE CHOP saw_wheel -> fan for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -3061,19 +3166,14 @@
    "at": {
     "t_s": 83.9866
    },
-   "label": "tick drop1 bar 31 slot 8: wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1 bar 31 slot 8: wub -> SHAPE CHOP wide_fan -> spiky_circle for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "spiky_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -3121,19 +3221,14 @@
    "at": {
     "t_s": 84.8631
    },
-   "label": "tick drop1 bar 31 slot 13: wub -> aperture stab 0.92 (bass lvl 0.62)",
+   "label": "tick drop1 bar 31 slot 13: wub -> SHAPE CHOP wide_fan -> fan for 167 ms (bass lvl 0.62)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 171.1,
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     1,
-     5
-    ],
     "onsets": "wub"
    }
   },
@@ -3181,19 +3276,14 @@
    "at": {
     "t_s": 85.3333
    },
-   "label": "tick drop1 bar 32 slot 0: kick+snare+wub -> aperture stab 0.97 (bass lvl 0.84)",
+   "label": "tick drop1 bar 32 slot 0: kick+snare+wub -> SHAPE CHOP wide_fan -> spiky_circle for 167 ms (bass lvl 0.84)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "spiky_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -3254,19 +3344,14 @@
    "at": {
     "t_s": 87.7685
    },
-   "label": "tick drop1-fill bar 32 slot 15: kick+wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1-fill bar 32 slot 15: kick+wub -> SHAPE CHOP wide_fan -> saw_wheel for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 194.0,
+    "dim": "pattern",
+    "value": "saw_wheel",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     1,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -3274,13 +3359,13 @@
    "at": {
     "t_s": 88.6625
    },
-   "label": "tick drop1-fill bar 33 slot 4: snare -> gate chop R (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 4: snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -3289,14 +3374,14 @@
    "at": {
     "t_s": 88.8831
    },
-   "label": "tick drop1-fill bar 33 slot 5: snare -> gate chop L (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 5: snare -> POLYGON SNAP wide_fan -> triangle_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dim": "pattern",
+    "value": "triangle_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -3304,14 +3389,14 @@
    "at": {
     "t_s": 89.1066
    },
-   "label": "tick drop1-fill bar 33 slot 7: snare -> gate chop R (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 7: snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dur_ms": 75,
+    "unit": "L",
     "onsets": "snare"
    }
   },
@@ -3319,14 +3404,14 @@
    "at": {
     "t_s": 89.3272
    },
-   "label": "tick drop1-fill bar 33 slot 8: snare -> gate chop L (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 8: snare -> POLYGON SNAP wide_fan -> triangle_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dim": "pattern",
+    "value": "triangle_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -3334,13 +3419,13 @@
    "at": {
     "t_s": 89.5507
    },
-   "label": "tick drop1-fill bar 33 slot 9: snare -> gate chop R (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 9: snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -3349,14 +3434,14 @@
    "at": {
     "t_s": 89.7741
    },
-   "label": "tick drop1-fill bar 33 slot 11: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 11: kick+snare -> POLYGON SNAP wide_fan -> triangle_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dim": "pattern",
+    "value": "triangle_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -3364,14 +3449,14 @@
    "at": {
     "t_s": 89.9338
    },
-   "label": "tick drop1-fill bar 33 slot 12: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1-fill bar 33 slot 12: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dur_ms": 75,
+    "unit": "L",
     "onsets": "snare"
    }
   },
@@ -3379,13 +3464,13 @@
    "at": {
     "t_s": 89.9989
    },
-   "label": "VOID before 1B: beams out for beat 4 (the black on the last 8th IS the void), ending 10 ms before the slam",
+   "label": "VOID before 1B: beams out for beat 4 (the black on the last 8th IS the void), ending AT the slam (the white hit re-lights)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "lit",
     "value": 0,
-    "dur_ms": 656.6,
+    "dur_ms": 666.6,
     "unit": "both"
    }
   },
@@ -3698,7 +3783,7 @@
    "at": {
     "t_s": 90.4988
    },
-   "label": "DROP 1B scene behind the void: CROSSED and HELD the whole bar (r2 word), red WIDE fans (the carrier drop 1 left), size 0.66",
+   "label": "DROP 1B scene behind the void: CROSSED WIDE FAN (geo 158), red, size 0.66 - the white hit lands on the flat fan (safe at 1.0); the ELLIPSE BLOOM follows it (the CH4/CH5 change hides here)",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -3708,8 +3793,7 @@
     "color": "c2",
     "size": 0.66,
     "x": 0.25,
-    "y": 0.6,
-    "angle": 0.0,
+    "y": 1.0,
     "symmetry": "crossed",
     "palette": "candy"
    }
@@ -3719,7 +3803,7 @@
     "bar": 34,
     "beat16": 0
    },
-   "label": "IMPACT DROP 1B (90.668): WHITE crossed hit, 4 LIT frames; the X HOLDS through the whole bar",
+   "label": "IMPACT DROP 1B (90.668): WHITE crossed hit, 4 LIT frames, size 1.0 on the wide fan; the X HOLDS through the whole bar",
    "track": "lasers",
    "action": "gesture",
    "params": {
@@ -3733,24 +3817,28 @@
    "at": {
     "t_s": 90.7655
    },
-   "label": "+100 ms: colour snap - PINK (1B is drop 1 turned inside out); the X stays",
+   "label": "+100 ms: colour snap - PINK (1B is drop 1 turned inside out) and the ELLIPSE BLOOM: two RINGS (the user's circle, geo 0) crossed and HELD the whole bar (r2 word) at the flat cap 0.50, top of the band; the X stays (as MIRROR x 0.75 = L 0.75 / R 0.25, the same bytes, so the pickup-snare un-cross can ramp)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "color": "c1"
+    "color": "c1",
+    "pattern": "ellipse",
+    "size": 0.5,
+    "symmetry": "mirror",
+    "x": 0.75
    }
   },
   {
    "at": {
     "t_s": 90.7784
    },
-   "label": "tick bar 34 slot 0.68: kick -> aperture stab 0.92 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 0.68: kick -> aperture stab 0.32 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.92,
+    "value": 0.32,
     "dur_ms": 150.0,
     "unit": "both",
     "env": [
@@ -3765,12 +3853,12 @@
    "at": {
     "t_s": 91.1935
    },
-   "label": "tick bar 34 slot 3.17: wub -> aperture stab 0.86 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 3.17: wub -> aperture stab 0.37 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.86,
+    "value": 0.37,
     "dur_ms": 142.0,
     "unit": "both",
     "env": [
@@ -3785,12 +3873,12 @@
    "at": {
     "t_s": 91.3415
    },
-   "label": "tick bar 34 slot 4.06: kick -> aperture stab 0.97 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 4.06: kick -> aperture stab 0.28 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.28,
     "dur_ms": 150.0,
     "unit": "both",
     "env": [
@@ -3805,12 +3893,12 @@
    "at": {
     "t_s": 91.5882
    },
-   "label": "tick bar 34 slot 5.54: snare -> aperture stab 0.92 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 5.54: snare -> aperture stab 0.32 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.92,
+    "value": 0.32,
     "dur_ms": 150.0,
     "unit": "both",
     "env": [
@@ -3825,12 +3913,12 @@
    "at": {
     "t_s": 91.803
    },
-   "label": "tick bar 34 slot 6.83: kick -> aperture stab 0.80 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 6.83: kick -> aperture stab 0.42 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.8,
+    "value": 0.42,
     "dur_ms": 150.0,
     "unit": "both",
     "env": [
@@ -3845,12 +3933,12 @@
    "at": {
     "t_s": 92.1107
    },
-   "label": "tick bar 34 slot 8.67: kick -> aperture stab 0.92 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 8.67: kick -> aperture stab 0.32 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.92,
+    "value": 0.32,
     "dur_ms": 130.4,
     "unit": "both",
     "env": [
@@ -3865,12 +3953,12 @@
    "at": {
     "t_s": 92.2471
    },
-   "label": "tick bar 34 slot 9.49: kick -> aperture stab 0.77 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 9.49: kick -> aperture stab 0.44 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.77,
+    "value": 0.44,
     "dur_ms": 150.0,
     "unit": "both",
     "env": [
@@ -3885,12 +3973,12 @@
    "at": {
     "t_s": 92.4677
    },
-   "label": "tick bar 34 slot 10.81: kick -> aperture stab 0.86 (the aperture PUMPS on the held X - the kick IS the sub in 1B)",
+   "label": "tick bar 34 slot 10.81: kick -> aperture stab 0.37 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape cannot grow past it; louder kick = deeper contraction) - the kick IS the sub in 1B)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.86,
+    "value": 0.37,
     "dur_ms": 144.0,
     "unit": "both",
     "env": [
@@ -3931,12 +4019,27 @@
    "at": {
     "t_s": 92.8769
    },
-   "label": "and-of-4: BLACK STAB on the kick at slot 13.3",
+   "label": "and-of-4: BLACK STAB (3 frames) on the kick at slot 13.3",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
+   }
+  },
+  {
+   "at": {
+    "t_s": 93.0278
+   },
+   "label": "bar 1 (r2): the family announced - SHAPE CHOP ellipse -> X CROSS (geo 232) on the kick at 14.17 for a 16th (every bar 1 announces its drop's shapes; 1B had no chop)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "kick"
    }
   },
   {
@@ -4099,7 +4202,7 @@
    "at": {
     "t_s": 93.3268
    },
-   "label": "the pickup snare (34.15.97): UN-CROSS - the X opens into parallel fans over one beat (0.40 span) into bar 35",
+   "label": "the pickup snare (34.15.97): UN-CROSS - the X opens into a parallel pair of rings over one beat (0.40 span; L 0.75 -> 0.35, R 0.25 -> 0.65) into bar 35",
    "track": "lasers",
    "action": "gesture",
    "params": {
@@ -4110,16 +4213,14 @@
   },
   {
    "at": {
-    "t_s": 93.9944
+    "t_s": 93.9934
    },
-   "label": "bar 35 beat 2: the un-cross lands - MIRROR x 0.35, y 0.92 (high for the flyover)",
+   "label": "bar 35 beat 1: the un-cross lands - MIRROR x 0.35 (the ramp's end, no jump)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "symmetry": "mirror",
-    "x": 0.35,
-    "y": 0.92
+    "x": 0.35
    }
   },
   {
@@ -4130,7 +4231,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -4138,7 +4239,7 @@
    "at": {
     "t_s": 96.0261
    },
-   "label": "statement bars 36-39: CANON for 4 bars (r2 word) - R answers L an 8th late on every tick; fans widen x 0.28, size 0.72, pink",
+   "label": "statement bars 36-39: CANON for 4 bars (r2 word) - R answers L an 8th late on every tick; the rings widen to x 0.28 (the cap 0.50 holds), pink",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -4146,8 +4247,7 @@
     "symmetry": "canon",
     "canon_offset": "1/8",
     "x": 0.28,
-    "y": 0.92,
-    "size": 0.72,
+    "size": 0.5,
     "color": "c1"
    }
   },
@@ -4155,13 +4255,15 @@
    "at": {
     "t_s": 97.3264
    },
-   "label": "gesture bar 3: FLYOVER (r2 word) - the fans dive across the band (0.92 -> 0.05) and return over 2 beats",
+   "label": "gesture bar 3 (r2 word): SHAPE HOLD - the rings become X CROSSES (geo 232) for two beats on the snare, R an 8th late under canon (replaces the flyover)",
    "track": "lasers",
-   "action": "gesture",
+   "action": "step",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 1333.0,
+    "unit": "both",
+    "onsets": "snare"
    }
   },
   {
@@ -4182,15 +4284,13 @@
    "at": {
     "t_s": 99.9236
    },
-   "label": "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28, y 0.62 - the swap lands on beat 3",
+   "label": "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28 (flat: the full stabs return, up to 0.97) - the swap lands on beat 3",
    "track": "lasers",
    "action": "state",
    "params": {
     "lit": true,
     "pattern": "fan",
     "x": 0.28,
-    "y": 0.62,
-    "size": 0.62,
     "color": "c1"
    }
   },
@@ -4198,12 +4298,12 @@
    "at": {
     "t_s": 100.4321
    },
-   "label": "gesture bar 4: WIPE-THROUGH on the pushed kick (slot 10.6) - L and R travel through each other",
+   "label": "gesture bar 4: WIPE-THROUGH on the pushed kick (slot 10.6) - L and R travel through each other at the measured 0.6 span (R an 8th late under canon)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
-    "span": 0.4,
+    "span": 0.6,
     "kind": "wipe_through"
    }
   },
@@ -4215,7 +4315,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -4229,8 +4329,7 @@
    "params": {
     "unit": "both",
     "color": "c2",
-    "x": 0.4,
-    "y": 0.7
+    "x": 0.4
    }
   },
   {
@@ -4273,13 +4372,12 @@
    "at": {
     "t_s": 104.0254
    },
-   "label": "statement bar 6: the bass roll - the pair narrows further to x 0.44, size 0.66 (the room tightens with the roll)",
+   "label": "statement bar 6: the bass roll - the pair narrows further to x 0.44 (the room tightens with the roll)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "x": 0.44,
-    "size": 0.66
+    "x": 0.44
    }
   },
   {
@@ -4300,7 +4398,7 @@
    "at": {
     "t_s": 107.2567
    },
-   "label": "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack), y 0.76, with the seg-8 GRADIENT flowing (r2 word)",
+   "label": "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack) with the SEG-16 GRADIENT flowing (bench-verified band; r2 word) - a cross-class change, hidden",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -4308,25 +4406,23 @@
     "pattern": "line",
     "symmetry": "mirror",
     "x": 0.35,
-    "y": 0.76,
     "size": 0.5,
-    "color": "seg8",
-    "flow": 0.28,
-    "angle": 0.0
+    "color": "seg16",
+    "flow": 0.28
    }
   },
   {
    "at": {
     "t_s": 107.9931
    },
-   "label": "gesture bar 7: STAIRS - the two planes scan 0.15 -> 0.55 over 2 beats (converge and cross)",
+   "label": "gesture bar 7: STAIRS - the two planes scan 0.15 -> 0.75 over 2 beats (converge and cross; 0.6 span)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 2.0,
     "steps": 8,
     "from": 0.15,
-    "to": 0.55,
+    "to": 0.75,
     "kind": "stairs"
    }
   },
@@ -4334,12 +4430,13 @@
    "at": {
     "t_s": 109.337
    },
-   "label": "statement bar 8: the planes drop to y 0.40 - depth by height alternation",
+   "label": "statement bar 8: the planes converge to x 0.42/0.58, size 0.56 (position, not height: Y is 12 steps)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "y": 0.4
+    "x": 0.42,
+    "size": 0.56
    }
   },
   {
@@ -4363,7 +4460,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -4389,7 +4486,7 @@
     "bar": 42,
     "beat16": 0
    },
-   "label": "tail bar 42: four quarter-note gate stabs as the music thins",
+   "label": "tail bar 42: four quarter-note gate stabs (3 frames each) as the music thins",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -4399,7 +4496,7 @@
     "lanes": {
      "gate": {
       "unit": "both",
-      "ms": 50,
+      "ms": 75,
       "steps": "x...x...x...x..."
      }
     }
@@ -4436,13 +4533,13 @@
    "at": {
     "t_s": 93.4458
    },
-   "label": "tick drop1b bar 35 slot 1: kick -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 35 slot 1: kick -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -4451,12 +4548,12 @@
    "at": {
     "t_s": 93.8609
    },
-   "label": "tick drop1b bar 35 slot 3: wub -> aperture stab 0.97 (bass lvl 0.86)",
+   "label": "tick drop1b bar 35 slot 3: wub -> aperture stab 0.26 (bass lvl 0.86)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -4471,13 +4568,13 @@
    "at": {
     "t_s": 94.0118
    },
-   "label": "tick drop1b bar 35 slot 4: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1b bar 35 slot 4: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "L",
     "onsets": "snare"
    }
@@ -4486,19 +4583,14 @@
    "at": {
     "t_s": 94.2324
    },
-   "label": "tick drop1b bar 35 slot 5: kick+wub -> aperture stab 0.92 (bass lvl 0.70)",
+   "label": "tick drop1b bar 35 slot 5: kick+wub -> SHAPE CHOP ellipse -> x_cross for 167 ms (bass lvl 0.70)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -4506,12 +4598,12 @@
    "at": {
     "t_s": 94.4501
    },
-   "label": "tick drop1b bar 35 slot 7: kick+wub -> aperture stab 0.97 (bass lvl 0.97)",
+   "label": "tick drop1b bar 35 slot 7: kick+wub -> aperture stab 0.26 (bass lvl 0.97)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -4526,19 +4618,14 @@
    "at": {
     "t_s": 94.6794
    },
-   "label": "tick drop1b bar 35 slot 8: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.33)",
+   "label": "tick drop1b bar 35 slot 8: kick+snare+wub -> SHAPE CHOP ellipse -> v_shape for 167 ms (bass lvl 0.33)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.8,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "v_shape",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -4576,14 +4663,14 @@
    "at": {
     "t_s": 95.7765
    },
-   "label": "tick drop1b bar 35 slot 15: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 35 slot 15: kick+snare -> POLYGON SNAP ellipse -> square_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dim": "pattern",
+    "value": "square_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -4591,14 +4678,14 @@
    "at": {
     "t_s": 96.0261
    },
-   "label": "tick drop1b bar 36 slot 0: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1b bar 36 slot 0: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -4606,12 +4693,12 @@
    "at": {
     "t_s": 96.4354
    },
-   "label": "tick drop1b bar 36 slot 3: wub -> aperture stab 0.97 (bass lvl 0.98)",
+   "label": "tick drop1b bar 36 slot 3: wub -> aperture stab 0.26 (bass lvl 0.98)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -4626,27 +4713,27 @@
    "at": {
     "t_s": 96.6589
    },
-   "label": "tick drop1b bar 36 slot 4: snare -> x punch 0.28 -> 0.06 (28 bytes)",
+   "label": "tick drop1b bar 36 slot 4: snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.06,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
    }
   },
   {
    "at": {
     "t_s": 97.5557
    },
-   "label": "tick drop1b bar 36 slot 9: wub -> aperture stab 0.97 (bass lvl 0.89)",
+   "label": "tick drop1b bar 36 slot 9: wub -> aperture stab 0.26 (bass lvl 0.89)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 101.4,
     "unit": "both",
     "env": [
@@ -4661,12 +4748,12 @@
    "at": {
     "t_s": 97.6631
    },
-   "label": "tick drop1b bar 36 slot 10: wub -> aperture stab 0.97 (bass lvl 0.90)",
+   "label": "tick drop1b bar 36 slot 10: wub -> aperture stab 0.26 (bass lvl 0.90)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 121.7,
     "unit": "both",
     "env": [
@@ -4681,12 +4768,12 @@
    "at": {
     "t_s": 97.7908
    },
-   "label": "tick drop1b bar 36 slot 11: kick+snare+wub -> aperture stab 0.97 (bass lvl 0.98)",
+   "label": "tick drop1b bar 36 slot 11: kick+snare+wub -> aperture stab 0.26 (bass lvl 0.98)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.97,
+    "value": 0.26,
     "dur_ms": 197.2,
     "unit": "both",
     "env": [
@@ -4701,12 +4788,12 @@
    "at": {
     "t_s": 97.994
    },
-   "label": "tick drop1b bar 36 slot 12: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.70)",
+   "label": "tick drop1b bar 36 slot 12: kick+snare+wub -> aperture stab 0.30 (bass lvl 0.70)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.92,
+    "value": 0.3,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -4721,34 +4808,29 @@
    "at": {
     "t_s": 98.6616
    },
-   "label": "tick drop1b bar 36 slot 16: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 36 slot 16: kick+snare -> x punch 0.28 -> 0.06 (28 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
-    "onsets": "snare"
+    "dim": "x",
+    "value": 0.06,
+    "dur_ms": 80,
+    "unit": "both",
+    "onsets": "kick"
    }
   },
   {
    "at": {
     "t_s": 99.1347
    },
-   "label": "tick drop1b bar 37 slot 3: wub -> aperture stab 0.97 (bass lvl 0.93)",
+   "label": "tick drop1b bar 37 slot 3: wub -> SHAPE CHOP ellipse -> x_cross for 167 ms (bass lvl 0.93)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -4756,14 +4838,14 @@
    "at": {
     "t_s": 100.1215
    },
-   "label": "tick drop1b bar 37 slot 9: snare -> gate chop L (2 frames)",
+   "label": "tick drop1b bar 37 slot 9: snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -4791,19 +4873,14 @@
    "at": {
     "t_s": 100.3392
    },
-   "label": "tick drop1b bar 37 slot 10: snare+wub -> aperture stab 0.97 (bass lvl 0.93)",
+   "label": "tick drop1b bar 37 slot 10: snare+wub -> SHAPE CHOP fan -> v_shape for 167 ms (bass lvl 0.93)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "v_shape",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -4811,14 +4888,14 @@
    "at": {
     "t_s": 100.5656
    },
-   "label": "tick drop1b bar 37 slot 11: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 37 slot 11: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dur_ms": 75,
+    "unit": "L",
     "onsets": "snare"
    }
   },
@@ -4826,14 +4903,14 @@
    "at": {
     "t_s": 100.6788
    },
-   "label": "tick drop1b bar 37 slot 12: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1b bar 37 slot 12: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -4861,34 +4938,29 @@
    "at": {
     "t_s": 101.3319
    },
-   "label": "tick drop1b bar 37 slot 16: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 37 slot 16: kick+snare -> x punch 0.28 -> 0.46 (23 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
-    "onsets": "snare"
+    "dim": "x",
+    "value": 0.46,
+    "dur_ms": 80,
+    "unit": "both",
+    "onsets": "kick"
    }
   },
   {
    "at": {
     "t_s": 101.4567
    },
-   "label": "tick drop1b bar 38 slot 1: kick+wub -> aperture stab 0.86 (bass lvl 0.49)",
+   "label": "tick drop1b bar 38 slot 1: kick+wub -> SHAPE CHOP fan -> x_cross for 167 ms (bass lvl 0.49)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.86,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -4896,15 +4968,15 @@
    "at": {
     "t_s": 101.9966
    },
-   "label": "tick drop1b bar 38 slot 4: kick+snare -> x punch 0.40 -> 0.22 (23 bytes)",
+   "label": "tick drop1b bar 38 slot 4: kick+snare -> POLYGON SNAP fan -> square_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.22,
-    "dur_ms": 80,
+    "dim": "pattern",
+    "value": "square_with_vertices",
+    "dur_ms": 167.0,
     "unit": "both",
-    "onsets": "kick"
+    "onsets": "snare"
    }
   },
   {
@@ -4931,19 +5003,14 @@
    "at": {
     "t_s": 102.8093
    },
-   "label": "tick drop1b bar 38 slot 9: wub -> aperture stab 0.92 (bass lvl 0.64)",
+   "label": "tick drop1b bar 38 slot 9: wub -> SHAPE CHOP fan -> v_shape for 167 ms (bass lvl 0.64)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "v_shape",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -4951,13 +5018,13 @@
    "at": {
     "t_s": 103.3288
    },
-   "label": "tick drop1b bar 38 slot 12: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop1b bar 38 slot 12: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "L",
     "onsets": "snare"
    }
@@ -4966,13 +5033,13 @@
    "at": {
     "t_s": 103.5523
    },
-   "label": "tick drop1b bar 38 slot 13: snare -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 38 slot 13: snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -5016,19 +5083,14 @@
    "at": {
     "t_s": 104.6552
    },
-   "label": "tick drop1b bar 39 slot 4: kick+snare+wub -> aperture stab 0.97 (bass lvl 0.84)",
+   "label": "tick drop1b bar 39 slot 4: kick+snare+wub -> SHAPE CHOP fan -> x_cross for 167 ms (bass lvl 0.84)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5056,19 +5118,14 @@
    "at": {
     "t_s": 105.1196
    },
-   "label": "tick drop1b bar 39 slot 7: wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1b bar 39 slot 7: wub -> SHAPE CHOP fan -> v_shape for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "v_shape",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5176,19 +5233,14 @@
    "at": {
     "t_s": 106.2371
    },
-   "label": "tick drop1b bar 39 slot 13: wub -> aperture stab 0.97 (bass lvl 0.92)",
+   "label": "tick drop1b bar 39 slot 13: wub -> SHAPE CHOP fan -> x_cross for 167 ms (bass lvl 0.92)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "x_cross",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5216,19 +5268,14 @@
    "at": {
     "t_s": 107.4416
    },
-   "label": "tick drop1b bar 40 slot 5: wub -> aperture stab 0.86 (bass lvl 0.57)",
+   "label": "tick drop1b bar 40 slot 5: wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 0.57)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.86,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "line_with_endpoints",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5256,13 +5303,13 @@
    "at": {
     "t_s": 108.1121
    },
-   "label": "tick drop1b bar 40 slot 9: kick -> gate chop L (2 frames)",
+   "label": "tick drop1b bar 40 slot 9: kick -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "L",
     "onsets": "snare"
    }
@@ -5271,19 +5318,14 @@
    "at": {
     "t_s": 108.2311
    },
-   "label": "tick drop1b bar 40 slot 9: wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1b bar 40 slot 9: wub -> SHAPE CHOP line -> dashed_line for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "dashed_line",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5311,19 +5353,14 @@
    "at": {
     "t_s": 108.6578
    },
-   "label": "tick drop1b bar 40 slot 12: kick+snare+wub -> aperture stab 0.74 (bass lvl 0.00)",
+   "label": "tick drop1b bar 40 slot 12: kick+snare+wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 0.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.74,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "line_with_endpoints",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5351,19 +5388,14 @@
    "at": {
     "t_s": 109.1222
    },
-   "label": "tick drop1b bar 40 slot 15: wub -> aperture stab 0.97 (bass lvl 1.00)",
+   "label": "tick drop1b bar 40 slot 15: wub -> SHAPE CHOP line -> dashed_line for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.97,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "dashed_line",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5391,19 +5423,14 @@
    "at": {
     "t_s": 109.4618
    },
-   "label": "tick drop1b bar 41 slot 1: kick+wub -> aperture stab 0.86 (bass lvl 0.57)",
+   "label": "tick drop1b bar 41 slot 1: kick+wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 0.57)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.86,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "line_with_endpoints",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -5431,14 +5458,14 @@
    "at": {
     "t_s": 110.2193
    },
-   "label": "tick drop1b bar 41 slot 5: snare -> gate chop R (2 frames)",
+   "label": "tick drop1b bar 41 slot 5: snare -> POLYGON SNAP line -> short_line for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dim": "pattern",
+    "value": "short_line",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -5466,12 +5493,12 @@
    "at": {
     "t_s": 110.884
    },
-   "label": "tick drop1b bar 41 slot 9: snare -> x punch 0.35 -> 0.13 (28 bytes)",
+   "label": "tick drop1b bar 41 slot 9: snare -> x punch 0.42 -> 0.20 (28 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.13,
+    "value": 0.2,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -5501,19 +5528,14 @@
    "at": {
     "t_s": 111.3339
    },
-   "label": "tick drop1b bar 41 slot 12: kick+snare+wub -> aperture stab 0.86 (bass lvl 0.57)",
+   "label": "tick drop1b bar 41 slot 12: kick+snare+wub -> SHAPE CHOP line -> dashed_line for 167 ms (bass lvl 0.57)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.86,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "dashed_line",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -6085,7 +6107,6 @@
     "size": 0.21,
     "x": 0.5,
     "y": 0.4,
-    "angle": 0.0,
     "wave": 0.1,
     "flow": 0.0,
     "symmetry": "unison",
@@ -6097,7 +6118,7 @@
     "bar": 48,
     "beat16": 0
    },
-   "label": "the arrival is a write-on: size 0.10 -> 0.40 over two beats (CH16 is bench-blocked, so the aperture draws it)",
+   "label": "the arrival is a write-on: size 0.21 -> 0.40 over two beats (CH16 draw is still refused, so the aperture draws it)",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -6114,7 +6135,7 @@
        6,
        12
       ],
-      "steps": ".3-6--x-........"
+      "steps": ".4---x--........"
      }
     }
    }
@@ -6136,19 +6157,30 @@
    "at": {
     "t_s": 134.86
    },
-   "label": "breath: the line thins on the sentence pause at 134.86 (the real pause, not 131.6)",
+   "label": "breath: the beams OUT on the sentence pause at 134.86 (the real pause) - 700 ms, the dark window that hides the line -> spiral change (cross-class)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.24,
-    "dur_ms": 900,
+    "dim": "lit",
+    "value": 0,
+    "dur_ms": 700,
+    "unit": "both"
+   }
+  },
+  {
+   "at": {
+    "t_s": 135.45
+   },
+   "label": "ATMOSPHERE under Watts: a SPIRAL (geo 20) - the overthinking spiral - cyan, size 0.30, liquid (wave 0.10), at the top of the band (a round shape), lit again as the pause ends",
+   "track": "lasers",
+   "action": "state",
+   "params": {
     "unit": "both",
-    "env": [
-     4,
-     20,
-     12
-    ]
+    "lit": true,
+    "pattern": "spiral",
+    "size": 0.3,
+    "y": 1.0,
+    "wave": 0.1
    }
   },
   {
@@ -6170,7 +6202,7 @@
     "bar": 52,
     "beat16": 0
    },
-   "label": "statement: the music returns (138.664) - FAN PAIR mirror, cyan, small, y 0.62",
+   "label": "statement: the music returns (138.664) - FAN PAIR mirror, cyan, small",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -6180,8 +6212,7 @@
     "color": "c1",
     "size": 0.42,
     "x": 0.26,
-    "y": 0.62,
-    "angle": 0.0,
+    "y": 1.0,
     "wave": 0.0,
     "symmetry": "mirror"
    }
@@ -6191,11 +6222,11 @@
     "bar": 52,
     "beat16": 0
    },
-   "label": "tick: the bass thickens the fans (wub -> size, two notes in five)",
+   "label": "tick: the bass thickens the fans (wub -> size, two notes in five) - bars 52-53, to a 16th before the circles",
    "track": "lasers",
    "action": "pattern",
    "params": {
-    "len_bars": 7.75,
+    "len_bars": 1.9375,
     "repeat": 1,
     "grid": {
      "onsets": "wub",
@@ -6221,12 +6252,72 @@
     "bar": 54,
     "beat16": 0
    },
-   "label": "statement: the fans lift to y 0.92 for the flyover",
+   "label": "tick: the bass CONTRACTS the squiggly circles (wub -> size, down from 0.42: a round shape, P0-2) - bars 54-55",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 2.0,
+    "repeat": 1,
+    "grid": {
+     "onsets": "wub",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.42,
+      "hit": 0.24,
+      "env": [
+       0,
+       3,
+       8
+      ],
+      "steps": "x..6."
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 56,
+    "beat16": 0
+   },
+   "label": "tick: the bass thickens the fans again (wub -> size) - bars 56-59",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 3.75,
+    "repeat": 1,
+    "grid": {
+     "onsets": "wub",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.42,
+      "hit": 0.66,
+      "env": [
+       0,
+       3,
+       8
+      ],
+      "steps": "x..6."
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 54,
+    "beat16": 0
+   },
+   "label": "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars - a same-class swap in the light (the verified chop); 0.42 is under the flat cap",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "y": 0.92
+    "pattern": "squiggly_circle"
    }
   },
   {
@@ -6234,13 +6325,26 @@
     "bar": 54,
     "beat16": 8
    },
-   "label": "gesture: FLYOVER across the band (0.92 -> 0.05)",
+   "label": "gesture: WIPE - the squiggly circles travel through each other at the measured 0.6 span (replaces the flyover)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "beats": 1.0,
+    "span": 0.6,
+    "kind": "wipe_through"
+   }
+  },
+  {
+   "at": {
+    "bar": 54,
+    "beat16": 12
+   },
+   "label": "black stab (3 frames) hides the wipe's snap back",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "frames": 3,
+    "kind": "black_stab"
    }
   },
   {
@@ -6263,14 +6367,14 @@
     "bar": 56,
     "beat16": 0
    },
-   "label": "statement: blue, the pair narrows to x 0.32, y 0.62",
+   "label": "statement: blue FAN PAIR again, narrower: x 0.32",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c2",
-    "x": 0.32,
-    "y": 0.62
+    "pattern": "fan",
+    "x": 0.32
    }
   },
   {
@@ -6292,14 +6396,14 @@
     "bar": 58,
     "beat16": 12
    },
-   "label": "gesture: STAIRS - the pair walks in 0.06 -> 0.46 over 2 beats",
+   "label": "gesture: STAIRS - the pair walks in 0.06 -> 0.66 over 2 beats (0.6 span)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 2.0,
     "steps": 8,
     "from": 0.06,
-    "to": 0.46,
+    "to": 0.66,
     "kind": "stairs"
    }
   },
@@ -6451,7 +6555,7 @@
     "bar": 59,
     "beat16": 15
    },
-   "label": "statement: build 2 opens on a WIDE FAN (geo 158) - not build 1's fan pair - blue, x 0.25, y 0.70 (the swap hides in the dark beat)",
+   "label": "statement: build 2 opens on a WIDE FAN (geo 158) - not build 1's fan pair - blue, x 0.25 (the swap hides in the dark beat)",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -6460,9 +6564,8 @@
     "pattern": "wide_fan",
     "size": 0.52,
     "x": 0.25,
-    "y": 0.7,
+    "y": 1.0,
     "color": "c2",
-    "angle": 0.0,
     "symmetry": "mirror"
    }
   },
@@ -6471,11 +6574,11 @@
     "bar": 60,
     "beat16": 0
    },
-   "label": "tick: the drum re-entry roll (bar 60) - five of its seven kicks a stab, and the gated kick of bar 67 (so the lane's gap histogram is the kick's own, not a clock's)",
+   "label": "tick: the drum re-entry roll (bar 60) - five of its seven kicks a stab on the wide fan (to a 16th before the frame)",
    "track": "lasers",
    "action": "pattern",
    "params": {
-    "len_bars": 7.05,
+    "len_bars": 0.9375,
     "repeat": 1,
     "grid": {
      "onsets": "kick",
@@ -6492,6 +6595,96 @@
        5
       ],
       "steps": "x.x.xxxx"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 61,
+    "beat16": 0
+   },
+   "label": "tick: the kicks pump the FRAME and the ARCHES DOWN from the flat cap 0.50 (bars 61-63: round shapes, P0-2)",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 2.875,
+    "repeat": 1,
+    "grid": {
+     "onsets": "kick",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.5,
+      "hit": 0.3,
+      "env": [
+       0,
+       2,
+       5
+      ],
+      "steps": "x.x.xxxx"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 63,
+    "beat16": 14
+   },
+   "label": "tick: the kicks of bars 64-66 stab the fan pair (flat, full stabs)",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 3.0625,
+    "repeat": 1,
+    "grid": {
+     "onsets": "kick",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.55,
+      "hit": 0.88,
+      "env": [
+       0,
+       2,
+       5
+      ],
+      "steps": "x.x.xxxx"
+     }
+    }
+   }
+  },
+  {
+   "at": {
+    "bar": 66,
+    "beat16": 15
+   },
+   "label": "tick: the gated kick of bar 67 pumps the TWO-LINES plane DOWN from 0.50 (a stacked shape, P0-2; so the lane's gap histogram is the kick's own, not a clock's)",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 0.1125,
+    "repeat": 1,
+    "grid": {
+     "onsets": "kick",
+     "quantize": 32
+    },
+    "lanes": {
+     "size": {
+      "unit": "both",
+      "base": 0.5,
+      "hit": 0.3,
+      "env": [
+       0,
+       2,
+       5
+      ],
+      "steps": "x"
      }
     }
    }
@@ -6555,12 +6748,12 @@
     "bar": 60,
     "beat16": 10
    },
-   "label": "gesture: WIPE-THROUGH into bar 61 (the hole after the roll is filled by the two heads crossing)",
+   "label": "gesture: WIPE-THROUGH into bar 61 at the measured 0.6 span (the hole after the roll is filled by the two heads crossing)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
-    "span": 0.4,
+    "span": 0.6,
     "kind": "wipe_through"
    }
   },
@@ -6573,7 +6766,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -6582,7 +6775,7 @@
     "bar": 61,
     "beat16": 0
    },
-   "label": "tick: the LEAD thickens the fan (lead -> size, three notes in four) - build 2 adds the lead",
+   "label": "tick: the LEAD pumps the frame and the arches DOWN (lead -> size, three notes in four) - build 2 adds the lead",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -6595,8 +6788,8 @@
     "lanes": {
      "size": {
       "unit": "both",
-      "base": 0.52,
-      "hit": 0.78,
+      "base": 0.5,
+      "hit": 0.34,
       "env": [
        0,
        2,
@@ -6612,13 +6805,55 @@
     "bar": 61,
     "beat16": 0
    },
-   "label": "gesture: angle sweep to 40 deg over a bar - the wide fan ARRIVES tilted on bar 62",
+   "label": "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band - the wide fan becomes a frame inside a frame (architectural; same-class swap in the light). No tilt: rotated the extent rule caps the fan at 0.36 (L14)",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "pattern": "picture_frame",
+    "size": 0.5
+   }
+  },
+  {
+   "at": {
+    "bar": 61,
+    "beat16": 3
+   },
+   "label": "gesture: the frame FLIPS for a beat from the 16th before beat 2 (yflip cut; the lead and the bass are sparse in bar 61 - v2.1's angle sweep carried this bar and the extent rule forbids it now)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 667,
+    "unit": "both"
+   }
+  },
+  {
+   "at": {
+    "bar": 61,
+    "beat16": 9
+   },
+   "label": "gesture: the frame BLINKS on the 16th after beat 3 (3-frame black stab) - off the beat grid so the approach is not a metronome",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "bars": 1.0,
-    "to": 0.22,
-    "kind": "angle_sweep"
+    "frames": 3,
+    "kind": "black_stab"
+   }
+  },
+  {
+   "at": {
+    "bar": 61,
+    "beat16": 14
+   },
+   "label": "gesture: cyan stab (4 frames) on the and-of-4 - the colour arrives half a beat before the arches",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "color": "c1",
+    "frames": 4,
+    "kind": "color_snap"
    }
   },
   {
@@ -6626,14 +6861,13 @@
     "bar": 62,
     "beat16": 0
    },
-   "label": "statement: the tilt holds, CYAN, y 0.92",
+   "label": "statement: CYAN; DOUBLE ARCH (geo 108) - two arches side by side, the arch family",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "angle": 0.22,
     "color": "c1",
-    "y": 0.92
+    "pattern": "double_arch"
    }
   },
   {
@@ -6641,13 +6875,27 @@
     "bar": 62,
     "beat16": 8
    },
-   "label": "gesture: FLYOVER across the band (the OTHER build's gesture, now 50 bytes)",
+   "label": "gesture: R SOLO - L dark half a beat (the pair becomes one arch) ...",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "unit": "R",
+    "beats": 0.5,
+    "kind": "solo"
+   }
+  },
+  {
+   "at": {
+    "bar": 62,
+    "beat16": 13
+   },
+   "label": "gesture: ... then L SOLO on the 16th after beat 4 - R dark half a beat (the other arch); the stereo alternation replaces the flyover",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "unit": "L",
+    "beats": 0.5,
+    "kind": "solo"
    }
   },
   {
@@ -6655,27 +6903,40 @@
     "bar": 63,
     "beat16": 0
    },
-   "label": "statement: blue again, y 0.70 - the counter-tilt over bar 63",
+   "label": "statement: blue; a single ARCH (geo 100) - the geometry tightens to one arch before the pair",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c2",
-    "y": 0.7
+    "pattern": "arch"
    }
   },
   {
    "at": {
     "bar": 63,
-    "beat16": 0
+    "beat16": 5
    },
-   "label": "gesture: the tilt sweeps back toward flat over bar 63 (arrives flat for the pair)",
+   "label": "gesture: cyan stab (4 frames) on the 16th after beat 2 under the arch",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "bars": 1.0,
-    "to": 0.03,
-    "kind": "angle_sweep"
+    "color": "c1",
+    "frames": 4,
+    "kind": "color_snap"
+   }
+  },
+  {
+   "at": {
+    "bar": 63,
+    "beat16": 11
+   },
+   "label": "gesture: the arch BLINKS on the 16th before beat 4 (3-frame black stab) - no bar of the approach holds still for more than a beat",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "frames": 3,
+    "kind": "black_stab"
    }
   },
   {
@@ -6698,7 +6959,7 @@
     "bar": 63,
     "beat16": 14
    },
-   "label": "statement: the FAN PAIR (edge 51), mirror, x 0.25, y 0.80, flat, blue - it will CONVERGE over bars 64-66 to a vertical pair",
+   "label": "statement: the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55 (the full stabs return) - it will CONVERGE over bars 64-66 to a vertical pair",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -6708,8 +6969,6 @@
     "color": "c2",
     "size": 0.55,
     "x": 0.25,
-    "y": 0.8,
-    "angle": 0.0,
     "symmetry": "mirror"
    }
   },
@@ -6812,14 +7071,14 @@
     "bar": 65,
     "beat16": 0
    },
-   "label": "gesture: STAIRS - the pair steps in 0.08 -> 0.48 over 2 beats (mirror converge scan, 51 bytes)",
+   "label": "gesture: STAIRS - the pair steps in 0.08 -> 0.68 over 2 beats (mirror converge scan, 0.6 span = 76 bytes)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 2.0,
     "steps": 8,
     "from": 0.08,
-    "to": 0.48,
+    "to": 0.68,
     "kind": "stairs"
    }
   },
@@ -6842,7 +7101,7 @@
     "bar": 66,
     "beat16": 0
    },
-   "label": "bar -2: the pair thins 0.55 -> 0.40 on the off-beats",
+   "label": "bar -2: the pair thins 0.50 -> 0.40 on the off-beats (0.50: the lane runs into the two_lines plane on beat 4)",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -6853,7 +7112,7 @@
      "size": {
       "unit": "both",
       "base": 0.4,
-      "hit": 0.55,
+      "hit": 0.5,
       "env": [
        0,
        3,
@@ -6879,10 +7138,24 @@
   },
   {
    "at": {
+    "bar": 66,
+    "beat16": 15
+   },
+   "label": "bar 67 approach: the V collapses into TWO LINES (geo 220, two stacked planes - a shape with height, so 0.50, the flat cap) - the last shape before the crux (same class as the fan, in the light)",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "pattern": "two_lines",
+    "size": 0.5
+   }
+  },
+  {
+   "at": {
     "bar": 67,
     "beat16": 0
    },
-   "label": "KEEPER bar 67 (178.663, bass gated): the pair DESCENDS 0.80 -> 0.35 per 8th over beats 1-2",
+   "label": "KEEPER bar 67 (178.663, bass gated): the plane CONTRACTS per 8th over beats 1-2 - size 0.50 -> 0.40 -> 0.24 (size, not height: v2.1's y descent was 5 bytes in the measured band)",
    "track": "lasers",
    "action": "pattern",
    "params": {
@@ -6890,13 +7163,16 @@
     "repeat": 1,
     "grid": 16,
     "lanes": {
-     "y": {
+     "size": {
       "unit": "both",
-      "range": [
-       0.35,
-       0.8
+      "base": 0.24,
+      "hit": 0.5,
+      "env": [
+       0,
+       3,
+       4
       ],
-      "steps": "f.c.9.6.3......."
+      "steps": "..x.8.6........."
      }
     }
    }
@@ -6990,13 +7266,13 @@
    "at": {
     "t_s": 180.585
    },
-   "label": "the laser void: beams out from 180.585 to 181.325 (> 1 beat); the bar-68 scene hides inside it",
+   "label": "the laser void: beams out from 180.585 to 181.335 (> 1 beat), ending AT the slam (the white hit's lit 1.0 re-lights it; a 10 ms early end put one frame of pink crossed fans on the wire before the white); the bar-68 scene hides inside it",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "lit",
     "value": 0,
-    "dur_ms": 740.0,
+    "dur_ms": 750.0,
     "unit": "both"
    }
   },
@@ -7238,8 +7514,7 @@
     "color": "c2",
     "size": 0.7,
     "x": 0.25,
-    "y": 0.6,
-    "angle": 0.0,
+    "y": 1.0,
     "wave": 0.0,
     "flow": 0.0,
     "symmetry": "crossed",
@@ -7264,25 +7539,40 @@
    "at": {
     "t_s": 181.435
    },
-   "label": "+100 ms: colour snap - GREEN arrives (the build was blue/cyan/white: this is the arrival of a NEW colour)",
+   "label": "+100 ms: colour snap - GREEN arrives (the build was blue/cyan/white: this is the arrival of a NEW colour); the X becomes MIRROR x 0.75 (the same bytes) for the beat-2 un-cross and the fan settles to the ride aperture 0.50 (the wub roll pumps it to 0.99)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "color": "c1"
+    "color": "c1",
+    "symmetry": "mirror",
+    "x": 0.75,
+    "size": 0.5
    }
   },
   {
    "at": {
     "t_s": 181.9964
    },
-   "label": "beat 2: UN-CROSS over one beat (0.40 span)",
+   "label": "beat 2: UN-CROSS over one beat (0.40 span; mirror at t0, one both-ramp: L 0.75 -> 0.35 while R 0.25 -> 0.65, no bounce, no jump)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
     "span": 0.4,
     "kind": "uncross"
+   }
+  },
+  {
+   "at": {
+    "t_s": 182.663
+   },
+   "label": "beat 3: the un-cross lands - MIRROR x 0.35 (the ramp's end)",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "x": 0.35
    }
   },
   {
@@ -7347,19 +7637,6 @@
   },
   {
    "at": {
-    "t_s": 182.663
-   },
-   "label": "beat 3: the un-cross lands - MIRROR x 0.35",
-   "track": "lasers",
-   "action": "state",
-   "params": {
-    "unit": "both",
-    "symmetry": "mirror",
-    "x": 0.35
-   }
-  },
-  {
-   "at": {
     "t_s": 182.6917
    },
    "label": "beat 3 word (r3): L SOLO on the first wub of the pair (R dark half a beat) - bar 68 has no snare, so the stab is an alternation",
@@ -7381,26 +7658,6 @@
    "params": {
     "dim": "size",
     "value": 0.81,
-    "dur_ms": 150,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     5
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 182.8978
-   },
-   "label": "tick: wub x (slot 9.4)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.985,
     "dur_ms": 150,
     "unit": "both",
     "env": [
@@ -7448,13 +7705,13 @@
    "at": {
     "t_s": 183.3564
    },
-   "label": "beat 4: x JUMP 0.35 -> 0.17 outward on the wub (the yflip substitute)",
+   "label": "beat 4 word (T6): YFLIP CUT on the wub - the picture flips to the black stab (CH12 verified; v2.1's x-jump substitute is gone)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.17,
-    "dur_ms": 150,
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 300,
     "unit": "both",
     "onsets": "wub"
    }
@@ -7463,7 +7720,7 @@
    "at": {
     "t_s": 183.3564
    },
-   "label": "tick: wub 7 (slot 12.2) with the jump",
+   "label": "tick: wub 7 (slot 12.2) with the flip",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -7481,13 +7738,28 @@
   },
   {
    "at": {
+    "t_s": 182.8978
+   },
+   "label": "bar 1 (r3): SHAPE CHOP fan -> STAR (geo 96) on the wub at 9.4 - the drop's family announced in bar 1",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "star",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
     "t_s": 183.6785
    },
-   "label": "and-of-4: BLACK STAB on the wub",
+   "label": "and-of-4: BLACK STAB (3 frames) on the wub",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -7508,6 +7780,21 @@
      1,
      5
     ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 183.9891
+   },
+   "label": "bar 1 (r3): the pickup wub into bar 2 (slot 15.96) - SHAPE CHOP fan -> FOUR-POINT STAR (the family's second star) for a 16th",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "four_point_star",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "wub"
    }
   },
@@ -7671,14 +7958,13 @@
    "at": {
     "t_s": 184.3461
    },
-   "label": "statement bar 2: CARRIER A on the first bass note - fans wide and HIGH (x 0.25, y 0.92, 0.72), green",
+   "label": "statement bar 2: CARRIER A on the first bass note - fans wide (x 0.25) at the ride aperture 0.50, green",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "x": 0.25,
-    "y": 0.92,
-    "size": 0.72,
+    "size": 0.5,
     "color": "c1"
    }
   },
@@ -7686,31 +7972,43 @@
    "at": {
     "t_s": 185.4055
    },
-   "label": "gesture bar 2: FLYOVER across the band (0.92 -> 0.05 -> 0.92) on the wub",
+   "label": "gesture bar 2: WIPE-THROUGH at the measured 0.6 span on the wub - the fans travel through each other, L to house right, R to house left (replaces the flyover)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "beats": 1.0,
+    "span": 0.6,
+    "kind": "wipe_through"
+   }
+  },
+  {
+   "at": {
+    "t_s": 186.195
+   },
+   "label": "bar 2: black stab (3 frames) on the kick at 13.2 hides the wipe's snap back",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "frames": 3,
+    "kind": "black_stab"
    }
   },
   {
    "at": {
     "t_s": 186.7784
    },
-   "label": "statement bars 70-71: CARRIER C - the SCISSOR (opposed, spin 0.10), size 0.66, y 0.60, x 0.30 - the r3 hero; bed ducks",
+   "label": "statement bars 70-71: CARRIER C - the SCISSOR on the TRI-BLADE PROPELLER (geo 160; a spinning propeller reads as rotation where a spinning fan does not): opposed spin 0.10 at the TOP of the band, size 0.50 = worst_dev_size_cap(1.0, 1.0) so the extent rule never pumps it (L14; P2-2: 11 bytes more than at y 0.92) - the r3 hero; bed ducks",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "symmetry": "opposed",
+    "pattern": "tri_blade_propeller",
     "spin": {
      "v": 0.1,
      "ccw": false
     },
-    "size": 0.66,
-    "y": 0.6,
+    "size": 0.5,
     "x": 0.3
    }
   },
@@ -7744,12 +8042,12 @@
    "at": {
     "t_s": 190.659
    },
-   "label": "gesture bar 4: WIPE-THROUGH - the blades travel through each other",
+   "label": "gesture bar 4: WIPE-THROUGH - the spinning propellers travel through each other (0.5 span; L to house right, R to house left)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
-    "span": 0.4,
+    "span": 0.5,
     "kind": "wipe_through"
    }
   },
@@ -7761,7 +8059,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -7782,36 +8080,71 @@
    "at": {
     "t_s": 192.0029
    },
-   "label": "statement bar 5: COLOUR EVENT - PINK; MIRROR, spin off, wide fans 0.74 at y 0.60, x 0.22",
+   "label": "statement bars 5-6: COLOUR EVENT - PINK; MIRROR, spin off, CARRIER B = the STAR (geo 96, the family as the carrier for two bars, P1-2) at the flat cap 0.50, x 0.22; the bass chops back to the FAN as the accent and the stabs go DOWN from the cap",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "symmetry": "mirror",
+    "pattern": "star",
     "spin": {
      "v": 0.0,
      "ccw": false
     },
-    "angle": 0.0,
-    "size": 0.74,
-    "y": 0.6,
+    "size": 0.5,
     "x": 0.22,
     "color": "c2"
    }
   },
   {
    "at": {
+    "bar": 72,
+    "beat16": 0
+   },
+   "label": "r3 L/R SPLIT FLIP: L goes GREEN for 2 beats in every 4 against R pink (T4, per 2 beats) - bars 72-73 (the biggest drop had no colour split)",
+   "track": "lasers",
+   "action": "pattern",
+   "params": {
+    "len_bars": 1,
+    "repeat": 2,
+    "grid": 16,
+    "lanes": {
+     "color": {
+      "unit": "L",
+      "tokens": {
+       "a": "c1"
+      },
+      "steps": "....a-------...."
+     }
+    }
+   }
+  },
+  {
+   "at": {
     "t_s": 192.6502
    },
-   "label": "gesture bar 5: STAIRS - the pair scans 0.06 -> 0.46 over 2 beats",
+   "label": "gesture bar 5: STAIRS - the stars scan 0.06 -> 0.66 over 2 beats (0.6 span)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 2.0,
     "steps": 8,
     "from": 0.06,
-    "to": 0.46,
+    "to": 0.66,
     "kind": "stairs"
+   }
+  },
+  {
+   "at": {
+    "t_s": 197.1084
+   },
+   "label": "bar 6: GREEN stab (4 frames, both heads) on the pushed snare at 15 - the r3 two-colour ride answers two split bars with green before the hero X",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "color": "c1",
+    "frames": 4,
+    "kind": "color_snap"
    }
   },
   {
@@ -7832,7 +8165,7 @@
    "at": {
     "t_s": 197.921
    },
-   "label": "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, size 0.76, y 0.92 - the downbeat is dark, the X slams on the 2",
+   "label": "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the ride aperture 0.50 (flat: the bass pumps it to 0.98) - the downbeat is dark, the X slams on the 2",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -7840,10 +8173,8 @@
     "pattern": "wide_fan",
     "symmetry": "crossed",
     "x": 0.25,
-    "y": 0.92,
-    "size": 0.76,
-    "color": "c1",
-    "angle": 0.0
+    "size": 0.5,
+    "color": "c1"
    }
   },
   {
@@ -7867,8 +8198,28 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
+   }
+  },
+  {
+   "at": {
+    "t_s": 200.0689
+   },
+   "label": "bar 75: the last bass note before the vocal break (200.069) - aperture stab on the hero X, so the freeze starts on a hit, not after a hole",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.92,
+    "dur_ms": 150,
+    "unit": "both",
+    "env": [
+     0,
+     1,
+     5
+    ],
+    "onsets": "wub"
    }
   },
   {
@@ -7905,41 +8256,16 @@
   },
   {
    "at": {
-    "t_s": 184.6596
-   },
-   "label": "tick drop2 bar 69 slot 4: wub -> aperture stab 0.88 (bass lvl 0.58)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.88,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
     "t_s": 184.9005
    },
-   "label": "tick drop2 bar 69 slot 5: wub -> aperture stab 0.98 (bass lvl 1.00)",
+   "label": "tick drop2 bar 69 slot 5: wub -> SHAPE CHOP fan -> star for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "star",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -7967,30 +8293,15 @@
    "at": {
     "t_s": 185.9831
    },
-   "label": "tick drop2 bar 69 slot 12: kick+snare -> x punch 0.25 -> 0.43 (23 bytes)",
+   "label": "tick drop2 bar 69 slot 12: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.43,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
-   }
-  },
-  {
-   "at": {
-    "t_s": 186.195
-   },
-   "label": "tick drop2 bar 69 slot 13: kick alone -> x punch 0.25 -> 0.07 (23 bytes)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "x",
-    "value": 0.07,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
    }
   },
   {
@@ -7998,476 +8309,6 @@
     "t_s": 186.6391
    },
    "label": "tick drop2 bar 69 slot 16: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.32)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.8,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 186.7784
-   },
-   "label": "tick drop2 bar 70 slot 1: kick alone -> x punch 0.30 -> 0.08 (28 bytes)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "x",
-    "value": 0.08,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
-   }
-  },
-  {
-   "at": {
-    "t_s": 187.3154
-   },
-   "label": "tick drop2 bar 70 slot 4: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.68)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 187.7914
-   },
-   "label": "tick drop2 bar 70 slot 7: wub -> aperture stab 0.98 (bass lvl 1.00)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 188.2355
-   },
-   "label": "tick drop2 bar 70 slot 9: wub -> aperture stab 0.98 (bass lvl 0.92)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 188.4561
-   },
-   "label": "tick drop2 bar 70 slot 11: wub -> aperture stab 0.98 (bass lvl 1.00)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 197.1,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 188.6592
-   },
-   "label": "tick drop2 bar 70 slot 12: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.33)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.8,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 189.0104
-   },
-   "label": "tick drop2 bar 70 slot 14: wub -> aperture stab 0.98 (bass lvl 1.00)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 189.3268
-   },
-   "label": "tick drop2 bar 70 slot 16: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.27)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.8,
-    "dur_ms": 142.0,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     4
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 189.4748
-   },
-   "label": "tick drop2 bar 71 slot 1: wub -> aperture stab 0.88 (bass lvl 0.58)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.88,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 189.9944
-   },
-   "label": "tick drop2 bar 71 slot 4: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.70)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 190.2469
-   },
-   "label": "tick drop2 bar 71 slot 6: wub -> aperture stab 0.95 (bass lvl 0.83)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.95,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 190.4559
-   },
-   "label": "tick drop2 bar 71 slot 7: wub -> aperture stab 0.98 (bass lvl 1.00)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 190.778
-   },
-   "label": "tick drop2 bar 71 slot 9: kick -> gate chop L (2 frames)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
-    "onsets": "snare"
-   }
-  },
-  {
-   "at": {
-    "t_s": 191.1438
-   },
-   "label": "tick drop2 bar 71 slot 11: snare+wub -> aperture stab 0.95 (bass lvl 0.79)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.95,
-    "dur_ms": 81.0,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     2
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 191.2308
-   },
-   "label": "tick drop2 bar 71 slot 11: kick+wub -> aperture stab 0.92 (bass lvl 0.72)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 191.5501
-   },
-   "label": "tick drop2 bar 71 slot 13: kick+snare+wub -> aperture stab 0.84 (bass lvl 0.48)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.84,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 191.6662
-   },
-   "label": "tick drop2 bar 71 slot 14: kick alone -> x punch 0.30 -> 0.15 (19 bytes)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "x",
-    "value": 0.15,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
-   }
-  },
-  {
-   "at": {
-    "t_s": 192.0029
-   },
-   "label": "tick drop2 bar 72 slot 0: kick+snare -> gate chop R (2 frames)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
-    "onsets": "snare"
-   }
-  },
-  {
-   "at": {
-    "t_s": 192.119
-   },
-   "label": "tick drop2 bar 72 slot 1: kick+wub -> aperture stab 0.92 (bass lvl 0.65)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 192.8359
-   },
-   "label": "tick drop2 bar 72 slot 5: wub -> aperture stab 0.92 (bass lvl 0.75)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.92,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 193.3293
-   },
-   "label": "tick drop2 bar 72 slot 8: kick+snare -> gate chop L (2 frames)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
-    "onsets": "snare"
-   }
-  },
-  {
-   "at": {
-    "t_s": 193.4687
-   },
-   "label": "tick drop2 bar 72 slot 9: kick+wub -> aperture stab 0.80 (bass lvl 0.36)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.8,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 193.6747
-   },
-   "label": "tick drop2 bar 72 slot 10: wub -> aperture stab 0.98 (bass lvl 1.00)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 193.994
-   },
-   "label": "tick drop2 bar 72 slot 12: kick+snare -> gate chop R (2 frames)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
-    "onsets": "snare"
-   }
-  },
-  {
-   "at": {
-    "t_s": 194.2117
-   },
-   "label": "tick drop2 bar 72 slot 13: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.33)",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -8485,21 +8326,446 @@
   },
   {
    "at": {
-    "t_s": 194.351
+    "t_s": 186.7784
    },
-   "label": "tick drop2 bar 72 slot 14: wub -> aperture stab 0.98 (bass lvl 1.00)",
+   "label": "tick drop2 bar 70 slot 1: kick alone -> x punch 0.30 -> 0.12 (23 bytes)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "x",
+    "value": 0.12,
+    "dur_ms": 80,
+    "unit": "both",
+    "onsets": "kick"
+   }
+  },
+  {
+   "at": {
+    "t_s": 187.3154
+   },
+   "label": "tick drop2 bar 70 slot 4: kick+snare+wub -> aperture stab 0.31 (bass lvl 0.68)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.98,
-    "dur_ms": 162.4,
+    "value": 0.31,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 187.7914
+   },
+   "label": "tick drop2 bar 70 slot 7: wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 1.00)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "snowflake",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 188.2355
+   },
+   "label": "tick drop2 bar 70 slot 9: wub -> aperture stab 0.28 (bass lvl 0.92)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.28,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 188.4561
+   },
+   "label": "tick drop2 bar 70 slot 11: wub -> SHAPE CHOP tri_blade_propeller -> pinwheel for 167 ms (bass lvl 1.00)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "pinwheel",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 188.6592
+   },
+   "label": "tick drop2 bar 70 slot 12: kick+snare+wub -> aperture stab 0.37 (bass lvl 0.33)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.37,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 189.0104
+   },
+   "label": "tick drop2 bar 70 slot 14: wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 1.00)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "snowflake",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 189.3268
+   },
+   "label": "tick drop2 bar 70 slot 16: kick+snare+wub -> aperture stab 0.37 (bass lvl 0.27)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.37,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 189.9944
+   },
+   "label": "tick drop2 bar 71 slot 4: kick+snare+wub -> SHAPE CHOP tri_blade_propeller -> pinwheel for 167 ms (bass lvl 0.70)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "pinwheel",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 190.2469
+   },
+   "label": "tick drop2 bar 71 slot 6: wub -> aperture stab 0.28 (bass lvl 0.83)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.28,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 190.4559
+   },
+   "label": "tick drop2 bar 71 slot 7: wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 1.00)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "snowflake",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 190.778
+   },
+   "label": "tick drop2 bar 71 slot 9: kick -> gate chop R (3 frames)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "R",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 190.8971
+   },
+   "label": "tick drop2 bar 71 slot 9: wub -> aperture stab 0.28 (bass lvl 0.88)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.28,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 191.1438
+   },
+   "label": "tick drop2 bar 71 slot 11: snare+wub -> aperture stab 0.31 (bass lvl 0.79)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.31,
+    "dur_ms": 81.0,
     "unit": "both",
     "env": [
      0,
      1,
-     5
+     2
     ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 191.2308
+   },
+   "label": "tick drop2 bar 71 slot 11: kick+wub -> aperture stab 0.31 (bass lvl 0.72)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.31,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 191.5501
+   },
+   "label": "tick drop2 bar 71 slot 13: kick+snare+wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 0.48)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "snowflake",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 191.6662
+   },
+   "label": "tick drop2 bar 71 slot 14: kick alone -> x punch 0.30 -> 0.12 (23 bytes)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "x",
+    "value": 0.12,
+    "dur_ms": 80,
+    "unit": "both",
+    "onsets": "kick"
+   }
+  },
+  {
+   "at": {
+    "t_s": 192.0029
+   },
+   "label": "tick drop2 bar 72 slot 0: kick+snare -> gate chop L (3 frames)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 192.119
+   },
+   "label": "tick drop2 bar 72 slot 1: kick+wub -> aperture stab 0.33 (bass lvl 0.65)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.33,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     2,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 192.8359
+   },
+   "label": "tick drop2 bar 72 slot 5: wub -> SHAPE CHOP star -> tri_blade_propeller for 167 ms (bass lvl 0.75)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "tri_blade_propeller",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 193.3293
+   },
+   "label": "tick drop2 bar 72 slot 8: kick+snare -> gate chop R (3 frames)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "R",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 193.4687
+   },
+   "label": "tick drop2 bar 72 slot 9: kick+wub -> aperture stab 0.40 (bass lvl 0.36)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.4,
+    "dur_ms": 200.0,
+    "unit": "both",
+    "env": [
+     0,
+     1,
+     6
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 193.6747
+   },
+   "label": "tick drop2 bar 72 slot 10: wub -> SHAPE CHOP star -> fan for 167 ms (bass lvl 1.00)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 193.994
+   },
+   "label": "tick drop2 bar 72 slot 12: kick+snare -> gate chop L (3 frames)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 194.2117
+   },
+   "label": "tick drop2 bar 72 slot 13: kick+snare+wub -> aperture stab 0.40 (bass lvl 0.33)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "size",
+    "value": 0.4,
+    "dur_ms": 133.3,
+    "unit": "both",
+    "env": [
+     0,
+     1,
+     4
+    ],
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 194.351
+   },
+   "label": "tick drop2 bar 72 slot 14: wub -> SHAPE CHOP star -> four_point_star for 162 ms (bass lvl 1.00)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "four_point_star",
+    "dur_ms": 162.4,
+    "unit": "both",
     "onsets": "wub"
    }
   },
@@ -8507,12 +8773,12 @@
    "at": {
     "t_s": 194.5194
    },
-   "label": "tick drop2 bar 72 slot 15: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.72)",
+   "label": "tick drop2 bar 72 slot 15: kick+snare+wub -> aperture stab 0.33 (bass lvl 0.72)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.92,
+    "value": 0.33,
     "dur_ms": 185.5,
     "unit": "both",
     "env": [
@@ -8527,14 +8793,14 @@
    "at": {
     "t_s": 194.5774
    },
-   "label": "tick drop2 bar 72 slot 15: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop2 bar 72 slot 15: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -8542,19 +8808,14 @@
    "at": {
     "t_s": 194.7109
    },
-   "label": "tick drop2 bar 73 slot 0: kick+snare+wub -> aperture stab 0.95 (bass lvl 0.82)",
+   "label": "tick drop2 bar 73 slot 0: kick+snare+wub -> SHAPE CHOP star -> tri_blade_propeller for 167 ms (bass lvl 0.82)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.95,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "tri_blade_propeller",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -8562,12 +8823,12 @@
    "at": {
     "t_s": 194.888
    },
-   "label": "tick drop2 bar 73 slot 1: kick+snare -> x punch 0.22 -> 0.42 (25 bytes)",
+   "label": "tick drop2 bar 73 slot 1: kick+snare -> x punch 0.22 -> 0.44 (28 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.42,
+    "value": 0.44,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -8577,12 +8838,12 @@
    "at": {
     "t_s": 195.1057
    },
-   "label": "tick drop2 bar 73 slot 3: kick+snare+wub -> aperture stab 0.98 (bass lvl 0.88)",
+   "label": "tick drop2 bar 73 slot 3: kick+snare+wub -> aperture stab 0.27 (bass lvl 0.88)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.98,
+    "value": 0.27,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -8597,14 +8858,14 @@
    "at": {
     "t_s": 195.3379
    },
-   "label": "tick drop2 bar 73 slot 4: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop2 bar 73 slot 4: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dur_ms": 75,
+    "unit": "L",
     "onsets": "snare"
    }
   },
@@ -8612,19 +8873,14 @@
    "at": {
     "t_s": 195.5643
    },
-   "label": "tick drop2 bar 73 slot 5: wub -> aperture stab 0.98 (bass lvl 0.95)",
+   "label": "tick drop2 bar 73 slot 5: wub -> SHAPE CHOP star -> fan for 167 ms (bass lvl 0.95)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.98,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -8632,12 +8888,12 @@
    "at": {
     "t_s": 195.7936
    },
-   "label": "tick drop2 bar 73 slot 7: wub -> aperture stab 0.98 (bass lvl 1.00)",
+   "label": "tick drop2 bar 73 slot 7: wub -> aperture stab 0.27 (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.98,
+    "value": 0.27,
     "dur_ms": 194.2,
     "unit": "both",
     "env": [
@@ -8652,19 +8908,14 @@
    "at": {
     "t_s": 195.9938
    },
-   "label": "tick drop2 bar 73 slot 8: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.31)",
+   "label": "tick drop2 bar 73 slot 8: kick+snare+wub -> SHAPE CHOP star -> four_point_star for 167 ms (bass lvl 0.31)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.8,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "four_point_star",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -8672,12 +8923,12 @@
    "at": {
     "t_s": 196.2318
    },
-   "label": "tick drop2 bar 73 slot 9: wub -> aperture stab 0.98 (bass lvl 0.97)",
+   "label": "tick drop2 bar 73 slot 9: wub -> aperture stab 0.27 (bass lvl 0.97)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.98,
+    "value": 0.27,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -8692,27 +8943,27 @@
    "at": {
     "t_s": 196.4408
    },
-   "label": "tick drop2 bar 73 slot 11: snare -> x punch 0.22 -> 0.40 (23 bytes)",
+   "label": "tick drop2 bar 73 slot 11: snare -> POLYGON SNAP star -> pentagon_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.4,
-    "dur_ms": 80,
+    "dim": "pattern",
+    "value": "pentagon_with_vertices",
+    "dur_ms": 167.0,
     "unit": "both",
-    "onsets": "kick"
+    "onsets": "snare"
    }
   },
   {
    "at": {
     "t_s": 196.673
    },
-   "label": "tick drop2 bar 73 slot 12: kick+snare -> x punch 0.22 -> 0.40 (23 bytes)",
+   "label": "tick drop2 bar 73 slot 12: kick+snare -> x punch 0.22 -> 0.07 (19 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.4,
+    "value": 0.07,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -8722,50 +8973,15 @@
    "at": {
     "t_s": 196.8878
    },
-   "label": "tick drop2 bar 73 slot 13: snare -> gate chop L (2 frames)",
+   "label": "tick drop2 bar 73 slot 13: snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
-   }
-  },
-  {
-   "at": {
-    "t_s": 197.1084
-   },
-   "label": "tick drop2 bar 73 slot 15: kick+snare -> x punch 0.22 -> 0.44 (28 bytes)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "x",
-    "value": 0.44,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
-   }
-  },
-  {
-   "at": {
-    "t_s": 198.0894
-   },
-   "label": "tick drop2 bar 74 slot 5: wub -> aperture stab 0.84 (bass lvl 0.44)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.84,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
    }
   },
   {
@@ -8812,19 +9028,14 @@
    "at": {
     "t_s": 199.1517
    },
-   "label": "tick drop2 bar 74 slot 11: snare+wub -> aperture stab 0.72 (bass lvl 0.00)",
+   "label": "tick drop2 bar 74 slot 11: snare+wub -> SHAPE CHOP wide_fan -> star for 167 ms (bass lvl 0.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.72,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "star",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -8838,11 +9049,11 @@
    "params": {
     "dim": "size",
     "value": 0.76,
-    "dur_ms": 194.0,
+    "dur_ms": 200.0,
     "unit": "both",
     "env": [
      0,
-     1,
+     2,
      6
     ],
     "onsets": "wub"
@@ -8852,27 +9063,12 @@
    "at": {
     "t_s": 199.6249
    },
-   "label": "tick drop2 bar 74 slot 14: snare -> gate chop R (2 frames)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
-    "onsets": "snare"
-   }
-  },
-  {
-   "at": {
-    "t_s": 199.86
-   },
-   "label": "tick drop2 bar 74 slot 15: snare -> x punch 0.25 -> 0.10 (19 bytes)",
+   "label": "tick drop2 bar 74 slot 14: snare -> x punch 0.25 -> 0.45 (25 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.1,
+    "value": 0.45,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -8880,16 +9076,31 @@
   },
   {
    "at": {
-    "t_s": 201.3373
+    "t_s": 199.86
    },
-   "label": "tick drop2-fill bar 75 slot 8: snare -> gate chop L (2 frames)",
+   "label": "tick drop2 bar 74 slot 15: snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "L",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 201.3373
+   },
+   "label": "tick drop2-fill bar 75 slot 8: snare -> POLYGON SNAP wide_fan -> pentagon_with_vertices for 167 ms (the crack)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "pentagon_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -8897,14 +9108,14 @@
    "at": {
     "t_s": 201.5637
    },
-   "label": "tick drop2-fill bar 75 slot 9: snare -> gate chop R (2 frames)",
+   "label": "tick drop2-fill bar 75 slot 9: snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dur_ms": 75,
+    "unit": "L",
     "onsets": "snare"
    }
   },
@@ -8912,14 +9123,14 @@
    "at": {
     "t_s": 201.793
    },
-   "label": "tick drop2-fill bar 75 slot 11: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop2-fill bar 75 slot 11: kick+snare -> POLYGON SNAP wide_fan -> pentagon_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dim": "pattern",
+    "value": "pentagon_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -8927,13 +9138,13 @@
    "at": {
     "t_s": 201.9091
    },
-   "label": "tick drop2-fill bar 75 slot 11: snare -> gate chop R (2 frames)",
+   "label": "tick drop2-fill bar 75 slot 11: snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -8942,13 +9153,13 @@
    "at": {
     "t_s": 202.0252
    },
-   "label": "tick drop2-fill bar 75 slot 12: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop2-fill bar 75 slot 12: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "L",
     "onsets": "snare"
    }
@@ -8957,13 +9168,13 @@
    "at": {
     "t_s": 202.2
    },
-   "label": "VOID before 2B: the beams hold their breath (202.20 -> 202.727, 2 sixteenths+); the 2B scene is the wide fan already, so the void is the music's own last gap",
+   "label": "VOID before 2B: the beams hold their breath (202.20 -> 202.728, 2 sixteenths+), ending AT the dragged slam (the white hit re-lights); the 2B scene is built inside it on the bar line, so the void is the music's own last gap",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "lit",
     "value": 0,
-    "dur_ms": 517,
+    "dur_ms": 528,
     "unit": "both"
    }
   },
@@ -9475,7 +9686,7 @@
     "bar": 76,
     "beat16": 0
    },
-   "label": "DROP 2B scene, built behind the void: WIDE FAN (geo 158), CROSSED, yellow, size 0.80 - palette inferno",
+   "label": "DROP 2B scene, built behind the void: CROSSED WIDE FAN (geo 158), yellow, size 0.80 - the white hit lands on the flat fan; the ELLIPSE BLOOM follows it at the cap - palette inferno",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -9485,8 +9696,7 @@
     "color": "c2",
     "size": 0.8,
     "x": 0.25,
-    "y": 0.55,
-    "angle": 0.0,
+    "y": 1.0,
     "wave": 0.0,
     "flow": 0.0,
     "symmetry": "crossed",
@@ -9511,45 +9721,41 @@
    "at": {
     "t_s": 202.828
    },
-   "label": "+100 ms: colour snap - RED (the callback to drop 1's arrival)",
+   "label": "+100 ms: colour snap - RED (the callback to drop 1's arrival) and the ELLIPSE BLOOM: two rings (geo 0) crossed at the flat cap 0.50, top of the band (a same-class swap in the light); the X as MIRROR x 0.75 (the same bytes) for the un-cross on the syncopated snare",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "color": "c1"
-   }
-  },
-  {
-   "at": {
-    "t_s": 203.2327
-   },
-   "label": "tick: wub 7 (slot 3.4)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.905,
-    "dur_ms": 150,
-    "unit": "both",
-    "env": [
-     0,
-     1,
-     5
-    ],
-    "onsets": "wub"
+    "color": "c1",
+    "pattern": "ellipse",
+    "size": 0.5,
+    "symmetry": "mirror",
+    "x": 0.75
    }
   },
   {
    "at": {
     "t_s": 203.4271
    },
-   "label": "beat 2 (on the syncopated snare 4.59): UN-CROSS over one beat",
+   "label": "beat 2 (on the syncopated snare 4.59): UN-CROSS over one beat (0.40; mirror at t0, one both-ramp - L 0.75 -> 0.35, R 0.25 -> 0.65)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
     "span": 0.4,
     "kind": "uncross"
+   }
+  },
+  {
+   "at": {
+    "t_s": 204.0937
+   },
+   "label": "the un-cross lands on the and-of-3: MIRROR x 0.35 (the ramp's end); the canon statement follows on the snare",
+   "track": "lasers",
+   "action": "state",
+   "params": {
+    "unit": "both",
+    "x": 0.35
    }
   },
   {
@@ -9567,14 +9773,29 @@
   },
   {
    "at": {
+    "t_s": 203.4271
+   },
+   "label": "bar 1 (r4): HEXAGON SNAP (hexagon_with_vertices) under the first burst - the strobe strobes a polygon",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "hexagon_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
     "t_s": 203.6738
    },
-   "label": "tick: wub x (slot 6.1)",
+   "label": "tick: wub x (slot 6.1) - the rings contract (down from the cap)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.975,
+    "value": 0.28,
     "dur_ms": 150,
     "unit": "both",
     "env": [
@@ -9609,7 +9830,7 @@
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.995,
+    "value": 0.25,
     "dur_ms": 150,
     "unit": "both",
     "env": [
@@ -9624,7 +9845,7 @@
    "at": {
     "t_s": 204.1324
    },
-   "label": "beat 3 (on the second syncopated snare): the un-cross lands - CANON from here (r4: R replays L an 8th late), x 0.35",
+   "label": "beat 3 (on the second syncopated snare): CANON from here (r4: R replays L an 8th late), x 0.35",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -9651,6 +9872,21 @@
    "at": {
     "t_s": 204.1324
    },
+   "label": "bar 1 (r4): OCTAGON SNAP (octagon_with_vertices) under the second burst - the second strobe strobes the other polygon",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "octagon_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "snare"
+   }
+  },
+  {
+   "at": {
+    "t_s": 204.1324
+   },
    "label": "tick: YELLOW stab (4 frames) under the second gate stab",
    "track": "lasers",
    "action": "gesture",
@@ -9669,7 +9905,7 @@
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.955,
+    "value": 0.31,
     "dur_ms": 150,
     "unit": "both",
     "env": [
@@ -9701,7 +9937,7 @@
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.985,
+    "value": 0.27,
     "dur_ms": 150,
     "unit": "both",
     "env": [
@@ -9716,41 +9952,41 @@
    "at": {
     "t_s": 204.8377
    },
-   "label": "beat 4 (on the snare 13.05): x JUMP 0.35 -> 0.17 outward",
+   "label": "beat 4 word (T6, on the snare 13.05): YFLIP CUT - the picture flips until the ghost kick's black stab flips it back (v2.1's x jump + flip-back substitute is gone)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.17,
-    "dur_ms": 120,
+    "dim": "yflip",
+    "value": 1,
+    "dur_ms": 211.9,
     "unit": "both",
     "onsets": "snare"
    }
   },
   {
    "at": {
-    "t_s": 205.0496
+    "t_s": 203.2327
    },
-   "label": "and-of-4: the jump flips back in (x 0.47) under the black stab",
+   "label": "bar 1 (r4): SHAPE CHOP ellipse -> SEGMENTED CIRCLE (the user's 4-arc ring, geo 212) on the first wub - the circle family announced, held to the 4.6 snap (one switch)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.47,
-    "dur_ms": 120,
+    "dim": "pattern",
+    "value": "segmented_circle",
+    "dur_ms": 194.4,
     "unit": "both",
-    "onsets": "kick"
+    "onsets": "wub"
    }
   },
   {
    "at": {
     "t_s": 205.0496
    },
-   "label": "and-of-4: BLACK STAB on the ghost kick",
+   "label": "and-of-4: BLACK STAB (3 frames) on the ghost kick",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -9763,7 +9999,7 @@
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.965,
+    "value": 0.24,
     "dur_ms": 150,
     "unit": "both",
     "env": [
@@ -9934,15 +10170,15 @@
    "at": {
     "t_s": 205.543
    },
-   "label": "statement bar 2 (on the pushed snare): CANON holds; fans wide and HIGH (x 0.30, y 0.92, 0.70), red both",
+   "label": "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc ring - the FAMILY as the carrier for two bars, P1-2) at the cap 0.50, x 0.30, red both; the bass chops back to the FAN as the accent",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "size": 0.7,
+    "pattern": "segmented_circle",
+    "size": 0.5,
     "color": "c1",
-    "x": 0.3,
-    "y": 0.92
+    "x": 0.3
    }
   },
   {
@@ -9966,7 +10202,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10010,13 +10246,15 @@
    "at": {
     "t_s": 208.3701
    },
-   "label": "gesture bar 3: FLYOVER across the band (0.92 -> 0.05) on the snare",
+   "label": "gesture bar 3 (r4): SHAPE HOLD - the circles open into the FAN PAIR for two beats on the snare, under canon (the inverse of v2.2: the fan is the accent now; replaces the flyover)",
    "track": "lasers",
-   "action": "gesture",
+   "action": "step",
    "params": {
-    "beats": 2.0,
-    "to": 0.05,
-    "kind": "flyover"
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 1333.0,
+    "unit": "both",
+    "onsets": "snare"
    }
   },
   {
@@ -10050,15 +10288,13 @@
    "at": {
     "t_s": 211.1206
    },
-   "label": "statement bar 4 (inside the dark): the FAN PAIR (edge 51), still canon, x 0.34, y 0.62, yellow - lands on the bar-79 kick at slot 3.1",
+   "label": "statement bar 4 (inside the dark, the music's own gap): the FINER DASHED-LINE FAN (edge 52 - the beam-fan family, flat: the full stabs return, up to 0.99), still canon, x 0.34, yellow - lands on the bar-79 kick at slot 3.1",
    "track": "lasers",
    "action": "state",
    "params": {
     "lit": true,
-    "pattern": "fan",
+    "pattern": "finer_dashed_line_fan",
     "x": 0.34,
-    "y": 0.62,
-    "size": 0.66,
     "color": "c2"
    }
   },
@@ -10066,12 +10302,12 @@
    "at": {
     "t_s": 211.8966
    },
-   "label": "gesture bar 4: WIPE-THROUGH on the snare (slot 7.4) - the pair travels through each other (0.42 span)",
+   "label": "gesture bar 4: WIPE-THROUGH on the snare (slot 7.4) - the pair travels through each other at the measured 0.6 span (L right, R left an 8th late under canon)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 1.0,
-    "span": 0.42,
+    "span": 0.6,
     "kind": "wipe_through"
    }
   },
@@ -10083,7 +10319,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10131,28 +10367,27 @@
    "at": {
     "t_s": 215.3
    },
-   "label": "statement bar 5 (after the rest): CARRIER A' callback - the FANS at half size with the seg-8 GRADIENT flowing, still canon, x 0.26, y 0.58 - on beat 3.5 of bar 80",
+   "label": "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at half size with the SEG-32 GRADIENT flowing (the finest bank the fixture has, bench-verified), still canon, x 0.26 - on beat 3.5 of bar 80",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "color": "seg8",
+    "pattern": "fan",
+    "color": "seg32",
     "flow": 0.28,
     "size": 0.46,
-    "x": 0.26,
-    "y": 0.58
+    "x": 0.26
    }
   },
   {
    "at": {
     "t_s": 216.1226
    },
-   "label": "statement bar 6: the gradient fans lift to y 0.70, x 0.30 (position every 2 bars)",
+   "label": "statement bar 6: the gradient fans at x 0.30 (position every 2 bars)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "y": 0.7,
     "x": 0.3
    }
   },
@@ -10160,13 +10395,15 @@
    "at": {
     "t_s": 216.1226
    },
-   "label": "gesture bar 6 (P2-4): COUNTER angle sweep to 40 deg over the bar under the gradient (mirror = counter-sweep; re-keyed probe)",
+   "label": "gesture bar 6: REVERSE STAIRS - the gradient fans walk OUT 0.68 -> 0.08 over 2 beats (the counter-move to bar 8's walk in; v2.1's counter angle sweep would cap the fan at 0.36 under the measured extent rule)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "bars": 1.0,
-    "to": 0.22,
-    "kind": "angle_sweep"
+    "beats": 2.0,
+    "steps": 8,
+    "from": 0.68,
+    "to": 0.08,
+    "kind": "stairs"
    }
   },
   {
@@ -10200,15 +10437,13 @@
    "at": {
     "t_s": 220.3632
    },
-   "label": "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, y 0.60, size 0.52, flat - wide and low under the duck",
+   "label": "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, 0.50, flat - wide under the duck",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "x": 0.22,
-    "y": 0.6,
-    "size": 0.52,
-    "angle": 0.0
+    "size": 0.5
    }
   },
   {
@@ -10219,7 +10454,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10227,14 +10462,14 @@
    "at": {
     "t_s": 221.5619
    },
-   "label": "gesture bar 8 (on the wub at 1.40): STAIRS - the gradient fans scan 0.08 -> 0.48 over 2 beats",
+   "label": "gesture bar 8 (on the wub at 1.40): STAIRS - the gradient fans scan 0.08 -> 0.68 over 2 beats (0.6 span)",
    "track": "lasers",
    "action": "gesture",
    "params": {
     "beats": 2.0,
     "steps": 8,
     "from": 0.08,
-    "to": 0.48,
+    "to": 0.68,
     "kind": "stairs"
    }
   },
@@ -10246,7 +10481,7 @@
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10297,11 +10532,11 @@
    "at": {
     "t_s": 224.1335
    },
-   "label": "r4 FOUR-STAB EXIT 1/4: 2-frame cut on the snare (bar 84 slot 0.8)",
+   "label": "r4 FOUR-STAB EXIT 1/4: 3-frame cut on the snare (bar 84 slot 0.8)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10309,11 +10544,11 @@
    "at": {
     "t_s": 224.5079
    },
-   "label": "r4 FOUR-STAB EXIT 2/4: 2-frame cut on the wub (bar 84 slot 3.1)",
+   "label": "r4 FOUR-STAB EXIT 2/4: 3-frame cut on the wub (bar 84 slot 3.1)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10321,11 +10556,11 @@
    "at": {
     "t_s": 224.8417
    },
-   "label": "r4 FOUR-STAB EXIT 3/4: 2-frame cut on the snare (bar 84 slot 5.1)",
+   "label": "r4 FOUR-STAB EXIT 3/4: 3-frame cut on the snare (bar 84 slot 5.1)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10333,11 +10568,11 @@
    "at": {
     "t_s": 225.338
    },
-   "label": "r4 FOUR-STAB EXIT 4/4: 2-frame cut on the kick (bar 84 slot 8.1)",
+   "label": "r4 FOUR-STAB EXIT 4/4: 3-frame cut on the kick (bar 84 slot 8.1)",
    "track": "lasers",
    "action": "gesture",
    "params": {
-    "frames": 2,
+    "frames": 3,
     "kind": "black_stab"
    }
   },
@@ -10345,18 +10580,18 @@
    "at": {
     "t_s": 224.3686
    },
-   "label": "exit: the aperture steps down to 0.44 between the stabs (slot 2.2)",
+   "label": "exit ladder 1/4: the aperture steps down to 0.44 and HOLDS to the next step (235 ms)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
     "value": 0.44,
-    "dur_ms": 120,
+    "dur_ms": 235.1,
     "unit": "both",
     "env": [
      0,
-     1,
-     3
+     11,
+     0
     ],
     "onsets": "snare"
    }
@@ -10365,18 +10600,18 @@
    "at": {
     "t_s": 224.6037
    },
-   "label": "exit: the aperture steps down to 0.40 between the stabs (slot 3.6)",
+   "label": "exit ladder 2/4: the aperture steps down to 0.40 and HOLDS to the next step (470 ms)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
     "value": 0.4,
-    "dur_ms": 120,
+    "dur_ms": 470.2,
     "unit": "both",
     "env": [
      0,
-     1,
-     3
+     20,
+     0
     ],
     "onsets": "snare"
    }
@@ -10385,18 +10620,18 @@
    "at": {
     "t_s": 225.0739
    },
-   "label": "exit: the aperture steps down to 0.32 between the stabs (slot 6.5)",
+   "label": "exit ladder 3/4: the aperture steps down to 0.32 and HOLDS to the next step (418 ms)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
     "value": 0.32,
-    "dur_ms": 120,
+    "dur_ms": 418.0,
     "unit": "both",
     "env": [
      0,
-     1,
-     3
+     18,
+     0
     ],
     "onsets": "wub"
    }
@@ -10405,32 +10640,45 @@
    "at": {
     "t_s": 225.4919
    },
-   "label": "exit: the aperture steps down to 0.28 between the stabs (slot 9.0)",
+   "label": "exit ladder 4/4: the aperture steps down to 0.28 and HOLDS to the next step (1170 ms) - through the black stab to the bar-85 statement",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
     "value": 0.28,
-    "dur_ms": 120,
+    "dur_ms": 1170.0,
     "unit": "both",
     "env": [
      0,
-     1,
-     3
+     48,
+     0
     ],
     "onsets": "kick"
    }
   },
   {
    "at": {
+    "bar": 84,
+    "beat16": 14
+   },
+   "label": "exit: BLACK STAB (3 frames) on the last 8th of the last drop (226.33) after the held ladder; bar 85's statement narrows to 0.24 under the voice",
+   "track": "lasers",
+   "action": "gesture",
+   "params": {
+    "frames": 3,
+    "kind": "black_stab"
+   }
+  },
+  {
+   "at": {
     "t_s": 205.543
    },
-   "label": "tick drop2b bar 77 slot 1: kick+snare+wub -> aperture stab 0.75 (bass lvl 0.22)",
+   "label": "tick drop2b bar 77 slot 1: kick+snare+wub -> aperture stab 0.43 (bass lvl 0.22)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.75,
+    "value": 0.43,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -10460,19 +10708,14 @@
    "at": {
     "t_s": 206.1177
    },
-   "label": "tick drop2b bar 77 slot 5: wub -> aperture stab 0.96 (bass lvl 0.85)",
+   "label": "tick drop2b bar 77 slot 5: wub -> SHAPE CHOP segmented_circle -> fan for 167 ms (bass lvl 0.85)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.96,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "fan",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -10495,19 +10738,14 @@
    "at": {
     "t_s": 206.7389
    },
-   "label": "tick drop2b bar 77 slot 8: wub -> aperture stab 0.99 (bass lvl 1.00)",
+   "label": "tick drop2b bar 77 slot 8: wub -> SHAPE CHOP segmented_circle -> squiggly_circle for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.99,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "squiggly_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -10515,13 +10753,13 @@
    "at": {
     "t_s": 206.9566
    },
-   "label": "tick drop2b bar 77 slot 10: kick+snare -> gate chop R (2 frames)",
+   "label": "tick drop2b bar 77 slot 10: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
+    "dur_ms": 75,
     "unit": "R",
     "onsets": "snare"
    }
@@ -10530,12 +10768,12 @@
    "at": {
     "t_s": 207.0668
    },
-   "label": "tick drop2b bar 77 slot 10: kick+wub -> aperture stab 0.83 (bass lvl 0.37)",
+   "label": "tick drop2b bar 77 slot 10: kick+wub -> aperture stab 0.39 (bass lvl 0.37)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.83,
+    "value": 0.39,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -10565,27 +10803,27 @@
    "at": {
     "t_s": 208.1379
    },
-   "label": "tick drop2b bar 78 slot 1: kick+snare -> x punch 0.30 -> 0.15 (19 bytes)",
+   "label": "tick drop2b bar 78 slot 1: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.15,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
    }
   },
   {
    "at": {
     "t_s": 208.3991
    },
-   "label": "tick drop2b bar 78 slot 2: kick+snare+wub -> aperture stab 0.71 (bass lvl 0.06)",
+   "label": "tick drop2b bar 78 slot 2: kick+snare+wub -> aperture stab 0.45 (bass lvl 0.06)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.71,
+    "value": 0.45,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -10600,12 +10838,12 @@
    "at": {
     "t_s": 208.8345
    },
-   "label": "tick drop2b bar 78 slot 5: wub -> aperture stab 0.99 (bass lvl 0.96)",
+   "label": "tick drop2b bar 78 slot 5: wub -> aperture stab 0.26 (bass lvl 0.96)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.99,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -10620,14 +10858,14 @@
    "at": {
     "t_s": 209.7807
    },
-   "label": "tick drop2b bar 78 slot 11: kick+snare -> gate chop L (2 frames)",
+   "label": "tick drop2b bar 78 slot 11: kick+snare -> gate chop R (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "gate",
     "value": "chop",
-    "dur_ms": 50,
-    "unit": "L",
+    "dur_ms": 75,
+    "unit": "R",
     "onsets": "snare"
    }
   },
@@ -10635,12 +10873,12 @@
    "at": {
     "t_s": 210.0332
    },
-   "label": "tick drop2b bar 78 slot 12: wub -> aperture stab 0.96 (bass lvl 0.82)",
+   "label": "tick drop2b bar 78 slot 12: wub -> aperture stab 0.29 (bass lvl 0.82)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.96,
+    "value": 0.29,
     "dur_ms": 110.1,
     "unit": "both",
     "env": [
@@ -10655,12 +10893,12 @@
    "at": {
     "t_s": 210.1493
    },
-   "label": "tick drop2b bar 78 slot 13: wub -> aperture stab 0.99 (bass lvl 0.94)",
+   "label": "tick drop2b bar 78 slot 13: wub -> aperture stab 0.26 (bass lvl 0.94)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.99,
+    "value": 0.26,
     "dur_ms": 110.1,
     "unit": "both",
     "env": [
@@ -10675,12 +10913,12 @@
    "at": {
     "t_s": 210.2654
    },
-   "label": "tick drop2b bar 78 slot 14: wub -> aperture stab 0.99 (bass lvl 1.00)",
+   "label": "tick drop2b bar 78 slot 14: wub -> aperture stab 0.26 (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "size",
-    "value": 0.99,
+    "value": 0.26,
     "dur_ms": 200.0,
     "unit": "both",
     "env": [
@@ -10695,12 +10933,12 @@
    "at": {
     "t_s": 211.1913
    },
-   "label": "tick drop2b bar 79 slot 3: snare -> x punch 0.34 -> 0.14 (25 bytes)",
+   "label": "tick drop2b bar 79 slot 3: snare -> x punch 0.34 -> 0.19 (19 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.14,
+    "value": 0.19,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -10710,19 +10948,14 @@
    "at": {
     "t_s": 211.6586
    },
-   "label": "tick drop2b bar 79 slot 6: wub -> aperture stab 0.99 (bass lvl 0.91)",
+   "label": "tick drop2b bar 79 slot 6: wub -> SHAPE CHOP finer_dashed_line_fan -> segmented_circle for 167 ms (bass lvl 0.91)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.99,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "segmented_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -10750,7 +10983,37 @@
    "at": {
     "t_s": 213.075
    },
-   "label": "tick drop2b bar 79 slot 14: kick+snare -> x punch 0.34 -> 0.18 (20 bytes)",
+   "label": "tick drop2b bar 79 slot 14: kick+snare -> x punch 0.34 -> 0.14 (25 bytes)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "x",
+    "value": 0.14,
+    "dur_ms": 80,
+    "unit": "both",
+    "onsets": "kick"
+   }
+  },
+  {
+   "at": {
+    "t_s": 213.2143
+   },
+   "label": "tick drop2b bar 79 slot 15: kick+snare+wub -> SHAPE CHOP finer_dashed_line_fan -> squiggly_circle for 167 ms (bass lvl 0.37)",
+   "track": "lasers",
+   "action": "step",
+   "params": {
+    "dim": "pattern",
+    "value": "squiggly_circle",
+    "dur_ms": 167.0,
+    "unit": "both",
+    "onsets": "wub"
+   }
+  },
+  {
+   "at": {
+    "t_s": 213.342
+   },
+   "label": "tick drop2b bar 80 slot 0: kick+snare -> x punch 0.34 -> 0.18 (20 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -10763,56 +11026,16 @@
   },
   {
    "at": {
-    "t_s": 213.2143
-   },
-   "label": "tick drop2b bar 79 slot 15: kick+snare+wub -> aperture stab 0.83 (bass lvl 0.37)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "size",
-    "value": 0.83,
-    "dur_ms": 200.0,
-    "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
-    "onsets": "wub"
-   }
-  },
-  {
-   "at": {
-    "t_s": 213.342
-   },
-   "label": "tick drop2b bar 80 slot 0: kick+snare -> x punch 0.34 -> 0.16 (23 bytes)",
-   "track": "lasers",
-   "action": "step",
-   "params": {
-    "dim": "x",
-    "value": 0.16,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
-   }
-  },
-  {
-   "at": {
     "t_s": 213.7948
    },
-   "label": "tick drop2b bar 80 slot 3: kick+snare+wub -> aperture stab 0.79 (bass lvl 0.33)",
+   "label": "tick drop2b bar 80 slot 3: kick+snare+wub -> SHAPE CHOP finer_dashed_line_fan -> dashed_elipse for 167 ms (bass lvl 0.33)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.79,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "dashed_elipse",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -10895,14 +11118,14 @@
    "at": {
     "t_s": 216.3722
    },
-   "label": "tick drop2b bar 81 slot 2: snare -> gate chop R (2 frames)",
+   "label": "tick drop2b bar 81 slot 2: snare -> POLYGON SNAP fan -> hexagon_with_vertices for 167 ms (the crack)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "gate",
-    "value": "chop",
-    "dur_ms": 50,
-    "unit": "R",
+    "dim": "pattern",
+    "value": "hexagon_with_vertices",
+    "dur_ms": 167.0,
+    "unit": "both",
     "onsets": "snare"
    }
   },
@@ -10910,34 +11133,29 @@
    "at": {
     "t_s": 216.6044
    },
-   "label": "tick drop2b bar 81 slot 4: kick+snare -> x punch 0.30 -> 0.08 (28 bytes)",
+   "label": "tick drop2b bar 81 slot 4: kick+snare -> gate chop L (3 frames)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "x",
-    "value": 0.08,
-    "dur_ms": 80,
-    "unit": "both",
-    "onsets": "kick"
+    "dim": "gate",
+    "value": "chop",
+    "dur_ms": 75,
+    "unit": "L",
+    "onsets": "snare"
    }
   },
   {
    "at": {
     "t_s": 216.8686
    },
-   "label": "tick drop2b bar 81 slot 5: kick+snare+wub -> aperture stab 0.79 (bass lvl 0.33)",
+   "label": "tick drop2b bar 81 slot 5: kick+snare+wub -> SHAPE CHOP fan -> flower for 167 ms (bass lvl 0.33)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.79,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "flower",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -10945,19 +11163,14 @@
    "at": {
     "t_s": 217.8032
    },
-   "label": "tick drop2b bar 81 slot 11: wub -> aperture stab 0.99 (bass lvl 0.94)",
+   "label": "tick drop2b bar 81 slot 11: wub -> SHAPE CHOP fan -> segmented_circle for 167 ms (bass lvl 0.94)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.99,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "segmented_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -10985,19 +11198,14 @@
    "at": {
     "t_s": 218.2502
    },
-   "label": "tick drop2b bar 81 slot 14: kick+snare+wub -> aperture stab 0.79 (bass lvl 0.30)",
+   "label": "tick drop2b bar 81 slot 14: kick+snare+wub -> SHAPE CHOP fan -> squiggly_circle for 167 ms (bass lvl 0.30)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.79,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "squiggly_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11085,12 +11293,12 @@
    "at": {
     "t_s": 218.9642
    },
-   "label": "tick drop2b bar 82 slot 2: kick alone -> x punch 0.30 -> 0.15 (19 bytes)",
+   "label": "tick drop2b bar 82 slot 2: kick alone -> x punch 0.30 -> 0.12 (23 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.15,
+    "value": 0.12,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -11100,19 +11308,14 @@
    "at": {
     "t_s": 219.208
    },
-   "label": "tick drop2b bar 82 slot 3: wub -> aperture stab 0.99 (bass lvl 0.93)",
+   "label": "tick drop2b bar 82 slot 3: wub -> SHAPE CHOP fan -> segmented_circle for 167 ms (bass lvl 0.93)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.99,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "segmented_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11160,19 +11363,14 @@
    "at": {
     "t_s": 220.4851
    },
-   "label": "tick drop2b bar 82 slot 11: wub -> aperture stab 0.90 (bass lvl 0.59)",
+   "label": "tick drop2b bar 82 slot 11: wub -> SHAPE CHOP fan -> dashed_elipse for 167 ms (bass lvl 0.59)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.9,
-    "dur_ms": 191.3,
+    "dim": "pattern",
+    "value": "dashed_elipse",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     1,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11200,19 +11398,14 @@
    "at": {
     "t_s": 220.8305
    },
-   "label": "tick drop2b bar 82 slot 13: wub -> aperture stab 0.99 (bass lvl 0.90)",
+   "label": "tick drop2b bar 82 slot 13: wub -> SHAPE CHOP fan -> flower for 167 ms (bass lvl 0.90)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.99,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "flower",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11240,19 +11433,14 @@
    "at": {
     "t_s": 221.7767
    },
-   "label": "tick drop2b bar 83 slot 3: snare+wub -> aperture stab 0.83 (bass lvl 0.34)",
+   "label": "tick drop2b bar 83 slot 3: snare+wub -> SHAPE CHOP fan -> segmented_circle for 167 ms (bass lvl 0.34)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.83,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "segmented_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11260,19 +11448,14 @@
    "at": {
     "t_s": 222.2672
    },
-   "label": "tick drop2b bar 83 slot 6: wub -> aperture stab 0.99 (bass lvl 1.00)",
+   "label": "tick drop2b bar 83 slot 6: wub -> SHAPE CHOP fan -> squiggly_circle for 167 ms (bass lvl 1.00)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.99,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "squiggly_circle",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11300,19 +11483,14 @@
    "at": {
     "t_s": 222.63
    },
-   "label": "tick drop2b bar 83 slot 8: wub -> aperture stab 0.93 (bass lvl 0.74)",
+   "label": "tick drop2b bar 83 slot 8: wub -> SHAPE CHOP fan -> dashed_elipse for 167 ms (bass lvl 0.74)",
    "track": "lasers",
    "action": "step",
    "params": {
-    "dim": "size",
-    "value": 0.93,
-    "dur_ms": 200.0,
+    "dim": "pattern",
+    "value": "dashed_elipse",
+    "dur_ms": 167.0,
     "unit": "both",
-    "env": [
-     0,
-     2,
-     6
-    ],
     "onsets": "wub"
    }
   },
@@ -11320,12 +11498,12 @@
    "at": {
     "t_s": 223.4282
    },
-   "label": "tick drop2b bar 83 slot 13: snare -> x punch 0.22 -> 0.42 (25 bytes)",
+   "label": "tick drop2b bar 83 slot 13: snare -> x punch 0.22 -> 0.44 (28 bytes)",
    "track": "lasers",
    "action": "step",
    "params": {
     "dim": "x",
-    "value": 0.42,
+    "value": 0.44,
     "dur_ms": 80,
     "unit": "both",
     "onsets": "kick"
@@ -11913,18 +12091,17 @@
     "bar": 88,
     "beat16": 0
    },
-   "label": "bar 88 (234.662): one cyan LIQUID line arrives low under the voice (the line change hid in the dark)",
+   "label": "bar 88 (234.662): one cyan LIQUID CLOCK (geo 140 - a circle with a hand: TIME, the overthinker's night; wave 0.12) arrives under the last sentences - the resolution after the spiral: ring -> spiral -> clock, three circles (the change hid in the dark; P2-5: the heart was the one kitsch shape on the wheel)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "lit": true,
-    "pattern": "line",
+    "pattern": "clock",
     "color": "c1",
     "size": 0.24,
     "x": 0.5,
-    "y": 0.38,
-    "angle": 0.0,
+    "y": 1.0,
     "wave": 0.12,
     "flow": 0.0,
     "symmetry": "unison",
@@ -11935,7 +12112,7 @@
    "at": {
     "t_s": 242.16
    },
-   "label": "breath: the line swells on the last sentence pause (242.16, the real one)",
+   "label": "breath: the clock swells on the last sentence pause (242.16, the real one)",
    "track": "lasers",
    "action": "step",
    "params": {
@@ -11955,14 +12132,13 @@
     "bar": 92,
     "beat16": 0
    },
-   "label": "245.328: the monologue ends, the lowpassed tail begins - the line turns blue, wave 0.14, y 0.34",
+   "label": "245.328: the monologue ends, the lowpassed tail begins - the clock turns blue, wave 0.14",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c2",
     "size": 0.26,
-    "y": 0.34,
     "wave": 0.14
    }
   },
@@ -12078,7 +12254,7 @@
    "at": {
     "t_s": 255.99
    },
-   "label": "bar 96: the swell begins (255.6 -> 264.0, +21 dB) - the line thickens to 0.34",
+   "label": "bar 96: the swell begins (255.6 -> 264.0, +21 dB) - the clock thickens to 0.34",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -12090,13 +12266,12 @@
    "at": {
     "t_s": 263.994
    },
-   "label": "bar 99 (263.994) CREST: the filter opens - the line widens to 0.62 and lifts to 0.50",
+   "label": "bar 99 (263.994) CREST: the filter opens - the clock widens to the flat cap 0.50 (a round shape's ceiling at the top of the band)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "size": 0.62,
-    "y": 0.5
+    "size": 0.5
    }
   },
   {

@@ -7,11 +7,11 @@
   "impact": "true = this gesture IS an impact instant; state cues at the same instant are deferred one frame behind it",
   "ops": "the expansion. `op` is one of: set (one value) - ramp (N events from -> to over `beats`/`bars`) - ramp_return (out and back) - ladder (N discrete steps) - burst (CH1 gate at `hz` for `ms`) - dark (CH1 off for N frames) - dark_other (the OTHER unit dark) - pulse (a level stab with an [attack, hold, release] envelope) - mark (a control marker the renderer obeys and does not draw)",
   "values": "a number, \"$param\" (this macro's own parameter), \"$state.<dim>\" (the statement in force on that unit), or \"+0.4\"/\"-$span\" (relative to the statement). Nothing else: a registry that can compute is a registry nobody can audit.",
-  "units": "both | L | R, in ROOM space (0 = house left, 1 = house right). The engine converts for the mirrored right unit."
+  "units": "both | L | R, in ROOM space (0 = house left, 1 = house right). The engine converts for the mirrored right unit. A unit-addressed x or angle op is honoured as room space ONLY under `symmetry: unison` (the renderer passes a both-authored value through sym_pair_x / sym_pair_angle - mirror -> 1-x, crossed -> max/min - and only a unit-addressed STATE opts a dimension out of that); the loader refuses a per-unit x/angle op under any other symmetry (revise_ot_v22 P0-1 c)."
  },
  "gestures": {
   "wipe_through": {
-   "doc": "G1 — L and R travel toward and THROUGH each other, crossing at centre on the half-beat. The bar-4/8 turnaround.",
+   "doc": "G1 - L and R travel toward and THROUGH each other, crossing at centre inside the beat. The bar-4/8 turnaround. ONE `both` ramp from the statement's x by +span: under MIRROR the engine gives L -> house right and R -> house left (sign(L-R) flips on the wire); under CANON the R unit crosses an 8th late. revise_ot_v22 P0-1: the old per-unit pair of ramps was re-mapped by the statement's symmetry in _render_unit (mirror -> 1-x), so both heads travelled to house right with R pinned at CH13 127. A per-unit x op is ROOM space only under UNISON - use `split` there.",
    "reads": [
     "beats",
     "span"
@@ -24,21 +24,11 @@
     {
      "dim": "x",
      "op": "ramp",
-     "unit": "L",
+     "unit": "both",
      "at": 0.0,
      "beats": "$beats",
      "from": "$state.x",
      "to": "+$span",
-     "steps": 8
-    },
-    {
-     "dim": "x",
-     "op": "ramp",
-     "unit": "R",
-     "at": 0.0,
-     "beats": "$beats",
-     "from": "$state.x",
-     "to": "-$span",
      "steps": 8
     }
    ]
@@ -152,7 +142,7 @@
    ]
   },
   "white_hit": {
-   "doc": "G7 — impact only, once per drop. White at size 1.0 for four frames: the slam is an accent, not a colour.",
+   "doc": "G7 - impact only, once per drop. White at size 1.0 for four frames: the slam is an accent, not a colour. The crossed x is ONE `both` op at 0.75: under the scene's `crossed` symmetry the engine derives L 0.75 / R 0.25 (revise_ot_v22 P0-1: no per-unit x op outside unison).",
    "reads": [
     "frames",
     "crossed",
@@ -192,25 +182,16 @@
     {
      "dim": "x",
      "op": "set",
-     "unit": "L",
+     "unit": "both",
      "at": 0.0,
      "value": 0.75,
-     "frames": "$frames",
-     "when": "$crossed"
-    },
-    {
-     "dim": "x",
-     "op": "set",
-     "unit": "R",
-     "at": 0.0,
-     "value": 0.25,
      "frames": "$frames",
      "when": "$crossed"
     }
    ]
   },
   "cross": {
-   "doc": "G8a — the pair jumps to crossed (L 0.75 / R 0.25 in room space). The biggest word two heads have; it reads as VOLUME. Fans stay flat, so the extent rule is not in play. `frames` is DECLARED in `reads`, so both ops carry it: without the key the expansion fell back to the 2-frame minimum event and the parameter changed nothing — the exact failure `reads` exists to prevent, one level down (engine_integration.json open issue 8).",
+   "doc": "G8a - the pair jumps to crossed (L 0.75 / R 0.25 in room space, derived by the `crossed` symmetry from ONE `both` x op at 0.75). The biggest word two heads have; it reads as VOLUME. Fans stay flat, so the extent rule is not in play. `frames` is DECLARED in `reads`, so the op carries it: without the key the expansion fell back to the 2-frame minimum event and the parameter changed nothing - the exact failure `reads` exists to prevent, one level down (engine_integration.json open issue 8).",
    "reads": [
     "frames"
    ],
@@ -222,23 +203,15 @@
     {
      "dim": "x",
      "op": "set",
-     "unit": "L",
+     "unit": "both",
      "at": 0.0,
      "value": 0.75,
-     "frames": "$frames"
-    },
-    {
-     "dim": "x",
-     "op": "set",
-     "unit": "R",
-     "at": 0.0,
-     "value": 0.25,
      "frames": "$frames"
     }
    ]
   },
   "uncross": {
-   "doc": "G8b — out of the cross over one beat. 0.40 of span is the whiptest cap until CH13 stepping is measured.",
+   "doc": "G8b - out of the cross over one beat: ONE `both` ramp 0.75 -> 0.75 - span. The un-cross has to leave CROSSED at t0 (the author emits `symmetry: mirror, x: 0.75` AT the gesture instant - byte-identical to the held X - and `x: 0.75 - span` at its end): under `crossed` the engine folds a both-x to L = max(x, 1-x), so the ramp would bounce off centre and the landing state would jump; under MIRROR it reads as the brief's un-cross, L 0.75 -> 0.35 while R 0.25 -> 0.65 (span 0.40). Keep span / beats <= the measured 0.6 span/beat.",
    "reads": [
     "beats",
     "span"
@@ -251,21 +224,11 @@
     {
      "dim": "x",
      "op": "ramp",
-     "unit": "L",
+     "unit": "both",
      "at": 0.0,
      "beats": "$beats",
      "from": 0.75,
      "to": "-$span",
-     "steps": 8
-    },
-    {
-     "dim": "x",
-     "op": "ramp",
-     "unit": "R",
-     "at": 0.0,
-     "beats": "$beats",
-     "from": 0.25,
-     "to": "+$span",
      "steps": 8
     }
    ]
@@ -414,6 +377,39 @@
       2,
       6
      ]
+    }
+   ]
+  },
+  "split": {
+   "doc": "G1b - UNISON ONLY: the one picture divides, L slides +span and R slides -span from the statement's x (room space). Under any other symmetry the engine re-maps a unit-addressed x by the pair rule and the loader refuses the cue (revise_ot_v22 P0-1 c).",
+   "reads": [
+    "beats",
+    "span"
+   ],
+   "defaults": {
+    "beats": 1.0,
+    "span": 0.4
+   },
+   "ops": [
+    {
+     "dim": "x",
+     "op": "ramp",
+     "unit": "L",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$state.x",
+     "to": "+$span",
+     "steps": 8
+    },
+    {
+     "dim": "x",
+     "op": "ramp",
+     "unit": "R",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$state.x",
+     "to": "-$span",
+     "steps": 8
     }
    ]
   }

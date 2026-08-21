@@ -1221,6 +1221,23 @@ def laser_pattern_bytes(name: str) -> tuple:
     return row[0], row[1] / 255.0, _laser_tag(row[2]), True
 
 
+def laser_pattern_class(name: str) -> str:
+    """The bench table's EXTENT CLASS (fanlike / line / dot) for one authored
+    pattern name, '' when the name is unknown. A same-class switch is the
+    chop the bench verified clean; a cross-class switch snaps CH8 and CH14
+    in the same frame and still hides in the dark (RL-fixture-envelope P1)."""
+    la = _bench()
+    if la is not None:
+        try:
+            _grp, _sel, ext, _ok, why = la.resolve_pattern(str(name))
+            if "unknown pattern name" in str(why):
+                return ""
+            return str(ext or "")
+        except Exception:                             # noqa: BLE001
+            pass
+    return ""
+
+
 def laser_capability(name: str) -> bool:
     """Has the bench licensed this channel capability (yflip_cut, draw_band1,
     pattern_chop, x_travel, ...)? Unknown capabilities are UNVERIFIED, never
@@ -1518,7 +1535,22 @@ class LaserSchedule:
 _DEFAULT_GESTURES = {
     "wipe_through": {
         "doc": "G1 — L and R travel toward and THROUGH each other, crossing "
-               "at centre on the half-beat. The bar-4/8 turnaround.",
+               "at centre inside the beat. The bar-4/8 turnaround. ONE "
+               "`both` ramp from the statement's x by +span: under MIRROR "
+               "the engine gives L -> house right and R -> house left; "
+               "under CANON R crosses an 8th late. (revise_ot_v22 P0-1: a "
+               "per-unit x op is room space only under UNISON — `split`.)",
+        "reads": ["beats", "span"],
+        "defaults": {"beats": 1.0, "span": 0.4},
+        "ops": [
+            {"dim": "x", "op": "ramp", "unit": "both", "at": 0.0,
+             "beats": "$beats", "from": "$state.x", "to": "+$span",
+             "steps": 8},
+        ]},
+    "split": {
+        "doc": "G1b — UNISON ONLY: the one picture divides, L slides +span "
+               "and R slides -span from the statement's x (room space). "
+               "Under any other symmetry the loader refuses the cue.",
         "reads": ["beats", "span"],
         "defaults": {"beats": 1.0, "span": 0.4},
         "ops": [
@@ -1581,10 +1613,10 @@ _DEFAULT_GESTURES = {
              "value": "white", "frames": "$frames"},
             {"dim": "size", "op": "set", "unit": "both", "at": 0.0,
              "value": "$size", "frames": "$frames"},
-            {"dim": "x", "op": "set", "unit": "L", "at": 0.0, "value": 0.75,
-             "frames": "$frames", "when": "$crossed"},
-            {"dim": "x", "op": "set", "unit": "R", "at": 0.0, "value": 0.25,
-             "frames": "$frames", "when": "$crossed"},
+            # ONE both-op: the scene's `crossed` symmetry derives L 0.75 /
+            # R 0.25 (revise_ot_v22 P0-1: no per-unit x op outside unison)
+            {"dim": "x", "op": "set", "unit": "both", "at": 0.0,
+             "value": 0.75, "frames": "$frames", "when": "$crossed"},
         ]},
     "cross": {
         "doc": "G8a — the pair jumps to crossed (L 0.75 / R 0.25 in room "
@@ -1599,21 +1631,22 @@ _DEFAULT_GESTURES = {
             # minimum event and the parameter changed nothing, which is the
             # exact failure `reads` exists to prevent, one level down
             # (engine_integration.json open issue 8).
-            {"dim": "x", "op": "set", "unit": "L", "at": 0.0, "value": 0.75,
-             "frames": "$frames"},
-            {"dim": "x", "op": "set", "unit": "R", "at": 0.0, "value": 0.25,
-             "frames": "$frames"},
+            {"dim": "x", "op": "set", "unit": "both", "at": 0.0,
+             "value": 0.75, "frames": "$frames"},
         ]},
     "uncross": {
-        "doc": "G8b — out of the cross over one beat. 0.40 of span is the "
-               "whiptest cap until CH13 stepping is measured.",
+        "doc": "G8b — out of the cross over one beat: ONE `both` ramp "
+               "0.75 -> 0.75 - span. The author emits `symmetry: mirror, "
+               "x: 0.75` AT the gesture instant (byte-identical to the held "
+               "X) and `x: 0.75 - span` at its end: under `crossed` the "
+               "engine folds a both-x to max(x, 1-x) and the ramp bounces; "
+               "under MIRROR it is the brief's L 0.75 -> 0.35 / R 0.25 -> "
+               "0.65. Keep span / beats <= the measured 0.6.",
         "reads": ["beats", "span"],
         "defaults": {"beats": 1.0, "span": 0.4},
         "ops": [
-            {"dim": "x", "op": "ramp", "unit": "L", "at": 0.0,
+            {"dim": "x", "op": "ramp", "unit": "both", "at": 0.0,
              "beats": "$beats", "from": 0.75, "to": "-$span", "steps": 8},
-            {"dim": "x", "op": "ramp", "unit": "R", "at": 0.0,
-             "beats": "$beats", "from": 0.25, "to": "+$span", "steps": 8},
         ]},
     "write_on": {
         "doc": "G9 — the pattern draws itself in over two beats (CH16 manual "
@@ -2143,6 +2176,22 @@ def expand_gesture(show, cue, state: dict, seq0: int) -> list:
         unit = str(_resolve(op.get("unit", "both"), params, {}, "both")
                    or "both")
         st = st_r if unit == "R" else st_l
+        if unit in ("L", "R") and dim in ("x", "angle"):
+            # revise_ot_v22 P0-1 (c): the renderer passes an excursion's x /
+            # angle through the statement's symmetry (mirror -> 1-x, crossed
+            # -> max/min; only a unit-addressed STATE opts a dimension out),
+            # so a per-unit op is room space ONLY under unison. The v2.2
+            # wipe-throughs rendered as a unison pan with R pinned at CH13
+            # 127 for exactly this reason.
+            sym = str(st.get("symmetry", "mirror") or "mirror")
+            if sym != "unison":
+                raise TimecodeError(
+                    "%s: cue %d %r gesture %r has a per-unit %s op on %s "
+                    "under symmetry %r — the renderer re-maps it by the "
+                    "pair rule; a unit-addressed x/angle op is room space "
+                    "only under `unison` (use a `both` op and let the "
+                    "symmetry derive the pair)"
+                    % (show.path, cue.i, cue.label, kind, dim, unit, sym))
         at = float(_resolve(op.get("at", 0.0), params, st, 0.0) or 0.0)
         t0 = cue.t_s + at * beat
         span_beats = float(_resolve(op.get("beats", 0.0), params, st, 0.0)
@@ -4901,6 +4950,14 @@ class _Laws:
         visible, and `lit: false` is the cheapest way to arrange that.
         """
         changes, cur, lit = [], None, False
+        # Once the bench has verified the mid-scan switch (capability
+        # `pattern_chop`), a change that stays inside ONE extent class is
+        # exactly the chop it verified clean to 1/16 and may happen in the
+        # light - that is what makes per-note shape switching a tick
+        # primitive. A CROSS-class change (fan -> line) still snaps CH8 and
+        # CH14 in the same frame and still hides in the dark.
+        chop_ok = laser_capability("pattern_chop")
+        same_class = 0
         for e in sorted([e for e in self.laser if e.dim == "pattern"]
                         + [e for e in self.states
                            if isinstance(e.value, dict)],
@@ -4913,10 +4970,18 @@ class _Laws:
                 new = str(e.value.get("pattern", cur))
                 new_lit = bool(e.value.get("lit", lit))
             if new != cur and cur is not None and lit:
-                changes.append(e)
+                c0, c1 = laser_pattern_class(cur), laser_pattern_class(new)
+                if chop_ok and c0 and c0 == c1:
+                    same_class += 1
+                else:
+                    changes.append(e)
             cur, lit = new, new_lit
         if not changes:
             self.row("L8", "pattern changes hide in the dark", True,
+                     ("no cross-class CH4/CH5 change happens with the beam "
+                      "lit (%d same-class switch(es) in the light - the "
+                      "bench-verified chop)" % same_class)
+                     if same_class else
                      "no CH4/CH5 change happens with the beam lit")
             return
         need = self.s.beat_s
@@ -4928,12 +4993,18 @@ class _Laws:
                 bad.append("%.3f s" % e.t_s)
         self.row("L8", "pattern changes hide in the dark", not bad,
                  ("%d CH4/CH5 change(s) outside a >= 1 beat dark window (%s). "
-                  "The clone's mid-scan switch behaviour is UNMEASURED "
-                  "(RL-fixture-envelope §8.3 item 2): until the bench runs, a "
-                  "pattern chop in the light may tear."
-                  % (len(bad), ", ".join(bad[:4])))
-                 if bad else "%d change(s), all behind a dark window"
-                             % len(changes))
+                  "%s"
+                  % (len(bad), ", ".join(bad[:4]),
+                     "A cross-class switch (fan -> line) snaps CH8 and CH14 "
+                     "in the same frame; it hides in the dark even with the "
+                     "chop verified." if chop_ok else
+                     "The clone's mid-scan switch behaviour is UNMEASURED "
+                     "(RL-fixture-envelope §8.3 item 2): until the bench "
+                     "runs, a pattern chop in the light may tear."))
+                 if bad else "%d cross-class change(s), all behind a dark "
+                             "window; %d same-class switch(es) in the light "
+                             "(the bench-verified chop)"
+                             % (len(changes), same_class))
 
     # ── L9 ────────────────────────────────────────────────────────────
     def l9(self) -> None:
@@ -5166,6 +5237,65 @@ class _Laws:
                  if (longb or dense) else
                  "%d burst(s), all inside the budget" % len(bursts))
         self._l13_budget(bursts)
+        self._l13_chops()
+
+    def _l13_chops(self) -> None:
+        """Gate 7: the bench verified the mid-scan CH4/CH5 switch clean at
+        `chop_min_note` (config LASER_PATTERN_TAGS, '1/16') — a shape HELD
+        for that note between two switches. Every pattern instant on a unit
+        (a chop's start, its return, a statement whose pattern differs from
+        the one in force) must therefore sit at least that far from the
+        next, rounded DOWN to whole DMX frames so an authored instant never
+        quantises to a shorter hold on the wire (1/16 at 90 BPM = 166.7 ms
+        -> 6 frames = 150 ms). Coincident instants are one switch."""
+        tags = getattr(cfg, "LASER_PATTERN_TAGS", None)
+        note = str((tags or {}).get("chop_min_note", "1/16") or "1/16")
+        beat = self.s.beat_s
+        hold = _rate_beats(note) * beat
+        fr = frame_s()
+        hold = max(fr, int(hold / fr + 1e-9) * fr)
+        inst = {"L": [], "R": []}
+        for e in self.laser:
+            if e.dim != "pattern" or e.control:
+                continue
+            for u in (("L", "R") if e.unit in ("both", "alt") else (e.unit,)):
+                inst.setdefault(u, []).append((e.t_s, "switch"))
+                if e.dur_s > 0.0:
+                    inst[u].append((e.t_s + e.dur_s, "return"))
+        cur = {"L": None, "R": None}
+        for st in sorted(self.states, key=lambda x: x.t_s):
+            if not isinstance(st.value, dict) or "pattern" not in st.value:
+                continue
+            new = str(st.value["pattern"])
+            for u in (("L", "R") if st.unit in ("both", "alt") else (st.unit,)):
+                if cur.get(u) is not None and cur[u] != new:
+                    inst.setdefault(u, []).append((st.t_s, "statement"))
+                cur[u] = new
+        bad, n_pairs = [], 0
+        for u, rows in inst.items():
+            rows.sort()
+            for (a, ka), (b, kb) in zip(rows, rows[1:]):
+                g = b - a
+                if g <= 0.0015:
+                    continue                      # one switch, not two
+                n_pairs += 1
+                if g < hold - 0.0015:
+                    bad.append("%s %.3f->%.3f (%.0f ms, %s->%s)"
+                               % (u, a, b, 1000.0 * g, ka, kb))
+        self.row("L13", "pattern switches no faster than the bench's chop "
+                        "note",
+                 not bad,
+                 ("%d pattern switch pair(s) closer than %.0f ms (the bench "
+                  "verified the mid-scan switch at %s = %.0f ms, 6 frames): "
+                  "%s%s. A shape switched back before it has held a 16th is "
+                  "the tear the bench session was about."
+                  % (len(bad), 1000.0 * hold, note,
+                     1000.0 * _rate_beats(note) * beat, " · ".join(bad[:4]),
+                     " · …" if len(bad) > 4 else ""))
+                 if bad else
+                 "%d switch pair(s) on the two units, every hold >= %.0f ms "
+                 "(%s at %.0f BPM, whole frames)"
+                 % (n_pairs, 1000.0 * hold, note, self.s.bpm))
 
     def _l13_budget(self, bursts) -> None:
         """RL-BRIEF §6: under exclusive authority the AUTHOR is the budget,

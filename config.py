@@ -1385,9 +1385,13 @@ LASER_BENCH_VERIFIED = {
     'colors': {'seg16': True, 'seg32': True},
     'patterns': {'cone': True},
 }
-# Until laser_test 'whiptest' measures CH13 stepping visibility at 40 fps,
-# continuous X travel is capped at this many spans per beat (envelope P6).
-LASER_X_TRAVEL_MAX_SPAN_PER_BEAT = 0.4
+# CH13 stepping visibility at 40 fps was measured by the 2026-08-21 bench
+# session (LASER_PATTERN_TAGS x_travel_max_span_per_beat 0.6, whiptest
+# verified): continuous X travel is capped at this many spans per beat
+# (envelope P6). x_travel_cap() takes min(tag, this), so the placeholder
+# 0.4 here clamped every generative `rel` sweep a span below the measured
+# room (revise_ot_v22 P2-3).
+LASER_X_TRAVEL_MAX_SPAN_PER_BEAT = 0.6
 
 # ══════════════════════════════════════════════════════════════════════
 # TEAM A — DIRECTOR CORE v4 (CHOREOGRAPHY.md §8.3/§8.4; docs/research/

@@ -965,8 +965,8 @@
     },
     "x_travel": {
       "verified": false,
-      "max_span_per_beat": 0.4,
-      "reason": "CH13 stepping visibility at 40 fps is UNKNOWN ('whiptest' unrun) — travel capped at 0.4 span/beat"
+      "max_span_per_beat": 0.6,
+      "reason": "CH13 stepping measured 2026-08-21 (whiptest): 0.6 span/beat reads as travel, not as steps; config LASER_BENCH_VERIFIED / the x_travel_max_span_per_beat tag carry the verification (revise_ot_v22 P2-3)"
     }
   }
 }

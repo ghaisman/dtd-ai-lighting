@@ -1093,9 +1093,13 @@ def group_10_schedule(g: Group) -> None:
     rows, _c, _l = run_schedule(sc, 3.0)
     xs = [l[POS_X] for p, l, _r in rows if 1.0 <= p <= 1.8]
     g.check(la.STATS["travel_clamped"] > 0, "the travel cap never engaged")
-    g.check(max(xs) - min(xs) <= int(0.4 * 127) + 2,
+    # the cap is whatever the room measured (0.4 was the placeholder; the
+    # 2026-08-21 bench set config / laser_bench.json to 0.6 - revise_ot_v22
+    # P2-3), so the assertion reads it from the same door the renderer does
+    cap = la.x_travel_cap()
+    g.check(max(xs) - min(xs) <= int(cap * 127) + 2,
             "X travelled %d bytes in one beat, the cap is %d"
-            % (max(xs) - min(xs), int(0.4 * 127)))
+            % (max(xs) - min(xs), int(cap * 127)))
 
 
 def group_11_gate_degradation(g: Group) -> None:

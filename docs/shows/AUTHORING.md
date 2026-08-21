@@ -280,20 +280,33 @@ byte-identically.
 
 ## 5. The gestures
 
-All 15 live in `docs/shows/_gestures.json` as DATA — add a sixteenth there,
+All 16 live in `docs/shows/_gestures.json` as DATA — add a seventeenth there,
 no engine code. A parameter the macro does not `read` is a load error.
+
+**Symmetry and per-unit ops (revise_ot_v22 P0-1).** The renderer passes an
+excursion's x / angle through the statement's symmetry — mirror → R = 1−x,
+crossed → L = max(x, 1−x) / R = min — and only a unit-addressed *state* opts
+a dimension out of that. So a `unit: "L"` / `"R"` x op is room space ONLY
+under `unison`; anywhere else it is re-mapped (v2.2's two-op wipe rendered
+as a unison pan with R pinned at CH13 127). The loader now refuses a
+per-unit x/angle op under any other symmetry. `wipe_through`, `white_hit`,
+`cross` and `uncross` are one `both` op each and let the symmetry derive the
+pair; `split` is the unison-only per-unit macro. An `uncross` must start
+under MIRROR at x 0.75 (the same bytes as the held X): emit that state at
+or before the gesture instant, and restate x = 0.75 − span at its end.
 
 | kind | reads (defaults) | what it is |
 |---|---|---|
-| `wipe_through` | beats 1.0, span 0.4 | L and R travel through each other, crossing at centre |
+| `wipe_through` | beats 1.0, span 0.4 | ONE `both` ramp +span from the statement's x: under mirror L → house right, R → house left, through each other (under canon R an 8th late) |
+| `split` | beats 1.0, span 0.4 | UNISON ONLY: L +span, R −span (per-unit, room space) |
 | `flyover` | beats 2.0, to 0.35 | the sheet dives over the room and returns (unison by construction) |
 | `stairs` | beats 4.0, steps 8, from 0.2, to 0.8 | eight X steps across a bar |
 | `strobe_burst` | hz 6.0, ms 250 | CH1 gate burst over the held shape; grant-metered |
 | `black_stab` | frames 3 | the beam out for 2–3 frames |
 | `color_snap` | color "c1" | colour jump |
 | `white_hit` | frames 4, crossed true, size 1.0 | **impact**: lit + white + full size + crossed |
-| `cross` | frames 4 | **impact**: each head aims past centre |
-| `uncross` | beats 1.0, span 0.4 | the pair comes back through |
+| `cross` | frames 4 | **impact**: one `both` x 0.75 — the `crossed` symmetry derives L 0.75 / R 0.25 |
+| `uncross` | beats 1.0, span 0.4 | ONE `both` ramp 0.75 → 0.75 − span under MIRROR (L 0.75 → 0.35, R 0.25 → 0.65); span/beats ≤ 0.6 |
 | `write_on` | beats 2.0, to 63 | CH16 draw ramp — **bench-blocked, do not author** |
 | `angle_sweep` | bars 1.0, to 0.5 | CH10 static-angle sweep, extent-protected |
 | `solo` | unit "L", beats 1.0 | the OTHER head goes dark |
@@ -315,7 +328,7 @@ one needs a void in front of it (§6).
 
 ## 6. The laws the validator enforces
 
-`python -m show.timecode laws <file>` prints 43 rows with the number that
+`python -m show.timecode laws <file>` prints 48 rows with the number that
 decided each. Under `authority: exclusive` a failed row is an ERROR.
 
 | law | the row, and the number it uses |
@@ -330,12 +343,12 @@ decided each. Under `authority: exclusive` a failed row is an ERROR.
 | **L7b** | modal inter-event gap ≤ 35 %, ≥ 4 distinct gap values |
 | **L7c** | never more than 2 identical consecutive bars |
 | **L7d** | every drop runs one lane on a cycle coprime with the bar (`cycle_beats: 3`, `repeat` > 1) |
-| **L8** | laser-dark ≤ 15 % of a drop; ≥ 1 rest of ≥ 1/8 per 2 bars; **a void of 1/8–2 beats ending on every impact**; every CH4/CH5 change hidden inside a ≥ 1 beat dark window |
+| **L8** | laser-dark ≤ 15 % of a drop; ≥ 1 rest of ≥ 1/8 per 2 bars; **a void of 1/8–2 beats ending on every impact**; every CROSS-class CH4/CH5 change (fan → line) hidden inside a ≥ 1 beat dark window — once the bench has verified `pattern_chop` (it has, 2026-08-21), a change inside ONE extent class (fanlike ↔ fanlike, line ↔ line) is the verified chop and may happen in the light |
 | **L9** | white ≤ 4 frames; ≤ 2 distinct hues at any instant |
 | **L10** | 2–4 symmetry changes per drop |
 | **L11** | every authored name DRY-RENDERS ≥ 1 byte on a real `ZQ03251Laser`; only bench-verified bytes; every laser accent names a moment the laser layer actually consumes |
 | **L12** | movers/ceiling/triangle never above `bed.level`; all three have an authored dim |
-| **L13** | nothing shorter than 2 frames / 50 ms; ≤ 2 gate bursts per bar, ≤ 0.5 s each; the authored gate seconds fit `strobe_budget_s`; no burst above 8 Hz |
+| **L13** | nothing shorter than 2 frames / 50 ms; ≤ 2 gate bursts per bar, ≤ 0.5 s each; the authored gate seconds fit `strobe_budget_s`; no burst above 8 Hz; **(gate 7) no two CH4/CH5 pattern instants on one unit closer than the bench's `chop_min_note`** — a chop's start, its return and a statement's pattern change are each an instant; `1/16` at 90 BPM is 166.7 ms, rounded DOWN to whole DMX frames = 150 ms (6 frames), so a shape is HELD at least a 16th between switches. Coincident instants (a chop that ends exactly where the next begins) are one switch |
 | **L14** | `|authored − rendered|` size ≤ 0.05 after the extent rule |
 | **L15** | each ranked drop escalates: score ≥ 1.15 × the previous, strictly more bar-1 events, strictly more distinct primitives, a different bar-1 hash |
 | **L16** | the song's keeper instants are authored within ±10 ms |
@@ -348,8 +361,51 @@ unrequested state changes) — that is `logs/gate/wire_harness/`.
 
 ## 7. Do not author these (bench-unverified)
 
-The bench session has never run. Everything below is refused by the
-validator with a named reason; `laser_test.py bench` prints tonight's list.
+**2026-08-21: the bench session HAS run** (`dmx/laser_bench.json` + config
+`LASER_BENCH_VERIFIED` / `LASER_PATTERN_TAGS`). Of the table below only
+the **draw lane / `write_on` (CH16)** is still refused. The pattern lane
+(chops, one extent class, every hold ≥ 1/16 — the validator's L13 chop row
+counts a chop's return and a statement's pattern change as switches too,
+so a 125 ms "polygon snap" or a chop that ends 6 ms before the next one is
+refused; Overthinker's builder holds every chop a 16th and falls back to an
+aperture stab / gate chop / x punch where a 16th does not fit),
+`cone`/`ellipse`, `seg16`/`seg32`,
+`yflip` and 0.6 x travel are verified and free — and 85 named wheel
+shapes with a `desc` each are the palette (read every desc). The Y band
+is 12 steps (CH14 115–127, 0 = up): author motion in X, size, shape,
+symmetry and yflip, not in Y. Any rotated/spinning statement must be
+sized to `dmx.laser.worst_dev_size_cap(y, dev)` (L14).
+
+**Round shapes at angle 0 (revise_ot_v22 P0-2).** The extent table was
+measured on the LINE at 45° / 90° (1.833 / 1.986 bands half-length at
+size 1.0) and `extent_apply` prices it only when CH10 is rotated — a flat
+beam fan or line has no height. Every ROUND or polygonal wheel shape
+(ellipse, saw wheel, star, polygons, arches, x_cross, v_shape, the clock…)
+hangs below its centre at angle 0 exactly as the rotated line does, and the
+engine cannot see it yet (its flat half-span per shape is unmeasured; L14
+passes). Until the bench measures the ellipse's flat half-span and the
+engine prices it per class, **author every non-fan, non-line shape as if
+it were spinning: `size ≤ worst_dev_size_cap(y, 1.0)` (0.50 at the top of
+the band), and put it at the top of the band** — Overthinker's builder
+refuses any statement, stab, lane or chop over that cap (`check_tall`).
+The cheap pattern: the white hit lands on the flat fan at 1.0, the round
+shape follows at the cap; a ride carrier sits at 0.50 and the bass pumps a
+flat carrier UP (to 0.97) and a round one DOWN (to 0.26), so every chop
+inherits a safe size. A 12-step Y band means one height for everything.
+
+**R and asymmetric shapes (revise_ot_v22 P1-1).** Under `mirror` the
+engine hands R the complement angle — CH10 127 = 180° at angle 0 — which
+is invisible on a fan, a line or an ellipse and turns a triangle, an arch,
+a V or a star upside-down on the right unit; under `unison` R gets 0. Until
+the rig check (`arch` on both heads under mirror, then unison) says which
+way R is hung, give R an explicit room angle (`{"unit": "R", "angle": 0.0}`
+once, and never write `angle` in a later `both` statement) so both heads
+draw every shape at CH10 0 — consistent with each other and with the
+unison shapes. The table is kept for the history of the gate:
+
+The bench session had never run when this was written. Everything below
+was refused by the validator with a named reason; `laser_test.py bench`
+prints tonight's list.
 
 | refused | why |
 |---|---|
@@ -360,7 +416,7 @@ validator with a named reason; `laser_test.py bench` prints tonight's list.
 | colours `seg3` `seg4` `rainbow7` `flow_whole` `pattern_default` | never written on this clone |
 | the `yflip` lane and `yflip` > 0 | CH12 cleanliness is an assumption — run `laser_test yfliptest` |
 | the `draw` lane, `write_on` | CH16 manual bands unconfirmed — run `laser_test drawtest` |
-| x travel > 0.4 span per beat | CH13 stepping visibility at 40 fps unknown — run `laser_test whiptest` |
+| x travel > 0.4 span per beat | CH13 stepping visibility at 40 fps unknown — run `laser_test whiptest` (measured 2026-08-21: 0.6; config `LASER_X_TRAVEL_MAX_SPAN_PER_BEAT` and `laser_bench.json` carry 0.6 since revise_ot_v22) |
 
 **Verified and free:** patterns `fan` `wide_fan` `line` `dots`; colours
 `white` `red` `blue` `pink` `cyan` `yellow` `green` `seg2` `seg8`;

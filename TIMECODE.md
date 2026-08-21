@@ -729,7 +729,7 @@ validator is not the one keeping.
 | **L10** | symmetry changes per drop ∈ [2, 4] |
 | **L11** | **the dry render** — every authored name moves ≥ 1 byte on a real `ZQ03251Laser` **against the statement in force at its own instant**; every bench-unverified byte refused; every laser accent names a moment the laser layer actually consumes; and three warning rows — events that merely restate what is already on the wire, a chop or re-light lost inside authored darkness, and an excursion stepped over at a canon boundary |
 | **L12** | the bed rests at the authored level; every wash surface has an authored dim |
-| **L13** | the 2-frame / 50 ms floor; no sustained 1/16 gate at a 3-beat bar; bursts ≤ 2 per bar and ≤ 0.5 s; **the authored strobe budget — the same number the room's meter bills** (§5b); no burst above the ceiling |
+| **L13** | the 2-frame / 50 ms floor; no sustained 1/16 gate at a 3-beat bar; bursts ≤ 2 per bar and ≤ 0.5 s; **the authored strobe budget — the same number the room's meter bills** (§5b); no burst above the ceiling; **(gate 7) no two CH4/CH5 pattern instants on one unit closer than the bench's `chop_min_note`** — a chop's start, its return and a statement's pattern change each count, the note rounded down to whole DMX frames (1/16 at 90 BPM → 150 ms = 6 frames), coincident instants are one switch |
 | **L14** | `_apply_extent` — a silent extent cap is an AUTHORING error: the fan the author drew is not the fan the room gets |
 | **L15** | the escalation score strictly increasing per drop rank, bar-1 count increasing, distinct primitives increasing, bar-1 sequence hashes distinct |
 | **L16** | the six keeper instants present within ±10 ms |
