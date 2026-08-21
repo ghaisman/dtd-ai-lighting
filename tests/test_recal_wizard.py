@@ -249,7 +249,9 @@ def group_1_dry_flow(g: Group, tmp: str) -> None:
     sdir2 = a_session_dir(tmp, "g1b")
     rc, out = run_recal(sdir2, write_answers(
         os.path.join(tmp, "g1b.txt"), [r"ANGLE \(CH10\) => quit"]),
-        extra=["--fresh", "--seed-config"])
+        extra=["--fresh"])   # no --seed-config: the live config may carry a REAL ladder
+                             # (it does since the 2026-08-21 morning run), and this check is
+                             # about what the dry run itself judged
     g.check(rc == 0, "the mid-ladder quit exited %d" % rc)
     s2 = load(os.path.join(sandbox(sdir2), "recal_session.json"))
     g.check(s2["tags"].get("x_sweep_min_bytes_per_frame_smooth") is not None,
