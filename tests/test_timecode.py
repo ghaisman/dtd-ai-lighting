@@ -3328,7 +3328,20 @@ def group_17(g: Group) -> None:
                           "track": "lasers", "action": "state",
                           "params": {"unit": "both", "pattern": "cone"},
                           "section": "D1", "rank": 1})
-    _break(g, "unverified", unverified, "L11", "unverified")
+    # WHICH names are unverified is a fact about the room's bench session,
+    # not about the gate: the 2026-08-21 bench measured the circle, so the
+    # cone is legitimately unlocked here and a show may author it. The row
+    # under test is "does L11 refuse an UNVERIFIED byte", so it locks one
+    # name for the duration through LASER_BENCH_VERIFIED — the documented
+    # data door, highest precedence — and puts the room back afterwards.
+    _old_ov = getattr(cfg, "LASER_BENCH_VERIFIED", {})
+    _ov = dict(_old_ov or {})
+    _ov["patterns"] = dict(_ov.get("patterns") or {}, cone=False)
+    cfg.LASER_BENCH_VERIFIED = _ov
+    try:
+        _break(g, "unverified", unverified, "L11", "unverified")
+    finally:
+        cfg.LASER_BENCH_VERIFIED = _old_ov
 
     def bed_over(b):
         b["cues"].append({"at": {"bar": 6}, "label": "bright", "track":

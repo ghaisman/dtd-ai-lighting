@@ -91,15 +91,29 @@ def const(path: str, name: str):
         raise AssertionError("no assignment %r in %s" % (name, path))
 
 
-def run_wizard(tmp: str, session: str, answers: str = "", extra=()) -> tuple:
+def bench_env(tmp: str) -> dict:
+    """The environment every wizard subprocess runs under: the bench
+    directory is the TEMPDIR, so no route through the wizard — not the
+    default session, not a backup, not the dry-run sandbox — can reach the
+    user's real logs/bench."""
+    env = dict(os.environ)
+    env["LASER_BENCH_DIR"] = os.path.join(tmp, "benchdir")
+    return env
+
+
+def run_wizard(tmp: str, session: str = "", answers: str = "",
+               extra=(), env=None) -> tuple:
     """Drive the real command line the user runs, in --dry-run."""
-    cmd = [PY, os.path.join(ROOT, "laser_bench_wizard.py"), "--dry-run",
-           "--session", session, "--out-dir", os.path.join(tmp, "sandbox")]
+    cmd = [PY, os.path.join(ROOT, "laser_bench_wizard.py"), "--dry-run"]
+    if session:
+        cmd += ["--session", session]
+    cmd += ["--out-dir", os.path.join(tmp, "sandbox")]
     if answers:
         cmd += ["--answers", answers]
     cmd += list(extra)
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", timeout=600)
+                       encoding="utf-8", errors="replace", timeout=600,
+                       env=bench_env(tmp) if env is None else env)
     return r.returncode, (r.stdout or "") + (r.stderr or "")
 
 
@@ -516,9 +530,92 @@ def group_7_controls(g: Group, tmp: str) -> None:
     g.check(not steps[1].optional, "ycal must not be optional")
 
 
+def group_8_isolation(g: Group, tmp: str) -> None:
+    """THE REAL SESSION IS NOT SCRATCH SPACE.
+
+    logs/bench/session.json is the user's measured hour. Before this group
+    existed, `laser_bench_wizard.BENCH_DIR` was a module constant, so a
+    bare `--dry-run` RESUMED the real session and SAVED over it: a
+    rehearsal wrote itself into the measurement record. The session
+    directory is now one function (`bench_dir`), fed by --session-dir or
+    $LASER_BENCH_DIR, and a dry run keeps its session in the sandbox.
+    """
+    real = w.session_path_for(os.path.join(ROOT, "logs", "bench"))
+    before = sha(real) if os.path.exists(real) else None
+
+    # (a) the directory is data, not a constant
+    d = os.path.join(tmp, "elsewhere")
+    g.check(w.bench_dir(d) == d, "--session-dir was ignored: %r"
+            % w.bench_dir(d))
+    g.check(w.session_path_for(d) == os.path.join(d, "session.json"),
+            "the session does not live in the bench directory")
+    g.check(os.path.abspath(w.session_path_for(d, dry_run=True))
+            != os.path.abspath(w.session_path_for(d)),
+            "a DRY RUN and a real run share one session file")
+
+    env = dict(os.environ)
+    env["LASER_BENCH_DIR"] = d
+    r = subprocess.run(
+        [PY, "-c", "import laser_bench_wizard as w; print(w.BENCH_DIR)"],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=300, env=env)
+    g.check(r.stdout.strip() == d,
+            "$LASER_BENCH_DIR did not move the bench directory: %r"
+            % r.stdout.strip())
+
+    # (b) a bare --dry-run — no --session, the way a user types it — must
+    #     not name the real session file at all.
+    tmp2 = os.path.join(tmp, "bare")
+    os.makedirs(tmp2, exist_ok=True)
+    rc, out = run_wizard(tmp2, answers=write_answers(
+        os.path.join(tmp2, "a.txt"), [r"\[4/17\] => quit"]),
+        extra=["--fresh"])
+    g.check(rc == 0, "the bare dry run exited %d" % rc)
+    g.check(os.path.abspath(real).replace("\\", "/").lower()
+            not in out.replace("\\", "/").lower(),
+            "a bare --dry-run still names the real session file")
+    sandbox_ses = os.path.join(tmp2, "sandbox", "session.json")
+    g.check(os.path.exists(sandbox_ses),
+            "a bare --dry-run wrote no session inside its own sandbox")
+    g.check(not os.path.exists(os.path.join(tmp2, "benchdir", "session.json")),
+            "a dry run wrote a session into the BENCH dir, not the sandbox")
+
+    # (c) the rehearsal starts from an EMPTY sheet: the live config's
+    #     measurements are the room's, and a dry run that inherits them
+    #     writes measurements it never made into its session file.
+    s = load(sandbox_ses)
+    live = dict(getattr(__import__("config"), "LASER_PATTERN_TAGS", {}) or {})
+    leaked = [k for k in ("wheel_geo", "wheel_edge", "wheel_dots")
+              if k in live and s["tags"].get(k) == live[k]]
+    g.check(not leaked,
+            "the dry run inherited the live config's %s" % (leaked,))
+    g.check("EMPTY tag sheet" in out,
+            "the dry run did not say it was starting from a blank sheet")
+    rc, out2 = run_wizard(tmp2, answers=write_answers(
+        os.path.join(tmp2, "b.txt"), [r"\[2/17\] => quit"]),
+        extra=["--fresh", "--seed-config"])
+    g.check(rc == 0 and "EMPTY tag sheet" not in out2,
+            "--seed-config did not opt back in to the live config's tags")
+
+    # (d) and after all of that the real file is byte for byte what it was
+    if before is None:
+        g.check(True, "")
+    else:
+        g.check(sha(real) == before,
+                "THE REAL logs/bench/session.json CHANGED during the suite")
+
+
 # ══════════════════════════════════════════════════════════════════════
 def main() -> int:
     tmp = tempfile.mkdtemp(prefix="benchwiz_")
+    # The isolation proof, taken across the WHOLE suite: the user's real
+    # measurement record and the two files the writer edits are read once
+    # here and compared once at the end. Any group that reaches the real
+    # logs/bench (or the real config.py / dmx/laser_bench.json) fails here,
+    # whatever else it asserted.
+    guarded = [os.path.join(ROOT, "logs", "bench", "session.json"),
+               w.CONFIG_PATH, w.BENCH_JSON_PATH]
+    before = {p: sha(p) for p in guarded if os.path.exists(p)}
     groups = [
         (1, "persistence + resume after a mid-session quit", group_1_resume),
         (2, "skip / redo / mid-step control words", group_2_skip_redo),
@@ -530,6 +627,8 @@ def main() -> int:
         (6, "the paste blocks are laser_test's own", group_6_paste_blocks),
         (7, "control words, the answer script, the step list",
          group_7_controls),
+        (8, "isolation: the real session is never read or written",
+         group_8_isolation),
     ]
     t0 = time.perf_counter()
     ok = True
@@ -541,6 +640,12 @@ def main() -> int:
             except Exception as e:                    # noqa: BLE001
                 grp.check(False, "raised: %r" % (e,))
             ok = grp.report() and ok
+        proof = Group(9, "the real files are byte for byte what they were")
+        for p in guarded:
+            now = sha(p) if os.path.exists(p) else None
+            proof.check(now == before.get(p),
+                        "%s CHANGED during the suite" % p)
+        ok = proof.report() and ok
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("\nwall %.2f s" % (time.perf_counter() - t0))

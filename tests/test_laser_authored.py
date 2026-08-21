@@ -215,6 +215,82 @@ LIT = dict(lit=True, pattern="fan", color="c1", size=0.6, x=0.25, y=0.65,
            angle=0.0, symmetry="mirror")
 
 
+# ── CALIBRATION FIXTURES ──────────────────────────────────────────────
+# Two of these groups assert the RL-fixture-envelope's WORKED EXAMPLES —
+# "a spinning fan at y 0.40 size 0.90 renders 0.80", "the cone is refused
+# until the bench says otherwise". Those numbers are a property of the
+# ENGINE against the calibration they were computed for, not of whatever
+# room config.py happens to describe today. Read against a live config
+# they measure the room instead of the arithmetic, and the day the user
+# ran the real bench they broke — which is exactly backwards: the room
+# changed, the engine did not.
+#
+# So each group states the calibration it is written against and restores
+# whatever was there. `group_15_live_calibration` then runs the
+# INVARIANTS (not the worked examples) against the real config, so a
+# real-room calibration is exercised on every run too.
+ENVELOPE_CALIB = {
+    # The shipped placeholders, i.e. the numbers §8.5 and P8's worked
+    # examples were computed against: a 58-byte Y band, 0 = down, and the
+    # conservative proportional table (half-span 0.50 at vertical).
+    "LASER_Y_MIN": 70,
+    "LASER_Y_MAX": 127,
+    "LASER_Y_INVERT": False,
+    "LASER_EXTENT_RULE": [(0.15, 0.05), (0.35, 0.25), (0.65, 0.40),
+                          (1.01, 0.50)],
+    "LASER_EXTENT_MIN_SIZE": 0.08,
+    # The pre-bench tag sheet: every *_verified flag False, because §0's
+    # whole point is that the bench session had never been run.
+    "LASER_PATTERN_TAGS": {
+        "circle_sel": 0.28, "circle_verified": False,
+        "geo:71": "circle guess - rotation-invariant, extent-safe",
+        "draw_manual_lo": 2, "draw_manual_hi": 63, "draw_verified": False,
+        "yflip_clean": True, "yflip_verified": False,
+        "whip_x_lo": 0.15, "whip_x_hi": 0.85,
+        "seg16_color": 186, "seg32_color": 232, "seg_verified": False,
+        "dot_grid_sel": 0.20, "dot_scatter_sel": 0.20, "dots_verified": False,
+    },
+    "LASER_BENCH_VERIFIED": {},
+    "LASER_X_TRAVEL_MAX_SPAN_PER_BEAT": 0.4,
+}
+_MISSING = object()
+
+
+class calibration:
+    """Swap the laser calibration for the duration of a `with` block.
+
+    Everything the extent rule and the bench gate read lives in config and
+    is read through `_cfg` on every call, so patching the module is enough
+    — with ONE exception: dmx.laser_authored caches the bench TABLE by
+    (path, mtime). The cache is cleared on the way in and on the way out,
+    so a fixture that repoints LASER_BENCH_TABLE cannot leak into the next
+    group and the next group cannot inherit a stale table.
+    """
+
+    def __init__(self, **values) -> None:
+        self.values = values
+        self.old: dict = {}
+
+    def __enter__(self):
+        for k, v in self.values.items():
+            self.old[k] = getattr(cfg, k, _MISSING)
+            setattr(cfg, k, v)
+        la._BENCH_CACHE.update(path=None, mtime=None, data=None)
+        return self
+
+    def __exit__(self, *_exc):
+        for k, v in self.old.items():
+            if v is _MISSING:
+                try:
+                    delattr(cfg, k)
+                except AttributeError:
+                    pass
+            else:
+                setattr(cfg, k, v)
+        la._BENCH_CACHE.update(path=None, mtime=None, data=None)
+        return False
+
+
 # ══════════════════════════════════════════════════════════════════════
 def group_1_g1_edge_ceiling(g: Group) -> None:
     """G1: no path — per-frame on() toggling included — puts CH1 above the
@@ -652,7 +728,18 @@ def group_5_renders_bytes(g: Group) -> None:
 
 def group_6_extent(g: Group) -> None:
     """L14: the extent rule is recomputed EVERY frame through a rotation,
-    and size_for_worst_dev stops the fan pumping (envelope P8)."""
+    and size_for_worst_dev stops the fan pumping (envelope P8).
+
+    Fixtured on ENVELOPE_CALIB: these are the envelope's own worked
+    examples, so they are asserted against the calibration they were
+    worked out on. group 15 runs the same rule's INVARIANTS on the
+    live room.
+    """
+    with calibration(**ENVELOPE_CALIB):
+        _group_6_extent(g)
+
+
+def _group_6_extent(g: Group) -> None:
     ylo, yhi = y_band()
     invert = bool(getattr(cfg, "LASER_Y_INVERT", False))
 
@@ -701,7 +788,19 @@ def group_6_extent(g: Group) -> None:
 
 
 def group_7_bench_gate(g: Group) -> None:
-    """Unverified bytes are REFUSED with a named reason; the unlock is data."""
+    """Unverified bytes are REFUSED with a named reason; the unlock is data.
+
+    Fixtured on ENVELOPE_CALIB's PRE-BENCH tag sheet: the question this
+    group asks is "does the gate refuse an unverified byte", and it can
+    only ask it while something is still unverified. On a room whose
+    bench session HAS been run the same names are legitimately unlocked
+    - that is the gate working, and group 15 checks that side.
+    """
+    with calibration(**ENVELOPE_CALIB):
+        _group_7_bench_gate(g)
+
+
+def _group_7_bench_gate(g: Group) -> None:
     # (a) the four field-verified selects pass; the guesses do not.
     for name in ("fan", "wide_fan", "line", "dots"):
         _g, _s, _x, ok, why = la.resolve_pattern(name)
@@ -1341,6 +1440,218 @@ def group_14_fuzz(g: Group) -> None:
              sum(l.edge_refused for l in lasers)))
 
 
+def group_15_live_calibration(g: Group) -> None:
+    """THE ROOM THAT IS ACTUALLY PATCHED.
+
+    Groups 6 and 7 fixture the envelope's calibration so their worked
+    examples stay meaningful. This group does the opposite: it reads
+    whatever config.py says TODAY — the user's measured band, their
+    measured extent table, their bench tag sheet, their bench json — and
+    asserts the INVARIANTS, the statements that must hold in any room:
+
+      A. the extent rule never lets a lit pattern hang below the band
+         floor, on either regime, at any angle or spin;
+      B. it never crushes a lit pattern below LASER_EXTENT_MIN_SIZE (a
+         zero-scan dot is a hot beam, which is the worse hazard);
+      C. it is a FIXPOINT — blit() re-derives the rule from the output
+         bytes every frame, so a rule that moved on its own output would
+         walk a held statement down to nothing;
+      D. every refusal the gate makes carries a usable reason; and
+      E. the bench json's names resolve to the bytes the user verified —
+         including the ones the bench session RENAMED.
+    """
+    ylo, yhi = y_band()
+    span = max(1, yhi - ylo)
+    invert = bool(getattr(cfg, "LASER_Y_INVERT", False))
+    min_size = float(getattr(cfg, "LASER_EXTENT_MIN_SIZE", 0.08))
+    min_byte = int(min(0.2, min_size) * 255)
+    table = lz._extent_table()
+    g.check(len(table) >= 1 and all(0.02 <= hs <= 2.0 for _d, hs in table),
+            "the live LASER_EXTENT_RULE is not a usable table: %r" % (table,))
+    print("        live calibration: CH14 %d-%d (%d steps, 0 = %s), extent "
+          "table %s" % (ylo, yhi, span, "up" if invert else "down",
+                        ", ".join("%.2f/%.3f" % r for r in table)))
+
+    def y_norm(b):
+        yn = (max(ylo, min(yhi, b)) - ylo) / float(span)
+        return 1.0 - yn if invert else yn
+
+    # ── A/B/C: sweep the whole rule on the LIVE band and table ────────
+    ents = la.bench_table().get("patterns") or {}
+    sels = [("geo", 7), ("geo", 12), ("edge", 51), ("geo", 158),
+            ("dots", 51), ("geo", 217), ("edge", 200)]
+    for _name, ent in sorted(ents.items()):
+        grp = str(ent.get("group", "")).lower()
+        if grp in lz.GROUP_BANDS and not grp.startswith("anim"):
+            sels.append((grp, int(ent.get("sel_byte", 51))))
+    rots = (0, 4, 8, 15, 27, 40, 63, 90, 127, 128, 160, 200, 220)
+    worst = None
+    for grp, sel in sorted(set(sels)):
+        lo, hi = lz.GROUP_BANDS[grp]
+        gb = (lo + hi) // 2
+        interim = lz._extent_interim(gb, sel)
+        for rot in rots:
+            dev = lz._rotate_dev(rot)
+            hs = lz._extent_half_span(dev)
+            parked = dev <= lz._EXTENT_DEV_TOL and rot < 128
+            for size_b in (255, 200, 140, 89, 40, 20, 0):
+                for y_b in (ylo, ylo + span // 3, ylo + 2 * span // 3, yhi):
+                    s2, y2 = extent_apply(rot, gb, sel, size_b, y_b,
+                                          (ylo, yhi), invert)
+                    where = ("%s:%d rot=%d size=%d y=%d"
+                             % (grp, sel, rot, size_b, y_b))
+                    # C. the fixpoint: blit() re-runs this every frame
+                    s3, y3 = extent_apply(rot, gb, sel, s2, y2, (ylo, yhi),
+                                          invert)
+                    g.check((s3, y3) == (s2, y2),
+                            "%s: the rule moved on its own output "
+                            "(%d,%d)->(%d,%d)" % (where, s2, y2, s3, y3))
+                    g.check(s2 <= size_b and ylo <= y2 <= yhi,
+                            "%s: the rule RAISED the size or left the band "
+                            "(%d,%d)" % (where, s2, y2))
+                    # B. never crushed into a hot beam
+                    if size_b >= min_byte:
+                        g.check(s2 >= min_byte,
+                                "%s: crushed to %d, below the "
+                                "LASER_EXTENT_MIN_SIZE floor %d"
+                                % (where, s2, min_byte))
+                    if size_b == 0 or parked:
+                        continue      # dark, or parked flat: no rule
+                    # A. the floor. The one documented exception is the
+                    # min-size floor itself: once the cap has taken the
+                    # pattern down to the hot-beam floor, the residual
+                    # overhang is the exposure §8.5 accepted rather than
+                    # concentrating the whole beam into a zero-scan dot.
+                    yn, sn = y_norm(y2), s2 / 255.0
+                    dip = yn - hs * sn
+                    allow = (hs * min_size + 0.01) if sn <= min_size + 0.02 \
+                        else 0.0
+                    if worst is None or dip < worst[0]:
+                        worst = (dip, where)
+                    g.check(dip >= -0.02 - allow,
+                            "%s: hangs %.3f below the band floor (y_norm "
+                            "%.2f, size %.2f, dev %.2f, half_span %.2f) — "
+                            "the measured table is what the room IS"
+                            % (where, dip, yn, sn, dev, hs))
+                    if interim:
+                        g.check(s2 <= int(lz._EXTENT_INTERIM_SIZE * 255) + 1
+                                and yn >= lz._EXTENT_INTERIM_MIN_Y - 0.03,
+                                "%s: an UNMEASURED rotated select escaped "
+                                "the interim pair (size %d, y_norm %.2f)"
+                                % (where, s2, yn))
+    if worst is not None:
+        print("        worst overhang on the live table: %.3f at %s"
+              % (worst[0], worst[1]))
+
+    # worst_dev_size_cap is the AUTHORING door onto the same arithmetic
+    # (AUTHORING.md): a size authored AT the cap must survive the whole
+    # rotation, or authoring to the door is a lie.
+    for y in (0.2, 0.4, 0.6, 0.8, 1.0):
+        cap = lz.worst_dev_size_cap(y, 1.0)
+        g.check(cap >= min_size,
+                "worst_dev_size_cap(%.1f) = %.3f, under the hot-beam floor"
+                % (y, cap))
+        for spin in (0.05, 0.3, 0.6):
+            p = la.preview_state({"pattern": "fan", "color": "red",
+                                  "size": cap, "y": y, "spin": spin})
+            g.check(abs(p["size_rendered"] - cap) <= 0.05,
+                    "a size authored AT worst_dev_size_cap(%.2f)=%.3f still "
+                    "rendered %.3f at spin %.2f — the authoring door and the "
+                    "rule disagree" % (y, cap, p["size_rendered"], spin))
+
+    # ── D. every refusal names a reason ───────────────────────────────
+    for name in sorted(ents):
+        _g2, _s2, _x2, ok, why = la.resolve_pattern(name)
+        g.check(len(str(why)) >= 10,
+                "pattern %r resolves with no reason: %r" % (name, why))
+        if not ok:
+            v = la.validate_schedule(
+                sched([state(0.0, **dict(LIT, pattern=name))]))
+            g.check(any(name in e for e in v["errors"]),
+                    "the validator accepted refused pattern %r: %r"
+                    % (name, v["errors"]))
+    for name in sorted(la.bench_table().get("colors") or {}):
+        _b, _ok, why = la.resolve_color(name)
+        g.check(len(str(why)) >= 10,
+                "colour %r resolves with no reason: %r" % (name, why))
+    for name in sorted(la.bench_table().get("capabilities") or {}):
+        _ok, why, _e = la.capability(name)
+        g.check(len(str(why)) >= 10,
+                "capability %r resolves with no reason: %r" % (name, why))
+    _g2, _s2, _x2, ok, why = la.resolve_pattern("no_such_shape_at_all")
+    g.check(not ok and "unknown pattern" in why,
+            "an unknown name was not refused by name: %r" % why)
+
+    # ── E. the bench session's names, including the RENAMES ───────────
+    def sel_of(name):
+        grp, sel, ext, ok, why = la.resolve_pattern(name)
+        return grp, int(round(sel * 255)), ext, ok, why
+
+    for name, grp, byte in (("line", "geo", 12), ("line_legacy", "geo", 7),
+                            ("x_cross", "geo", 232), ("v_shape", "geo", 228),
+                            ("two_lines", "geo", 220),
+                            ("four_point_star", "geo", 92)):
+        if not g.check(name in ents, "the bench table lost %r" % name):
+            continue
+        gr, b, _ext, ok, why = sel_of(name)
+        g.check((gr, b) == (grp, byte),
+                "%r resolves to %s byte %d; the bench says %s byte %d"
+                % (name, gr, b, grp, byte))
+        g.check(ok, "the bench-verified %r is refused: %s" % (name, why))
+    g.check(sel_of("line")[1] != sel_of("line_legacy")[1],
+            "`line` and `line_legacy` collapsed onto one byte — repointing "
+            "`line` at the shape the user actually verified was the point")
+
+    # the fan family the bench re-classed: every one of these edge bytes
+    # has HEIGHT, so none of them may ride the flat exemption.
+    fan_bytes = (20, 32, 40, 52, 60, 72, 120)
+    seen_fan = set()
+    for name, ent in sorted(ents.items()):
+        if str(ent.get("group", "")).lower() != "edge":
+            continue
+        b = int(ent.get("sel_byte", -1))
+        if b not in fan_bytes:
+            continue
+        seen_fan.add(b)
+        g.check(str(ent.get("extent_class")) == "fanlike",
+                "edge %d (%s) is classed %r — the bench measured the fan "
+                "family as fanlike, and a fan riding the flat exemption is "
+                "exactly the extent gap §8.5 is about"
+                % (b, name, ent.get("extent_class")))
+    g.check(seen_fan == set(fan_bytes),
+            "the bench table is missing fan-family edge byte(s) %s"
+            % sorted(set(fan_bytes) - seen_fan))
+
+    # one byte, one name. The bench session RE-POINTED `line` from geo 7 to
+    # geo 12 and kept the old byte as `line_legacy`; that pair is the only
+    # sanctioned two-names situation, and they sit on DIFFERENT bytes.
+    byte_names: dict = {}
+    for name, ent in sorted(ents.items()):
+        key = (str(ent.get("group", "")).lower(),
+               int(ent.get("sel_byte", -1)))
+        byte_names.setdefault(key, []).append(name)
+    dups = {k: v for k, v in byte_names.items() if len(v) > 1}
+    g.check(not dups,
+            "two names share one byte: %s. Every select is a shape the user "
+            "looked at once; two names on one byte means one of them was "
+            "never seen." % dups)
+    for name, ent in sorted(ents.items()):
+        grp = str(ent.get("group", "")).lower()
+        g.check(grp in lz.GROUP_BANDS,
+                "%r names group %r, which is not a CH4 band" % (name, grp))
+        g.check(0 <= int(ent.get("sel_byte", -1)) <= 255,
+                "%r has no usable sel_byte: %r" % (name, ent.get("sel_byte")))
+        g.check(str(ent.get("extent_class")) in ("fanlike", "line", "dot"),
+                "%r has extent_class %r, which the rule cannot read"
+                % (name, ent.get("extent_class")))
+
+    # ── and the show's own carriers still render on this room ─────────
+    for name in ("fan", "wide_fan", "line", "dots"):
+        _gr, _b, _ext, ok, why = sel_of(name)
+        g.check(ok, "the show's carrier %r is refused on the live "
+                    "calibration: %s" % (name, why))
+
+
 def main() -> int:
     groups = [
         (1, "G1: the CH1 edge ceiling is structural", group_1_g1_edge_ceiling),
@@ -1364,6 +1675,8 @@ def main() -> int:
         (13, "interop: the show loader's own schedule object",
          group_13_interop),
         (14, "fuzz: 100k+ frames, zero violations", group_14_fuzz),
+        (15, "the LIVE calibration: extent invariants, refusal reasons, and "
+             "the bench session's own names", group_15_live_calibration),
     ]
     t0 = time.perf_counter()
     ok = True

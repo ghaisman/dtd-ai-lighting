@@ -60,11 +60,29 @@ TESTING WITHOUT LASERS
 Options:
     --dry-run              no hardware; scripted answers; sandbox writes
     --answers <file>       answer script (see --help-answers)
-    --session <file>       session state file (default logs/bench/session.json)
+    --session <file>       session state file (default <bench dir>/session.json;
+                           a dry run defaults to <sandbox>/session.json)
+    --session-dir <dir>    the bench directory itself: session.json, the
+                           backups and the dry-run sandbox all live under it.
+                           Env var LASER_BENCH_DIR does the same thing, so a
+                           test (or a second room) can run the whole wizard
+                           without ever naming the real logs/bench.
     --out-dir <dir>        dry-run sandbox directory
     --config <file>        config.py to write (tests only)
     --bench-json <file>    dmx/laser_bench.json to write (tests only)
+    --seed-config          dry run only: start from the live config's
+                           LASER_PATTERN_TAGS instead of an empty sheet
     --fresh                ignore any saved session and start over
+
+ISOLATION — the real session is the user's hour of work
+    logs/bench/session.json is a MEASUREMENT RECORD, not scratch space. A
+    dry run must never read it (a rehearsal that resumes the real session
+    reports steps the rehearsal never ran) and must never write it. So:
+      * --dry-run puts its session in the sandbox (<out-dir>/session.json)
+        and starts from an EMPTY tag sheet — the live config's measured
+        tags are the room's, not the rehearsal's (--seed-config opts in);
+      * LASER_BENCH_DIR / --session-dir move the whole bench directory, so
+        tests point it at a tempdir and the real file is untouchable.
 """
 from __future__ import annotations
 
@@ -92,7 +110,30 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
 
 CONFIG_PATH = os.path.join(ROOT, "config.py")
 BENCH_JSON_PATH = os.path.join(ROOT, "dmx", "laser_bench.json")
-BENCH_DIR = os.path.join(ROOT, "logs", "bench")
+
+
+def bench_dir(override: str = "") -> str:
+    """The bench directory: --session-dir, else $LASER_BENCH_DIR, else
+    logs/bench. Everything the wizard persists (the session, the backups,
+    the dry-run sandbox) hangs off this ONE function, so a test that sets
+    the env var cannot reach the real logs/bench by any route."""
+    d = (override or os.environ.get("LASER_BENCH_DIR", "") or "").strip()
+    if not d:
+        return os.path.join(ROOT, "logs", "bench")
+    return d if os.path.isabs(d) else os.path.join(ROOT, d)
+
+
+def session_path_for(bdir: str = "", dry_run: bool = False,
+                     out_dir: str = "") -> str:
+    """Where the session lives. A DRY RUN never names the real one."""
+    bdir = bdir or bench_dir()
+    if dry_run:
+        return os.path.join(out_dir or os.path.join(bdir, "dryrun"),
+                            "session.json")
+    return os.path.join(bdir, "session.json")
+
+
+BENCH_DIR = bench_dir()
 SESSION_PATH = os.path.join(BENCH_DIR, "session.json")
 DRYRUN_DIR = os.path.join(BENCH_DIR, "dryrun")
 SHOW_JSON = os.path.join(ROOT, "docs", "shows", "inzo_overthinker.timecode.json")
@@ -621,7 +662,8 @@ def new_bench_json_text(json_path: str, session: dict) -> tuple:
 # ══════════════════════════════════════════════════════════════════════
 # Backup / verify / restore
 # ══════════════════════════════════════════════════════════════════════
-def make_backup(paths, backup_root: str = BENCH_DIR) -> str:
+def make_backup(paths, backup_root: str = "") -> str:
+    backup_root = backup_root or bench_dir()
     stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     d = os.path.join(backup_root, "backup_" + stamp)
     n = 1
@@ -667,7 +709,7 @@ def unified(old: str, new: str, path: str) -> str:
 
 
 def write_results(session: dict, config_path: str, json_path: str,
-                  confirm=None, verifier=None, backup_root: str = BENCH_DIR,
+                  confirm=None, verifier=None, backup_root: str = "",
                   echo=print) -> dict:
     """Back up, diff, confirm, write, verify — and restore on any failure.
 
@@ -1159,18 +1201,32 @@ def build_steps() -> list:
 # The wizard
 # ══════════════════════════════════════════════════════════════════════
 class Wizard:
-    def __init__(self, dry_run=False, answers_path="", session_path=SESSION_PATH,
+    def __init__(self, dry_run=False, answers_path="", session_path="",
                  config_path=CONFIG_PATH, json_path=BENCH_JSON_PATH,
-                 out_dir=DRYRUN_DIR, fresh=False, backup_root=BENCH_DIR) -> None:
+                 out_dir="", fresh=False, backup_root="", session_dir="",
+                 seed_config=None) -> None:
         self.dry_run = bool(dry_run)
         self.answers = Answers(answers_path) if (dry_run or answers_path) else None
-        self.session_path = session_path
+        # ── where this run is allowed to write ────────────────────────
+        # ONE resolution, used by the session, the backups and the
+        # sandbox alike: an explicit path wins, then --session-dir /
+        # $LASER_BENCH_DIR, then logs/bench. A dry run's session lives in
+        # the sandbox, so the real session file is not even named.
+        bdir = bench_dir(session_dir)
+        self.bench_dir = bdir
+        self.out_dir = out_dir or os.path.join(bdir, "dryrun")
+        self.session_path = session_path or session_path_for(
+            bdir, self.dry_run, self.out_dir)
         self.config_path = config_path
         self.json_path = json_path
-        self.out_dir = out_dir
-        self.backup_root = backup_root
+        self.backup_root = backup_root or bdir
+        # A rehearsal starts from a BLANK sheet: the live config's tags are
+        # the room's measurements, and a dry run that inherits them reports
+        # steps it never ran (and its session file is then a lie).
+        self.seed_config = (not self.dry_run) if seed_config is None \
+            else bool(seed_config)
         self.steps = build_steps()
-        self.session = {} if fresh else load_session(session_path)
+        self.session = {} if fresh else load_session(self.session_path)
         self.resumed = bool(self.session)
         if not self.session:
             self.session = new_session()
@@ -1182,9 +1238,9 @@ class Wizard:
         self._out = sys.stdout
         self._exit_msg = ""
         if self.dry_run:
-            self.config_path = os.path.join(out_dir, "config.py")
-            self.json_path = os.path.join(out_dir, "laser_bench.json")
-            self.backup_root = out_dir               # keep logs/bench clean
+            self.config_path = os.path.join(self.out_dir, "config.py")
+            self.json_path = os.path.join(self.out_dir, "laser_bench.json")
+            self.backup_root = self.out_dir          # keep logs/bench clean
 
     # ── talking ───────────────────────────────────────────────────────
     def say(self, text: str) -> None:
@@ -1263,6 +1319,16 @@ class Wizard:
         self.bench = LaserBench()
         if self.dry_run:
             self.bench._stop.set()                   # the tx thread exits at once
+        if not self.seed_config:
+            # LaserBench seeds its tags from config.LASER_PATTERN_TAGS so a
+            # REAL partial session refines the room instead of resetting it.
+            # A rehearsal must not: the config's tags are measurements this
+            # run did not make, and they would be written back into the
+            # session as if it had. --seed-config opts back in.
+            self.bench.tags.clear()
+            print("Starting from an EMPTY tag sheet (a dry run does not "
+                  "inherit the live config's measurements; --seed-config "
+                  "opts in).")
         self.bench.tags.update(self.session.get("tags") or {})
         rows = self.session.get("extent_rows")
         if rows:
@@ -1700,12 +1766,15 @@ def main(argv=None) -> int:
                 return argv[k + 1]
         return default
 
+    sdir = bench_dir(opt("--session-dir"))
     wiz = Wizard(dry_run="--dry-run" in argv,
                  answers_path=opt("--answers"),
-                 session_path=opt("--session", SESSION_PATH),
+                 session_dir=sdir,
+                 session_path=opt("--session"),
                  config_path=opt("--config", CONFIG_PATH),
                  json_path=opt("--bench-json", BENCH_JSON_PATH),
-                 out_dir=opt("--out-dir", DRYRUN_DIR),
+                 out_dir=opt("--out-dir"),
+                 seed_config=True if "--seed-config" in argv else None,
                  fresh="--fresh" in argv)
     try:
         return wiz.run()

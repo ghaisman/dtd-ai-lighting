@@ -4007,6 +4007,49 @@ def group_16_laser_moments(g: Group) -> None:
     circle_sel = float(tags.get("circle_sel", 0.28))
     GRP, PAT, SZ, ROT, PX, PY = 3, 4, 7, 9, 12, 13
 
+    # WHICH SELECTS ARE STILL UNMEASURED is a property of the room's tag
+    # sheet, not a constant. §8.5's two regimes are re-derived here from
+    # config alone (the same key/word grammar the rule documents) so this
+    # group keeps asking "does an UNMEASURED rotated select obey the
+    # interim pair" in a room where the bench session HAS run: after the
+    # 2026-08-21 bench, geo 216 — the old hard-coded interim probe — is a
+    # tagged flat line and rides the proportional table instead, which is
+    # the tag doing its job, not the rule failing.
+    _FANLIKE_B = {"geo": (127, 158), "edge": (51,), "dots": (51,)}
+    _LINE_B = {"geo": (7,)}
+
+    def _tag_safe(grp: str, sel: int) -> bool:
+        for key in (sel, (grp, sel), "%s:%d" % (grp, sel), str(sel)):
+            try:
+                v = tags.get(key)
+            except TypeError:
+                v = None
+            if not v:
+                continue
+            if isinstance(v, dict):
+                v = v.get("extent", v.get("tag", v.get("shape", "")))
+            if any(w in str(v).lower() for w in ("flat", "fan", "dot",
+                                                 "safe", "measured", "ok")):
+                return True
+        return False
+
+    def _is_interim(grp: str, sel: int) -> bool:
+        if _tag_safe(grp, sel):
+            return False
+        if any(abs(sel - v) <= 3 for v in _LINE_B.get(grp, ())):
+            return True
+        return not any(abs(sel - v) <= 3 for v in _FANLIKE_B.get(grp, ()))
+
+    def pick_interim(grp: str, prefer: float) -> float:
+        """`prefer` if the live tag sheet still leaves it unmeasured, else
+        the highest select in the group that IS still unmeasured."""
+        if _is_interim(grp, int(prefer * 255)):
+            return prefer
+        for b in range(255, -1, -1):
+            if _is_interim(grp, b):
+                return b / 255.0
+        return prefer
+
     def wire_of(probe, buf):
         probe.on(True)
         probe.blit(buf)
@@ -4017,7 +4060,8 @@ def group_16_laser_moments(g: Group) -> None:
     pbuf = {0: bytearray(512)}
     kinds = (("geo", 0.62, "fan"), ("edge", 0.20, "fan"),
              ("geo", circle_sel, "tagged"),
-             ("geo", 0.03, "interim"), ("geo", 0.85, "interim"))
+             ("geo", pick_interim("geo", 0.03), "interim"),
+             ("geo", pick_interim("geo", 0.85), "interim"))
     spins = ((0.0, None), (0.125, None), (0.25, None), (0.5, None),
              (None, 0.12), (None, 0.28))
     for mirror in (False, True):
@@ -4854,10 +4898,18 @@ def group_17_busk_render(g: Group) -> None:
         for las in show.lasers:
             if las.universe == universe and data[las.addr - 1 + SWITCH] > 0:
                 ys.append(data[las.addr - 1 + POS_Y])
-    g.check(ys and (max(ys) - min(ys)) >= 12,
-            "the fan_wipe moment never flew (CH14 span %r) - the r3 pad is "
-            "still the deviation-#69 neutral"
-            % ((max(ys) - min(ys)) if ys else None))
+    # The flyover is authored as a FRACTION of the calibrated band
+    # (_busk_flyover dives 0.32 of it), so the floor is a fraction too. A
+    # fixed byte count silently encoded the 58-byte placeholder band: this
+    # room's measured band is 12 steps, where the same gesture is 4 bytes
+    # and is still the whole dive the fixture can make. What deviation #69
+    # was about is that CH14 MOVES at all, not that it moves 12 bytes.
+    ylo, yhi = y_band()
+    fly_span = max(2, int(0.28 * (yhi - ylo)))
+    g.check(ys and (max(ys) - min(ys)) >= fly_span,
+            "the fan_wipe moment never flew (CH14 span %r of the %d-step "
+            "band, floor %d) - the r3 pad is still the deviation-#69 neutral"
+            % ((max(ys) - min(ys)) if ys else None, yhi - ylo, fly_span))
     _lz.DUTY.reset()
 
 

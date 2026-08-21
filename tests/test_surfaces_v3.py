@@ -36,7 +36,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config as cfg                                               # noqa: E402
 import numpy as np                                                 # noqa: E402
 
-from dmx.laser import LASER_CUES, ZQ03251Laser                     # noqa: E402
+from dmx.laser import (LASER_CUES, ZQ03251Laser,                   # noqa: E402
+                       extent_apply)
 from dmx.mover_programs import MOVER_PROGRAMS, _focus              # noqa: E402
 from effects.base import AudioState                                # noqa: E402
 from effects.triangle import TriangleRenderer                      # noqa: E402
@@ -363,25 +364,76 @@ def group_3_wub(g: Group) -> None:
             "mover dimmer did not track the wub follower on %d/%d frames"
             % (errs, frames))
 
-    # Laser size follows the same field: size = 0.35 + 0.60*wub.
-    cue = LASER_CUES["drop_burst"]()
-    las = make_laser()
-    lctx = Ctx(0, lasers=[las])
-    lctx.show = frame(BASE_T, profile="dubstep_bass")
-    cue.enter(lctx)
-    errs = 0
-    for i in range(int(2.0 / DT)):
-        t = i * DT
-        lctx.now = BASE_T + t
-        wub = 0.5 + 0.5 * math.sin(2.0 * math.pi * 2.0 * t)
-        lctx.show = frame(lctx.now, profile="dubstep_bass",
-                          drop_phase="sustain", drop_env=0.8, wub=wub,
-                          last_drop_t=BASE_T)
-        cue.render(lctx)
-        want = int(min(1.0, 0.35 + 0.60 * wub) * 255)
-        if abs(las.ch[las.SIZE] - want) > 2:
+    # Laser size follows the same field: size = 0.35 + 0.60*wub — and then
+    # the EXTENT RULE, which is structural, may lower it. Both halves are
+    # asserted, because the two failure modes are opposite mistakes:
+    #   * a follower that does not write CH8 is the bug this row was
+    #     written for, so it is measured on a calibration where the rule
+    #     cannot bind (the shipped placeholder band + table);
+    #   * on the LIVE calibration the only thing allowed to move CH8 away
+    #     from the authored value is extent_apply itself, byte for byte.
+    # The 2026-08-21 bench measured a 12-step band and a 1.986 half-span at
+    # vertical, and drop_burst's burst SPINS: the cap there is ~0.38, so a
+    # 0.35..0.95 wub sweep arrives as a nearly flat 0.35. That is the room,
+    # not a broken follower, and the room is what the second half proves.
+    def wub_sizes():
+        cue = LASER_CUES["drop_burst"]()
+        las = make_laser()
+        lctx = Ctx(0, lasers=[las])
+        lctx.show = frame(BASE_T, profile="dubstep_bass")
+        cue.enter(lctx)
+        rows = []
+        for i in range(int(2.0 / DT)):
+            t = i * DT
+            lctx.now = BASE_T + t
+            wub = 0.5 + 0.5 * math.sin(2.0 * math.pi * 2.0 * t)
+            lctx.show = frame(lctx.now, profile="dubstep_bass",
+                              drop_phase="sustain", drop_env=0.8, wub=wub,
+                              last_drop_t=BASE_T)
+            cue.render(lctx)
+            rows.append((int(min(1.0, 0.35 + 0.60 * wub) * 255),
+                         list(las.ch)))
+        return rows
+
+    old_cal = {k: getattr(cfg, k, None) for k in
+               ("LASER_Y_MIN", "LASER_Y_MAX", "LASER_Y_INVERT",
+                "LASER_EXTENT_RULE")}
+    try:
+        cfg.LASER_Y_MIN, cfg.LASER_Y_MAX, cfg.LASER_Y_INVERT = 70, 127, False
+        cfg.LASER_EXTENT_RULE = [(0.15, 0.05), (0.35, 0.25), (0.65, 0.40),
+                                 (1.01, 0.50)]
+        errs = sum(1 for want, ch in wub_sizes()
+                   if abs(ch[ZQ03251Laser.SIZE] - want) > 2)
+    finally:
+        for k, v in old_cal.items():
+            setattr(cfg, k, v)
+    g.check(errs == 0,
+            "laser size did not follow the wub on %d frames (on a "
+            "calibration where the extent rule cannot bind)" % errs)
+
+    # ...and on the room that is actually patched, CH8 is the authored
+    # value with the structural rule applied — nothing else touches it.
+    ylo = max(0, min(127, int(getattr(cfg, "LASER_Y_MIN", 70))))
+    yhi = max(0, min(127, int(getattr(cfg, "LASER_Y_MAX", 127))))
+    if yhi < ylo:
+        ylo, yhi = yhi, ylo
+    inv = bool(getattr(cfg, "LASER_Y_INVERT", False))
+    errs, spread = 0, set()
+    for want, ch in wub_sizes():
+        capped, _y = extent_apply(ch[ZQ03251Laser.ROTATE],
+                                  ch[ZQ03251Laser.GROUP],
+                                  ch[ZQ03251Laser.PATTERN], want,
+                                  ch[ZQ03251Laser.POS_Y], (ylo, yhi), inv)
+        spread.add(ch[ZQ03251Laser.SIZE])
+        if abs(ch[ZQ03251Laser.SIZE] - capped) > 2:
             errs += 1
-    g.check(errs == 0, "laser size did not follow the wub on %d frames" % errs)
+    g.check(errs == 0,
+            "on the live calibration CH8 is neither the wub value nor the "
+            "wub value through extent_apply, on %d frames - something other "
+            "than the structural rule is moving the size" % errs)
+    print("        wub -> laser size on the live calibration: %d distinct "
+          "CH8 value(s) over the sweep (the extent cap is what closes the "
+          "gap between this and the authored 0.35-0.95)" % len(spread))
 
 
 def group_4_moments(g: Group) -> None:

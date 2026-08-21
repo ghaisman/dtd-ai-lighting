@@ -277,7 +277,11 @@ def _xflip_band(unlocked: bool = False) -> tuple[int, int]:
 #     LINE (hazardous BY GEOMETRY, whatever the wheel says) take RB's interim
 #     normative caps when rotated past the parked tolerance: size <= 0.35 AND
 #     the pattern is RAISED to y >= 0.55 of the band. Raising is the safe
-#     direction, so the fixture does it rather than refusing the frame.
+#     direction, so the fixture does it rather than refusing the frame. The
+#     proportional cap is then applied ON TOP of that pair, from the raised
+#     y: RB's 0.35/0.55 was priced against a 0.50 half-span, and a room whose
+#     bench measures a deeper table (this one: 1.986) would otherwise put an
+#     unmeasured rotated pattern BELOW the floor while obeying both caps.
 #
 # size() records the AUTHORED size and every geometry setter recomputes the
 # cap from it, so setter ORDER can only refine the cap, never latch a stale
@@ -427,7 +431,17 @@ def extent_apply(rotate_raw: int, group_byte: int, sel_byte: int,
             y_raw = min(y_raw, y_floor)
         else:
             y_raw = max(y_raw, y_floor)
-        return size_byte, y_raw
+        # RB's interim PAIR (size <= 0.35 at y >= 0.55) was priced against
+        # the SHIPPED table, whose worst half-span is 0.50: 0.55 - 0.50 *
+        # 0.35 = +0.38, comfortably inside the band. A bench-measured room
+        # can be far deeper — this one measured 1.986 at vertical — and
+        # there the same pair puts light 0.09 BELOW the floor the user
+        # marked, with CH14 perfectly in band. The interim numbers are a
+        # CEILING on an unmeasured pattern, never a licence to ignore the
+        # table, so the proportional cap is applied on top, computed from
+        # the RAISED y. On the shipped table this line changes no byte
+        # (the cap comes back 255); on a measured one it is the floor.
+        return min(size_byte, extent_size_cap(rot, y_raw, band, invert)), y_raw
     cap = extent_size_cap(rot, y_raw, band, invert)
     return min(size_byte, cap), y_raw
 
