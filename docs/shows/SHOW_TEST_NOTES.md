@@ -1,11 +1,11 @@
 # Test notes — the three timecoded shows (gate 8, 2026-08-21)
 
-Three laser-forward shows on the calibration you measured (CH14 band **8–32, 0 = down**, the 85-shape wheel, the extent table): **INZO - Overthinker v2.3** (the show you approved in the room, moved lower in the band), **INZO - Angst v2.2.1** (from scratch — chop- and scan-heavy on the drops, as you asked) and **GRiZ x Levity - Pop Off v1.1.1** (from scratch on a new verified timeline). All three: lasers pinned at 100 %, movers at a 0.10 bed and always moving, ceiling / triangle at 0.25 (only the impact white-pops on the ceiling break it), every beat authored, nothing generative under the lock, write-on (CH16) still refused and not authored. Full numbers: `logs/timecode_gate8.json`.
+Three laser-forward shows on the calibration you measured (CH14 band **8–32, 0 = down**, the 85-shape wheel, the extent table): **INZO - Overthinker v2.3** (the show you approved in the room, moved lower in the band), **INZO - Angst v2.2.1** (from scratch — chop- and scan-heavy on the drops, as you asked) and **GRiZ x Levity - Pop Off v1.1.2** (from scratch on a new verified timeline). All three: lasers pinned at 100 %, movers at a 0.10 bed and always moving, ceiling / triangle at 0.25 (only the impact white-pops on the ceiling break it), every beat authored, nothing generative under the lock, write-on (CH16) still refused and not authored. Full numbers: `logs/timecode_gate8.json`.
 
 **Common to every show — how to run it**
 
 1. Close QLC+ / anything else sending Art-Net. Haze on. Lasers aimed as calibrated — the band 8–32 is what every show uses; nothing lit ever leaves it.
-2. `.venv\Scripts\python.exe soundserver.py` → <http://localhost:8765>. The boot log prints three `TIMECODE ARM` lines: `"INZO - Angst" … 1921 cues / 6 anchors`, `"INZO - Overthinker" … 1501 cues / 12 anchors`, `"GRiZ x Levity - Pop Off" … 2436 cues / 9 anchors`. The two `_v1_*` files in `docs/shows/` are parked and never arm.
+2. `.venv\Scripts\python.exe soundserver.py` → <http://localhost:8765>. The boot log prints three `TIMECODE ARM` lines: `"INZO - Angst" … 1921 cues / 6 anchors`, `"INZO - Overthinker" … 1501 cues / 12 anchors`, `"GRiZ x Levity - Pop Off" … 2436 cues / 13 anchors`. The two `_v1_*` files in `docs/shows/` are parked and never arm.
 3. Play the track from the top through the normal capture path and watch the NOW PLAYING chip: **TC REFINING** once the song is recognised, **TC HARD** when the first anchor confirms (the per-show times are below). From there the cue counter climbs and the chip stays TC HARD to the end (+8 s grace), then the generative room takes over.
 4. For the whole song: laser dim 100 %, movers ≤ 10 % (they dip below it on authored beats — the rhythm echo), ceiling / triangle ≤ 25 % except the ceiling's white pops on the impacts. No look changes, no palette rotation, no hero dims.
 5. **PANIC wins.** Dark on the next DMX frame, lasers disarmed, the show releases. RESUME + re-arm → generative; the song may not re-arm for 30 s, then it re-locks on the next anchor.
@@ -65,13 +65,13 @@ From scratch, in the Overthinker style, built on 894 transcribed onsets (kick / 
 
 ---
 
-## 3. GRiZ x Levity - Pop Off v1.1.1 — the new show
+## 3. GRiZ x Levity - Pop Off v1.1.2 — the new show
 
 From scratch on a new verified timeline (142.000 BPM, exactly 116 bars; **drop 2 lands on beat 3 of bar 25, half a bar early, and the whole show is authored from that sound, not the grid**). Five impacts, five shape families (THE BOXES / THE DOT FIELD / THE ARCS / the reprise's crosses / THE DOTTED POLYGONS); the bass's voice is the **rung** (the shape switches on the note and holds to the next), the crack snaps, the kicks walk the pair, a sweep in three of every four drop bars. Flat statements at 0.55–0.70, the hero bars at 0.85, the blooms and the two spins at the top. Measured: 37–57 % chop-time and 12–32 % scan-time inside the drops.
 
-**How to test:** the identity resolves by content key — the dashboard's songlock title is **"auto Levity - Pop Off"** (the fingerprint artifact's name) while the timecode chip names **"GRiZ x Levity - Pop Off"**; both are the same key `23f2a78f…`. On clean audio TC HARD at **~5.7 s** (anchor 5.113, score ~0.90; gate 8: 5.712 / 5.732 / see the JSON); 2408 of 2436 cues fire; worst live cue error 28–30 ms. Anchors: 5.1, 11.9, 13.6, 43.2, 84.5, 152.2, 160.8, 162.3, 188.5.
+**How to test:** the identity resolves by content key — the dashboard's songlock title is **"auto Levity - Pop Off"** (the fingerprint artifact's name) while the timecode chip names **"GRiZ x Levity - Pop Off"**; both are the same key `23f2a78f…`. On clean audio TC HARD at **~5.7 s** (anchor 5.113, score ~0.90; gate 8: 5.712 / 5.732 / 5.714, and 5.727 s on the v1.1.2 re-run); 2408 of 2436 cues fire; worst live cue error 26–30 ms. Anchors (13): 5.1, **7.6, 8.5, 9.3, 10.2, 13.1**, 13.6, 43.2, 84.5, 152.2, 160.8, 162.3, 188.5 — the six bold ones are the ROOM LADDER added in v1.1.2 (see below); on clean audio the show still arms on 5.113 and they only nudge the clock.
 
-**Through a room (the gate's EQ + 25 dB SNR chain) the first two anchors do not confirm** (0.34 / 0.55 — the intro has no low end at all) and the show arms on the 13.559 anchor at **16.0 s, after the hook-A slam**: the first drop's bar 1 then runs generative and the show takes over at bar 2. If that happens in your room, that is this show's open item (a louder early anchor), not a rig fault — the other four impacts are unaffected.
+**Through a room** (the gate's EQ + 25 dB SNR chain) v1.1.1 armed at **16.0 s, after the hook-A slam** — the intro has no low end at all and its top five analyzer bands sit under a room's own noise floor, so both of its early anchors missed, and a missed anchor holds the pre-lock chain for 4 s. **v1.1.2 fixes it with a ROOM LADDER**: five more anchors at 7.6423 / 8.4898 / 9.3344 / 10.1907 / 13.1483, the earliest instants in the track that a microphone chain can still identify (each one a verified stab in the transcription's `lead` lane, promoted to a fingerprint landmark in the annex), and `riser_start` 11.8835 retired as an anchor. Measured on the real server, three fresh boots on the same degraded WAV: **TC HARD at 9.250 / 9.276 / 9.300 s** — before the hook-A slam (13.559) with room to spare, 0 cues fired on an unconfirmed position, 2397–2398 of 2436 cues. Clean audio is unchanged at ~5.7 s. Nothing else in the show moved: not one cue — the expanded event list is byte-identical to v1.1.1 and so are all 47 law rows. (The rendered wire shifts by up to one 40 Hz frame: 13 anchors nudge the clean-audio grid clock where 9 did. 0 faults, 0 refusals, L14 and L11 unchanged.)
 
 **What to see at the big moments:**
 
@@ -89,13 +89,13 @@ From scratch on a new verified timeline (142.000 BPM, exactly 116 bars; **drop 2
 | **162.291** | **96** | **DROP 3 — full scale on the bar line:** white X → YELLOW, **the biggest held X of the show (0.70)** → fan → DOTTED TRIANGLE (THE DOTTED POLYGONS), the SEG32 flash under the held X, an R-only stab; canon for 8 bars; the dotted-circle carrier at 0.85 + the split; the lead-arpeggio x ladder; the spun CIRCLE WITH POINTS hero (179.2, top); the SEG32 X with the chop chain on the bass island (182.58); the four-stab exit. |
 | 188.49 | 112 | **Black WITH the sub kill** (the top plays on) → 189.33 the coloured re-hit on the last hit → dark. |
 
-**Open items:** the degraded-room arm (above); the bench `extent` step on `wide_rectangle`, `arch`, `double_arch`, `dotted_circle`, `circle_with_points` (the tall carriers are at 0.85 until then); the engine's `blit()` gate-pulse latch (a pulse armed at master 0 is served on the first lit frame — the show no longer authors one, the mechanism is latent); the write-on.
+**Open items:** the bench `extent` step on `wide_rectangle`, `arch`, `double_arch`, `dotted_circle`, `circle_with_points` (the tall carriers are at 0.85 until then); the engine's `blit()` gate-pulse latch (a pulse armed at master 0 is served on the first lit frame — the show no longer authors one, the mechanism is latent); the write-on.
 
 ---
 
 ## What the gate measured on all three (the wire, LOCKED_HARD-scoped)
 
-| | Overthinker v2.3 | Angst v2.2.1 | Pop Off v1.1.1 |
+| | Overthinker v2.3 | Angst v2.2.1 | Pop Off v1.1.2 |
 |---|---|---|---|
 | laws | READY 0 / 1 warn | READY 0 / 1 warn | READY 0 / 1 warn |
 | frames after lock / faults | 10484 / 0 | 7244 / 0 | 7618 / 0 |

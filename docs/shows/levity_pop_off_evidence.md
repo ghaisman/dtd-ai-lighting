@@ -327,9 +327,20 @@ gradual and say so — ±300 ms, boundary set by the bar grid.
 Eight spectrally unambiguous instants covering 0.04 s → 188.5 s — the head, all three drops, the
 mid-song void, the mid-song filter kill, and the exit.
 
+**[Added 2026-08-21 for room lock]** Three more, promoted from the verified `lead` onset lane with their own
+measured spectral evidence, because the eight above leave a 13.5 s hole at the head that a
+speaker->room->mic chain cannot see through: the intro's top five analyzer bands sit UNDER a
+25 dB-SNR room's own noise floor (8 of 16 bands over 6 dB band SNR at 5.113 s, 11 at 11.8835, 15 at
+13.1483, 16 at 13.5587). Measured with `logs/gate/gate8_harness/anchor_room_bench.py` on four
+independent room realisations; the confirm bar is the anchor's own source rival + 0.06, clamped into
+[0.62, 0.90].
+
 | t (s) | why it is unique |
 |---|---|
 | **0.0374** | TRACK START ON THE DOWNBEAT. 33.9 ms of exact digital silence (first non-zero sample 0.0339 s), then a full-band stab with no low end at all: broadband 2 ms RMS -24.0 -> -11.2 dBFS across 0.020-0.055 s while <150 Hz stays under -60 dBFS. The only place in the file where a loud broadband onset carries zero sub. |
+| **9.3344** | INTRO STAB ON BAR 6 BEAT 3 — the earliest instant a microphone chain can still identify. **[Added 2026-08-21 for room lock]**; verified `lead` lane onset (step 88, agree 3/3 M1+M2+M3, conf HIGH, z 10.22, db 40.8, step_db +9.5, +1.2 ms off the 1/12 subdivision). Broadband 20 ms RMS -19.2 -> -12.7 dBFS across the attack; over the 190 ms either side 300-3500 Hz -48.9 -> -41.4 dBFS (+7.5 dB) and 8-16 kHz -101.9 -> -84.6 (+17.2 dB), while <150 Hz stays at -76 dBFS. Room-chain confirm 0.700 / 0.742 / 0.747 / 0.745 against a 0.620 bar (source rival 0.447); clean 0.984. |
+| **10.1907** | INTRO STAB ON BAR 7, 0.856 s later. **[Added 2026-08-21 for room lock]**; verified `lead` lane onset (step 96, agree 2/3 M2+M3, conf MED, z 4.92, db 38.8, step_db +7.9, +12.5 ms off the downbeat). Broadband -19.4 -> -15.6 dBFS; <150 Hz +7.4 dB and 8-16 kHz -93.4 -> -79.5 (+13.9 dB); 10 of 16 analyzer bands clear 6 dB band SNR through the room chain. Room-chain confirm 0.723 / 0.752 / 0.624 / 0.809 against 0.620 (rival 0.558); clean 0.989. |
+| **13.1483** | VOID-1 STAB, 410 ms BEFORE THE FIRST SLAM. **[Added 2026-08-21 for room lock]**; verified `lead` lane onset (step 124, agree 2/3 M1+M3, conf MED, z 6.90, db 38.0, step_db +2.2). The riser has filled the spectrum: 15 of 16 analyzer bands clear 6 dB band SNR through the room chain. The most room-robust instant in the first 13.5 s — confirm 0.908 / 0.884 / 0.861 / 0.881 against a 0.672 bar (rival 0.612, well under the 0.84 ambiguity flag); clean 0.982. |
 | **13.5587** | FIRST SUB IN THE TRACK. <150 Hz 20 ms RMS has a median of -64.5 dBFS (max -30.4) across the whole 0.05-13.55 s intro and a median of -10.8 dBFS immediately after. The transition happens inside 20 ms (broadband 2 ms RMS -15.1 -> -1.0 dBFS) and the raw waveform goes to full scale at 13.5579 s and stays there. A +54 dB low-band regime change with 13.5 s of nothing before it occurs exactly once. |
 | **43.1556** | HALF-BAR DROP OUT OF A 1.5-BAR SUB VOID. Preceded by <150 Hz at a -54.6 dBFS median for 2.26 s, then \|y\| per 1 ms goes 0.34-0.53 -> 0.9587 -> 1.0000 inside 6 ms. It is the ONLY major impact in the track that is not on a bar line - it sits on beat 3 of bar 26 - and the void-then-half-bar-slam pair happens nowhere else. |
 | **84.5441** | 145 ms TOTAL SUB VOID INTO A SLAM. <150 Hz 20 ms RMS reads -38.2 dBFS at 84.400, -65.6 at 84.500 and -66.6 at 84.520 - the deepest low-band floor anywhere between 13.6 s and 188.5 s - and 40 ms later the same measure is at -5.5 dBFS. A -66 dB notch exactly 145 ms wide immediately before a full-scale hit is unique in the file. |
