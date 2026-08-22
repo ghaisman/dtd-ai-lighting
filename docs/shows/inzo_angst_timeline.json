@@ -770,7 +770,7 @@
   ],
   "lanes": {
     "schema": 1,
-    "generated": "2026-08-21T05:29:22",
+    "generated": "2026-08-21T14:06:57",
     "tool": "tools/transcribe_lanes.py",
     "normative": "onset LANES for RL-BRIEF 4.7 / L5.  Times are RAW onsets — author every hit to its t_s when `offgrid` is set; the grid snap is beside it for the PATTERN grammar.",
     "grid": {

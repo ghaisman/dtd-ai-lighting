@@ -1,6 +1,6 @@
-# INZO — INZO - Overthinker · LANE SHEET
+# INZO - Overthinker · LANE SHEET
 
-**Generated** 2026-08-20T18:42:20 by `tools/transcribe_lanes.py` · **grid** 90.0000 BPM, bar 2.6666 s, 1/16 0.1667 s, downbeat0 0.0013 s (verbatim from the annex, never re-estimated).
+**Generated** 2026-08-21T14:07:16 by `tools/transcribe_lanes.py` · **grid** 90.0000 BPM, bar 2.6666 s, 1/16 0.1667 s, downbeat0 0.0013 s (verbatim from the annex, never re-estimated).
 
 This is the note-resolution transcription the choreography is authored against (RL-BRIEF §4.7, L5). Every step string below is directly copy-pasteable into a `lasers.pattern` cue's `steps` field.
 
@@ -13,7 +13,7 @@ This is the note-resolution transcription the choreography is authored against (
 | `1`–`9` | scaled hit — `base + (hit − base)·n/9`, n = the onset's measured LOUDNESS `lvl` (its band level between the lane's gate and its p98), not the detector's excitement |
 | `+` | **two onsets in one 16th slot** — 32nd activity; the exact times are in §4 |
 
-A bar row is 16 characters = one bar of 4/4 at 90 BPM. Column 0 is the downbeat, column 8 is beat 3 (the half-time snare).
+A bar row is 16 characters = one bar of 4/4 at 90.000 BPM (4 beats, 16 sixteenths, one step = 166.7 ms). The BEAT columns are 0/4/8/12; every other column is an off-beat sixteenth.
 
 **Off-grid law (RL-BRIEF L11).** Any onset whose residual exceeds 25 ms is authored to `at.t_s`, not to the step. Those are listed per bar in §4 and flagged `offgrid` in the annex.
 
@@ -56,13 +56,13 @@ An onset is published only when ≥ 2 of M1/M2/M3 fire within 40 ms. M1 and M3 s
 
 | check | result | detail |
 |---|---|---|
-| impact 69.335 s answered | PASS | kick at 69.335 s (-0 ms) |
-| impact 90.668 s answered | PASS | kick at 90.671 s (+3 ms) |
-| impact 181.335 s answered | PASS | wub at 181.327 s (-8 ms) |
-| impact 202.728 s answered | PASS | lead at 202.725 s (-3 ms) |
+| impact 69.335 s answered (+-60 ms) | PASS | kick at 69.335 s (-0 ms) |
+| impact 90.668 s answered (+-60 ms) | PASS | kick at 90.671 s (+3 ms) |
+| impact 181.335 s answered (+-60 ms) | PASS | wub at 181.327 s (-8 ms) |
+| impact 202.728 s answered (+-60 ms) | PASS | lead at 202.725 s (-3 ms) |
 | pickup 202.501 s present | PASS | snare at 202.493 s (-8 ms) |
 | verified gap 181.020-181.322 s stays empty | PASS | clear |
-| every verified speech landmark is covered by a measured vocal-dominant phrase | PASS | all 9 covered by 37 measured phrases (119.6 s of vocal-dominant audio) |
+| every verified speech landmark is covered by a measured vocal-dominant phrase | PASS | all 9 covered by 37 phrases (119.6 s of vocal-dominant audio) |
 | measured phrase edges land on the annex's speech_start / speech_end landmarks | PASS | worst edge error 1.590 s; [('speech_start', 0.05, 0.655), ('speech_start', 118.372, 0.052), ('speech_end', 138.295, 0.177), ('speech_start', 179.85, 0.058), ('speech_end', 181.013, 0.047), ('speech_start', 226.662, 1.59), ('speech_end', 245.306, 0.106)] |
 | kick lane's busiest drop slots are the beats | PASS | modal slot 0; top 4 slots [0, 12, 4, 8]; on-beat share 45 % |
 | snare lane's busiest drop slots are the beats | PASS | modal slot 4; top 4 slots [4, 0, 12, 8]; on-beat share 46 % |

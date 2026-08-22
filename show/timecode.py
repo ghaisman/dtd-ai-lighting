@@ -1712,7 +1712,7 @@ _DEFAULT_GESTURES = {
             {"dim": "lit", "op": "set", "unit": "both", "at": 0.0,
              "value": 1.0, "frames": "$frames"},
             {"dim": "color", "op": "set", "unit": "both", "at": 0.0,
-             "value": "$color"},
+             "value": "$color", "frames": "$frames"},
             {"dim": "size", "op": "pulse", "unit": "both", "at": 0.0,
              "value": "$size", "env": [0, 2, 6]},
         ]},
@@ -5259,7 +5259,17 @@ class _Laws:
         -> 6 frames = 150 ms). Coincident instants are one switch."""
         tags = getattr(cfg, "LASER_PATTERN_TAGS", None)
         note = str((tags or {}).get("chop_min_note", "1/16") or "1/16")
-        beat = self.s.beat_s
+        # The note is an ABSOLUTE time: the bench verified the switch at a
+        # 16th OF THE BENCH SESSION's tempo (90 BPM, the tempo the ladder
+        # tags are priced in - `angle_sweep_rate_units`), not a 16th of
+        # whatever song is loaded. Pricing it in the show's beats let a
+        # 150 BPM show chop at 100 ms (revise_angst P2-8): `chop_note_bpm`
+        # in the tags overrides the 90 when a bench re-measures it.
+        try:
+            bench_bpm = float((tags or {}).get("chop_note_bpm", 90.0) or 90.0)
+        except (TypeError, ValueError):
+            bench_bpm = 90.0
+        beat = 60.0 / max(1e-6, bench_bpm)
         hold = _rate_beats(note) * beat
         fr = frame_s()
         hold = max(fr, int(hold / fr + 1e-9) * fr)
@@ -5303,8 +5313,10 @@ class _Laws:
                      " · …" if len(bad) > 4 else ""))
                  if bad else
                  "%d switch pair(s) on the two units, every hold >= %.0f ms "
-                 "(%s at %.0f BPM, whole frames)"
-                 % (n_pairs, 1000.0 * hold, note, self.s.bpm))
+                 "(%s at the bench's %.0f BPM = %.0f ms, whole frames - an "
+                 "absolute time, not a 16th of this song's %.0f BPM)"
+                 % (n_pairs, 1000.0 * hold, note, bench_bpm,
+                    1000.0 * _rate_beats(note) * beat, self.s.bpm))
 
     def _l13_budget(self, bursts) -> None:
         """RL-BRIEF §6: under exclusive authority the AUTHOR is the budget,

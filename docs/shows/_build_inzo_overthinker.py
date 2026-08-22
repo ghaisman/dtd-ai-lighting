@@ -1,5 +1,27 @@
 # -*- coding: utf-8 -*-
-"""gen_ot.py - builds docs/shows/inzo_overthinker.timecode.json (v2.2r, exclusive).
+"""gen_ot.py - builds docs/shows/inzo_overthinker.timecode.json (v2.3, exclusive).
+
+v2.3 (ot_ylower, 2026-08-21) applies the user's direction after the room
+test of v2.2r ("generally move the effects a bit lower down in the y range
+so it doesn't hit the ceiling as much") on the RE-CALIBRATED band (CH14
+8-32, 0 = down, 25 steps): every FLAT statement (beam fans, dashed fans,
+lines, dot rows - the shapes with no height of their own) leaves the top
+of the band - ride carriers at Y_RIDE 0.70, the builds / grooves / the exit
+at Y_FLAT 0.60, the flat HERO bars (the crossed X on the wide fan, the
+gradient heroes) at Y_HERO 0.85 - while every TALL shape (the ellipse
+blooms, the polygons, the saw wheels / stars / circles that carry the
+drops, the scissor, the ring / spiral / clock) stays at Y_TOP 1.0, where
+its extent cap (size <= y / 1.986, the conservative flat half-span until
+the extent step is redone) is largest: a tall shape lowered shrinks, and
+the blooms are not shrunk. The slam bars (bar 1 of every drop) stay at the
+top as well: they are the hero moments and their bar-1 family chops need
+the 0.50 cap. A flat RIDE CARRIER lowered to y 0.70 sits at cap_size(0.70)
+= 0.35 (the hero X at 0.85 sits at 0.41) for the same reason it sat at 0.50
+at the top - every family chop over it inherits a size under the cap with
+NO companion size stab, so the tick layer, the event counts (L4 is at its
+cap in drop2b) and every onset answer are byte-identical to v2.2r; the
+bass still pumps the flat carrier UP to 0.97. Only `y` and the carrier
+sizes that depend on it move (logs/gate/ot_ylower_report.md).
 
 v2.2r (revise_ot_v22, 2026-08-21) answers logs/gate/critic_ot_v22.md on
 the wire: (P0-1) `wipe_through` and `uncross` are ONE `both` x ramp each
@@ -112,7 +134,20 @@ def pclass(name):
 FLAT = {"fan", "wide_fan", "fan_with_fill", "dashed_line_fan", "finer_dashed_line_fan",
         "even_finer_dashed_line_fan", "finest_dashed_line_fan", "two_dashes_on_the_same_level", "dots"}
 FLAT |= {k for k, v in _BENCH["patterns"].items() if v.get("extent_class") == "line"}
-Y_TOP = 1.0           # every statement sits here (12 steps of CH14: height does not read; the cap is largest)
+# -- v2.3 (ot_ylower): the y PLACEMENT rule on the 8-32 band (25 steps, 0 = down) --
+# TALL shapes (everything not in FLAT) live at the TOP: their extent cap is
+# y / 1.986 and a tall shape lowered shrinks (0.50 at 1.0, 0.41 at 0.85,
+# 0.35 at 0.70). FLAT shapes have no height of their own, so they carry no
+# cap and are the ones that reached the ceiling: they sit LOWER - the ride
+# carriers at Y_RIDE, everything else flat at Y_FLAT, the flat hero bars at
+# Y_HERO. The slam bars (bar 1 of each drop) stay at Y_TOP (hero moments;
+# their bar-1 family chops need the 0.50 cap). A flat carrier that hosts
+# TALL chops sits at cap_size(its y) so every chop inherits a safe size
+# without a companion size stab (the event counts do not move).
+Y_TOP = 1.0           # TALL shapes + the slam bars: the cap is largest here (0.50)
+Y_HERO = 0.85         # flat HERO bars (the crossed X on the wide fan, the gradient heroes): cap 0.41
+Y_RIDE = 0.70         # flat RIDE carriers (the fan pairs the family chops over): cap 0.35
+Y_FLAT = 0.60         # flat statements nothing tall chops over (builds, grooves, the tail, the exit)
 
 
 def tall(name):
@@ -130,6 +165,13 @@ def cap_size(y=Y_TOP):
     c = flat_cap(y)
     v = int(c * 100.0) / 100.0
     return v if v <= c + 1e-9 else v - 0.01
+
+
+# v2.3: the RIDE APERTURE of a flat carrier at its height - the size every
+# family chop over it inherits (0.50 at the top in v2.2r; 0.35 at Y_RIDE,
+# 0.41 at Y_HERO now). The bass pumps the flat carrier UP from it (to 0.97).
+RIDE_AP = cap_size(Y_RIDE)
+HERO_AP = cap_size(Y_HERO)
 BEAT = BAR / 4.0
 B16 = BAR / 16.0
 CHOP_MIN_S = int((BAR / float(_CHOP_NOTE.split("/")[-1])) / 0.025 + 1e-9) * 0.025
@@ -1073,7 +1115,13 @@ HEADER = {
         "pass through each other), every ROUND shape is priced at the flat cap",
         "0.50 at the top of the band (the engine's extent rule sees rotation",
         "only), R draws asymmetric shapes upright, the family carries two bars",
-        "of every drop, the voids end at the slam, the exit contracts. authority:",
+        "of every drop, the voids end at the slam, the exit contracts. v2.3",
+        "(ot_ylower): on the re-calibrated 8-32 band the FLAT statements (fans,",
+        "dashed fans, lines) leave the top - ride carriers at y 0.70 (aperture",
+        "0.35 = the cap there), builds / grooves / the exit at 0.60, the flat",
+        "hero bars at 0.85 (0.41) - while every TALL shape (blooms, polygons,",
+        "saw wheels / stars / circles, the scissor, ring / spiral / clock) and",
+        "every slam bar stays at 1.0 where its cap is 0.50. authority:",
         "exclusive - from LOCKED_HARD to the end nothing the show did not write",
         "may change the room. The lasers are pinned at 100 % (arm on + dim 1.0,",
         "never lower; darkness is a gate event or lit:false). Movers, ceiling",
@@ -1149,7 +1197,10 @@ HEADER = {
     "song": "INZO - Overthinker",
     "source_file": "music/INZO - Overthinker.wav",
     "duration_s": 268.0,
-    "notes": ("v2.2r gate 7 (2026-08-21): every CH4/CH5 pattern switch holds a 16th (the bench's chop_min_note, 6 frames) - a chop's return and a statement's pattern change count as switches; "
+    "notes": ("v2.3 (2026-08-21, ot_ylower - the user's room note on v2.2r: 'move the effects a bit lower down in the y range so it doesn't hit the ceiling as much'): "
+              "on the re-calibrated CH14 band (8-32, 0 = down) the FLAT statements sit lower - ride carriers y 0.70 at the ride aperture 0.35 (the flat cap at that height, so every family chop inherits a safe size without a companion stab), "
+              "builds / grooves / the exit y 0.60, the flat hero bars y 0.85 (aperture 0.41); every TALL shape and every slam bar stays at y 1.0 (cap 0.50; a tall shape lowered shrinks - the blooms are not shrunk). 28 statements moved, 697 cues byte-identical. "
+              "v2.2r gate 7 (2026-08-21): every CH4/CH5 pattern switch holds a 16th (the bench's chop_min_note, 6 frames) - a chop's return and a statement's pattern change count as switches; "
               "chops that cannot hold a 16th fall back to an aperture stab / gate chop / x punch; a ride stab never releases onto a spinning or round-capped statement. "
               "v2.2r (2026-08-21, revise_ot_v22): wipes/un-crosses as one both-ramp (P0-1), round shapes at the flat cap 0.50 at the top of the band (P0-2), "
               "R upright (P1-1), the family as the carrier (P1-2), voids to the slam + the held exit (P1-3), the DROP 2 split (P1-4). "
@@ -1317,7 +1368,7 @@ for b in range(10, 18):
 # S2  BUILD 1  bars 18-26  (build)   architectural: width -> depth, cool -> white
 # ══════════════════════════════════════════════════════════════════════
 state(B(17, 14), "statement: FAN PAIR, mirror, CYAN - the drums enter at bar 18 (pattern change inside the dark beat)",
-      unit="both", lit=True, pattern="fan", color="c2", size=0.55, x=0.25, y=Y_TOP, wave=0.0, symmetry="mirror")
+      unit="both", lit=True, pattern="fan", color="c2", size=0.55, x=0.25, y=Y_FLAT, wave=0.0, symmetry="mirror")
 # P1-1: under MIRROR the engine hands R the complement angle (1 - a -> CH10 127 = 180 deg), which is invisible on a
 # fan or a line and turns a triangle / pentagon / arch / V / star UPSIDE-DOWN on the right unit. The unison path
 # (the ring, the spiral) gives R CH10 0. One unit-addressed angle statement on R makes every asymmetric shape in the
@@ -1344,14 +1395,14 @@ onset_lane(B(20), "tick: the LEAD pumps the polygons DOWN (lead -> size, two in 
            "lasers", 1.75, "lead", {"size": {"unit": "both", "base": 0.50, "hit": 0.34, "env": [0, 2, 5], "steps": "x7."}})
 state(B(19), "statement: the fans become DASHED-LINE FANS (edge 40 - the same beam-fan family, a same-class swap in the light: the bench-verified chop) - the geometry starts to tighten", unit="both", pattern="dashed_line_fan")
 yflip_cut(B(19, 8), "gesture: YFLIP CUT - the dashed fans flip for a beat on beat 3 (CH12, verified clean; x belongs to the bass here, Y does not read)", 1, 667)
-state(B(20), "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50 - polygons tightening toward the line", unit="both", color="c1", pattern="octagon", size=0.50)
+state(B(20), "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50, at the TOP of the band (a tall shape; the fans sat at y 0.60) - polygons tightening toward the line", unit="both", color="c1", pattern="octagon", size=0.50, y=Y_TOP)
 state(B(20, 8), "statement: PENTAGON (geo 72) - five sides", unit="both", pattern="pentagon")
 state(B(21), "statement: SQUARE (geo 60) - four sides (no rotation anywhere in the build: every polygon is flat-angled and capped at 0.50 at the top of the band)", unit="both", pattern="square")
 wipe(B(21, 4), "gesture: WIPE - the pair travels THROUGH each other at the measured 0.6 span on beat 2 (the bass is silent there): one both-ramp, L to house right, R to house left", beats=1.0, span=0.6)
 state(B(21, 8), "statement: TRIANGLE (geo 56) - three sides, the last polygon before the line", unit="both", pattern="triangle")
 lstep(B(21, 14), "dark beat: hides the change to the sheet (bar 22) - polygon -> line is a CROSS-class change", "lit", 0, 680)
-state(B(21, 15), "statement: the SHEET (line, unison, BLUE) - one plane; it will flicker on the snare roll",
-      unit="both", lit=True, pattern="line", color="c1", size=0.52, x=0.5, symmetry="unison")
+state(B(21, 15), "statement: the SHEET (line, unison, BLUE) at y 0.60 (flat: down from the polygons' top) - one plane; it will flicker on the snare roll",
+      unit="both", lit=True, pattern="line", color="c1", size=0.52, x=0.5, y=Y_FLAT, symmetry="unison")
 # P0-5 / v2.2: the roll is answered on the SNARE ROLL's own onsets (it accelerates with the music) - as a SHAPE flicker,
 # not a descent: 12 steps of CH14 make y 0.80 -> 0.35 a 5-byte move nobody sees; line <-> dashed_line is the verified chop
 _sn = [t for t, _ in onsets("snare", tb(22), tb(25, 8))]
@@ -1393,8 +1444,8 @@ pattern(B(18), "bed: triangle sub-follow decays with the starved low band (level
         {"dim": {"base": 0.04, "hit": 0.25, "steps": bars_str("x-------_.......", "8---------------", "6---------------", "4---------------")}})
 for b in range(18, 26):
     plan(b, section="build1",
-         statement={18: "FAN PAIR mirror CYAN, x 0.25 (drums enter); R's angle pinned upright (P1-1)", 19: "DASHED-LINE FANS (edge 40)", 20: "BLUE; OCTAGON -> PENTAGON (beat 3) at the flat cap 0.50, kicks pump DOWN", 21: "SQUARE -> TRIANGLE (beat 3): polygons tightening, all at 0.50",
-                    22: "SHEET (line, unison, blue) flickering line <-> dashed_line ON THE SNARE ROLL", 23: "cyan sheet, flickering, compressing",
+         statement={18: "FAN PAIR mirror CYAN, x 0.25, y 0.60 (drums enter); R's angle pinned upright (P1-1)", 19: "DASHED-LINE FANS (edge 40)", 20: "BLUE; OCTAGON -> PENTAGON (beat 3) at the flat cap 0.50 at the TOP of the band (tall), kicks pump DOWN", 21: "SQUARE -> TRIANGLE (beat 3): polygons tightening, all at 0.50 at the top",
+                    22: "SHEET (line, unison, blue) at y 0.60 flickering line <-> dashed_line ON THE SNARE ROLL", 23: "cyan sheet, flickering, compressing",
                     24: "the roll accelerates, the flicker with it; size -> 0.30", 25: "bar -1: 2 x 0.5 s bursts + white stabs, then VOID beats 3-4 (bed dark as state)"}.get(b, "held"),
          ticks=("kick roll -> size; wub -> x converge/diverge (0.16)" if b == 18 else "lead -> size; wub -> x" if b < 20 else "kick + lead -> size DOWN from the cap (the polygons); wub -> x" if b < 22 else
                 "snare roll -> shape flicker + alt gate chops (3 fr); lead -> size ladder; wub -> x shifts" if b < 25 else "kick lane answers the bar-25 kicks; hand-authored"),
@@ -1432,23 +1483,23 @@ hand_stabs(26, [(3.8, "wub", 0.92), (5.15, "wub", 0.86), (6.3, "kick", 0.86), (1
            "bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at slot 0.5 is answered by the colour snap, the one at 10.1 by the shape chop)")
 bar1_bed(T1, "drop1", "crossover", "shockwave", pal="dusk")
 # the ride: statements + gestures first (they answer notes), then the ticks fill in
-state(T(on("kick", 27, 0)), "statement: CARRIER A - the fans wide (x 0.25) at the ride aperture 0.50 (every bass note pumps them to 0.74-0.97)", unit="both", size=0.50, x=0.25)
+state(T(on("kick", 27, 0)), "statement: CARRIER A - the fans wide (x 0.25) at y 0.70 (v2.3: the flat carrier leaves the top) at the ride aperture 0.35 = the cap there, so every chop to a tooth inherits a safe size (every bass note pumps them to 0.74-0.97)", unit="both", size=RIDE_AP, x=0.25, y=Y_RIDE)
 yflip_cut(T(on("snare", 27, 8)), "gesture bar 2: L FLIPS on the snare (yflip cut, one beat) - the two-head alternation the brief asks of T6; the flyover is gone (Y is 12 steps)", 1, 667, unit="L", onsets="snare")
 yflip_cut(T(on("snare", 27, 16)), "gesture bar 2: ... R FLIPS on the pickup snare into bar 3 (L is back by then)", 1, 667, unit="R", onsets="snare")
 SAW1 = on("kick", 28, 4)
-state(T(SAW1), "statement bars 3-4 (on the kick): CARRIER B - the SAW WHEELS (geo 28) take over for two bars at the flat cap 0.50 (P1-2: the family is the carrier, the fan the accent it chops back to); the pair narrows to x 0.36 (position every 2 bars); bass stabs go DOWN from the cap", unit="both", pattern="saw_wheel", x=0.36, size=0.50)
+state(T(SAW1), "statement bars 3-4 (on the kick): CARRIER B - the SAW WHEELS (geo 28) take over for two bars at the flat cap 0.50, back at the TOP of the band (a tall shape keeps its height); (P1-2: the family is the carrier, the fan the accent it chops back to); the pair narrows to x 0.36 (position every 2 bars); bass stabs go DOWN from the cap", unit="both", pattern="saw_wheel", x=0.36, size=0.50, y=Y_TOP)
 wipe(T(on("snare", 29, 8)), "gesture bar 4: WIPE-THROUGH - the saw wheels travel through each other at the measured 0.6 span (one both-ramp: L to house right, R to house left, sign(L-R) flips inside the beat)", beats=1.0, span=0.6)
 black(T(on("kick", 29, 12)), "bar 4 beat 4: black stab hides the wipe's snap back to the statement")
-state(T(on("kick", 30, 0)), "statement bar 5: COLOUR EVENT - PINK; back to the FAN PAIR (flat, full stabs) narrowed to x 0.42 (position every 2 bars)", unit="both", color="c2", pattern="fan", x=0.42)
+state(T(on("kick", 30, 0)), "statement bar 5: COLOUR EVENT - PINK; back to the FAN PAIR (flat, full stabs) narrowed to x 0.42 (position every 2 bars), down at y 0.70 at the ride aperture 0.35", unit="both", color="c2", pattern="fan", x=0.42, y=Y_RIDE, size=RIDE_AP)
 SAW2 = on("kick", 30, 8)
-state(T(SAW2), "statement bar 5 beat 3: the SAW WHEELS again (geo 28) as the carrier into the hero bar, at the cap 0.50 (same-class swap in the light; v2.1's 40-degree tilt would render at 0.32 under the measured extent rule, L14)", unit="both", pattern="saw_wheel", size=0.50)
+state(T(SAW2), "statement bar 5 beat 3: the SAW WHEELS again (geo 28) as the carrier into the hero bar, at the cap 0.50 at the top (same-class swap in the light; v2.1's 40-degree tilt would render at 0.32 under the measured extent rule, L14)", unit="both", pattern="saw_wheel", size=0.50, y=Y_TOP)
 SWH = on("snare", 30, 16)
-swap_window(SWH, 0.680, tb(31, 3.55), "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, at the ride aperture 0.50 (the bass pumps the X to 0.97; every chop to a round shape inherits a safe size) - arrives WITH the bass roll (31.3.92); bed ducks",
-            pattern="wide_fan", symmetry="crossed", x=0.25, size=0.50, color="c1")
+swap_window(SWH, 0.680, tb(31, 3.55), "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, at the hero height 0.85 at the ride aperture 0.41 (the bass pumps the X to 0.97; every chop to a round shape inherits a safe size) - arrives WITH the bass roll (31.3.92); bed ducks",
+            pattern="wide_fan", symmetry="crossed", x=0.25, size=HERO_AP, y=Y_HERO, color="c1")
 burst(T(on("snare", 31, 12)), "gesture bar 6: the hero bar's one snare gets the 8 Hz stab")
 FRZ1 = 86.290
 gesture(T(FRZ1), "FREEZE: the vocal break inside drop 1 (86.29) - hold the shape, no tick, no gesture, for 0.8 s", "freeze", beats=(87.10 - FRZ1) / BEAT)
-state(T(on("kick", 33, 0)), "statement bar 8 (fill): MIRROR x 0.30, 0.50 - the X opens for the fill (still the wide fan)", unit="both", symmetry="mirror", x=0.30, size=0.50)
+state(T(on("kick", 33, 0)), "statement bar 8 (fill): MIRROR x 0.30, the ride aperture 0.35 at y 0.70 - the X opens for the fill (still the wide fan)", unit="both", symmetry="mirror", x=0.30, size=RIDE_AP, y=Y_RIDE)
 gesture(T(on("kick", 33, 0)), "fill bar 33: STAIRS 0.06 -> 0.46 over beats 1-2.5 under the snare fill (mirror converge scan)", "stairs", beats=2.5, steps=8, **{"from": 0.06, "to": 0.46})
 W = emit_ride("drop1", tb(27), FRZ1, sizes=SZ1, x_busy=[(on("snare", 29, 8), tb(29, 12))],
               quiet_kick=0.35, budget=56, snare_cycle="cxpccxp", punch=(0.18, -0.18),
@@ -1475,10 +1526,10 @@ plan(26, section="drop1 (r1)", statement="scene CROSSED pink fans (behind the vo
      why="THE DROP TEMPLATE bar 1: void -> white X (a real X now: the scene is crossed) -> colour -> ticks -> geometry on beat 2 -> snare stab -> the yflip cut (the brief's T6, verified) -> black; r1's word is the un-held cross; the first shape chop of the show lands on the wub at 10.1")
 for b in range(27, 34):
     plan(b, section="drop1 (r1)",
-         statement={27: "CARRIER A: fans wide (x 0.25) at the ride aperture 0.50 (the bass pumps them to 0.97)", 28: "CARRIER B: SAW WHEELS (geo 28) at the flat cap 0.50 for bars 3-4, x 0.36 - the family carries, the fan is the chop", 29: "saw wheels held (wipe through each other on beat 3)",
-                    30: "PINK (colour event); FAN PAIR again x 0.42; beat 3: SAW WHEELS (0.50) as the carrier into the hero",
-                    31: "HERO: CROSSED X on the WIDE FAN (the swap, in the dark), red, the bass pumps it, bed 0.10 - arrives with the bass roll", 33: "mirror x 0.30 (fill)"}.get(b, "held"),
-         ticks=("every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap" if b < 33 else "the snare fill -> chops + polygon snaps, stairs under it"),
+         statement={27: "CARRIER A: fans wide (x 0.25) at y 0.70 at the ride aperture 0.35 (the bass pumps them to 0.97)", 28: "CARRIER B: SAW WHEELS (geo 28) at the flat cap 0.50 at the TOP for bars 3-4, x 0.36 - the family carries, the fan is the chop", 29: "saw wheels held (wipe through each other on beat 3)",
+                    30: "PINK (colour event); FAN PAIR again x 0.42 at y 0.70 (0.35); beat 3: SAW WHEELS (0.50, top) as the carrier into the hero",
+                    31: "HERO: CROSSED X on the WIDE FAN (the swap, in the dark), red, y 0.85 at 0.41, the bass pumps it, bed 0.10 - arrives with the bass roll", 33: "mirror x 0.30 (fill), y 0.70"}.get(b, "held"),
+         ticks=("every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap" if b < 33 else "the snare fill -> chops + polygon snaps, stairs under it"),
          gestures={27: "YFLIP alternation: L flips on the snare (beat 3), R on the pickup snare into 28", 28: "-", 29: "WIPE-THROUGH 0.6 span (beat 3: L to house right, R to house left, they pass at centre) + black stab (beat 4)", 30: "-",
                    31: "8 Hz stab (the one snare)", 32: "FREEZE at 86.29 (vocal break), 0.8 s", 33: "STAIRS 0.06 -> 0.46 under the snare-fill chops, VOID beat 4"}.get(b, "-") + " · rest in the music's gap (1 per 2 bars)",
          bed=("movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat" if b not in (31, 32, 33) else
@@ -1515,8 +1566,8 @@ state(T(on("kick", 36, 0)), "statement bars 36-39: CANON for 4 bars (r2 word) - 
       symmetry="canon", canon_offset="1/8", x=0.28, size=0.50, color="c1")
 pchop(T(on("snare", 36, 8)), "gesture bar 3 (r2 word): SHAPE HOLD - the rings become X CROSSES (geo 232) for two beats on the snare, R an 8th late under canon (replaces the flyover)", "x_cross", 1333, onsets="snare")
 SW1B = on("wub", 37, 4)
-swap_window(SW1B, 0.680, tb(37, 7.55), "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28 (flat: the full stabs return, up to 0.97) - the swap lands on beat 3",
-            pattern="fan", x=0.28, color="c1")
+swap_window(SW1B, 0.680, tb(37, 7.55), "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28, down at y 0.70 at the ride aperture 0.35 (flat: the full stabs return, up to 0.97) - the swap lands on beat 3",
+            pattern="fan", x=0.28, color="c1", y=Y_RIDE, size=RIDE_AP)
 wipe(T(on("kick", 37, 10.6)), "gesture bar 4: WIPE-THROUGH on the pushed kick (slot 10.6) - L and R travel through each other at the measured 0.6 span (R an 8th late under canon)", beats=1.0, span=0.6)
 black(T(on("snare", 37, 14.64)), "bar 4: black stab on the snare hides the wipe's snap back")
 state(T(on("kick", 38, 1)), "statement bar 5: COLOUR EVENT - RED, and the pair narrows to x 0.40 (position every 2 bars)", unit="both", color="c2", x=0.40)
@@ -1525,13 +1576,13 @@ pattern(B(38), "r2 L/R SPLIT FLIP: L goes pink for 2 beats in every 4 against R 
 burst(T(on("snare", 38, 8)), "gesture bar 5: 8 Hz stab on the snare under the split")
 state(T(on("kick", 39, 0)), "statement bar 6: the bass roll - the pair narrows further to x 0.44 (the room tightens with the roll)", unit="both", x=0.44)
 SW1B2 = on("snare", 39, 16)
-swap_window(SW1B2, 0.680, tb(40, 3.55), "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack) with the SEG-16 GRADIENT flowing (bench-verified band; r2 word) - a cross-class change, hidden",
-            pattern="line", symmetry="mirror", x=0.35, size=0.50, color="seg16", flow=0.28)
+swap_window(SW1B2, 0.680, tb(40, 3.55), "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack) at the hero height 0.85 with the SEG-16 GRADIENT flowing (bench-verified band; r2 word) - a cross-class change, hidden",
+            pattern="line", symmetry="mirror", x=0.35, size=0.50, y=Y_HERO, color="seg16", flow=0.28)
 gesture(T(on("snare", 40, 8)), "gesture bar 7: STAIRS - the two planes scan 0.15 -> 0.75 over 2 beats (converge and cross; 0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.15, "to": 0.75})
 state(T(on("kick", 41, 0)), "statement bar 8: the planes converge to x 0.42/0.58, size 0.56 (position, not height: Y is 12 steps)", unit="both", x=0.42, size=0.56)
 burst(T(on("snare", 41, 8)), "gesture bar 8: 8 Hz stab on the snare")
 black(T(on("snare", 41, 14.66)), "bar 8: 2-frame black stab on the last 8th before the exit")
-state(B(42), "statement: the tail bar - one plane at centre (unison), pink, small, the gradient stops", unit="both", symmetry="unison", x=0.50, color="c1", flow=0.0, size=0.34)
+state(B(42), "statement: the tail bar - one plane at centre (unison), pink, small, low (y 0.60), the gradient stops", unit="both", symmetry="unison", x=0.50, y=Y_FLAT, color="c1", flow=0.0, size=0.34)
 pattern(B(42), "tail bar 42: four quarter-note gate stabs (3 frames each) as the music thins", "lasers", 1, 1, {"gate": {"unit": "both", "ms": GATE_MS, "steps": "x...x...x...x..."}})
 pattern(B(42), "tail bar 42: the aperture steps down between the stabs", "lasers", 1, 1,
         {"size": {"unit": "both", "base": 0.20, "hit": 0.34, "env": [0, 4, 8], "steps": "..x.......4....."}})
@@ -1560,9 +1611,9 @@ plan(34, section="drop1b (r2)", statement="scene: CROSSED red WIDE FAN (behind t
      why="Rank 2's bar-1 word is the HELD cross on the ELLIPSE BLOOM: the white slam is full-size on the flat fan (a round shape at 1.0 would hang 1.4 bands below the floor), the rings bloom in with the colour at the cap the measured extent table allows, nothing moves the X for a whole bar, the rings contract on every kick, beat 4 is a colour stab instead of a jump; the un-cross is bar 2's first beat")
 for b in range(35, 43):
     plan(b, section="drop1b (r2)",
-         statement={35: "UN-CROSS (from the pickup) -> MIRROR x 0.35 on beat 1; rings at the cap 0.50", 36: "CANON (R an 8th late) for 4 bars, x 0.28, pink rings (0.50)", 37: "beat 3: FAN PAIR (swap in the 99.3 gap), 0.50 + full stabs", 38: "RED (colour event), x 0.40; L/R split flip per 2 beats (38-39)",
-                    39: "x 0.44 (the roll tightens the room)", 40: "HERO: two-plane SHEET (line mirror 0.35/0.65) + SEG-16 gradient (cross-class swap in the dark)", 41: "planes converge x 0.42/0.58, size 0.56", 42: "tail: one plane, pink, small"}.get(b, "held"),
-         ticks=("every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap" if b < 42 else "4 quarter gate stabs (3 fr) + aperture steps down"),
+         statement={35: "UN-CROSS (from the pickup) -> MIRROR x 0.35 on beat 1; rings at the cap 0.50 at the top", 36: "CANON (R an 8th late) for 4 bars, x 0.28, pink rings (0.50, top)", 37: "beat 3: FAN PAIR (swap in the 99.3 gap) at y 0.70, 0.35 + full stabs", 38: "RED (colour event), x 0.40; L/R split flip per 2 beats (38-39)",
+                    39: "x 0.44 (the roll tightens the room)", 40: "HERO: two-plane SHEET (line mirror 0.35/0.65) at y 0.85 + SEG-16 gradient (cross-class swap in the dark)", 41: "planes converge x 0.42/0.58, size 0.56", 42: "tail: one plane, pink, small, y 0.60"}.get(b, "held"),
+         ticks=("every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap" if b < 42 else "4 quarter gate stabs (3 fr) + aperture steps down"),
          gestures={35: "black stab (kick 12.05)", 36: "SHAPE HOLD: x crosses for 2 beats (beat 3)", 37: "hiding window in the gap (99.35), WIPE-THROUGH 0.6 (pushed kick; L right, R left an 8th late), black stab", 38: "8 Hz stab (beat 3)", 39: "the hiding window opens on the last snare",
                    40: "STAIRS 0.15 -> 0.75 (beat 3)", 41: "8 Hz stab, black stab (last 8th)", 42: "-"}.get(b, "-") + (" · rest in the gap" if b < 41 else ""),
          bed=("movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat" if b < 40 else "bed DUCKED (state) under the gradient hero" if b < 42 else "bed decays with the music"),
@@ -1607,18 +1658,18 @@ for b in range(43, 52):
 # RETURN  bars 52-60  (groove)  palette watts
 # ══════════════════════════════════════════════════════════════════════
 state(B(52), "statement: the music returns (138.664) - FAN PAIR mirror, cyan, small", unit="both",
-      lit=True, pattern="fan", color="c1", size=0.42, x=0.26, y=Y_TOP, wave=0.0, symmetry="mirror")
+      lit=True, pattern="fan", color="c1", size=0.42, x=0.26, y=Y_FLAT, wave=0.0, symmetry="mirror")
 onset_lane(B(52), "tick: the bass thickens the fans (wub -> size, two notes in five) - bars 52-53, to a 16th before the circles", "lasers", 1.9375, "wub",
            {"size": {"unit": "both", "base": 0.42, "hit": 0.66, "env": [0, 3, 8], "steps": "x..6."}})
 onset_lane(B(54), "tick: the bass CONTRACTS the squiggly circles (wub -> size, down from 0.42: a round shape, P0-2) - bars 54-55", "lasers", 2.0, "wub",
            {"size": {"unit": "both", "base": 0.42, "hit": 0.24, "env": [0, 3, 8], "steps": "x..6."}})
 onset_lane(B(56), "tick: the bass thickens the fans again (wub -> size) - bars 56-59", "lasers", 3.75, "wub",
            {"size": {"unit": "both", "base": 0.42, "hit": 0.66, "env": [0, 3, 8], "steps": "x..6."}})
-state(B(54), "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars - a same-class swap in the light (the verified chop); 0.42 is under the flat cap", unit="both", pattern="squiggly_circle")
+state(B(54), "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars at the top of the band (a tall shape) - a same-class swap in the light (the verified chop); 0.42 is under the flat cap", unit="both", pattern="squiggly_circle", y=Y_TOP)
 wipe(B(54, 8), "gesture: WIPE - the squiggly circles travel through each other at the measured 0.6 span (replaces the flyover)", beats=1.0, span=0.6)
 black(B(54, 12), "black stab (3 frames) hides the wipe's snap back")
 lstep(B(55, 12), "dark beat per phrase", "lit", 0, 667)
-state(B(56), "statement: blue FAN PAIR again, narrower: x 0.32", unit="both", color="c2", pattern="fan", x=0.32)
+state(B(56), "statement: blue FAN PAIR again, narrower: x 0.32, back down at y 0.60", unit="both", color="c2", pattern="fan", x=0.32, y=Y_FLAT)
 gesture(B(57, 8), "gesture: cyan stab (4 frames)", "color_snap", color="c1", frames=4)
 gesture(B(58, 12), "gesture: STAIRS - the pair walks in 0.06 -> 0.66 over 2 beats (0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.06, "to": 0.66})
 lstep(B(59, 12), "dark beat before the build (hides the change to the wide fan)", "lit", 0, 667)
@@ -1632,7 +1683,7 @@ pattern(B(52), "bed: ceiling on 1 and 3 (a beat each)", "ceiling", 2, 4, {"dim":
 pattern(B(52), "bed: triangle sub pulse (two beats, then back)", "triangle", 4, 2,
         {"dim": {"base": 0.05, "hit": 0.25, "steps": bars_str("x-------_.......", "6-------_.......", "8-------_.......", "5-------_.......")}})
 for b in range(52, 60):
-    plan(b, section="return", statement={52: "FAN PAIR mirror cyan 0.42 (music returns)", 54: "SQUIGGLY CIRCLES (geo 16), 0.42", 56: "blue FAN PAIR, x 0.32"}.get(b, "held"),
+    plan(b, section="return", statement={52: "FAN PAIR mirror cyan 0.42, y 0.60 (music returns)", 54: "SQUIGGLY CIRCLES (geo 16), 0.42, at the top (tall)", 56: "blue FAN PAIR, x 0.32, y 0.60"}.get(b, "held"),
          ticks="wub -> size (2/5)" if b not in (54, 55) else "wub -> size DOWN (the circles contract on the bass)", gestures={54: "WIPE 0.6 span (b16 8) + black stab", 55: "dark beat", 57: "cyan stab", 58: "STAIRS 0.06 -> 0.66", 59: "dark beat"}.get(b, "-"),
          bed="movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
          why="Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans and squiggly circles vs the ring, cyan vs blue); the wipe at 0.6 replaces the flyover")
@@ -1641,7 +1692,7 @@ for b in range(52, 60):
 # BUILD 2  bars 60-67.88   a DIFFERENT shape: wide-fan carrier -> the pair converges -> descends only in the gated bar
 # ══════════════════════════════════════════════════════════════════════
 state(B(59, 15), "statement: build 2 opens on a WIDE FAN (geo 158) - not build 1's fan pair - blue, x 0.25 (the swap hides in the dark beat)",
-      unit="both", lit=True, pattern="wide_fan", size=0.52, x=0.25, y=Y_TOP, color="c2", symmetry="mirror")
+      unit="both", lit=True, pattern="wide_fan", size=0.52, x=0.25, y=Y_FLAT, color="c2", symmetry="mirror")
 # P0-2: the frame and the arches (bars 61-63.9) are round shapes at the flat cap 0.50 - the kick lane pumps them
 # DOWN there; the wide fan (60) and the fan pair (63.9-67) are flat and take the full stabs. Three kick lanes.
 onset_lane(B(60), "tick: the drum re-entry roll (bar 60) - five of its seven kicks a stab on the wide fan (to a 16th before the frame)", "lasers", 0.9375, "kick",
@@ -1658,7 +1709,7 @@ wipe(B(60, 10), "gesture: WIPE-THROUGH into bar 61 at the measured 0.6 span (the
 black(B(60, 14), "bar 60: black stab hides the wipe's snap back")
 onset_lane(B(61), "tick: the LEAD pumps the frame and the arches DOWN (lead -> size, three notes in four) - build 2 adds the lead", "lasers", 2.75, "lead",
            {"size": {"unit": "both", "base": 0.50, "hit": 0.34, "env": [0, 2, 5], "steps": "x77."}})
-state(B(61), "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band - the wide fan becomes a frame inside a frame (architectural; same-class swap in the light). No tilt: rotated the extent rule caps the fan at 0.36 (L14)", unit="both", pattern="picture_frame", size=0.50)
+state(B(61), "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band (a tall shape; the wide fan sat at y 0.60) - the wide fan becomes a frame inside a frame (architectural; same-class swap in the light). No tilt: rotated the extent rule caps the fan at 0.36 (L14)", unit="both", pattern="picture_frame", size=0.50, y=Y_TOP)
 yflip_cut(B(61, 3), "gesture: the frame FLIPS for a beat from the 16th before beat 2 (yflip cut; the lead and the bass are sparse in bar 61 - v2.1's angle sweep carried this bar and the extent rule forbids it now)", 1, 667)
 black(B(61, 9), "gesture: the frame BLINKS on the 16th after beat 3 (3-frame black stab) - off the beat grid so the approach is not a metronome")
 gesture(B(61, 14), "gesture: cyan stab (4 frames) on the and-of-4 - the colour arrives half a beat before the arches", "color_snap", color="c1", frames=4)
@@ -1669,8 +1720,8 @@ state(B(63), "statement: blue; a single ARCH (geo 100) - the geometry tightens t
 gesture(B(63, 5), "gesture: cyan stab (4 frames) on the 16th after beat 2 under the arch", "color_snap", color="c1", frames=4)
 black(B(63, 11), "gesture: the arch BLINKS on the 16th before beat 4 (3-frame black stab) - no bar of the approach holds still for more than a beat")
 lstep(B(63, 12), "dark beat: hides the change to the fan pair", "lit", 0, 680)
-state(B(63, 14), "statement: the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55 (the full stabs return) - it will CONVERGE over bars 64-66 to a vertical pair",
-      unit="both", lit=True, pattern="fan", color="c2", size=0.55, x=0.25, symmetry="mirror")
+state(B(63, 14), "statement: the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55, down at y 0.60 (the full stabs return) - it will CONVERGE over bars 64-66 to a vertical pair",
+      unit="both", lit=True, pattern="fan", color="c2", size=0.55, x=0.25, y=Y_FLAT, symmetry="mirror")
 onset_lane(B(64), "tick: snare roll -> alternating gate chops (2 in 3)", "lasers", 3, "snare", {"gate": {"unit": "alt", "ms": 50, "steps": "x.x"}})
 onset_lane(B(64), "tick: the bass thickens the pair (wub -> size)", "lasers", 2, "wub", {"size": {"unit": "both", "base": 0.55, "hit": 0.82, "env": [0, 2, 6], "steps": "x.9"}})
 onset_lane(B(64), "tick: the lead shifts the pair sideways (lead -> x, 0.16, one note in three) - bar 64; bar 65 is the stairs'", "lasers", 0.95, "lead",
@@ -1681,7 +1732,7 @@ state(B(65, 12), "statement: colour desaturates - CYAN; x 0.38", unit="both", co
 pattern(B(66), "bar -2: the pair thins 0.50 -> 0.40 on the off-beats (0.50: the lane runs into the two_lines plane on beat 4)", "lasers", 1, 1,
         {"size": {"unit": "both", "base": 0.40, "hit": 0.50, "env": [0, 3, 6], "steps": "..x...7...4...1."}})
 state(B(66, 8), "statement: x 0.44 - nearly vertical, the pair is one narrow V", unit="both", x=0.44)
-state(B(66, 15), "bar 67 approach: the V collapses into TWO LINES (geo 220, two stacked planes - a shape with height, so 0.50, the flat cap) - the last shape before the crux (same class as the fan, in the light)", unit="both", pattern="two_lines", size=0.50)
+state(B(66, 15), "bar 67 approach: the V collapses into TWO LINES (geo 220, two stacked planes - a shape with height, so 0.50, the flat cap, at the top) - the last shape before the crux (same class as the fan, in the light)", unit="both", pattern="two_lines", size=0.50, y=Y_TOP)
 pattern(B(67), "KEEPER bar 67 (178.663, bass gated): the plane CONTRACTS per 8th over beats 1-2 - size 0.50 -> 0.40 -> 0.24 (size, not height: v2.1's y descent was 5 bytes in the measured band)",
         "lasers", 1, 1, {"size": {"unit": "both", "base": 0.24, "hit": 0.50, "env": [0, 3, 4], "steps": "..x.8.6........."}})
 burst(B(67, 0), "bar -1: 16th burst 1 (6 Hz, 0.5 s) - it STROBES", hz=6.0, ms=500)
@@ -1712,8 +1763,8 @@ cue(T(179.850), "KEEPER 179.850: ceiling dims to 0.08", "ceiling", "dim", {"leve
 cue(T(179.850), "KEEPER 179.850: triangle out - the voice alone", "triangle", "dim", {"level": 0.0})
 for b in range(60, 68):
     plan(b, section="build2",
-         statement={60: "WIDE FAN mirror blue x 0.25 (drums re-enter; a different carrier from build 1)", 61: "PICTURE FRAME (geo 88) at the flat cap 0.50", 62: "cyan DOUBLE ARCH (geo 108)", 63: "blue ARCH (geo 100); beat 4: FAN PAIR 0.55 (in the dark beat)",
-                    65: "the pair CONVERGES: x 0.33 -> 0.38, cyan", 66: "x 0.44 - one narrow V; beat 4: TWO LINES (geo 220), one plane at 0.50", 67: "bar 67: the plane CONTRACTS (size); 179.850 narrows to 0.24"}.get(b, "held"),
+         statement={60: "WIDE FAN mirror blue x 0.25, y 0.60 (drums re-enter; a different carrier from build 1)", 61: "PICTURE FRAME (geo 88) at the flat cap 0.50 at the top (tall)", 62: "cyan DOUBLE ARCH (geo 108)", 63: "blue ARCH (geo 100); beat 4: FAN PAIR 0.55 at y 0.60 (in the dark beat)",
+                    65: "the pair CONVERGES: x 0.33 -> 0.38, cyan", 66: "x 0.44 - one narrow V; beat 4: TWO LINES (geo 220), one plane at 0.50 at the top", 67: "bar 67: the plane CONTRACTS (size); 179.850 narrows to 0.24"}.get(b, "held"),
          ticks=("kick roll -> size; wub -> x (0.2)" if b == 60 else "kick + lead -> size DOWN from the cap (frame / arches); wub -> x" if b < 64 else "snare roll -> alt gate (3 fr); wub -> size; lead -> x shifts" if b < 67 else "hand-authored"),
          gestures={60: "WIPE-THROUGH 0.6 (b16 10) + black stab", 61: "YFLIP CUT (b16 3), black stab (b16 9), cyan stab (b16 14)", 62: "R SOLO (beat 3) then L SOLO (b16 13), half a beat each", 63: "cyan stab (b16 5), black stab (b16 11), dark beat", 65: "STAIRS 0.08 -> 0.68 (converge)", 66: "size thinning",
                    67: "2 x 0.5 s bursts + white stabs, pre-hit flash 180.45, VOID 180.585 (bed dark as state), blackout 181.013 (0.22 s)"}.get(b, "-"),
@@ -1757,18 +1808,18 @@ black(T(on("wub", 68, 14.1)), "and-of-4: BLACK STAB (3 frames) on the wub")
 size_stab(T(on("wub", 68, 14.1)), "tick: wub x (slot 14.1) under the black", 0.945, 150, [0, 1, 5], onsets="wub")
 pchop(T(on("wub", 68, 15.96)), "bar 1 (r3): the pickup wub into bar 2 (slot 15.96) - SHAPE CHOP fan -> FOUR-POINT STAR (the family's second star) for a 16th", "four_point_star", 167, onsets="wub")
 bar1_bed(T2, "drop2", "down_matrix", "shockwave", pal="aurora")
-state(T(on("wub", 69, 2.1)), "statement bar 2: CARRIER A on the first bass note - fans wide (x 0.25) at the ride aperture 0.50, green", unit="both", x=0.25, size=0.50, color="c1")
+state(T(on("wub", 69, 2.1)), "statement bar 2: CARRIER A on the first bass note - fans wide (x 0.25) down at y 0.70 at the ride aperture 0.35 (the cap there: every star chop inherits a safe size), green", unit="both", x=0.25, size=RIDE_AP, y=Y_RIDE, color="c1")
 wipe(T(on("wub", 69, 8.5)), "gesture bar 2: WIPE-THROUGH at the measured 0.6 span on the wub - the fans travel through each other, L to house right, R to house left (replaces the flyover)", beats=1.0, span=0.6)
 black(T(on("kick", 69, 13.19)), "bar 2: black stab (3 frames) on the kick at 13.2 hides the wipe's snap back")
 state(T(on("kick", 70, 0.7)), "statement bars 70-71: CARRIER C - the SCISSOR on the TRI-BLADE PROPELLER (geo 160; a spinning propeller reads as rotation where a spinning fan does not): opposed spin 0.10 at the TOP of the band, size 0.50 = worst_dev_size_cap(1.0, 1.0) so the extent rule never pumps it (L14; P2-2: 11 bytes more than at y 0.92) - the r3 hero; bed ducks", unit="both",
-      symmetry="opposed", pattern="tri_blade_propeller", spin={"v": 0.10, "ccw": False}, size=0.50, x=0.30)
+      symmetry="opposed", pattern="tri_blade_propeller", spin={"v": 0.10, "ccw": False}, size=0.50, x=0.30, y=Y_TOP)
 burst(T(on("snare", 70, 8)), "gesture bar 3: 8 Hz stab on the snare under the scissor")
 gesture(T(on("wub", 70, 5.53)), "bar 3: R SOLO on the wub at 5.53 (L dark a third of a beat) under the scissor", "solo", unit="R", beats=0.34)
 wipe(T(on("snare", 71, 8)), "gesture bar 4: WIPE-THROUGH - the spinning propellers travel through each other (0.5 span; L to house right, R to house left)", beats=1.0, span=0.5)
 black(T(on("snare", 71, 12)), "bar 4 beat 4: black stab hides the wipe's snap back")
 gesture(T(on("snare", 71, 14.65)), "bar 4: PINK stab (4 frames) on the pushed snare (slot 14.65)", "color_snap", color="c2", frames=4)
 state(T(on("kick", 72, 0)), "statement bars 5-6: COLOUR EVENT - PINK; MIRROR, spin off, CARRIER B = the STAR (geo 96, the family as the carrier for two bars, P1-2) at the flat cap 0.50, x 0.22; the bass chops back to the FAN as the accent and the stabs go DOWN from the cap", unit="both",
-      symmetry="mirror", pattern="star", spin={"v": 0.0, "ccw": False}, size=0.50, x=0.22, color="c2")
+      symmetry="mirror", pattern="star", spin={"v": 0.0, "ccw": False}, size=0.50, x=0.22, y=Y_TOP, color="c2")
 # P1-4: the r3 two-colour ride gets its L/R SPLIT - L green for 2 beats in 4 against R pink, bars 72-73 (as 1B's bars 38-39
 # and 2B's 78-79 do); offset to beats 2-3 so it is not 1B's phrase
 pattern(B(72), "r3 L/R SPLIT FLIP: L goes GREEN for 2 beats in every 4 against R pink (T4, per 2 beats) - bars 72-73 (the biggest drop had no colour split)", "lasers", 1, 2,
@@ -1776,8 +1827,8 @@ pattern(B(72), "r3 L/R SPLIT FLIP: L goes GREEN for 2 beats in every 4 against R
 gesture(T(on("kick", 72, 4)), "gesture bar 5: STAIRS - the stars scan 0.06 -> 0.66 over 2 beats (0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.06, "to": 0.66})
 gesture(T(on("snare", 73, 15)), "bar 6: GREEN stab (4 frames, both heads) on the pushed snare at 15 - the r3 two-colour ride answers two split bars with green before the hero X", "color_snap", color="c1", frames=4)
 SW2 = on("kick", 74, 0) - 0.02
-swap_window(SW2, 0.680, tb(74, 3.55), "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the ride aperture 0.50 (flat: the bass pumps it to 0.98) - the downbeat is dark, the X slams on the 2",
-            pattern="wide_fan", symmetry="crossed", x=0.25, size=0.50, color="c1")
+swap_window(SW2, 0.680, tb(74, 3.55), "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the hero height 0.85 at the ride aperture 0.41 (flat: the bass pumps it to 0.98) - the downbeat is dark, the X slams on the 2",
+            pattern="wide_fan", symmetry="crossed", x=0.25, size=HERO_AP, y=Y_HERO, color="c1")
 burst(T(on("snare", 74, 8)), "gesture bar 7: hero-bar snare stab, 8 Hz")
 black(T(on("kick", 74, 16)), "bar 7: black stab on the last kick before the break")
 FRZ2 = 200.477
@@ -1812,9 +1863,9 @@ plan(68, section="drop2 (r3)", statement="scene CROSSED pink fans (behind the ga
      why="Rank 3: the pre-hit flash, the held cross and the solo alternation - strictly more events and primitives than 1B; GREEN out of a blue build is the arrival of colour")
 for b in range(69, 76):
     plan(b, section="drop2 (r3)",
-         statement={69: "CARRIER A: fans wide (x 0.25) at the ride aperture 0.50, green", 70: "CARRIER C: the PROPELLER SCISSOR (tri_blade_propeller, opposed spin 0.10, size 0.50 = the cap at the top of the band), bed 0.10", 72: "PINK (colour event); CARRIER B: the STAR (geo 96) at the flat cap 0.50, x 0.22; L green / R pink split per 2 beats", 73: "stars held; the split flips",
-                    74: "HERO: CROSSED X on the WIDE FAN (swap in the dark downbeat), the bass pumps it, bed 0.10"}.get(b, "held"),
-         ticks=("every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15" if b < 75 else "the 200.069 wub answered by the aperture, ticks to 200.477, FREEZE 0.82 s, the snare fill pulls the beams back (201.3-202.2)"),
+         statement={69: "CARRIER A: fans wide (x 0.25) at y 0.70 at the ride aperture 0.35, green", 70: "CARRIER C: the PROPELLER SCISSOR (tri_blade_propeller, opposed spin 0.10, size 0.50 = the cap at the top of the band), bed 0.10", 72: "PINK (colour event); CARRIER B: the STAR (geo 96) at the flat cap 0.50 at the top, x 0.22; L green / R pink split per 2 beats", 73: "stars held; the split flips",
+                    74: "HERO: CROSSED X on the WIDE FAN (swap in the dark downbeat) at y 0.85 (0.41), the bass pumps it, bed 0.10"}.get(b, "held"),
+         ticks=("every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15" if b < 75 else "the 200.069 wub answered by the aperture, ticks to 200.477, FREEZE 0.82 s, the snare fill pulls the beams back (201.3-202.2)"),
          gestures={69: "WIPE-THROUGH 0.6 (wub 8.5; L right, R left, through each other) + black stab", 70: "8 Hz stab, R solo (5.53)", 71: "WIPE-THROUGH 0.5 (beat 3) + black stab (beat 4), pink stab (14.65)", 72: "STAIRS 0.06 -> 0.66; L/R colour split", 73: "GREEN stab (snare 15); the split", 74: "8 Hz stab, black stab (last kick)",
                    75: "FREEZE 200.477; VOID 202.20 (bed dark as state); pickup pop 202.501 (ceiling)"}.get(b, "-") + (" · rest in the gap" if b < 75 else ""),
          bed=("bed DUCKED (state) under the scissor" if b in (70, 71) else "bed DUCKED (state) under the hero X" if b in (74, 75) else "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat"),
@@ -1856,7 +1907,7 @@ pchop(T(on("wub", 76, 3.4)), "bar 1 (r4): SHAPE CHOP ellipse -> SEGMENTED CIRCLE
 black(T(on("kick", 76, 14.3)), "and-of-4: BLACK STAB (3 frames) on the ghost kick")
 size_stab(T(on("wub", 76, 15.3)), "tick: wub x (slot 15.3)", 0.24, 150, [0, 1, 5], onsets="wub")
 bar1_bed(T2B, "drop2b", "ballyhoo", "shockwave", pal="ember", pop_ms=340)
-state(T(on("snare", 77, 1.3)), "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc ring - the FAMILY as the carrier for two bars, P1-2) at the cap 0.50, x 0.30, red both; the bass chops back to the FAN as the accent", unit="both", pattern="segmented_circle", size=0.50, color="c1", x=0.30)
+state(T(on("snare", 77, 1.3)), "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc ring - the FAMILY as the carrier for two bars, P1-2) at the cap 0.50 at the top, x 0.30, red both; the bass chops back to the FAN as the accent", unit="both", pattern="segmented_circle", size=0.50, color="c1", x=0.30, y=Y_TOP)
 burst(T(on("snare", 77, 5.5)), "gesture bar 2: 8 Hz stab on the syncopated snare (slot 5.5)")
 black(T(on("kick", 77, 14.03)), "bar 2: black stab on the kick at 14.03")
 gesture(T(on("wub", 77, 7.03)), "bar 2: YELLOW stab on the wub at 7.03 (both heads, 4 frames)", "color_snap", color="c2", frames=4)
@@ -1865,27 +1916,27 @@ pattern(B(78), "r4 L/R SPLIT FLIP: L goes yellow for 2 beats in 4 against R red 
 pchop(T(on("snare", 78, 2.25)), "gesture bar 3 (r4): SHAPE HOLD - the circles open into the FAN PAIR for two beats on the snare, under canon (the inverse of v2.2: the fan is the accent now; replaces the flyover)", "fan", 1333, onsets="snare")
 gesture(T(on("snare", 78, 6.46)), "bar 3: L SOLO on the snare at 6.46 (R dark a third of a beat)", "solo", unit="L", beats=0.34)
 SW2B = on("snare", 78, 14.94)
-swap_window(SW2B, 0.700, tb(79, 2.75), "statement bar 4 (inside the dark, the music's own gap): the FINER DASHED-LINE FAN (edge 52 - the beam-fan family, flat: the full stabs return, up to 0.99), still canon, x 0.34, yellow - lands on the bar-79 kick at slot 3.1",
-            pattern="finer_dashed_line_fan", x=0.34, color="c2")
+swap_window(SW2B, 0.700, tb(79, 2.75), "statement bar 4 (inside the dark, the music's own gap): the FINER DASHED-LINE FAN (edge 52 - the beam-fan family, flat: the full stabs return, up to 0.99) down at y 0.70 at the ride aperture 0.35, still canon, x 0.34, yellow - lands on the bar-79 kick at slot 3.1",
+            pattern="finer_dashed_line_fan", x=0.34, color="c2", y=Y_RIDE, size=RIDE_AP)
 wipe(T(on("snare", 79, 7.4)), "gesture bar 4: WIPE-THROUGH on the snare (slot 7.4) - the pair travels through each other at the measured 0.6 span (L right, R left an 8th late under canon)", beats=1.0, span=0.6)
 black(T(on("snare", 79, 11.66)), "bar 4: black stab on the snare hides the snap back")
 burst(T(on("snare", 79, 13.85)), "bar 4: 8 Hz stab on the snare at 13.85 into bar 80")
 burst(T(on("snare", 80, 1.3)), "gesture bar 5: 8 Hz stab on the bar-80 double snare")
 lstep(T(214.73), "REST bar 80: both heads out 345 ms in the music's own gap (214.72-215.42, bar 80 beats 2-3)", "lit", 0, 345)
-state(T(215.30), "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at half size with the SEG-32 GRADIENT flowing (the finest bank the fixture has, bench-verified), still canon, x 0.26 - on beat 3.5 of bar 80",
-      unit="both", pattern="fan", color="seg32", flow=0.28, size=0.46, x=0.26)
+state(T(215.30), "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at the ride aperture 0.35, y 0.70, with the SEG-32 GRADIENT flowing (the finest bank the fixture has, bench-verified), still canon, x 0.26 - on beat 3.5 of bar 80",
+      unit="both", pattern="fan", color="seg32", flow=0.28, size=RIDE_AP, y=Y_RIDE, x=0.26)
 state(T(on("kick", 81, 0.8)), "statement bar 6: the gradient fans at x 0.30 (position every 2 bars)", unit="both", x=0.30)
 gesture(T(on("kick", 81, 0.8)), "gesture bar 6: REVERSE STAIRS - the gradient fans walk OUT 0.68 -> 0.08 over 2 beats (the counter-move to bar 8's walk in; v2.1's counter angle sweep would cap the fan at 0.36 under the measured extent rule)", "stairs", beats=2.0, steps=8, **{"from": 0.68, "to": 0.08})
 burst(T(on("snare", 81, 9.3)), "gesture bar 6: 8 Hz stab on the snare")
 SW2B2 = on("snare", 82, 6) + 0.02
 lstep(T(SW2B2), "REST bar 82: both heads out 345 ms in the music's own gap (6.0 -> 10.2)", "lit", 0, 345)
-state(T(on("kick", 82, 10.2)), "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, 0.50, flat - wide under the duck", unit="both", x=0.22, size=0.50)
+state(T(on("kick", 82, 10.2)), "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, the hero height 0.85 at the aperture 0.41, flat - wide under the duck", unit="both", x=0.22, size=HERO_AP, y=Y_HERO)
 black(T(on("snare", 82, 14.47)), "bar 7: black stab on the pushed snare")
 gesture(T(on("wub", 83, 1.40)), "gesture bar 8 (on the wub at 1.40): STAIRS - the gradient fans scan 0.08 -> 0.68 over 2 beats (0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.08, "to": 0.68})
 black(T(on("snare", 83, 15.42)), "bar 8: black stab on the last 8th before the exit")
 burst(T(on("snare", 83, 11.19)), "bar 8: 8 Hz stab on the snare at 11.19")
 gesture(T(on("wub", 83, 4.22)), "bar 8: YELLOW stab (4 frames) on the wub at 4.22, over the gradient", "color_snap", color="c2", frames=4)
-state(B(84), "statement: the EXIT - mirror, RED, size 0.50, the gradient stops (the fans stay - no pattern change without a dark)", unit="both", symmetry="mirror", color="c1", flow=0.0, size=0.50, x=0.28)
+state(B(84), "statement: the EXIT - mirror, RED, size 0.50, low (y 0.60: the fans come down with the music), the gradient stops (the fans stay - no pattern change without a dark)", unit="both", symmetry="mirror", color="c1", flow=0.0, size=0.50, x=0.28, y=Y_FLAT)
 for k, (lane, slot) in enumerate((("snare", 0.83), ("wub", 3.08), ("snare", 5.08), ("kick", 8.06))):
     black(T(on(lane, 84, slot)), "r4 FOUR-STAB EXIT %d/4: 3-frame cut on the %s (bar 84 slot %.1f)" % (k + 1, lane, slot))
 # P1-3 (b): each aperture step HOLDS to the next one (env [0, hold, 1]) so the exit CONTRACTS 0.50 -> 0.44 -> 0.40 ->
@@ -1926,9 +1977,9 @@ plan(76, section="drop2b (r4)", statement="scene: CROSSED yellow WIDE FAN (behin
      why="Rank 4: the hit is authored to the dragged onset, not the grid; the canon begins inside bar 1; two real bursts on the syncopation; more events and primitives than drop 2")
 for b in range(77, 86):
     plan(b, section="drop2b (r4)",
-         statement={77: "CANON holds; CARRIER B: SEGMENTED CIRCLES (geo 212) at the cap 0.50 for bars 2-3 (x 0.30), red - the family carries, the fan is the chop", 78: "segmented circles held; L yellow 2 beats in 4 against R red (78-79, the colour event)", 79: "FINER DASHED-LINE FAN canon x 0.34, yellow (swap in the dark)", 80: "beat 3.5: CARRIER A' callback - fans + SEG-32 gradient, half size (change hidden in the 214.7 gap)",
-                    81: "x 0.30", 82: "HERO: the gradient fans wide (x 0.22), bed 0.10", 84: "EXIT: mirror red 0.50 -> the ladder 0.44 / 0.40 / 0.32 / 0.28 HOLDS -> black stab on the last 8th", 85: "226.662 the voice: beams narrow to 0.24; 227.950 CUT"}.get(b, "held"),
-         ticks=("every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap" if b < 84 else
+         statement={77: "CANON holds; CARRIER B: SEGMENTED CIRCLES (geo 212) at the cap 0.50 at the top for bars 2-3 (x 0.30), red - the family carries, the fan is the chop", 78: "segmented circles held; L yellow 2 beats in 4 against R red (78-79, the colour event)", 79: "FINER DASHED-LINE FAN canon x 0.34 at y 0.70 (0.35), yellow (swap in the dark)", 80: "beat 3.5: CARRIER A' callback - fans + SEG-32 gradient at y 0.70, the ride aperture 0.35 (change hidden in the 214.7 gap)",
+                    81: "x 0.30", 82: "HERO: the gradient fans wide (x 0.22) at y 0.85 (0.41), bed 0.10", 84: "EXIT (y 0.60): mirror red 0.50 -> the ladder 0.44 / 0.40 / 0.32 / 0.28 HOLDS -> black stab on the last 8th", 85: "226.662 the voice: beams narrow to 0.24; 227.950 CUT"}.get(b, "held"),
+         ticks=("every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap" if b < 84 else
                 "THE FOUR-STAB EXIT: 3-frame cuts on the music's last four hits, the aperture stepping DOWN and HOLDING between them (0.44 / 0.40 / 0.32 / 0.28), then the black on the last 8th" if b == 84 else "two last kicks as small stabs"),
          gestures={77: "8 Hz stab (slot 5.5), yellow stab (wub 7.03), black stab (kick 14.03)", 78: "SHAPE HOLD: the FAN PAIR for 2 beats (snare 2.25) - the accent on the circle carrier, L solo (6.46), hiding window from the snare 14.94", 79: "WIPE-THROUGH 0.6 (slot 7.4; L right, R left an 8th late) + black stab, 8 Hz stab (13.85)", 80: "8 Hz stab (the double snare), rest in the gap (214.73)", 81: "REVERSE STAIRS 0.68 -> 0.08, 8 Hz stab",
                    82: "rest in the gap, black stab", 83: "STAIRS 0.08 -> 0.68 (wub 1.40), yellow stab (wub 4.22), 8 Hz stab (11.19), black stab (last 8th)", 84: "THE EXIT (4 cuts + the held 4-step ladder + the black on the last 8th)", 85: "the cut at 227.950 (KEEPER)"}.get(b, "-") + (" · rest in the gap" if b < 83 else ""),
@@ -2022,6 +2073,19 @@ for _u in ("L", "R"):
         if 0.0015 < _g < CHOP_MIN_S - 0.0015:
             raise SystemExit("gate 7: pattern instants %.0f ms apart on %s (min %.0f ms): %.3f %s [%s] -> %.3f %s [%s]"
                              % (_g * 1000.0, _u, CHOP_MIN_MS, _a[0], _a[1], _a[2], _b[0], _b[1], _b[2]))
+# v2.3 (ot_ylower), the closing audit: lowering the flat carriers must not
+# have bought a single companion size stab (drop2b sits AT L4's 12/bar cap,
+# and the tick layer is meant to be byte-identical to v2.2r) - every flat
+# carrier that hosts tall chops sits at cap_size(its y) instead.
+_comp = [c for c in CUES if c["label"].startswith("P0-2 companion")]
+if _comp:
+    raise SystemExit("ot_ylower: %d companion size stab(s) appeared - a flat carrier sits above cap_size(its y): %s"
+                     % (len(_comp), "; ".join("%.3f %s" % (tcue(c), c["label"][:60]) for c in _comp[:4])))
+# ... and every TALL statement sits at the top, every lowered flat one in 0.55-0.85
+for _t, _pat in PBASE:
+    _y = base_y(_t)
+    if tall(_pat) and _y < Y_TOP - 1e-9:
+        raise SystemExit("ot_ylower: tall shape %s at %.3f sits at y %.2f (a tall shape lowered shrinks; author it at Y_TOP)" % (_pat, _t, _y))
 show = dict(HEADER)
 show["cues"] = CUES
 with open(OUT, "w", encoding="utf-8") as fh:

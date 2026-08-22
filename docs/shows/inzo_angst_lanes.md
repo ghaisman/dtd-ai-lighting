@@ -1,6 +1,6 @@
-# INZO — INZO - Angst · LANE SHEET
+# INZO - Angst · LANE SHEET
 
-**Generated** 2026-08-21T05:29:22 by `tools/transcribe_lanes.py` · **grid** 150.0100 BPM, bar 1.1999 s, 1/16 0.1000 s, downbeat0 0.1760 s (verbatim from the annex, never re-estimated).
+**Generated** 2026-08-21T14:06:57 by `tools/transcribe_lanes.py` · **grid** 150.0100 BPM, bar 1.1999 s, 1/16 0.1000 s, downbeat0 0.1760 s (verbatim from the annex, never re-estimated).
 
 This is the note-resolution transcription the choreography is authored against (RL-BRIEF §4.7, L5). Every step string below is directly copy-pasteable into a `lasers.pattern` cue's `steps` field.
 

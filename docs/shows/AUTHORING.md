@@ -280,8 +280,9 @@ byte-identically.
 
 ## 5. The gestures
 
-All 16 live in `docs/shows/_gestures.json` as DATA — add a seventeenth there,
-no engine code. A parameter the macro does not `read` is a load error.
+All 17 live in `docs/shows/_gestures.json` as DATA — add an eighteenth there,
+no engine code (`stairs_rt`, the round-trip ladder, was the seventeenth:
+revise_angst, 2026-08-21). A parameter the macro does not `read` is a load error.
 
 **Symmetry and per-unit ops (revise_ot_v22 P0-1).** The renderer passes an
 excursion's x / angle through the statement's symmetry — mirror → R = 1−x,
@@ -301,6 +302,7 @@ or before the gesture instant, and restate x = 0.75 − span at its end.
 | `split` | beats 1.0, span 0.4 | UNISON ONLY: L +span, R −span (per-unit, room space) |
 | `flyover` | beats 2.0, to 0.35 | the sheet dives over the room and returns (unison by construction) |
 | `stairs` | beats 4.0, steps 8, from 0.2, to 0.8 | eight X steps across a bar |
+| `stairs_rt` | beats 2.02, steps 16, from 0.3, to 0.68 | (revise_angst) ONE round-trip ladder: `from` → `to` → `from` in `steps` discrete steps — start it AT the statement's x and it lands back on it (no start jump, no snap back); 16 steps over 2.02 beats at 150 BPM is the 50.5 ms / two-frame step the whiptest measured smooth; ramp_return's apex is f = (n−2)/(n−1), so scale `to` by (n−1)/(n−2) to reach it. One gesture = one event (§5.1) and one excursion |
 | `strobe_burst` | hz 6.0, ms 250 | CH1 gate burst over the held shape; grant-metered |
 | `black_stab` | frames 3 | the beam out for 2–3 frames |
 | `color_snap` | color "c1" | colour jump |
@@ -348,7 +350,7 @@ decided each. Under `authority: exclusive` a failed row is an ERROR.
 | **L10** | 2–4 symmetry changes per drop |
 | **L11** | every authored name DRY-RENDERS ≥ 1 byte on a real `ZQ03251Laser`; only bench-verified bytes; every laser accent names a moment the laser layer actually consumes |
 | **L12** | movers/ceiling/triangle never above `bed.level`; all three have an authored dim |
-| **L13** | nothing shorter than 2 frames / 50 ms; ≤ 2 gate bursts per bar, ≤ 0.5 s each; the authored gate seconds fit `strobe_budget_s`; no burst above 8 Hz; **(gate 7) no two CH4/CH5 pattern instants on one unit closer than the bench's `chop_min_note`** — a chop's start, its return and a statement's pattern change are each an instant; `1/16` at 90 BPM is 166.7 ms, rounded DOWN to whole DMX frames = 150 ms (6 frames), so a shape is HELD at least a 16th between switches. Coincident instants (a chop that ends exactly where the next begins) are one switch |
+| **L13** | nothing shorter than 2 frames / 50 ms; ≤ 2 gate bursts per bar, ≤ 0.5 s each; the authored gate seconds fit `strobe_budget_s`; no burst above 8 Hz; **(gate 7) no two CH4/CH5 pattern instants on one unit closer than the bench's `chop_min_note`** — a chop's start, its return and a statement's pattern change are each an instant; `1/16` at 90 BPM is 166.7 ms, rounded DOWN to whole DMX frames = 150 ms (6 frames), so a shape is HELD at least a 16th between switches. Coincident instants (a chop that ends exactly where the next begins) are one switch. The note is an ABSOLUTE time — a 16th of the BENCH session's 90 BPM (tag `chop_note_bpm`, default 90), not of the loaded song's tempo (revise_angst P2-8: at 150 BPM a 16th is 100 ms, under the floor) |
 | **L14** | `|authored − rendered|` size ≤ 0.05 after the extent rule |
 | **L15** | each ranked drop escalates: score ≥ 1.15 × the previous, strictly more bar-1 events, strictly more distinct primitives, a different bar-1 hash |
 | **L16** | the song's keeper instants are authored within ±10 ms |
@@ -372,8 +374,11 @@ aperture stab / gate chop / x punch where a 16th does not fit),
 `cone`/`ellipse`, `seg16`/`seg32`,
 `yflip` and 0.6 x travel are verified and free — and 85 named wheel
 shapes with a `desc` each are the palette (read every desc). The Y band
-is 12 steps (CH14 115–127, 0 = up): author motion in X, size, shape,
-symmetry and yflip, not in Y. Any rotated/spinning statement must be
+was re-calibrated on 2026-08-21 to **CH14 8–32, 0 = down** (25 steps; it
+was 12 steps, 115–127 inverted, when v2.2 was written — `config.py`
+`LASER_Y_MIN/MAX/INVERT`): Y steps are smooth at 1 byte/frame but 25
+steps is texture, not gesture — author motion in X, size, shape,
+symmetry and yflip, and use Y for PLACEMENT (the rule below). Any rotated/spinning statement must be
 sized to `dmx.laser.worst_dev_size_cap(y, dev)` (L14).
 
 **Round shapes at angle 0 (revise_ot_v22 P0-2).** The extent table was
@@ -391,7 +396,51 @@ refuses any statement, stab, lane or chop over that cap (`check_tall`).
 The cheap pattern: the white hit lands on the flat fan at 1.0, the round
 shape follows at the cap; a ride carrier sits at 0.50 and the bass pumps a
 flat carrier UP (to 0.97) and a round one DOWN (to 0.26), so every chop
-inherits a safe size. A 12-step Y band means one height for everything.
+inherits a safe size. On the 25-step band height is a placement decision,
+not one height for everything — see **Y placement** below.
+
+**Y placement (ot_ylower, 2026-08-21 — the user's room note on v2.2r:
+"move the effects a bit lower down in the y range so it doesn't hit the
+ceiling as much").** Two kinds of shape, two rules:
+
+* **FLAT shapes** (the beam-fan family, the `line` class, dot rows —
+  `extent_class` fanlike / line / dot: no height of their own, no cap)
+  are the ones that reach the ceiling at the top of the band. Author
+  them **lower by default: y 0.55–0.70** of the band. Overthinker uses
+  `Y_RIDE` 0.70 (CH14 25) for the drop ride carriers, `Y_FLAT` 0.60
+  (CH14 22) for builds / grooves / tails / the exit, and `Y_HERO` 0.85
+  (CH14 28) for a flat HERO bar (the crossed X on the wide fan, a
+  gradient hero). The top 15 % of the band (y ≥ 0.85) is for hero
+  moments only — a slam bar is one.
+* **TALL shapes** (`extent_class: tall` — every closed or 2-D wheel
+  shape: ellipse, polygons, stars, saw wheels, circles, arches, frames,
+  x_cross, v_shape, two_lines, the scissor's propeller, the clock…) are
+  priced by the engine at **size ≤ y / 1.986** (the conservative flat
+  half-span, the dev-1.0 row, until the bench's extent step measures
+  each shape): 0.50 at y 1.0, 0.41 at 0.85, 0.35 at 0.70, 0.27 at 0.55.
+  **A tall shape lowered shrinks.** Keep every tall STATEMENT at the top
+  (`Y_TOP` 1.0) where its cap is largest — the blooms at the slams, the
+  family carriers, the polygon ladder, the ring / spiral / clock. Write
+  `y` explicitly on every statement that changes to a tall pattern; a
+  cumulative statement inherits the flat carrier's lower y otherwise and
+  the builder's `check_tall` refuses it.
+* **A flat carrier that hosts TALL chops** (a fan pair the family chops
+  over) sits at **`cap_size(its y)`** — 0.35 at 0.70, 0.41 at 0.85 — for
+  the same reason it sat at 0.50 at the top: every chop inherits a size
+  under the cap with NO companion size stab, so the tick layer and the
+  event counts do not move (Overthinker's drop2b sits AT L4's 12/bar
+  cap; a companion per chop would fail it). The bass still pumps the flat
+  carrier UP to 0.97. Chops to tall shapes on such a carrier keep the
+  carrier's y (a 167 ms flash at 0.35 on a y-0.70 fan is fine; a tall
+  STATEMENT at 0.35 is not — that is the shrink the rule forbids).
+* A flat ↔ tall carrier swap in the light therefore moves CH14 by 7–10
+  bytes at the same instant as the CH4/CH5 switch: it is a cut, not a
+  motion, and it rides the shape change. Do not author the y move on its
+  own (a 7-byte y step with nothing else changing is a visible lurch).
+* Measure it: `logs/gate/wire_harness/ot_ylower_probe.py [before.json]`
+  renders both files and reports the lit CH14 histogram per class and
+  section, tall frames below the top / over the cap, and the byte diff
+  (which must be CH14 + the lowered carriers' CH8 only).
 
 **R and asymmetric shapes (revise_ot_v22 P1-1).** Under `mirror` the
 engine hands R the complement angle — CH10 127 = 180° at angle 0 — which

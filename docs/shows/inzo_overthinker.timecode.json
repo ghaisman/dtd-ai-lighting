@@ -17,7 +17,13 @@
   "pass through each other), every ROUND shape is priced at the flat cap",
   "0.50 at the top of the band (the engine's extent rule sees rotation",
   "only), R draws asymmetric shapes upright, the family carries two bars",
-  "of every drop, the voids end at the slam, the exit contracts. authority:",
+  "of every drop, the voids end at the slam, the exit contracts. v2.3",
+  "(ot_ylower): on the re-calibrated 8-32 band the FLAT statements (fans,",
+  "dashed fans, lines) leave the top - ride carriers at y 0.70 (aperture",
+  "0.35 = the cap there), builds / grooves / the exit at 0.60, the flat",
+  "hero bars at 0.85 (0.41) - while every TALL shape (blooms, polygons,",
+  "saw wheels / stars / circles, the scissor, ring / spiral / clock) and",
+  "every slam bar stays at 1.0 where its cap is 0.50. authority:",
   "exclusive - from LOCKED_HARD to the end nothing the show did not write",
   "may change the room. The lasers are pinned at 100 % (arm on + dim 1.0,",
   "never lower; darkness is a gate event or lit:false). Movers, ceiling",
@@ -93,7 +99,7 @@
  "song": "INZO - Overthinker",
  "source_file": "music/INZO - Overthinker.wav",
  "duration_s": 268.0,
- "notes": "v2.2r gate 7 (2026-08-21): every CH4/CH5 pattern switch holds a 16th (the bench's chop_min_note, 6 frames) - a chop's return and a statement's pattern change count as switches; chops that cannot hold a 16th fall back to an aperture stab / gate chop / x punch; a ride stab never releases onto a spinning or round-capped statement. v2.2r (2026-08-21, revise_ot_v22): wipes/un-crosses as one both-ramp (P0-1), round shapes at the flat cap 0.50 at the top of the band (P0-2), R upright (P1-1), the family as the carrier (P1-2), voids to the slam + the held exit (P1-3), the DROP 2 split (P1-4). v2.2 (2026-08-21): fitted to the user-measured fixture calibration - 12-step Y band, measured extent rule (L14 0), the verified wheel (pattern chops as a tick primitive, ellipse blooms, yflip cuts, seg16/seg32, 0.6 x travel, 3-frame gate floor). v2.1 revision of the from-scratch laser-forward rebuild (2026-08-20): the critic's P0/P1 list applied. authority exclusive, bed regime A at 0.25, lasers pinned 1.0. Four ranked drops (26 / 34 / 68 / 76), every impact a sequence with its own bar-1 word, >= 90 % of the kick/snare/wub onsets inside the drops answered by a laser parameter move within 1/32, a laser rest every 2 bars in the music's own gaps, a position statement every 2 bars, a colour event every 4, the bed dark through every void and ducked under every hero.",
+ "notes": "v2.3 (2026-08-21, ot_ylower - the user's room note on v2.2r: 'move the effects a bit lower down in the y range so it doesn't hit the ceiling as much'): on the re-calibrated CH14 band (8-32, 0 = down) the FLAT statements sit lower - ride carriers y 0.70 at the ride aperture 0.35 (the flat cap at that height, so every family chop inherits a safe size without a companion stab), builds / grooves / the exit y 0.60, the flat hero bars y 0.85 (aperture 0.41); every TALL shape and every slam bar stays at y 1.0 (cap 0.50; a tall shape lowered shrinks - the blooms are not shrunk). 28 statements moved, 697 cues byte-identical. v2.2r gate 7 (2026-08-21): every CH4/CH5 pattern switch holds a 16th (the bench's chop_min_note, 6 frames) - a chop's return and a statement's pattern change count as switches; chops that cannot hold a 16th fall back to an aperture stab / gate chop / x punch; a ride stab never releases onto a spinning or round-capped statement. v2.2r (2026-08-21, revise_ot_v22): wipes/un-crosses as one both-ramp (P0-1), round shapes at the flat cap 0.50 at the top of the band (P0-2), R upright (P1-1), the family as the carrier (P1-2), voids to the slam + the held exit (P1-3), the DROP 2 split (P1-4). v2.2 (2026-08-21): fitted to the user-measured fixture calibration - 12-step Y band, measured extent rule (L14 0), the verified wheel (pattern chops as a tick primitive, ellipse blooms, yflip cuts, seg16/seg32, 0.6 x travel, 3-frame gate floor). v2.1 revision of the from-scratch laser-forward rebuild (2026-08-20): the critic's P0/P1 list applied. authority exclusive, bed regime A at 0.25, lasers pinned 1.0. Four ranked drops (26 / 34 / 68 / 76), every impact a sequence with its own bar-1 word, >= 90 % of the kick/snare/wub onsets inside the drops answered by a laser parameter move within 1/32, a laser rest every 2 bars in the music's own gaps, a position statement every 2 bars, a colour event every 4, the bed dark through every void and ducked under every hero.",
  "profile": "dubstep_bass",
  "authority": "exclusive",
  "bed": {
@@ -1127,7 +1133,7 @@
     "color": "c2",
     "size": 0.55,
     "x": 0.25,
-    "y": 1.0,
+    "y": 0.6,
     "wave": 0.0,
     "symmetry": "mirror"
    }
@@ -1354,14 +1360,15 @@
     "bar": 20,
     "beat16": 0
    },
-   "label": "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50 - polygons tightening toward the line",
+   "label": "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50, at the TOP of the band (a tall shape; the fans sat at y 0.60) - polygons tightening toward the line",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c1",
     "pattern": "octagon",
-    "size": 0.5
+    "size": 0.5,
+    "y": 1.0
    }
   },
   {
@@ -1437,7 +1444,7 @@
     "bar": 21,
     "beat16": 15
    },
-   "label": "statement: the SHEET (line, unison, BLUE) - one plane; it will flicker on the snare roll",
+   "label": "statement: the SHEET (line, unison, BLUE) at y 0.60 (flat: down from the polygons' top) - one plane; it will flicker on the snare roll",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -1447,6 +1454,7 @@
     "color": "c1",
     "size": 0.52,
     "x": 0.5,
+    "y": 0.6,
     "symmetry": "unison"
    }
   },
@@ -2318,13 +2326,14 @@
    "at": {
     "t_s": 72.0109
    },
-   "label": "statement: CARRIER A - the fans wide (x 0.25) at the ride aperture 0.50 (every bass note pumps them to 0.74-0.97)",
+   "label": "statement: CARRIER A - the fans wide (x 0.25) at y 0.70 (v2.3: the flat carrier leaves the top) at the ride aperture 0.35 = the cap there, so every chop to a tooth inherits a safe size (every bass note pumps them to 0.74-0.97)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "size": 0.5,
-    "x": 0.25
+    "size": 0.35,
+    "x": 0.25,
+    "y": 0.7
    }
   },
   {
@@ -2361,14 +2370,15 @@
    "at": {
     "t_s": 75.3197
    },
-   "label": "statement bars 3-4 (on the kick): CARRIER B - the SAW WHEELS (geo 28) take over for two bars at the flat cap 0.50 (P1-2: the family is the carrier, the fan the accent it chops back to); the pair narrows to x 0.36 (position every 2 bars); bass stabs go DOWN from the cap",
+   "label": "statement bars 3-4 (on the kick): CARRIER B - the SAW WHEELS (geo 28) take over for two bars at the flat cap 0.50, back at the TOP of the band (a tall shape keeps its height); (P1-2: the family is the carrier, the fan the accent it chops back to); the pair narrows to x 0.36 (position every 2 bars); bass stabs go DOWN from the cap",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "pattern": "saw_wheel",
     "x": 0.36,
-    "size": 0.5
+    "size": 0.5,
+    "y": 1.0
    }
   },
   {
@@ -2400,27 +2410,30 @@
    "at": {
     "t_s": 80.0276
    },
-   "label": "statement bar 5: COLOUR EVENT - PINK; back to the FAN PAIR (flat, full stabs) narrowed to x 0.42 (position every 2 bars)",
+   "label": "statement bar 5: COLOUR EVENT - PINK; back to the FAN PAIR (flat, full stabs) narrowed to x 0.42 (position every 2 bars), down at y 0.70 at the ride aperture 0.35",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c2",
     "pattern": "fan",
-    "x": 0.42
+    "x": 0.42,
+    "y": 0.7,
+    "size": 0.35
    }
   },
   {
    "at": {
     "t_s": 81.3192
    },
-   "label": "statement bar 5 beat 3: the SAW WHEELS again (geo 28) as the carrier into the hero bar, at the cap 0.50 (same-class swap in the light; v2.1's 40-degree tilt would render at 0.32 under the measured extent rule, L14)",
+   "label": "statement bar 5 beat 3: the SAW WHEELS again (geo 28) as the carrier into the hero bar, at the cap 0.50 at the top (same-class swap in the light; v2.1's 40-degree tilt would render at 0.32 under the measured extent rule, L14)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "pattern": "saw_wheel",
-    "size": 0.5
+    "size": 0.5,
+    "y": 1.0
    }
   },
   {
@@ -2441,7 +2454,7 @@
    "at": {
     "t_s": 83.2574
    },
-   "label": "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, at the ride aperture 0.50 (the bass pumps the X to 0.97; every chop to a round shape inherits a safe size) - arrives WITH the bass roll (31.3.92); bed ducks",
+   "label": "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, at the hero height 0.85 at the ride aperture 0.41 (the bass pumps the X to 0.97; every chop to a round shape inherits a safe size) - arrives WITH the bass roll (31.3.92); bed ducks",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -2449,7 +2462,8 @@
     "pattern": "wide_fan",
     "symmetry": "crossed",
     "x": 0.25,
-    "size": 0.5,
+    "size": 0.41,
+    "y": 0.85,
     "color": "c1"
    }
   },
@@ -2482,14 +2496,15 @@
    "at": {
     "t_s": 88.0036
    },
-   "label": "statement bar 8 (fill): MIRROR x 0.30, 0.50 - the X opens for the fill (still the wide fan)",
+   "label": "statement bar 8 (fill): MIRROR x 0.30, the ride aperture 0.35 at y 0.70 - the X opens for the fill (still the wide fan)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "symmetry": "mirror",
     "x": 0.3,
-    "size": 0.5
+    "size": 0.35,
+    "y": 0.7
    }
   },
   {
@@ -4284,14 +4299,16 @@
    "at": {
     "t_s": 99.9236
    },
-   "label": "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28 (flat: the full stabs return, up to 0.97) - the swap lands on beat 3",
+   "label": "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28, down at y 0.70 at the ride aperture 0.35 (flat: the full stabs return, up to 0.97) - the swap lands on beat 3",
    "track": "lasers",
    "action": "state",
    "params": {
     "lit": true,
     "pattern": "fan",
     "x": 0.28,
-    "color": "c1"
+    "color": "c1",
+    "y": 0.7,
+    "size": 0.35
    }
   },
   {
@@ -4398,7 +4415,7 @@
    "at": {
     "t_s": 107.2567
    },
-   "label": "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack) with the SEG-16 GRADIENT flowing (bench-verified band; r2 word) - a cross-class change, hidden",
+   "label": "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack) at the hero height 0.85 with the SEG-16 GRADIENT flowing (bench-verified band; r2 word) - a cross-class change, hidden",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -4407,6 +4424,7 @@
     "symmetry": "mirror",
     "x": 0.35,
     "size": 0.5,
+    "y": 0.85,
     "color": "seg16",
     "flow": 0.28
    }
@@ -4469,13 +4487,14 @@
     "bar": 42,
     "beat16": 0
    },
-   "label": "statement: the tail bar - one plane at centre (unison), pink, small, the gradient stops",
+   "label": "statement: the tail bar - one plane at centre (unison), pink, small, low (y 0.60), the gradient stops",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "symmetry": "unison",
     "x": 0.5,
+    "y": 0.6,
     "color": "c1",
     "flow": 0.0,
     "size": 0.34
@@ -6212,7 +6231,7 @@
     "color": "c1",
     "size": 0.42,
     "x": 0.26,
-    "y": 1.0,
+    "y": 0.6,
     "wave": 0.0,
     "symmetry": "mirror"
    }
@@ -6312,12 +6331,13 @@
     "bar": 54,
     "beat16": 0
    },
-   "label": "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars - a same-class swap in the light (the verified chop); 0.42 is under the flat cap",
+   "label": "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars at the top of the band (a tall shape) - a same-class swap in the light (the verified chop); 0.42 is under the flat cap",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
-    "pattern": "squiggly_circle"
+    "pattern": "squiggly_circle",
+    "y": 1.0
    }
   },
   {
@@ -6367,14 +6387,15 @@
     "bar": 56,
     "beat16": 0
    },
-   "label": "statement: blue FAN PAIR again, narrower: x 0.32",
+   "label": "statement: blue FAN PAIR again, narrower: x 0.32, back down at y 0.60",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "color": "c2",
     "pattern": "fan",
-    "x": 0.32
+    "x": 0.32,
+    "y": 0.6
    }
   },
   {
@@ -6564,7 +6585,7 @@
     "pattern": "wide_fan",
     "size": 0.52,
     "x": 0.25,
-    "y": 1.0,
+    "y": 0.6,
     "color": "c2",
     "symmetry": "mirror"
    }
@@ -6805,13 +6826,14 @@
     "bar": 61,
     "beat16": 0
    },
-   "label": "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band - the wide fan becomes a frame inside a frame (architectural; same-class swap in the light). No tilt: rotated the extent rule caps the fan at 0.36 (L14)",
+   "label": "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band (a tall shape; the wide fan sat at y 0.60) - the wide fan becomes a frame inside a frame (architectural; same-class swap in the light). No tilt: rotated the extent rule caps the fan at 0.36 (L14)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "pattern": "picture_frame",
-    "size": 0.5
+    "size": 0.5,
+    "y": 1.0
    }
   },
   {
@@ -6959,7 +6981,7 @@
     "bar": 63,
     "beat16": 14
    },
-   "label": "statement: the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55 (the full stabs return) - it will CONVERGE over bars 64-66 to a vertical pair",
+   "label": "statement: the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55, down at y 0.60 (the full stabs return) - it will CONVERGE over bars 64-66 to a vertical pair",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -6969,6 +6991,7 @@
     "color": "c2",
     "size": 0.55,
     "x": 0.25,
+    "y": 0.6,
     "symmetry": "mirror"
    }
   },
@@ -7141,13 +7164,14 @@
     "bar": 66,
     "beat16": 15
    },
-   "label": "bar 67 approach: the V collapses into TWO LINES (geo 220, two stacked planes - a shape with height, so 0.50, the flat cap) - the last shape before the crux (same class as the fan, in the light)",
+   "label": "bar 67 approach: the V collapses into TWO LINES (geo 220, two stacked planes - a shape with height, so 0.50, the flat cap, at the top) - the last shape before the crux (same class as the fan, in the light)",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "pattern": "two_lines",
-    "size": 0.5
+    "size": 0.5,
+    "y": 1.0
    }
   },
   {
@@ -7958,13 +7982,14 @@
    "at": {
     "t_s": 184.3461
    },
-   "label": "statement bar 2: CARRIER A on the first bass note - fans wide (x 0.25) at the ride aperture 0.50, green",
+   "label": "statement bar 2: CARRIER A on the first bass note - fans wide (x 0.25) down at y 0.70 at the ride aperture 0.35 (the cap there: every star chop inherits a safe size), green",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "x": 0.25,
-    "size": 0.5,
+    "size": 0.35,
+    "y": 0.7,
     "color": "c1"
    }
   },
@@ -8009,7 +8034,8 @@
      "ccw": false
     },
     "size": 0.5,
-    "x": 0.3
+    "x": 0.3,
+    "y": 1.0
    }
   },
   {
@@ -8093,6 +8119,7 @@
     },
     "size": 0.5,
     "x": 0.22,
+    "y": 1.0,
     "color": "c2"
    }
   },
@@ -8165,7 +8192,7 @@
    "at": {
     "t_s": 197.921
    },
-   "label": "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the ride aperture 0.50 (flat: the bass pumps it to 0.98) - the downbeat is dark, the X slams on the 2",
+   "label": "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the hero height 0.85 at the ride aperture 0.41 (flat: the bass pumps it to 0.98) - the downbeat is dark, the X slams on the 2",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -8173,7 +8200,8 @@
     "pattern": "wide_fan",
     "symmetry": "crossed",
     "x": 0.25,
-    "size": 0.5,
+    "size": 0.41,
+    "y": 0.85,
     "color": "c1"
    }
   },
@@ -10170,7 +10198,7 @@
    "at": {
     "t_s": 205.543
    },
-   "label": "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc ring - the FAMILY as the carrier for two bars, P1-2) at the cap 0.50, x 0.30, red both; the bass chops back to the FAN as the accent",
+   "label": "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc ring - the FAMILY as the carrier for two bars, P1-2) at the cap 0.50 at the top, x 0.30, red both; the bass chops back to the FAN as the accent",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -10178,7 +10206,8 @@
     "pattern": "segmented_circle",
     "size": 0.5,
     "color": "c1",
-    "x": 0.3
+    "x": 0.3,
+    "y": 1.0
    }
   },
   {
@@ -10288,14 +10317,16 @@
    "at": {
     "t_s": 211.1206
    },
-   "label": "statement bar 4 (inside the dark, the music's own gap): the FINER DASHED-LINE FAN (edge 52 - the beam-fan family, flat: the full stabs return, up to 0.99), still canon, x 0.34, yellow - lands on the bar-79 kick at slot 3.1",
+   "label": "statement bar 4 (inside the dark, the music's own gap): the FINER DASHED-LINE FAN (edge 52 - the beam-fan family, flat: the full stabs return, up to 0.99) down at y 0.70 at the ride aperture 0.35, still canon, x 0.34, yellow - lands on the bar-79 kick at slot 3.1",
    "track": "lasers",
    "action": "state",
    "params": {
     "lit": true,
     "pattern": "finer_dashed_line_fan",
     "x": 0.34,
-    "color": "c2"
+    "color": "c2",
+    "y": 0.7,
+    "size": 0.35
    }
   },
   {
@@ -10367,7 +10398,7 @@
    "at": {
     "t_s": 215.3
    },
-   "label": "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at half size with the SEG-32 GRADIENT flowing (the finest bank the fixture has, bench-verified), still canon, x 0.26 - on beat 3.5 of bar 80",
+   "label": "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at the ride aperture 0.35, y 0.70, with the SEG-32 GRADIENT flowing (the finest bank the fixture has, bench-verified), still canon, x 0.26 - on beat 3.5 of bar 80",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -10375,7 +10406,8 @@
     "pattern": "fan",
     "color": "seg32",
     "flow": 0.28,
-    "size": 0.46,
+    "size": 0.35,
+    "y": 0.7,
     "x": 0.26
    }
   },
@@ -10437,13 +10469,14 @@
    "at": {
     "t_s": 220.3632
    },
-   "label": "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, 0.50, flat - wide under the duck",
+   "label": "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, the hero height 0.85 at the aperture 0.41, flat - wide under the duck",
    "track": "lasers",
    "action": "state",
    "params": {
     "unit": "both",
     "x": 0.22,
-    "size": 0.5
+    "size": 0.41,
+    "y": 0.85
    }
   },
   {
@@ -10516,7 +10549,7 @@
     "bar": 84,
     "beat16": 0
    },
-   "label": "statement: the EXIT - mirror, RED, size 0.50, the gradient stops (the fans stay - no pattern change without a dark)",
+   "label": "statement: the EXIT - mirror, RED, size 0.50, low (y 0.60: the fans come down with the music), the gradient stops (the fans stay - no pattern change without a dark)",
    "track": "lasers",
    "action": "state",
    "params": {
@@ -10525,7 +10558,8 @@
     "color": "c1",
     "flow": 0.0,
     "size": 0.5,
-    "x": 0.28
+    "x": 0.28,
+    "y": 0.6
    }
   },
   {

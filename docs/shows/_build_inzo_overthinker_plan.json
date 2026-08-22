@@ -145,7 +145,7 @@
  },
  "18": {
   "section": "build1",
-  "statement": "FAN PAIR mirror CYAN, x 0.25 (drums enter); R's angle pinned upright (P1-1)",
+  "statement": "FAN PAIR mirror CYAN, x 0.25, y 0.60 (drums enter); R's angle pinned upright (P1-1)",
   "ticks": "kick roll -> size; wub -> x converge/diverge (0.16)",
   "gestures": "-",
   "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
@@ -161,7 +161,7 @@
  },
  "20": {
   "section": "build1",
-  "statement": "BLUE; OCTAGON -> PENTAGON (beat 3) at the flat cap 0.50, kicks pump DOWN",
+  "statement": "BLUE; OCTAGON -> PENTAGON (beat 3) at the flat cap 0.50 at the TOP of the band (tall), kicks pump DOWN",
   "ticks": "kick + lead -> size DOWN from the cap (the polygons); wub -> x",
   "gestures": "-",
   "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
@@ -169,7 +169,7 @@
  },
  "21": {
   "section": "build1",
-  "statement": "SQUARE -> TRIANGLE (beat 3): polygons tightening, all at 0.50",
+  "statement": "SQUARE -> TRIANGLE (beat 3): polygons tightening, all at 0.50 at the top",
   "ticks": "kick + lead -> size DOWN from the cap (the polygons); wub -> x",
   "gestures": "WIPE through each other (0.6 span) + dark beat",
   "bed": "movers crossover + 8th dip chase; ceiling charge; triangle sub decay",
@@ -177,7 +177,7 @@
  },
  "22": {
   "section": "build1",
-  "statement": "SHEET (line, unison, blue) flickering line <-> dashed_line ON THE SNARE ROLL",
+  "statement": "SHEET (line, unison, blue) at y 0.60 flickering line <-> dashed_line ON THE SNARE ROLL",
   "ticks": "snare roll -> shape flicker + alt gate chops (3 fr); lead -> size ladder; wub -> x shifts",
   "gestures": "-",
   "bed": "movers FROZEN on focus, dims 0.25 -> 0.10; ceiling 0.25 -> 0.10; triangle decays; void = all three dark (state) + blackout",
@@ -217,16 +217,16 @@
  },
  "27": {
   "section": "drop1 (r1)",
-  "statement": "CARRIER A: fans wide (x 0.25) at the ride aperture 0.50 (the bass pumps them to 0.97)",
-  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap",
+  "statement": "CARRIER A: fans wide (x 0.25) at y 0.70 at the ride aperture 0.35 (the bass pumps them to 0.97)",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap",
   "gestures": "YFLIP alternation: L flips on the snare (beat 3), R on the pickup snare into 28 · rest in the music's gap (1 per 2 bars)",
   "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
   "why": "ride: every bass note moves the aperture or SWITCHES THE SHAPE (the verified chop, one extent class: fan/saw_wheel/spiky_circle are all fanlike), the crack chops or snaps a triangle, the kick punches the pair >= 19 bytes - on the sound; the flyover is gone because 12 steps of CH14 do not read - the two heads flip instead"
  },
  "28": {
   "section": "drop1 (r1)",
-  "statement": "CARRIER B: SAW WHEELS (geo 28) at the flat cap 0.50 for bars 3-4, x 0.36 - the family carries, the fan is the chop",
-  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap",
+  "statement": "CARRIER B: SAW WHEELS (geo 28) at the flat cap 0.50 at the TOP for bars 3-4, x 0.36 - the family carries, the fan is the chop",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap",
   "gestures": "- · rest in the music's gap (1 per 2 bars)",
   "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
   "why": "change SOMETHING every 2 bars: the FAMILY becomes the carrier (P1-2) - two bars of saw wheels at the flat cap 0.50, the fan the accent; the room sees the teeth, not a fan with flickers"
@@ -234,23 +234,23 @@
  "29": {
   "section": "drop1 (r1)",
   "statement": "saw wheels held (wipe through each other on beat 3)",
-  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap",
   "gestures": "WIPE-THROUGH 0.6 span (beat 3: L to house right, R to house left, they pass at centre) + black stab (beat 4) · rest in the music's gap (1 per 2 bars)",
   "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
   "why": "bar 4 = the wipe at the measured 0.6 span: the two-head signature, the heads travel THROUGH each other (one both-ramp under mirror)"
  },
  "30": {
   "section": "drop1 (r1)",
-  "statement": "PINK (colour event); FAN PAIR again x 0.42; beat 3: SAW WHEELS (0.50) as the carrier into the hero",
-  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap",
+  "statement": "PINK (colour event); FAN PAIR again x 0.42 at y 0.70 (0.35); beat 3: SAW WHEELS (0.50, top) as the carrier into the hero",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap",
   "gestures": "- · rest in the music's gap (1 per 2 bars)",
   "bed": "movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat",
   "why": "the 4-bar colour event (pink) on the fan pair + a position statement, then the saw-wheel carrier into the hero (the tilt is gone: rotated the extent rule caps the fan at 0.32) - the second half must not repeat the first"
  },
  "31": {
   "section": "drop1 (r1)",
-  "statement": "HERO: CROSSED X on the WIDE FAN (the swap, in the dark), red, the bass pumps it, bed 0.10 - arrives with the bass roll",
-  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap",
+  "statement": "HERO: CROSSED X on the WIDE FAN (the swap, in the dark), red, y 0.85 at 0.41, the bass pumps it, bed 0.10 - arrives with the bass roll",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap",
   "gestures": "8 Hz stab (the one snare) · rest in the music's gap (1 per 2 bars)",
   "bed": "bed DUCKED (state): ceiling 0.08 / triangle 0.08 / movers 0.10 under the hero X",
   "why": "crossed is reserved for impacts and HERO bars; the wide fan is the largest visible change this fixture has, hidden in the music's own gap - the bed ducks on the wire now"
@@ -258,14 +258,14 @@
  "32": {
   "section": "drop1 (r1)",
   "statement": "held",
-  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at 0.50 so every chop to a round shape inherits a size under the flat cap",
+  "ticks": "every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap",
   "gestures": "FREEZE at 86.29 (vocal break), 0.8 s · rest in the music's gap (1 per 2 bars)",
   "bed": "bed DUCKED (state): ceiling 0.08 / triangle 0.08 / movers 0.10 under the hero X",
   "why": "speech break inside the drop: silence in the loudest voice is the accent"
  },
  "33": {
   "section": "drop1 (r1)",
-  "statement": "mirror x 0.30 (fill)",
+  "statement": "mirror x 0.30 (fill), y 0.70",
   "ticks": "the snare fill -> chops + polygon snaps, stairs under it",
   "gestures": "STAIRS 0.06 -> 0.46 under the snare-fill chops, VOID beat 4 · rest in the music's gap (1 per 2 bars)",
   "bed": "movers frozen on the bar line; void = all three dark (state)",
@@ -281,24 +281,24 @@
  },
  "35": {
   "section": "drop1b (r2)",
-  "statement": "UN-CROSS (from the pickup) -> MIRROR x 0.35 on beat 1; rings at the cap 0.50",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "UN-CROSS (from the pickup) -> MIRROR x 0.35 on beat 1; rings at the cap 0.50 at the top",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "black stab (kick 12.05) · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the kick-driven variant: the rings answer the kick because the bass patch is gone; the X opens on bar 2's downbeat"
  },
  "36": {
   "section": "drop1b (r2)",
-  "statement": "CANON (R an 8th late) for 4 bars, x 0.28, pink rings (0.50)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "CANON (R an 8th late) for 4 bars, x 0.28, pink rings (0.50, top)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "SHAPE HOLD: x crosses for 2 beats (beat 3) · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "canon is the pair's signature rhythmic move, reserved for rank >= 2 - FOUR bars of it, measurable; the shape hold (x crosses) replaces the flyover, which 12 steps of Y cannot carry"
  },
  "37": {
   "section": "drop1b (r2)",
-  "statement": "beat 3: FAN PAIR (swap in the 99.3 gap), 0.50 + full stabs",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "beat 3: FAN PAIR (swap in the 99.3 gap) at y 0.70, 0.35 + full stabs",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "hiding window in the gap (99.35), WIPE-THROUGH 0.6 (pushed kick; L right, R left an 8th late), black stab · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the fan pair is the drop's visible 'something changed', hidden in the music's own gap; bar 4 = the wipe at 0.6"
@@ -306,7 +306,7 @@
  "38": {
   "section": "drop1b (r2)",
   "statement": "RED (colour event), x 0.40; L/R split flip per 2 beats (38-39)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "8 Hz stab (beat 3) · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the 4-bar colour event + the per-2-beat split (r2 word)"
@@ -314,15 +314,15 @@
  "39": {
   "section": "drop1b (r2)",
   "statement": "x 0.44 (the roll tightens the room)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "the hiding window opens on the last snare · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the roll tightens the geometry"
  },
  "40": {
   "section": "drop1b (r2)",
-  "statement": "HERO: two-plane SHEET (line mirror 0.35/0.65) + SEG-16 gradient (cross-class swap in the dark)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "HERO: two-plane SHEET (line mirror 0.35/0.65) at y 0.85 + SEG-16 gradient (cross-class swap in the dark)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "STAIRS 0.15 -> 0.75 (beat 3) · rest in the gap",
   "bed": "bed DUCKED (state) under the gradient hero",
   "why": "depth after width: two planes, not one stack - and the 16-segment gradient at full resolution (verified band), one bank, drop body only; the chops switch to the LINE class here; the bed ducks"
@@ -330,14 +330,14 @@
  "41": {
   "section": "drop1b (r2)",
   "statement": "planes converge x 0.42/0.58, size 0.56",
-  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "ticks": "every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap",
   "gestures": "8 Hz stab, black stab (last 8th)",
   "bed": "bed DUCKED (state) under the gradient hero",
   "why": "change something every 2 bars"
  },
  "42": {
   "section": "drop1b (r2)",
-  "statement": "tail: one plane, pink, small",
+  "statement": "tail: one plane, pink, small, y 0.60",
   "ticks": "4 quarter gate stabs (3 fr) + aperture steps down",
   "gestures": "-",
   "bed": "bed decays with the music",
@@ -417,7 +417,7 @@
  },
  "52": {
   "section": "return",
-  "statement": "FAN PAIR mirror cyan 0.42 (music returns)",
+  "statement": "FAN PAIR mirror cyan 0.42, y 0.60 (music returns)",
   "ticks": "wub -> size (2/5)",
   "gestures": "-",
   "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
@@ -433,7 +433,7 @@
  },
  "54": {
   "section": "return",
-  "statement": "SQUIGGLY CIRCLES (geo 16), 0.42",
+  "statement": "SQUIGGLY CIRCLES (geo 16), 0.42, at the top (tall)",
   "ticks": "wub -> size DOWN (the circles contract on the bass)",
   "gestures": "WIPE 0.6 span (b16 8) + black stab",
   "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
@@ -449,7 +449,7 @@
  },
  "56": {
   "section": "return",
-  "statement": "blue FAN PAIR, x 0.32",
+  "statement": "blue FAN PAIR, x 0.32, y 0.60",
   "ticks": "wub -> size (2/5)",
   "gestures": "-",
   "bed": "movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
@@ -481,7 +481,7 @@
  },
  "60": {
   "section": "build2",
-  "statement": "WIDE FAN mirror blue x 0.25 (drums re-enter; a different carrier from build 1)",
+  "statement": "WIDE FAN mirror blue x 0.25, y 0.60 (drums re-enter; a different carrier from build 1)",
   "ticks": "kick roll -> size; wub -> x (0.2)",
   "gestures": "WIPE-THROUGH 0.6 (b16 10) + black stab",
   "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
@@ -489,7 +489,7 @@
  },
  "61": {
   "section": "build2",
-  "statement": "PICTURE FRAME (geo 88) at the flat cap 0.50",
+  "statement": "PICTURE FRAME (geo 88) at the flat cap 0.50 at the top (tall)",
   "ticks": "kick + lead -> size DOWN from the cap (frame / arches); wub -> x",
   "gestures": "YFLIP CUT (b16 3), black stab (b16 9), cyan stab (b16 14)",
   "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
@@ -505,7 +505,7 @@
  },
  "63": {
   "section": "build2",
-  "statement": "blue ARCH (geo 100); beat 4: FAN PAIR 0.55 (in the dark beat)",
+  "statement": "blue ARCH (geo 100); beat 4: FAN PAIR 0.55 at y 0.60 (in the dark beat)",
   "ticks": "kick + lead -> size DOWN from the cap (frame / arches); wub -> x",
   "gestures": "cyan stab (b16 5), black stab (b16 11), dark beat",
   "bed": "movers prism_rake + dip chase; ceiling charge; triangle decays",
@@ -529,7 +529,7 @@
  },
  "66": {
   "section": "build2",
-  "statement": "x 0.44 - one narrow V; beat 4: TWO LINES (geo 220), one plane at 0.50",
+  "statement": "x 0.44 - one narrow V; beat 4: TWO LINES (geo 220), one plane at 0.50 at the top",
   "ticks": "snare roll -> alt gate (3 fr); wub -> size; lead -> x shifts",
   "gestures": "size thinning",
   "bed": "movers frozen on focus, dims 0.25 -> 0.12; ceiling -> 0.08; at 179.850 dims 0.12/0.08/0 (KEEPER); 180.585 all dark",
@@ -553,8 +553,8 @@
  },
  "69": {
   "section": "drop2 (r3)",
-  "statement": "CARRIER A: fans wide (x 0.25) at the ride aperture 0.50, green",
-  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
+  "statement": "CARRIER A: fans wide (x 0.25) at y 0.70 at the ride aperture 0.35, green",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
   "gestures": "WIPE-THROUGH 0.6 (wub 8.5; L right, R left, through each other) + black stab · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "ride: change something every 2 bars"
@@ -562,7 +562,7 @@
  "70": {
   "section": "drop2 (r3)",
   "statement": "CARRIER C: the PROPELLER SCISSOR (tri_blade_propeller, opposed spin 0.10, size 0.50 = the cap at the top of the band), bed 0.10",
-  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
   "gestures": "8 Hz stab, R solo (5.53) · rest in the gap",
   "bed": "bed DUCKED (state) under the scissor",
   "why": "the scissor is the between-drops wow, reserved for rank 3 - on the PROPELLER, which reads as rotation, sized to worst_dev_size_cap (a spin is dev 1.0 on every frame: 0.50 at the top of the band; v2.1's 0.66 fan rendered at 0.29); the bed ducks so the blades read"
@@ -570,15 +570,15 @@
  "71": {
   "section": "drop2 (r3)",
   "statement": "held",
-  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
   "gestures": "WIPE-THROUGH 0.5 (beat 3) + black stab (beat 4), pink stab (14.65) · rest in the gap",
   "bed": "bed DUCKED (state) under the scissor",
   "why": "bar 4 = the wipe, through the scissor"
  },
  "72": {
   "section": "drop2 (r3)",
-  "statement": "PINK (colour event); CARRIER B: the STAR (geo 96) at the flat cap 0.50, x 0.22; L green / R pink split per 2 beats",
-  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
+  "statement": "PINK (colour event); CARRIER B: the STAR (geo 96) at the flat cap 0.50 at the top, x 0.22; L green / R pink split per 2 beats",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
   "gestures": "STAIRS 0.06 -> 0.66; L/R colour split · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "carrier order rotated vs drop 1; the FAMILY carries (P1-2): two bars of stars at the cap with the fan as the accent; the 4-bar colour event: PINK after four bars of green, now with the L/R split the biggest drop was missing (P1-4: green 68-71, pink/green split 72-73, green X 74)"
@@ -586,15 +586,15 @@
  "73": {
   "section": "drop2 (r3)",
   "statement": "stars held; the split flips",
-  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
   "gestures": "GREEN stab (snare 15); the split · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "ride: change something every 2 bars"
  },
  "74": {
   "section": "drop2 (r3)",
-  "statement": "HERO: CROSSED X on the WIDE FAN (swap in the dark downbeat), the bass pumps it, bed 0.10",
-  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at 0.50 so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
+  "statement": "HERO: CROSSED X on the WIDE FAN (swap in the dark downbeat) at y 0.85 (0.41), the bass pumps it, bed 0.10",
+  "ticks": "every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15",
   "gestures": "8 Hz stab, black stab (last kick) · rest in the gap",
   "bed": "bed DUCKED (state) under the hero X",
   "why": "hero X before the break, on the WIDE fan (the drop's pattern swap) - the dark downbeat makes the X an arrival on the 2"
@@ -617,8 +617,8 @@
  },
  "77": {
   "section": "drop2b (r4)",
-  "statement": "CANON holds; CARRIER B: SEGMENTED CIRCLES (geo 212) at the cap 0.50 for bars 2-3 (x 0.30), red - the family carries, the fan is the chop",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "CANON holds; CARRIER B: SEGMENTED CIRCLES (geo 212) at the cap 0.50 at the top for bars 2-3 (x 0.30), red - the family carries, the fan is the chop",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "8 Hz stab (slot 5.5), yellow stab (wub 7.03), black stab (kick 14.03) · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "canon for 8 bars is the r4 reserved word - on a triplet-leaning syncopated section the echo IS the rhythm; the circle family (four shapes, two polygons) is the widest chop vocabulary of the four drops and it CARRIES bars 2-3 (P1-2), the fan the accent"
@@ -626,23 +626,23 @@
  "78": {
   "section": "drop2b (r4)",
   "statement": "segmented circles held; L yellow 2 beats in 4 against R red (78-79, the colour event)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "SHAPE HOLD: the FAN PAIR for 2 beats (snare 2.25) - the accent on the circle carrier, L solo (6.46), hiding window from the snare 14.94 · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the shape hold replaces the flyover (Y is 12 steps); the circle callback to the ring the show opened on - now the circles are the picture and the fan is the two-beat word"
  },
  "79": {
   "section": "drop2b (r4)",
-  "statement": "FINER DASHED-LINE FAN canon x 0.34, yellow (swap in the dark)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "FINER DASHED-LINE FAN canon x 0.34 at y 0.70 (0.35), yellow (swap in the dark)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "WIPE-THROUGH 0.6 (slot 7.4; L right, R left an 8th late) + black stab, 8 Hz stab (13.85) · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "bar 4 = the pattern swap (the finer beam fan) + the wipe at 0.6"
  },
  "80": {
   "section": "drop2b (r4)",
-  "statement": "beat 3.5: CARRIER A' callback - fans + SEG-32 gradient, half size (change hidden in the 214.7 gap)",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "beat 3.5: CARRIER A' callback - fans + SEG-32 gradient at y 0.70, the ride aperture 0.35 (change hidden in the 214.7 gap)",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "8 Hz stab (the double snare), rest in the gap (214.73) · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the callback carrier with the 32-segment gradient at full resolution, hidden in the music's own gap - nothing shared with drop 2 for more than 4 bars"
@@ -650,15 +650,15 @@
  "81": {
   "section": "drop2b (r4)",
   "statement": "x 0.30",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "REVERSE STAIRS 0.68 -> 0.08, 8 Hz stab · rest in the gap",
   "bed": "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat",
   "why": "the lost word re-keyed: a reverse walk-out under the gradient (a counter angle sweep would cap the fan at 0.36, L14)"
  },
  "82": {
   "section": "drop2b (r4)",
-  "statement": "HERO: the gradient fans wide (x 0.22), bed 0.10",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "statement": "HERO: the gradient fans wide (x 0.22) at y 0.85 (0.41), bed 0.10",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "rest in the gap, black stab · rest in the gap",
   "bed": "bed DUCKED (state) under the gradient",
   "why": "ride: the syncopation is answered on its own onsets"
@@ -666,14 +666,14 @@
  "83": {
   "section": "drop2b (r4)",
   "statement": "held",
-  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at 0.50 so every chop inherits a size under the flat cap",
+  "ticks": "every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap",
   "gestures": "STAIRS 0.08 -> 0.68 (wub 1.40), yellow stab (wub 4.22), 8 Hz stab (11.19), black stab (last 8th)",
   "bed": "bed DUCKED (state) under the gradient",
   "why": "ride: the syncopation is answered on its own onsets"
  },
  "84": {
   "section": "drop2b (r4)",
-  "statement": "EXIT: mirror red 0.50 -> the ladder 0.44 / 0.40 / 0.32 / 0.28 HOLDS -> black stab on the last 8th",
+  "statement": "EXIT (y 0.60): mirror red 0.50 -> the ladder 0.44 / 0.40 / 0.32 / 0.28 HOLDS -> black stab on the last 8th",
   "ticks": "THE FOUR-STAB EXIT: 3-frame cuts on the music's last four hits, the aperture stepping DOWN and HOLDING between them (0.44 / 0.40 / 0.32 / 0.28), then the black on the last 8th",
   "gestures": "THE EXIT (4 cuts + the held 4-step ladder + the black on the last 8th)",
   "bed": "decays with the music",

@@ -364,7 +364,8 @@
      "op": "set",
      "unit": "both",
      "at": 0.0,
-     "value": "$color"
+     "value": "$color",
+     "frames": "$frames"
     },
     {
      "dim": "size",
@@ -410,6 +411,33 @@
      "from": "$state.x",
      "to": "-$span",
      "steps": 8
+    }
+   ]
+  },
+  "stairs_rt": {
+   "doc": "G3b (revise_angst, 2026-08-21) - a ROUND-TRIP ladder: ONE `both` x ramp_return from `from` out to `to` and back to `from` in `steps` discrete steps over `beats`. One gesture = one excursion = one event (RL-BRIEF 5.1: a sweep counts once), so the pair's start is the statement's own x and its last step lands back on it - no start jump, no snap back, no frame of base between an OUT and a BACK (the v2.1 two-`stairs` round trip). With steps 16 over 2.02 beats every step is 50.5 ms = two DMX frames, the whiptest's smooth staircase; the apex holds two steps (f = (n-2)/(n-1) at the turn), so an author who wants the pair to REACH `to` scales it by (n-1)/(n-2). Under mirror a positive span converges the pair through centre and re-opens it; under crossed it closes the X; under unison it pans; under canon R replays it an 8th late.",
+   "reads": [
+    "beats",
+    "steps",
+    "from",
+    "to"
+   ],
+   "defaults": {
+    "beats": 2.02,
+    "steps": 16,
+    "from": 0.3,
+    "to": 0.68
+   },
+   "ops": [
+    {
+     "dim": "x",
+     "op": "ramp_return",
+     "unit": "both",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$from",
+     "to": "$to",
+     "steps": "$steps"
     }
    ]
   }
