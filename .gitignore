@@ -36,3 +36,4 @@ songbrain/vibe_centroids.json
 # `python -m show.timecode precompute`, and keyed on that WAV's size+mtime
 # — a copy from another machine would only ever be rejected as stale.
 docs/shows/*.anchors.npz
+suites*_done.flag
