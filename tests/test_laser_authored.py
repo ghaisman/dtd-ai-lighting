@@ -33,6 +33,10 @@ rendered nothing.
      the same path, byte for byte (the T1/T2 seam).
  14. FUZZ — 100k+ frames of random writes on every channel: zero frames
      violate any hard limit, zero CH1 edges above 10 Hz in any 1 s window.
+ 16. THE FAN BOUNCE (G13) - the show loader expands it, adapt_producer
+     translates it and the authored cue renders it: every step of a 24-byte
+     CH14 band reaches the wire, CH8 holds still under a flat statement,
+     and a per-unit bounce is room space even under `crossed`.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_laser_authored.py
 """
@@ -1901,6 +1905,133 @@ def group_15_live_calibration(g: Group) -> None:
                 "extent_family moved %r out of its own family" % c)
 
 
+
+def group_16_fan_bounce(g: Group) -> None:
+    """G13 THE FAN BOUNCE, on the wire (user, 2026-08-22: "bouncing fans up
+    and down quickly for pulsations/beats for edm").
+
+    The point of failure this group exists for is the diagnosis's root
+    cause #3 one dimension over: CH14's authorable band is 24 bytes
+    (LASER_Y_MIN..LASER_Y_MAX), so a y ramp with more steps than bytes is
+    a gesture that validates, dispatches, and puts nothing on the wire.
+    So the whole path is driven here — the show LOADER expands the macro,
+    adapt_producer translates it, the real `authored` cue renders it, and
+    the bytes come back out of a universe buffer.
+
+    It also proves the claim the macro's own doc makes: y is the ONE
+    dimension the symmetry pair rule does not touch (_render_unit passes x
+    through sym_pair_x and angle through sym_pair_angle and writes y
+    straight into pos_room), so a per-unit bounce is room space under
+    `crossed`, where a per-unit x op is not even loadable.
+    """
+    try:
+        from show import timecode as tc
+    except Exception as e:                                     # noqa: BLE001
+        print("        NOTE: show.timecode did not import (%r) - the fan "
+              "bounce was not exercised this run." % (e,))
+        return
+
+    tmp = tempfile.mkdtemp(prefix="fanbounce_")
+
+    def show(gest, *, y=0.60, pattern="fan", symmetry="mirror", size=0.5,
+             name="fb"):
+        body = {
+            "song": "fanbounce", "source_file": "music/none.wav",
+            "duration_s": 60.0,
+            "grid": {"bpm": BPM, "downbeat0_s": 0.0, "beats_per_bar": 4,
+                     "constant": True},
+            "hard_lock": {"confirm_n": 1, "tol_ms": 60,
+                          "anchors": [{"t": 4.0, "feature_note": "x"}]},
+            "cues": [
+                {"at": {"bar": 0}, "label": "arm", "track": "lasers",
+                 "action": "arm", "params": {"on": True}},
+                {"at": {"bar": 0}, "label": "pin", "track": "lasers",
+                 "action": "dim", "params": {"level": 1.0}},
+                {"at": {"bar": 1}, "label": "statement", "track": "lasers",
+                 "action": "state",
+                 "params": {"unit": "both", "lit": True, "pattern": pattern,
+                            "color": "red", "size": size, "x": 0.5, "y": y,
+                            "angle": 0.0, "symmetry": symmetry}},
+                {"at": {"bar": 3}, "label": "bounce", "track": "lasers",
+                 "action": "gesture", "params": dict(gest)}]}
+        p = os.path.join(tmp, "%s.timecode.json" % name)
+        with open(p, "w", encoding="utf-8") as fh:
+            json.dump(body, fh)
+        return tc.load_show(p, expectations="off")
+
+    def y_raw(v):
+        probe = ZQ03251Laser(name="probe", universe=0, addr=1)
+        probe.pos(0.5, float(v))
+        return probe.ch[POS_Y]
+
+    lo, hi = y_band()
+    t0 = 3.0 * 4.0 * BEAT_S            # bar 3 is where the gesture sits
+    span_s = 2.0
+
+    # ── 1. the default bounce reaches the wire, step by step ────────
+    la.reset_stats()
+    s = show({"kind": "fan_bounce"}, name="default")
+    rows, _cue, _l = run_schedule(s.schedule, span_s, t0=t0 - 0.5)
+    seen = [l[POS_Y] for _p, l, _r in rows]
+    want = sorted({y_raw(e.value) for e in s.expanded if e.dim == "y"})
+    got = sorted(set(seen))
+    g.check(set(want) <= set(got),
+            "the bounce did not reach the wire: authored CH14 %r, the wire "
+            "carried %r" % (want, got))
+    g.check(len(want) >= 4,
+            "a bounce must be more than three distinct CH14 bytes on a "
+            "%d-byte band, or it is a jump: %r" % (hi - lo, want))
+    g.check(min(want) == y_raw(0.20) and max(want) == y_raw(0.60),
+            "the bounce must SNAP to `to` and climb back to the statement: "
+            "CH14 %d..%d" % (min(want), max(want)))
+    g.check(all(lo <= b <= hi for b in seen),
+            "every rendered CH14 byte must sit inside the calibrated band "
+            "%d..%d: %r" % (lo, hi, sorted(set(seen))[:8]))
+    # a flat parked fan is returned UNTOUCHED by extent_apply, so the
+    # aperture must hold still while the beam travels
+    sizes = {l[SIZE] for _p, l, _r in rows}
+    g.check(len(sizes) == 1,
+            "CH8 moved while CH14 bounced under a FLAT statement — the "
+            "extent rule must return a parked fan untouched: %r"
+            % sorted(sizes))
+    g.check(la.STATS["gate_refused"] == 0
+            and la.STATS["unverified_refused"] == 0
+            and la.STATS["travel_clamped"] == 0,
+            "the bounce was refused somewhere: %r" % (la.refusals(),))
+
+    # ── 2. both units bounce together on a `both` op ─────────────────
+    lseq = [l[POS_Y] for _p, l, _r in rows]
+    rseq = [r[POS_Y] for _p, _l, r in rows]
+    g.check(lseq == rseq,
+            "a `both` y op must land identically on both heads (y is never "
+            "mirrored): L %r vs R %r" % (lseq[:6], rseq[:6]))
+
+    # ── 3. per unit, under CROSSED — the trap x has and y does not ───
+    s = show({"kind": "fan_bounce", "unit": "L"}, symmetry="crossed",
+             name="perunit")
+    rows, _cue, _l = run_schedule(s.schedule, span_s, t0=t0 - 0.5)
+    lmove = len({l[POS_Y] for _p, l, _r in rows})
+    rmove = len({r[POS_Y] for _p, _l, r in rows})
+    g.check(lmove >= 4 and rmove == 1,
+            "under `crossed` a unit-addressed y op is ROOM SPACE and must "
+            "move L only (L had %d distinct CH14 values, R had %d)"
+            % (lmove, rmove))
+
+    # ── 4. four bounces on four beats ────────────────────────────────
+    s = show({"kind": "fan_bounce_x4"}, name="x4")
+    rows, _cue, _l = run_schedule(s.schedule, 4.0 * BEAT_S + 0.5,
+                                  t0=t0 - 0.25)
+    floor = y_raw(0.20)
+    hits, prev = 0, None
+    for _p, l, _r in rows:
+        if l[POS_Y] == floor and prev != floor:
+            hits += 1
+        prev = l[POS_Y]
+    g.check(hits == 4,
+            "fan_bounce_x4 must hit the floor of its bounce four times on "
+            "the wire (got %d)" % hits)
+
+
 def main() -> int:
     groups = [
         (1, "G1: the CH1 edge ceiling is structural", group_1_g1_edge_ceiling),
@@ -1926,6 +2057,8 @@ def main() -> int:
         (14, "fuzz: 100k+ frames, zero violations", group_14_fuzz),
         (15, "the LIVE calibration: extent invariants, refusal reasons, and "
              "the bench session's own names", group_15_live_calibration),
+        (16, "G13 the FAN BOUNCE: CH14 on the wire, per unit, under "
+             "crossed", group_16_fan_bounce),
     ]
     t0 = time.perf_counter()
     ok = True

@@ -5615,6 +5615,487 @@ class _Laws:
                  if missing else "all %d present within %.0f ms"
                                  % (len(keepers), tol * 1000.0))
 
+    # ── L17: DYNAMIC RANGE (the user's contrast direction) ────────────
+    #
+    # "For drops or laser dominated scenes, the movers need to be less
+    # distracting or even off fully... This also means that the lasers
+    # should be somewhat de-emphasized during other parts of the show.
+    # Think slower movement, calmer, gradients/tunnels/planes or off
+    # sometimes. Then the bright fans, beams, chops and scanning come
+    # during the drops." (user, 2026-08-22)
+    #
+    # Read as a CONTRAST law, not a volume cut: the drops are approved and
+    # keep everything they have; what was missing is the QUIET that makes
+    # them land. L4 floors and caps each section on its own and no L4 row
+    # can see the RATIO — a show can clear every per-section band and still
+    # author a build as busy as its drop, which is exactly what the three
+    # shipped shows do (Overthinker's build1 runs 14.4 laser ev/bar against
+    # its own drops' 10.5).
+    #
+    # Every row here is `warn` except the contrast FLOOR, on purpose: the
+    # shipped shows were authored before the direction and the point of
+    # this pass is to publish their numbers, not to un-gate them. Promote
+    # the caps to `error` once the choreographers have landed it.
+    _L17_CAP = {"intro": 1.0, "speech": 1.0, "ambient": 1.0, "outro": 1.0,
+                "breakdown": 1.5, "groove": 3.0, "verse": 3.0, "build": 3.0}
+
+    def _room_dark(self) -> list:
+        """The windows in which BOTH units are dark — the room's own laser
+        rests, merged and in time order.
+
+        `_dark_spans()` is per unit. One unit dark while the other plays is
+        a SOLO, not a rest (L8 already prices it at half a room's darkness),
+        so a rest is the INTERSECTION of the two.
+        """
+        spans = self._dark_spans()
+
+        def merge(rows):
+            out = []
+            for a, b in sorted((float(r[0]), float(r[1])) for r in rows):
+                if out and a <= out[-1][1] + 1e-9:
+                    out[-1][1] = max(out[-1][1], b)
+                else:
+                    out.append([a, b])
+            return out
+
+        left, right = merge(spans.get("L", ())), merge(spans.get("R", ()))
+        out, i, j = [], 0, 0
+        while i < len(left) and j < len(right):
+            lo = max(left[i][0], right[j][0])
+            hi = min(left[i][1], right[j][1])
+            if hi > lo + 1e-9:
+                out.append((lo, hi))
+            if left[i][1] < right[j][1]:
+                i += 1
+            else:
+                j += 1
+        return out
+
+    @staticmethod
+    def _clip_spans(spans, t0: float, t1: float) -> list:
+        out = []
+        for a, b in spans:
+            lo, hi = max(a, t0), min(b, t1)
+            if hi > lo + 1e-9:
+                out.append((lo, hi))
+        return out
+
+    def _mover_levels(self) -> list:
+        """(t, level) for every authored mover dim, in time order. A
+        `movers.dim` cue and a `movers.pattern` dim lane both land here as
+        track `movers`, dim `dim` — the same rows L12 prices."""
+        out = []
+        for e in self.ev:
+            if e.track != "movers" or e.dim != "dim":
+                continue
+            try:
+                out.append((float(e.t_s), float(e.value)))
+            except (TypeError, ValueError):
+                continue
+        out.sort(key=lambda r: r[0])
+        return out
+
+    def l17(self) -> None:
+        s = self.s
+        if not s.sections:
+            self.row("L17", "non-drop laser event rate", True,
+                     "the show declares no `sections`, so drop and non-drop "
+                     "cannot be told apart — the contrast ratio is a "
+                     "per-section number and an unbucketed show cannot be "
+                     "measured", severity="warn")
+            return
+        appr = float(getattr(cfg, "TIMECODE_BUILD_APPROACH_BARS", 2.0))
+        over, seen = [], []
+        d_ev = d_bars = n_ev = n_bars = 0.0
+        for sec in s.sections:
+            bars = self.bars_of(sec)
+            evs = self.in_sec(sec, self.count_laser)
+            if sec.is_drop:
+                d_ev += len(evs)
+                d_bars += bars
+                continue
+            n_ev += len(evs)
+            n_bars += bars
+            cap = self._L17_CAP.get(sec.kind)
+            if cap is None:
+                continue                  # `void` is a hole, not a body
+            t1, note = sec.t1, ""
+            if sec.kind == "build":
+                # the LAST bars of a build are the APPROACH and stay busy:
+                # the direction de-emphasises the body, not the arrival
+                t1 = sec.t1 - appr * self.bar_s
+                if t1 - sec.t0 < self.bar_s:
+                    seen.append("%s[%s] %.2f bars — all approach, exempt"
+                                % (sec.name, sec.kind, bars))
+                    continue
+                note = " (last %.0f bars = the approach, exempt)" % appr
+            body = [e for e in self.count_laser
+                    if sec.t0 - 1e-9 <= e.t_s < t1 - 1e-9]
+            bbars = max(1e-6, (t1 - sec.t0) / self.bar_s)
+            rate = len(body) / bbars
+            seen.append("%s[%s] %.2f/bar (cap %.1f)"
+                        % (sec.name, sec.kind, rate, cap))
+            if rate > cap + 1e-9:
+                over.append("%s[%s] %.2f laser ev/bar over %.1f%s"
+                            % (sec.name, sec.kind, rate, cap, note))
+        self.row("L17", "non-drop laser event rate", not over,
+                 ("%d section(s) over the calm cap: %s%s — the direction is "
+                  "<= 3 laser ev/bar in grooves and build BODIES and <= 1 in "
+                  "speech/ambient/intro/outro, so the drop's own density is "
+                  "something the room has not heard yet. A single sustained "
+                  "statement, slow parameter movement, a gradient / plane / "
+                  "tunnel and a real rest replace the ticks."
+                  % (len(over), " · ".join(over[:5]),
+                     " · …" if len(over) > 5 else ""))
+                 if over else
+                 ("%d non-drop body section(s), every one inside the calm "
+                  "cap: %s" % (len(seen), " · ".join(seen[:6]))),
+                 severity="warn")
+        d_rate = d_ev / max(1e-6, d_bars)
+        n_rate = n_ev / max(1e-6, n_bars)
+        self._l17_contrast(d_rate, n_rate, d_bars, n_bars)
+        self._l17_rest()
+        self._l17_movers()
+
+    def _l17_contrast(self, d_rate, n_rate, d_bars, n_bars) -> None:
+        floor = float(getattr(cfg, "TIMECODE_CONTRAST_FLOOR", 1.5))
+        want = float(getattr(cfg, "TIMECODE_CONTRAST_TARGET", 2.5))
+        if d_bars <= 0.0 or n_bars <= 0.0:
+            self.row("L17", "contrast ratio drop / non-drop", True,
+                     "%.1f drop bar(s) and %.1f non-drop bar(s) — a ratio "
+                     "needs both" % (d_bars, n_bars), severity="warn")
+            return
+        if n_rate <= 1e-9:
+            self.row("L17", "contrast ratio drop / non-drop", True,
+                     "%.2f laser ev/bar in the drops against ZERO outside "
+                     "them: the contrast is unbounded and the quiet total"
+                     % d_rate, severity="warn")
+            return
+        ratio = d_rate / n_rate
+        detail = ("%.2fx — %.2f laser ev/bar over %.1f drop bar(s) against "
+                  "%.2f over %.1f non-drop bar(s)"
+                  % (ratio, d_rate, d_bars, n_rate, n_bars))
+        self.row("L17", "contrast ratio (floor %.1fx)" % floor,
+                 ratio >= floor - 1e-9,
+                 detail + ("" if ratio >= floor else
+                           " — a show whose builds are nearly as busy as "
+                           "its drops has failed the direction even if every "
+                           "other law passes"))
+        self.row("L17", "contrast ratio (target %.1fx)" % want,
+                 ratio >= want - 1e-9,
+                 detail + ("" if ratio >= want else
+                           " — under the target: cut the event rate in "
+                           "the grooves and build bodies rather than adding "
+                           "to the drops, which the user has approved"),
+                 severity="warn")
+
+    def _l17_rest(self) -> None:
+        """How much of the non-drop show is DARK, and how long the longest
+        authored rest is. 'A laser rest of 2+ bars is a legitimate section
+        choice, and lasers off entirely is licensed for whole passages.'"""
+        dark = self._room_dark()
+        cap = float(getattr(cfg, "TIMECODE_NONDROP_LIT_CAP", 0.95))
+        need = float(getattr(cfg, "TIMECODE_NONDROP_REST_BARS", 1.0))
+        span = dead = 0.0
+        best, best_sec, thin = 0.0, "", []
+        for sec in self.s.sections:
+            if sec.is_drop:
+                continue
+            span += sec.span_s
+            rows = self._clip_spans(dark, sec.t0, sec.t1)
+            dead += sum(b - a for a, b in rows)
+            longest = max([b - a for a, b in rows] or [0.0])
+            if longest > best:
+                best, best_sec = longest, sec.name
+            if self.bars_of(sec) >= 4.0 \
+                    and longest < need * self.bar_s - 1e-9:
+                thin.append("%s (%.1f bars, longest rest %.2f)"
+                            % (sec.name, self.bars_of(sec),
+                               longest / self.bar_s))
+        if span <= 0.0:
+            return
+        lit = 1.0 - dead / span
+        self.row("L17", "non-drop frames with any laser lit", lit <= cap,
+                 "%.1f %% of the %.1f s outside the drops has a beam in the "
+                 "air (%.1f s of authored room-dark)%s"
+                 % (100.0 * lit, span, dead,
+                    "" if lit <= cap else
+                    " — over the %.0f %% cap: the calm sections are lit "
+                    "wall to wall, so the drops arrive out of light instead "
+                    "of out of darkness" % (100.0 * cap)), severity="warn")
+        self.row("L17", "the longest laser rest outside the drops",
+                 best >= need * self.bar_s - 1e-9,
+                 "%.2f bars in %r%s%s"
+                 % (best / self.bar_s, best_sec,
+                    ("; %d calm section(s) of >= 4 bars carry no rest of a "
+                     "bar: %s" % (len(thin), " · ".join(thin[:4])))
+                    if thin else "",
+                    "" if best >= need * self.bar_s - 1e-9 else
+                    " — nothing outside the drops rests for a whole bar; "
+                    "real darkness is a section choice, not an accident"),
+                 severity="warn")
+
+    def _l17_movers(self) -> None:
+        """The movers inside a drop: OFF, or a silhouette. 'A mix of fully
+        off and ~4 % silhouette maybe with gobos/prisms' — so the gate
+        reports WHICH per drop and refuses neither; it prices only the bed
+        level the user asked to be gone."""
+        drops = [s for s in self.s.sections if s.is_drop]
+        if not drops:
+            return
+        sil = float(getattr(cfg, "TIMECODE_DROP_MOVER_SILHOUETTE", 0.05))
+        rows = self._mover_levels()
+        bad, note = [], []
+        for sec in drops:
+            lvl = None
+            for t, v in rows:
+                if t <= sec.t0 + 1e-9:
+                    lvl = v
+                else:
+                    break
+            vals = ([lvl] if lvl is not None else []) \
+                + [v for t, v in rows if sec.t0 - 1e-9 <= t < sec.t1]
+            if not vals:
+                note.append("%s: no authored mover dim in or before it"
+                            % sec.name)
+                continue
+            top = max(vals)
+            how = ("OFF" if top <= 1e-9 else
+                   ("silhouette %.3f" % top) if top <= sil + 1e-9 else
+                   ("bed %.3f" % top))
+            note.append("%s: %s" % (sec.name, how))
+            if top > sil + 1e-9:
+                bad.append("%s mover dim %.3f (silhouette cap %.2f)"
+                           % (sec.name, top, sil))
+        self.row("L17", "movers in a drop are OFF or a silhouette", not bad,
+                 ("%d drop(s) ride the bed: %s. The direction is a MIX — "
+                  "dim 0.0 through some impacts and rides, ~0.04 as a moving "
+                  "silhouette in others (gobo and/or prism on the silhouette "
+                  "passes, inside the mid-head clamps), chosen so consecutive "
+                  "drops differ, and recorded per drop in the cue sheet. "
+                  "Per drop: %s"
+                  % (len(bad), " · ".join(bad[:4]), " · ".join(note[:8])))
+                 if bad else "per drop: %s" % " · ".join(note[:8]),
+                 severity="warn")
+
+    # ── L18: THE Y BOUNCE (`fan_bounce`, user 2026-08-22) ──────────────
+    #
+    # "try experimenting with bouncing fans up and down quickly for
+    # pulsations/beats for edm". Y is the narrowest axis this rig has —
+    # LASER_Y_MIN..LASER_Y_MAX is 8..32, TWENTY-FOUR bytes — and the recal
+    # wizard's ladder measured it CHOPPY at the slow end and SMOOTH at the
+    # fast end (`y_step_ladder` 0.125 c / 0.25 c / 0.5 a / 1.0 s / 2.0 s
+    # bytes per frame). That is the whole argument FOR the bounce and
+    # AGAINST a slow y drift, and it is a grammar nobody can eyeball: at
+    # 90 BPM a ten-byte bounce reads over a 16th and stutters over a beat,
+    # and the same numbers move a whole ladder rung at 150.
+    #
+    # So every authored y excursion is priced here, grouped by the cue
+    # that wrote it: the band it reaches, the bytes each step moves, the
+    # frames between steps, the sweep rate against the measured ladder,
+    # and what the extent rule does to CH8 while CH14 travels.
+    def _y_groups(self) -> list:
+        """[(cue, unit, run, [(t, y), ...])] — every authored y excursion,
+        grouped by its source cue and unit and then SPLIT INTO RUNS.
+
+        One cue can carry several separate travels: `fan_bounce_x4` is four
+        bounces on four beats from a single cue, and averaging its rate
+        across the three beats of stillness between them reports 0.74
+        bytes/frame for a move that is actually 1.62. A run ends wherever
+        the gap to the next step is more than four times this excursion's
+        own median step (and at least two frames) — uniform ramps and slow
+        drifts stay one run, a repeated pulse becomes one run per pulse.
+        """
+        by = {}
+        for e in self.ev:
+            if e.track != "lasers" or e.dim != "y" or e.control:
+                continue
+            try:
+                v = float(e.value)
+            except (TypeError, ValueError):
+                continue
+            by.setdefault((e.src, str(e.unit)), []).append((e.t_s, v))
+        out = []
+        for (src, unit), rows in sorted(by.items()):
+            rows.sort()
+            gaps = sorted(rows[k][0] - rows[k - 1][0]
+                          for k in range(1, len(rows)))
+            med = gaps[len(gaps) // 2] if gaps else 0.0
+            cut = max(4.0 * med, 2.0 * frame_s())
+            run, n = [rows[0]] if rows else [], 0
+            for k in range(1, len(rows)):
+                if rows[k][0] - rows[k - 1][0] > cut + 1e-9:
+                    out.append((self._src.get(src), unit, n, run))
+                    n, run = n + 1, []
+                run.append(rows[k])
+            if run:
+                out.append((self._src.get(src), unit, n, run))
+        return out
+
+    def l18(self) -> None:
+        groups = self._y_groups()
+        if not groups:
+            return
+        try:
+            from dmx.laser import _y_band            # noqa: WPS433 - lazy
+            lo, hi = _y_band(False)
+        except Exception:                            # noqa: BLE001
+            lo = int(getattr(cfg, "LASER_Y_MIN", 8))
+            hi = int(getattr(cfg, "LASER_Y_MAX", 32))
+        inv = bool(getattr(cfg, "LASER_Y_INVERT", False))
+        span = max(1, int(hi) - int(lo))
+        tags = dict(getattr(cfg, "LASER_PATTERN_TAGS", {}) or {})
+        smooth = float(tags.get("y_step_min_bytes_per_frame_smooth", 1.0))
+        usable = float(tags.get("y_step_min_bytes_per_frame_usable", 0.5))
+        ladder = [float(r[0]) for r in (tags.get("y_step_ladder") or ())
+                  if isinstance(r, (list, tuple)) and r]
+        top = max(ladder or [2.0])
+        fr = frame_s()
+
+        def byte(y: float) -> int:
+            v = 1.0 - y if inv else y
+            v = min(1.0, max(0.0, v))
+            return int(lo) + int(round(v * span))
+
+        try:
+            probe = _RenderProbe(self.s)
+        except Exception:                            # noqa: BLE001
+            probe = None
+        band, dead, dead_step = [], [], []
+        crowded, slow, fast, pump = [], [], [], []
+        for cue, unit, run, rows in groups:
+            where = "cue %s %r%s" % (getattr(cue, "i", "?"),
+                                     str(getattr(cue, "label", "?"))[:28],
+                                     (" run %d" % run) if run else "")
+            ys = [v for _t, v in rows]
+            if min(ys) < -1e-9 or max(ys) > 1.0 + 1e-9:
+                band.append("%s reaches y %.3f..%.3f (the band is 0..1 and "
+                            "anything outside is silently clamped)"
+                            % (where, min(ys), max(ys)))
+            bs = [byte(v) for v in ys]
+            if max(bs) - min(bs) < 1:
+                dead.append("%s travels y %.3f..%.3f and moves NO byte of "
+                            "CH14 (the whole band is %d bytes)"
+                            % (where, min(ys), max(ys), span))
+                continue
+            for k in range(1, len(rows)):
+                d = abs(bs[k] - bs[k - 1])
+                gap = rows[k][0] - rows[k - 1][0]
+                if d < 1:
+                    dead_step.append("%s step %d moves no byte (y %.3f -> "
+                                     "%.3f is CH14 %d -> %d)"
+                                     % (where, k, ys[k - 1], ys[k],
+                                        bs[k - 1], bs[k]))
+                if gap < fr - 1e-9:
+                    crowded.append("%s steps %d/%d are %.0f ms apart (a DMX "
+                                   "frame is %.0f ms, so one of them never "
+                                   "reaches the wire)"
+                                   % (where, k - 1, k, 1000.0 * gap,
+                                      1000.0 * fr))
+            travel = sum(abs(bs[k] - bs[k - 1]) for k in range(1, len(bs)))
+            dur = max(1e-9, rows[-1][0] - rows[0][0])
+            rate = travel / (dur / fr)
+            if rate < usable - 1e-9:
+                slow.append("%s sweeps CH14 at %.2f bytes/frame (usable from "
+                            "%.2f, smooth from %.2f)"
+                            % (where, rate, usable, smooth))
+            elif rate > top + 1e-9:
+                fast.append("%s sweeps CH14 at %.2f bytes/frame (the ladder "
+                            "was measured to %.2f and no further)"
+                            % (where, rate, top))
+            pump.extend(self._y_extent_pump(probe, cue, unit, ys, where))
+        self.row("L18", "every y excursion stays in the CH14 band", not band,
+                 (" · ".join(band[:4]) + " — CH14 is clamped at the "
+                  "setter AND again at blit(), so an out-of-band y is not a "
+                  "bigger bounce, it is a flat spot at the rail")
+                 if band else "%d y excursion(s), every value inside 0..1 of "
+                              "the %d-byte band" % (len(groups), span))
+        self.row("L18", "every y excursion moves CH14", not dead,
+                 (" · ".join(dead[:4]) + " — an excursion whose ends round to "
+                  "the same byte is `beam_whip` on a new dimension: authored, "
+                  "counted by every density law, and invisible")
+                 if dead else "%d y excursion(s), each moving >= 1 byte of "
+                              "CH14 end to end" % len(groups))
+        self.row("L18", "every y step moves a byte", not dead_step,
+                 (" · ".join(dead_step[:4])
+                  + ("%s — the band is %d bytes, so `steps` above the "
+                     "amplitude IN BYTES buys frames that render nothing "
+                     "(n - 1 <= amplitude_bytes). The excursion still reads; "
+                     "the wasted steps are frames the schedule dispatches "
+                     "for no light."
+                     % (" · …" if len(dead_step) > 4 else "", span)))
+                 if dead_step else "every step of every y excursion moves "
+                                   ">= 1 byte of CH14", severity="warn")
+        self.row("L18", "y steps at least one DMX frame apart", not crowded,
+                 " · ".join(crowded[:4]) if crowded else
+                 "no two y steps of one excursion share a frame",
+                 severity="warn")
+        self.row("L18", "y sweep rate inside the measured ladder",
+                 not slow and not fast,
+                 (" · ".join((slow + fast)[:4])
+                  + " — the recal ladder is the only measurement there "
+                    "is: Y is CHOPPY at the slow end and smooth at the fast "
+                    "end, which is why a bounce reads and a slow y drift "
+                    "does not")
+                 if (slow or fast) else
+                 "%d y excursion(s), every sweep between %.2f and %.2f "
+                 "bytes/frame" % (len(groups), usable, top), severity="warn")
+        self.row("L18", "y motion does not pump the extent cap", not pump,
+                 (" · ".join(pump[:4])
+                  + " — the extent cap is y / half_span, so a bounce "
+                    "under a TALL or rotated statement drives CH8 with CH14. "
+                    "Author it on a flat parked shape (fanlike / line / dot "
+                    "at angle 0, no spin), which extent_apply returns "
+                    "untouched")
+                 if pump else "every y excursion rides a flat statement — "
+                              "CH8 holds still while CH14 moves",
+                 severity="warn")
+
+    def _state_in_force(self, t: float, unit: str) -> dict:
+        """The composed statement on one unit at `t` — the same base and
+        the same walk the L11 dry render uses, so the two rows are always
+        talking about the same picture."""
+        u = "R" if str(unit) == "R" else "L"
+        st = {"lit": True, "pattern": "fan", "color": "white", "size": 0.5,
+              "x": 0.5, "y": 0.6, "angle": 0.0}
+        for e in sorted(self.states, key=lambda x: x.t_s):
+            if e.t_s > t + 1e-9 or not isinstance(e.value, dict):
+                continue
+            if e.unit in ("both", "alt") or str(e.unit) == u:
+                st.update({k: v for k, v in e.value.items() if k != "unit"})
+        return st
+
+    def _y_extent_pump(self, probe, cue, unit, ys, where) -> list:
+        """What the extent rule does to CH8 while CH14 travels — measured,
+        not guessed, by DRY-RENDERING the statement at each y on a real
+        ZQ03251Laser and reading the size byte back.
+
+        Guessing was not good enough: `laser_pattern_class` folds the
+        `tall` split back into its LOOK family (a star reads `fanlike`
+        there, which is right for L8's chop question and wrong for this
+        one), and the interim rule for an unmeasured rotated select moves
+        CH14 as well as CH8. extent_apply is the only thing that knows.
+        """
+        if probe is None:
+            return []
+        t0 = float(getattr(cue, "t_s", 0.0) or 0.0)
+        st = self._state_in_force(t0, unit)
+        las = probe.R if str(unit) == "R" else probe.L
+        sizes = []
+        for y in ys:
+            probe._apply(las, dict(st, y=float(y)))
+            sizes.append(las.ch[las.SIZE] / 255.0)
+        swing = max(sizes) - min(sizes)
+        if swing <= float(getattr(cfg, "TIMECODE_LAW_EXTENT_TOL", 0.05)):
+            return []
+        return ["%s on %r at angle %s: the RENDERED size swings %.2f "
+                "(%.2f..%.2f) as y travels %.2f..%.2f"
+                % (where, str(st.get("pattern", "?")),
+                   ("spin" if isinstance(st.get("spin"), dict)
+                    and float((st.get("spin") or {}).get("v", 0.0) or 0.0) > 0
+                    else "%.2f" % float(st.get("angle", 0.0) or 0.0)),
+                   swing, min(sizes), max(sizes), min(ys), max(ys))]
+
     # ── the wire rows this validator does not own ─────────────────────
     def wire(self) -> None:
         for name in ("CH1 = 235 on every lit frame without a gate event",
@@ -5631,7 +6112,8 @@ class _Laws:
         for fn in (self.l1, self.l2, self.l3, self.l4, self.l5, self.l6,
                    self.l7, self.l8, self.l9, self.l10, self.l11,
                    self.l11_moments, self.l12, self.l13, self.overlaps,
-                   self.l15, self.l16, self.wire):
+                   self.l15, self.l16, self.l17, self.l18,
+                   self.wire):
             try:
                 fn()
             except Exception as e:                    # noqa: BLE001

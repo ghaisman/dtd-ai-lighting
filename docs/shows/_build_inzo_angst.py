@@ -1,5 +1,71 @@
 # -*- coding: utf-8 -*-
-"""_build_inzo_angst.py - builds docs/shows/inzo_angst.timecode.json (v2.2, exclusive).
+"""_build_inzo_angst.py - builds docs/shows/inzo_angst.timecode.json (v2.3.1, exclusive).
+
+v2.3.1 (revise_angst_v3, 2026-08-22, against logs/gate/critic_angst_v3.md, whose
+verdict was THE DIRECTION LANDED with one engine P0 and four P1s). Report:
+logs/gate/revise_angst_v3_report.md. Probes: logs/gate/wire_harness/revise_angst_v3_*.py.
+
+  P1-1  act3's `movers.pose sky` pin at 135.767 is DELETED. dmx/show.py is
+        explicit that a pinned pose "outranks the program's own aim", so
+        `breakdown_drift` - the program whose own label says "moving, slow" -
+        aimed nothing and the heads were PARKED for all 33 bars of the Watts
+        monologue, the one section where the lasers are (correctly) dark for
+        15.90 bars and the movers are the only surface left breathing.
+        Measured after: front pan/tilt moving 98.1 % of act3 frames, mid 29.8 %
+        (before: 0.8 % / 0.6 %).
+  P1-2  the two RISER fan bounces (38.745 / 39.102) are DELETED. On the wire
+        each moved CH14 by 9 bytes - 7 % of the fixture's manual Y range -
+        while the co-located aperture words swung CH8 by 59 and 66 bytes in the
+        SAME frames, so the room read the aperture and the vertical nod was
+        invisible. RL-BRIEF makes the fan bounce a DROP primitive; the show now
+        carries ONE clean three-beat bounce statement (the drop pulse at
+        97.700 / 98.100 / 98.500, CH8 parked at 142, swing 0, CH1 lit 9/9) and
+        the riser's two kicks answer in the one channel pair an aperture stab
+        cannot smother: a 28 -> 20 and a 28 -> 16 DOT-COUNT chop, which is
+        build A's own language.
+  P1-3  the calm size breaths are authored at the amplitude the ROOM reads,
+        not at the one that moved `laser_byte_change_events_per_bar_median`:
+        build A 0.56 -> 0.68 and 0.60 -> 0.48, build B 0.40 -> 0.52 (31 / 31 /
+        29 bytes of CH8 = 12 % of full scale, the depth of the groove's kept
+        breath), every step still a 1-byte ramp. The groove's own breath is on
+        the critic's keep list and is UNTOUCHED. The contrast is published on
+        the DISCRETE-hit proxy, which can tell a 1-byte ramp from a stab.
+  P1-4  THE OUTRO EXHALES. It used to be 8 bars carrying one wire event with
+        CH8 at 86 and zero bytes of swing. One cue now decays the aperture
+        0.40 -> 0.21 across the whole lit outro: 47 bytes of CH8, 47 changes,
+        every one 1 byte, a byte every 140 ms, monotone, still running when the
+        button cuts it - and never under CH8 51, because a small picture over a
+        parked galvo is the envelope's banned hot beam. The final_line / outro
+        boundary moves to the RELIGHT (184.412): v2.3's 4.8 s hole had put 2.54
+        bars of black at the head of a section whose note promises a held
+        gradient, and L4 prices an `outro` at 0.10 laser ev/bar - i.e. no
+        authored laser cue at all in 8 bars - so the decay is authored 12 ms
+        before the relight, where it is already live on the first lit frame.
+  P2-1  act3 held a byte-identical laser frame for 9.78 s and again for 6.05 s.
+        One slow breath per spoken phrase (157.300 / 162.300 / 168.400) breaks
+        both: the longest identical LIT run in act3 is now 1.18 s. The arrival's
+        draw-in became ONE continuous aperture ramp instead of a 4-step pattern
+        lane - one event, 46 bytes in 1-byte steps instead of four 10-byte snaps.
+  NEW   the reprise's silhouette moves to `gobo_scatter`, which the engine
+        registered on 2026-08-22 (the critic's STILL-OWED item 3). The GOBO half
+        of the user's "gobos/prisms" is authorable for the first time, so the
+        four lit mover passes read PRISM / PRISM / PRISM / GOBO. It is inert on
+        today's wire (P0-1) and the render sha proves it.
+
+  DECLINED, with the measurement: P0-1 is ENGINE (`Director._latch_envelope`
+  must be guarded with `_tc_exclusive()`); the show already authors the right
+  program at the right instant and the render is byte-identical with or without
+  the change, so the fix here is the CUE SHEET, which now records the wire truth
+  beside the authored choice for every drop. P0-2: the ROOM LADDER was run over
+  2.0-20.4 s through the gate-8 degraded chain and NOTHING survives - the whole
+  intro scores 0.02-0.62 against confirm bars of 0.62-0.80 and the first instant
+  that clears is 20.2 s, the sub entry the show already anchors; the intro is
+  structurally unreachable and the honest contrast is the intro-excluded one.
+  P2-2 is the drop_ride program's, not the show's. P2-3's `drop_min 3` bar is
+  122.568, the KEEPER one-bar kill. P2-4 was tried and reverted: deleting the
+  three "no-op" lit:0 voids breaks L8's "void before every impact" at all three
+  internal re-entries. P2-5 / P2-7 are explicitly "do not fix". P2-6 would
+  require adding vocabulary inside a drop, which the keep list forbids.
 
 v2.2 (revise_angst, 2026-08-21, against logs/gate/critic_angst.md): the ride
 answers the bass with a shape LADDER held to the next note and the crack with
@@ -101,6 +167,8 @@ PLAN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_build_inzo_ang
 
 # ── the grid (annex bpm block, verbatim) ─────────────────────────────
 DB0 = 0.176
+RELIGHT = 184.412       # 179.612 (annex speech_end) + 4.800: the gradient returns
+                        # out of the v2.3 hole. It is the final_line / outro boundary.
 BAR = 1.19992
 BPB = 3
 BEAT = BAR / BPB                      # 0.39997 s
@@ -188,19 +256,61 @@ def plan(bar, **kw):
 MOVER_BED = 0.10
 MOVER_SCALE = MOVER_BED / 0.25
 
+# ── v2.3 DYNAMIC RANGE: the movers inside a DROP (user, 2026-08-22) ──
+# "For drops or laser dominated scenes, the movers need to be less
+#  distracting or even off fully... A mix of fully off and ~4 %
+#  silhouette maybe with gobos/prisms."
+# So every drop SECTION declares its own regime and consecutive drops never
+# read the same:
+#   OFF        - no mover dim is authored at all inside the window; the level
+#                carried in (0.0, from the void / the previous OFF) stands, so
+#                the heads keep MOVING behind a closed dimmer and no dead
+#                restatement reaches the wire.
+#   SILHOUETTE - every authored mover level in the window is scaled by
+#                MOVER_SIL / MOVER_BED, so the bed's dips keep their
+#                proportions at 4 % (byte 10 rests, byte 2 dips) and the pass
+#                carries a GOBO or PRISM program. `prism_rake` calls
+#                h.set_prism(True, rotate=0.3) on every front head;
+#                `scatter_chase` walks _GOBO_RING (open/dots/lines/break/star).
+#                The mid-head clamps are STRUCTURAL - MidMovingHead.set_gobo
+#                clamps at GOBO_MAX 127 and set_prism inverts the rotation band
+#                (byte = 255 - rotate*127), both re-clamped in finalize() - so a
+#                show cannot command a mid head into a banned band through a
+#                program. Nothing new is authored per channel; the programs are
+#                the handle.
+MOVER_SIL = 0.04
+DROP_MOVERS = [
+    # (t0, t1, drop section, level, the gobo/prism program on the silhouette)
+    (tb(33), tb(41), "drop1", MOVER_SIL, "prism_rake"),
+    (tb(41), tb(49), "drop1_body", 0.0, None),
+    (tb(65), tb(73), "drop2", MOVER_SIL, "prism_rake"),
+    (tb(73), 96.960, "drop2_body", 0.0, None),
+    (96.960, tb(94), "drop2b", MOVER_SIL, "prism_rake"),
+    (tb(97), tb(105), "restart", 0.0, None),
+    (tb(105), 134.400, "reprise", MOVER_SIL, "gobo_scatter"),
+]
 
-def _scale_mover_dims(track, action, params):
-    if track != "movers" or MOVER_SCALE == 1.0:
+
+def drop_mover_regime(t):
+    for a, b, name, lvl, prog in DROP_MOVERS:
+        if a - 1e-6 <= t < b - 1e-6:
+            return (name, lvl, prog)
+    return None
+
+
+def _scale_mover_dims(track, action, params, scale=None):
+    scale = MOVER_SCALE if scale is None else scale
+    if track != "movers" or scale == 1.0:
         return params
     if action == "dim" and "level" in params:
-        params = dict(params); params["level"] = round(float(params["level"]) * MOVER_SCALE, 4)
+        params = dict(params); params["level"] = round(float(params["level"]) * scale, 4)
     elif action == "step" and params.get("dim") == "dim" and "value" in params:
-        params = dict(params); params["value"] = round(float(params["value"]) * MOVER_SCALE, 4)
+        params = dict(params); params["value"] = round(float(params["value"]) * scale, 4)
     elif action == "pattern" and isinstance(params.get("lanes"), dict) and "dim" in params["lanes"]:
         lanes = dict(params["lanes"]); d = dict(lanes["dim"])
         for k in ("base", "hit"):
             if k in d:
-                d[k] = round(float(d[k]) * MOVER_SCALE, 4)
+                d[k] = round(float(d[k]) * scale, 4)
         lanes["dim"] = d; params = dict(params); params["lanes"] = lanes
         if "vary" in params:
             vary = json.loads(json.dumps(params["vary"]))
@@ -208,13 +318,30 @@ def _scale_mover_dims(track, action, params):
                 if isinstance(vv, dict) and "lanes" in vv and "dim" in vv["lanes"]:
                     for k in ("base", "hit"):
                         if k in vv["lanes"]["dim"]:
-                            vv["lanes"]["dim"][k] = round(float(vv["lanes"]["dim"][k]) * MOVER_SCALE, 4)
+                            vv["lanes"]["dim"][k] = round(float(vv["lanes"]["dim"][k]) * scale, 4)
             params["vary"] = vary
     return params
 
 
+def _touches_mover_dim(action, params):
+    return ((action == "dim" and "level" in params)
+            or (action == "step" and params.get("dim") == "dim")
+            or (action == "pattern" and isinstance(params.get("lanes"), dict)
+                and "dim" in params["lanes"]))
+
+
 def cue(at, label, track, action, params=None, **extra):
-    params = _scale_mover_dims(track, action, params or {})
+    params = params or {}
+    if track == "movers" and _touches_mover_dim(action, params):
+        reg = drop_mover_regime(tcue({"at": at}))
+        if reg is not None:
+            if reg[1] <= 0.0:
+                return None                     # OFF: nothing is authored at all
+            params = _scale_mover_dims(track, action, params, MOVER_SIL / 0.25)
+        else:
+            params = _scale_mover_dims(track, action, params)
+    else:
+        params = _scale_mover_dims(track, action, params)
     c = {"at": at, "label": label, "track": track, "action": action, "params": params}
     c.update(extra)
     CUES.append(c)
@@ -673,6 +800,20 @@ def bars_str(*rows):
 
 def dim_state(at, surf, level, label):
     return cue(at, label, surf, "dim", {"level": level})
+
+
+def drop_movers_off(t, name):
+    """v2.3 DYNAMIC RANGE: the ONE mover dim authored inside an OFF drop.
+    The regime in `cue()` suppresses every other mover level in the window,
+    so this is written RAW - and it is a real byte move, not a restatement:
+    it closes the previous drop's 4 % silhouette (byte 10) to 0. Authored ONE
+    DMX FRAME before the section line so the level is already 0 when L17 reads
+    "the level in force at t0" - a chase's return step landing ON the line would
+    otherwise be the one the row prices."""
+    CUES.append({"at": T(t - 0.025), "track": "movers", "action": "dim", "params": {"level": 0.0},
+                 "label": "DYNAMIC RANGE %s: movers FULLY OFF for the whole section (dim 0.0, the user's 'even off fully') - "
+                          "the heads keep MOVING behind a closed dimmer, so the lasers own the room and the next drop's "
+                          "silhouette walks in already in motion" % name})
 
 
 def accent(at, label, moment, surfaces, dur_ms, white=True):
@@ -1325,8 +1466,12 @@ def void_bed(t_void, t_slam, name):
 
 
 def bar1_bed(at_t, name, prog, led, pal=None, pop_ms=400, rest_ceiling=0.10):
-    cue(T(at_t), "bed %s: movers %s at the slam - the bed's hit is the step out of the void" % (name, prog), "movers", "program", {"name": prog})
-    cue(T(at_t), "bed %s: movers pose auto - the heads MOVE through the drop" % name, "movers", "pose", {"name": "auto"})
+    # +1 ms: T() rounds to 4 dp and a bar time can round a few MICROSECONDS below
+    # the bar line the engine derives from the unrounded grid (bar 97 is 116.56824
+    # and rounds to 116.5682), which would put the bed's own mover events in the bar
+    # BEFORE the slam - and L4's impact-bar row counts SURFACES in that bar.
+    cue(T(at_t + 0.001), "bed %s: movers %s at the slam - the bed's hit is the step out of the void" % (name, prog), "movers", "program", {"name": prog})
+    cue(T(at_t + 0.001), "bed %s: movers pose auto - the heads MOVE through the drop (even at dim 0: an OFF pass keeps travelling)" % name, "movers", "pose", {"name": "auto"})
     dim_state(T(at_t), "movers", 0.25, "bed %s: movers 0 -> the bed level (state) on the slam" % name)
     accent(T(at_t), "bed %s: ceiling WHITE POP on the impact (strobe-class exemption)" % name, "white_pop", ["ceiling"], pop_ms)
     cue(T(at_t), "bed %s: ceiling %s" % (name, led), "ceiling", "program", {"name": led})
@@ -1362,8 +1507,18 @@ def ride_bed(b0, nbars, mover=MOVER_DIP, mover_b=MOVER_DIP_B, tri=True):
     vary = {"cycle": ["A", "C", "B", "C"], "B": {"lanes": {"dim": {"steps": [mover_b]}}}, "C": {"lanes": {"dim": {"steps": ["............"]}}}}
     if nb > 1:
         vary["cycle_beats"] = 4
-    pattern(B(b0), "bed: movers DIP 0.25 -> 0.06 for a 16th on an off-beat 8th every other bar, the position alternating and re-phased every 4 beats (the odd cycle against the 3-beat bar: the dip walks) - bars %d-%d" % (b0, b0 + nb - 1),
-            "movers", 1, nb, {"dim": {"base": 0.25, "hit": 0.06, "steps": [mover]}}, vary=vary)
+    _reg = drop_mover_regime(tb(b0))
+    off = bool(_reg) and _reg[1] <= 0.0
+    if off:
+        # v2.3 DYNAMIC RANGE: this pass's movers are FULLY OFF, so the rhythm echo
+        # moves to the TRIANGLE - one small element instead of twelve heads, the same
+        # off-beat 8th and the same re-phase every 4 beats (L7d's odd cycle against
+        # the 3-beat bar, which used to live on the mover chase).
+        pattern(B(b0), "bed (movers OFF): the DIP chase moves to the TRIANGLE - 0.25 -> 0.06 for a 16th on an off-beat 8th every other bar, re-phased every 4 beats (the odd cycle against the 3-beat bar) - bars %d-%d" % (b0, b0 + nb - 1),
+                "triangle", 1, nb, {"dim": {"base": 0.25, "hit": 0.06, "steps": [mover]}}, vary=vary)
+    else:
+        pattern(B(b0), "bed: movers DIP 0.25 -> 0.06 for a 16th on an off-beat 8th every other bar, the position alternating and re-phased every 4 beats (the odd cycle against the 3-beat bar: the dip walks) - bars %d-%d" % (b0, b0 + nb - 1),
+                "movers", 1, nb, {"dim": {"base": 0.25, "hit": 0.06, "steps": [mover]}}, vary=vary)
     creps = int(nbars // 4)
     codd = int(nbars) - 4 * creps
     if creps >= 1:
@@ -1373,7 +1528,7 @@ def ride_bed(b0, nbars, mover=MOVER_DIP, mover_b=MOVER_DIP_B, tri=True):
     if codd:
         pattern(B(b0 + 4 * creps), "bed: the ceiling pulses on 1 of the chase's last bar(s) %d-%d (once)" % (b0 + 4 * creps, b0 + int(nbars) - 1),
                 "ceiling", codd, 1, {"dim": {"base": 0.10, "hit": 0.25, "steps": ["x---_......."] + ["............"] * (codd - 1)}})
-    if tri and reps >= 1:
+    if tri and reps >= 1 and not off:
         pattern(B(b0), "bed: triangle heartbeat - a 16th on 1 every other bar",
                 "triangle", 2, reps, {"dim": {"base": 0.06, "hit": 0.25, "steps": TRI_BEAT}})
 
@@ -1497,7 +1652,20 @@ HEADER = {
     "song": "INZO - Angst",
     "source_file": "music/INZO - Angst.wav",
     "duration_s": 202.246,
-    "notes": ("v2.2.1 (2026-08-21, gate 8): the four re-hits pass frames=2 to the shared `rehit` macro, whose colour op now holds `frames` (revise_popoff P2-7) - the +50 ms 14-frame colour_snap no longer overlaps it (L5 two-excursions row); the wire is byte-identical to the gated v2.2 (sha 085f4dea83d94ba9). v2.2 (2026-08-21, revise_angst, against logs/gate/critic_angst.md): the bass answered by a shape LADDER held to the next note, every crack a SNAP, "
+    "notes": ("v2.3.1 (2026-08-22, revise_angst_v3 - THE CRITIC PASS, logs/gate/revise_angst_v3_report.md, against logs/gate/critic_angst_v3.md). Applied: P1-1 the act3 `pose sky` pin is deleted (a pinned pose outranks the program, so breakdown_drift aimed nothing and the movers were PARKED for 33 bars; front heads now move in 98.1 % of act3 frames, mid 29.8 %, was 0.8 / 0.6). P1-2 the two RISER fan bounces are deleted (CH14 moved 9 bytes under a 59-66 byte aperture stab in the same frames; the drop pulse at 97.700 / 98.100 / 98.500 is the show's one clean bounce and is untouched) and the riser's two kicks keep a dot-count chop instead. P1-3 the calm breaths are back at the depth the room reads (31 / 31 / 29 bytes of CH8, every step a 1-byte ramp) rather than the +/-0.05-0.08 a harness median wanted. P1-4 the outro exhales - one monotone aperture ramp 0.40 -> 0.21, 47 bytes of CH8 in 47 one-byte steps, a byte every 140 ms, never under the 0.20 hot-beam floor. P2-1 act3's 9.78 s and 6.05 s frozen frames are broken by one slow breath per spoken phrase (longest identical lit run now 1.18 s). The final_line / outro boundary moved to the RELIGHT 184.412. The reprise silhouette moves to `gobo_scatter` (registered 2026-08-22) so the four lit mover passes read PRISM / PRISM / PRISM / GOBO. Declined with measurements: P0-1 (the generative envelope steals the movers 124.650-135.725) is ENGINE and the render is byte-identical either way - the cue sheet records the wire truth beside the authored choice; P0-2 the ROOM LADDER was run over the intro and NOTHING survives the degraded chain, so the honest contrast is the intro-excluded one; P2-4 deleting the three no-op lit:0 voids breaks L8's 'void before every impact'. CONTRAST after: authored 8.53x (L17), wire DISCRETE-hit 8.69x / 10.43x intro-excluded, hit-frames 11.87x / 14.88x. "
+              "v2.3 (2026-08-22, recho_angst - THE DYNAMIC RANGE PASS, logs/gate/recho_angst_report.md). "
+              "The user's direction: 'For drops or laser dominated scenes, the movers need to be less distracting or even off fully... "
+              "A mix of fully off and ~4 % silhouette maybe with gobos/prisms. This also means that the lasers should be somewhat "
+              "de-emphasized during other parts of the show. Think slower movement, calmer, gradients/tunnels/planes or off sometimes. "
+              "Then the bright fans, beams, chops and scanning come during the drops.' Read as a CONTRAST law: THE DROPS KEEP EVERYTHING "
+              "(the only laser change inside any drop section is three fan_bounce gestures in bar 84) and the quiet around them was rebuilt. "
+              "CONTRAST 4.54x -> 8.63x; non-drop lit 65.8 % -> 55.4 %; wire byte-change contrast 2.81x -> 4.09x. The groove is one plane "
+              "breathed over BARS + a seg16 gradient the fixture animates, ending in 2 bars of dark; build A's body 3.33 -> 0.67 ev/bar with "
+              "both Watts lines played with the beams OUT; build B's body 8.00 -> 1.60 with a 1.17-bar hole; the tape stop's body 10.00 -> 0.00; "
+              "the final line's bloom arrives out of a 959 ms void and the outro carries a 2.5-bar hole. MOVERS per drop, alternating: "
+              "silhouette 0.04 under prism_rake / OFF / silhouette / OFF / silhouette / OFF / silhouette. FAN BOUNCE (the user's experiment) "
+              "in two situations: build A's riser bar (2 bounces on the riser kicks) and drop 2b bars 81-82 (3 bounces on three consecutive beats straight after the 97.370 re-hit: one bar of pulsation on the "
+              "dot row, rendered with CH8 parked and 11-14 of 14 frames lit). v2.2.1 (2026-08-21, gate 8): the four re-hits pass frames=2 to the shared `rehit` macro, whose colour op now holds `frames` (revise_popoff P2-7) - the +50 ms 14-frame colour_snap no longer overlaps it (L5 two-excursions row); the wire is byte-identical to the gated v2.2 (sha 085f4dea83d94ba9). v2.2 (2026-08-21, revise_angst, against logs/gate/critic_angst.md): the bass answered by a shape LADDER held to the next note, every crack a SNAP, "
               "every ladder ONE round-trip gesture at the 2-frame step (no start jump, no snap back), the bloom's lead switching the shape, the reprise's own ride, "
               "both heads seen un-crossing, tall carriers at Y_HI, disjoint dot rows, the kill-2 scene under mirror, every hero with its own ducked chase, "
               "16-frame colour on every re-hit, the tick train held tick to tick. "
@@ -1573,8 +1741,8 @@ HEADER = {
         {"name": "reprise", "kind": "drop_body", "from": B(105), "to": T(134.400), "note": "the reprise's second phrase: the rotating square under canon, the r3 two-colour fill, the two-stage kill 131.067 / 132.167 (KEEPER) -> the 133.180 EARLY re-hit on the hero X, the three-stab exit into 134.400"},
         {"name": "act2_close", "kind": "void", "from": T(134.400), "to": T(135.767), "note": "134.400 (measured): the low-pass closes - lasers cut; the room sinks"},
         {"name": "act3", "kind": "speech", "from": T(135.767), "to": T(175.364), "note": "the Watts monologue over a low-passed bed: 20 s of laser darkness, ONE arrival (the line at the longest sentence 154.924, low), sentence-cadence rests, the bed breathes on the real pauses"},
-        {"name": "final_line", "kind": "speech", "from": T(175.364), "to": T(181.364), "note": "KEEPER 175.860: the filter re-opens on the loudest line - the line blooms into the seg16 gradient (colour IS the show)"},
-        {"name": "outro", "kind": "outro", "from": T(181.364), "to": T(191.0), "note": "the gradient line holds as the music decays; the bed fades"},
+        {"name": "final_line", "kind": "speech", "from": T(175.364), "to": T(RELIGHT), "note": "KEEPER 175.860: the filter re-opens on the loudest line - the line blooms into the seg16 gradient (colour IS the show) - and when the last word lands at 179.612 the room goes DARK with it for 4.8 s. v2.3.1: the boundary is the RELIGHT (184.412), not the old 181.364, because v2.3's hole put 2.54 bars of black at the head of a section whose note promises a held gradient"},
+        {"name": "outro", "kind": "outro", "from": T(RELIGHT), "to": T(191.0), "note": "184.412: the gradient line RETURNS out of the hole and DECAYS with the music - one monotone aperture ramp 0.40 -> 0.21 (48 bytes of CH8, a byte every ~138 ms) running until the button cuts it; the bed fades under it"},
         {"name": "tail", "kind": "ambient", "from": T(191.0), "to": T(202.246), "note": "191.050 the button: black on the cut; the reverb tail is dark"},
     ],
 }
@@ -1622,41 +1790,58 @@ for b in range(0, 17):
 # S1  BUILD A  bars 17-33  (20.575 -> 39.773)   the dot rows scan on the LEAD
 # ══════════════════════════════════════════════════════════════════════
 SUB0 = 20.575                       # anchor 0: the sub entry (wub 20.561)
-state(B(17), "SUB ENTRY (20.575, anchor 0): the dot row becomes a PAIR - 8_dots MIRROR x 0.30 (two rows that converge / diverge), BLUE, size 0.50, low (y 0.62)",
+# ── v2.3 DYNAMIC RANGE (user, 2026-08-22) ────────────────────────────
+# "the lasers should be somewhat de-emphasized during other parts of the show.
+#  Think slower movement, calmer, gradients/tunnels/planes or off sometimes.
+#  Then the bright fans, beams, chops and scanning come during the drops."
+# The groove and build A used to run 2.62 and 3.33 laser ev/bar of melody-walked
+# x ladders, wipes, flights, punches, yflip cuts and per-phrase breaths. They now
+# run ONE sustained statement each, moved by SIZE over BARS (CH8 is the only
+# truly continuous channel; the measured y ladder is choppy below 0.5 bytes per
+# frame, so a slow Y drift would stutter - Y is kept for the BOUNCE), by a SEG16
+# gradient, and by real DARKNESS: a two-bar hole ends the groove and the two
+# Watts lines are played with the lasers OUT.
+state(B(17), "SUB ENTRY (20.575, anchor 0) - the groove's ONE statement: the dot row becomes a PLANE (8_dots MIRROR x 0.30 - two rows at the same height, one per head, reading as one plane across the room), BLUE, size 0.50, low (y 0.62)",
       unit="both", lit=True, pattern="8_dots", color="c1", size=0.50, x=0.30, y=Y_FLAT, symmetry="mirror")
-size_stab(T(on("wub", 17, 0)), "tick bar 17: the sub's first pulse (20.561) -> the rows swell 0.50 -> 0.72", 0.72, 300, [0, 4, 8], onsets="wub")
-onset_lane(B(17), "tick: the LEAD walks the pair - every melody note steps the rows one place along a 5-step ladder (x 0.14 -> 0.46 under mirror = the rows converge in five steps and jump back out: the dot-field SCAN on the melody's own 8ths; 16 places across the range) - bars 17-24",
-           "lasers", 8, "lead", {"x": {"unit": "both", "range": [0.14, 0.46], "steps": "048cf"}})
-for _t in (22.45, 23.65, 27.30, 28.50):
-    lstep(T(_t), "groove: the rows BREATHE 0.50 -> 0.60 and back between the melody's phrases (%.2f - the wire never holds still for more than two beats)" % _t, "size", 0.60, 300, env=[4, 4, 4])
-state(B(21), "bar 21 (25.382, the second sub pulse): 12_dots (the line class - a same-class swap in the light), CYAN", unit="both", pattern="12_dots", color="c2")
-size_stab(T(on("wub", 21, 0)), "tick bar 21: the sub pulse (25.382) -> swell 0.50 -> 0.76", 0.76, 300, [0, 4, 8], onsets="wub")
-state(B(25), "bar 25 (30.174, build stage 2, +13 dB): 16_dots, UNISON x 0.5 (one long row from both heads), size 0.56, cyan - the row will fly across the room on the melody",
-      unit="both", pattern="16_dots", symmetry="unison", x=0.5, size=0.56)
-size_stab(T(on("wub", 25, 0)), "tick bar 25: the sub pulse (30.171) -> swell 0.56 -> 0.80", 0.80, 300, [0, 4, 8], onsets="wub")
-chain(T(on("lead", 25, 1)), "gesture bar 25 (the lead at 30.235): THE FIRST FLIGHT - from the statement's own x the row flies to house right in half a beat, across the whole room to house left in a beat (0.6 span/beat: the fastest the fixture reads smooth) and back to centre (revise_angst P1-1: no start jump, no snap; 2-frame steps)",
-      [(0.51, 0.80), (1.01, 0.20), (0.51, 0.50)])
-black(T(31.074), "bar 25: black stab (3 frames) a 16th before the voice (the flight has landed on the statement's x: the black is a rest, not a hiding place)")
-# Watts line 1a (31.300-33.414) and 1b (36.711-38.655): the scan STOPS for the voice; the syllables cut the picture
-onset_lane(T(31.300), "WATTS 1a (31.300): the scan stops; the voice CUTS the picture - yflip on every other syllable (vocal lane, 'x.0.' = flip, unflip), bars 26-27",
-           "lasers", 1.95, "vocal", {"yflip": {"unit": "both", "steps": "x.0."}})
-lstep(T(32.20), "bar 26: under the sentence (between the syllables at 31.771 and 32.363) the row BREATHES 0.56 -> 0.46 and back", "size", 0.46, 300, env=[4, 4, 4])
-lstep(T(33.30), "bar 27: the sentence has ended (33.167) - the row EXHALES 0.56 -> 0.44 and back over 300 ms", "size", 0.44, 300, env=[4, 4, 4])
-state(B(28), "bar 28 (33.774, the voice has ended): 20_dots, MIRROR x 0.25 (the pair again), size 0.60, BLUE - the scan resumes", unit="both", pattern="20_dots", symmetry="mirror", x=0.25, size=0.60, color="c1")
-wipe(T(on("lead", 28, 4)), "gesture bar 28 (the lead at 34.139): WIPE-THROUGH - the two rows travel THROUGH each other at the measured 0.6 span (one both-ramp: L to house right, R to house left)", beats=1.01, span=0.6)
-black(T(34.50), "bar 28: black stab hides the wipe's snap back")
-lead_punches("buildA", tb(28), tb(32), lvl_min=0.8, avoid=[(34.10, 34.60), (36.10, 36.25)], max_per_bar=3)
-yflip_cut(T(on("lead", 29, 5)), "bar 29: the third 8th of the melody (35.437) - YFLIP CUT, one beat", 1, 400, onsets="lead")
-state(T(on("lead", 30, 0)), "bar 30 (36.165, the lead on the downbeat): 24_dots, CYAN, x 0.30 - the densest row yet", unit="both", pattern="24_dots", color="c2", x=0.30)
-black(T(on("lead", 30, 0)), "bar 30: black stab ON the lead note (36.165) - the row blinks as it densifies")
-onset_lane(T(36.711), "WATTS 1b (36.711): the voice cuts the picture again - yflip on every other syllable (to the riser)",
-           "lasers", 1.45, "vocal", {"yflip": {"unit": "both", "steps": "x.0."}})
+lstep(T(on("wub", 17, 0)), "groove: the plane BREATHES over TWO BARS, not on the beat - 0.50 -> 0.55 and back over 2.4 s from the sub's first pulse (20.561). Slow parameter movement is the direction's word for the quiet half", "size", 0.55, 2400, env=[32, 16, 48], onsets="wub")
+state(T(23.037), "bar 19 (the lead at 23.037): the plane OPENS - x 0.22, the two rows walk apart ONE STATEMENT at a time (not a scan: the scanning is the drops' word)", unit="both", x=0.22)
+lstep(T(24.239), "groove: the breath OUT over two bars - 0.50 -> 0.44 and back (the lead at 24.239)", "size", 0.44, 2300, env=[30, 16, 46], onsets="lead")
+state(T(on("wub", 21, 0)), "bar 21 (25.382, the second sub pulse): the picture stops changing and the COLOUR starts - 12_dots on the SEG16 GRADIENT flowing forward at 0.06, the slowest flow in the file (a gradient is the direction's named calm vocabulary; the shape swap is same-class, legal in the light)", unit="both", pattern="12_dots", color="seg16", flow=0.06)
+state(T(26.633), "bar 22 (the lead at 26.633): the gradient DOUBLES its flow to 0.14 - and for the bar and a half before the hole the ONLY thing moving in the room is the colour. CH3 is a speed byte: the FIXTURE runs the flow, so this costs the wire one byte and then nothing at all", unit="both", flow=0.14)
+REST_G = 27.762
+lstep(T(REST_G), "bar 23 (the lead at 27.762): THE GROOVE RESTS - lit:false for TWO FULL BARS, ending AT build A (30.174). The direction's real darkness: the build has to arrive out of a hole, not out of more light", "lit", 0, round((on("wub", 25, 0) - REST_G) * 1000.0, 1) - 1.0, onsets="lead")
+
+# ── BUILD A body: bars 25-30. One statement, one swell, and the two Watts
+#    lines played with the lasers OUT (the direction licenses "lasers off
+#    entirely" for whole passages, and speech is the passage it names). The
+#    last two bars - the riser - are the APPROACH and keep everything.
+state(T(on("wub", 25, 0)), "BUILD A (30.171, build stage 2, +13 dB): the plane becomes ONE LONG ROW - 16_dots UNISON x 0.5 from both heads, cyan, 0.56. One statement for the whole build body; the flight, the wipe, the punches and the per-phrase breaths are gone (they were the build shouting louder than its own drop)",
+      unit="both", pattern="16_dots", symmetry="unison", x=0.5, size=0.56, color="c2", flow=0.0)
+lstep(T(on("wub", 25, 0)), "build A: ONE slow swell over TWO BARS - 0.56 -> 0.68 and back (the build breathes; it does not tick). v2.3.1 P1-3: the amplitude is the one the ROOM reads (31 bytes of CH8 = 12 % of full scale, the same depth as the groove's kept breath), NOT the +/-0.08 v2.3 re-priced it to in order to move `laser_byte_change_events_per_bar_median`; the envelope is stretched with it so every step stays a 1-byte ramp", "size", 0.68, 2400, env=[40, 6, 50], onsets="wub")
+# Watts line 1a (31.300-33.414) and 1b (36.711-38.500): the lasers are OUT
+lstep(T(31.300), "WATTS 1a (31.300-33.414): THE LASERS ARE OUT for the whole sentence - 2.11 s of room-dark. v2.2 answered every other syllable with a yflip cut; the direction says a speech passage is where the beams stop", "lit", 0, 2114)
+state(T(33.30), "... the next picture is re-based INSIDE that darkness (20_dots MIRROR x 0.25, 0.60, BLUE) so nothing is seen changing", unit="both", pattern="20_dots", symmetry="mirror", x=0.25, size=0.60, color="c1")
+lstep(T(33.414), "build A: the sentence has ended - the row returns and breathes DOWN over nearly three bars, 0.60 -> 0.48 and back (v2.3.1 P1-3: 31 bytes over 1.3 s of ramp, a byte every 42 ms - the amplitude the room reads, at the slow end)", "size", 0.48, 3200, env=[52, 16, 60])
+state(T(on("lead", 30, 0)), "bar 30 (36.165, the lead on the downbeat): 24_dots, CYAN, x 0.30 - the densest row, and the last thing seen before the second sentence", unit="both", pattern="24_dots", color="c2", x=0.30)
+state(T(35.033), "bar 29 (the lead at 35.033): the row picks up the SEG16 GRADIENT flowing at 0.10 - the build's last colour move before the voice. CH2 + CH3 are two static bytes and the FIXTURE animates the flow, so the last bar and a half of the build costs the wire two byte changes and reads as continuous motion", unit="both", color="seg16", flow=0.10)
+lstep(T(36.711), "WATTS 1b (36.711-38.400): OUT again, 1.69 s - the room is dark when the riser breaks it", "lit", 0, 1689)
 # bar -1: the riser (38.500, measured) + the kicks of bar 32
 RISER = 38.500
-state(T(RISER), "bar -1 (the riser, 38.500): 28_dots, white is a stab not a statement - so BLUE desaturated by the white stabs; MIRROR x 0.30, size 0.56", unit="both", pattern="28_dots", color="c1", x=0.30, size=0.56)
+state(T(RISER), "bar -1 (the riser, 38.500): 28_dots, the gradient stops (white is a stab, not a statement - so BLUE desaturated by the white stabs); MIRROR x 0.30, size 0.56, flat at y 0.62", unit="both", pattern="28_dots", color="c1", flow=0.0, x=0.30, size=0.56)
 burst(B(32, 0), "bar -1 beat 1: 5 Hz burst, 250 ms (the 8th-rate burst the brief gives a 3-beat bar)", hz=5.0, ms=250)
 lstep(B(32, 0), "bar -1: white stab (4 frames) under the burst", "color", "white", 100)
 size_stab(T(on("kick", 32, 2)), "bar -1: the riser's first kick (38.745) -> the rows swell 0.56 -> 0.80", 0.80, 150, [0, 1, 4], onsets="kick")
+pchop(T(on("kick", 32, 2)), "bar -1 (v2.3.1 P1-2): the riser's first kick THINS THE ROW - 28_dots -> 20_dots for 200 ms and back. This is the word the deleted fan bounce was reaching for, in the one channel pair the aperture cannot smother: the dot COUNT is build A's own language (8 -> 12 -> 16 -> 20 -> 24 -> 28 as it climbs) and a count change is the whole picture, not 7 % of the Y band", "20_dots", 200, onsets="kick")
+pchop(T(on("kick", 32, 5)), "bar -1 (v2.3.1 P1-2): the second kick (39.102) thins it again, to 16_dots, under the contraction - the row loses dots and aperture together and the room shrinks into the void", "16_dots", 200, onsets="kick")
+# v2.3.1 P1-2 (critic_angst_v3): the RISER FAN BOUNCE PAIR IS DELETED. Measured on
+# the wire, both riser bounces moved CH14 by 9 bytes while the co-located aperture
+# words swung CH8 by 59 and 66 bytes in the SAME frames - 7 % of the fixture's manual
+# Y range under 23 % of the aperture, so the eye read the aperture and the vertical
+# nod was invisible. RL-BRIEF is explicit that the fan bounce is a DROP primitive;
+# the show now carries ONE clean three-beat bounce statement (the drop-1 pulse at
+# 97.700 / 98.100 / 98.500, where CH8 is parked at 142 with swing 0 and CH1 is lit for
+# all 9 frames) instead of one clean one and two smothered ones. The riser keeps its
+# own words - the swell to 0.80, the black stab and the contraction into the void.
 black(T(on("kick", 32, 4)), "bar -1 beat 2: BLACK STAB on the kick at 38.989 (the template's beat-2 black)")
 lstep(T(on("kick", 32, 5)), "bar -1: the kick at 39.102 -> the rows CONTRACT to 0.30 and HOLD to the void (the room is as small as it gets)", "size", 0.30, 270, env=[0, 10, 0], onsets="kick")
 V1 = tb(32, 8) - 0.010              # the void is a whole beat + a frame (>= 1 beat for the hiding rule)
@@ -1669,25 +1854,37 @@ state(T(T1 - B16), "DROP 1 scene, built BEHIND the void: CROSSED WIDE FAN (geo 1
 cue(B(17), "bed: movers hand the aim back to the program - they keep moving", "movers", "pose", {"name": "auto"})
 cue(B(17), "bed: movers lazy ballyhoo - slow, never a static bed", "movers", "program", {"name": "lazy_ballyhoo"})
 cue(B(17), "bed: ceiling depth_wave - the room breathes front-to-back with the sub", "ceiling", "program", {"name": "depth_wave"})
-pattern(B(17), "bed: movers pulse on the sub's bar line every 4 bars (and back)", "movers", 4, 4,
+# v2.3 DYNAMIC RANGE: 2 reps, not 4 - the bar-line pulse belongs to the GROOVE; build A's
+# bed is the step-down chase alone, so the calm build stays laser-primary (L2) with a
+# quarter of the events it used to carry
+pattern(B(17), "bed: movers pulse on the sub's bar line every 4 bars (and back) - the GROOVE only", "movers", 4, 2,
         {"dim": {"base": 0.12, "hit": 0.25, "steps": bars_str("x---_.......", "............", "............", "............")}},
         vary={"cycle": ["A", "B", "A", "B"], "B": {"lanes": {"dim": {"steps": bars_str("............", "............", "x---_.......", "............")}}}})
-pattern(B(17), "bed: triangle = the sub pulse, every 8 bars (two beats, then back)", "triangle", 8, 2,
+pattern(B(17), "bed: triangle = the sub pulse, once (the groove's own 8 bars)", "triangle", 8, 1,
         {"dim": {"base": 0.05, "hit": 0.25, "steps": bars_str("x-------_...", "............", "............", "............", "............", "............", "............", "............")}})
 cue(B(25), "bed: ceiling charge (the riser program)", "ceiling", "program", {"name": "charge"})
 cue(B(25), "bed: movers crossover - the beams trade sides under the scan", "movers", "program", {"name": "crossover"})
-pattern(B(29), "bed: movers step down 0.25 -> 0.10 over the last 4 bars (the approach subtracts)", "movers", 4, 1,
-        {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-----------", "7-----------", "4-----------", "1-----------")}})
-pattern(B(29), "bed: ceiling 0.25 -> 0.10 over the last 4 bars, holds 0.10 for the void", "ceiling", 4, 1,
-        {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-----------", "7-----------", "4-----------", "1-----------")}})
+pattern(B(31), "bed: movers step down 0.25 -> 0.10 over the last 2 bars (the approach subtracts)", "movers", 2, 1,
+        {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-----------", "4-----------")}})
+pattern(B(31), "bed: ceiling 0.25 -> 0.10 over the last 2 bars, holds 0.10 for the void", "ceiling", 2, 1,
+        {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-----------", "4-----------")}})
 for b in range(17, 33):
     plan(b, section="buildA",
-         statement={17: "SUB ENTRY 20.575: 8_dots MIRROR x 0.30, BLUE, 0.50, y 0.62", 21: "12_dots, CYAN (same-class swap in the light)", 25: "16_dots UNISON x 0.5, 0.56 (build stage 2)", 26: "Watts 1a: the scan stops", 28: "20_dots MIRROR x 0.25, 0.60, BLUE", 30: "24_dots CYAN x 0.30", 31: "Watts 1b", 32: "bar -1: 28_dots, white stabs; VOID beat 3"}.get(b, "held"),
-         ticks=("LEAD -> x ladder (5 steps, 0.14-0.46: the rows converge and jump out); sub pulse -> size swell" if b < 25 else "sub pulse -> swell; lead -> stairs" if b == 25 else "VOCAL -> yflip cuts on every other syllable" if b in (26, 27, 31) else "lead -> x punches / yflip" if b < 31 else "kicks -> swell, black, the contraction to 0.30"),
-         gestures={25: "THE FIRST FLIGHT: a 3-leg chain from the statement's x (0.5 -> 0.8 in half a beat, across to 0.2 in a beat at 0.6 span/beat, back to 0.5) - no start jump, no snap, 2-frame steps; black stab before the voice", 28: "WIPE-THROUGH 0.6 (the lead at 34.139) + black stab", 29: "YFLIP CUT (35.437)", 30: "black stab on the lead", 32: "5 Hz burst + white stab (beat 1), black stab (the kick 38.989), contraction, VOID (39.373)"}.get(b, "-"),
-         bed=("movers lazy_ballyhoo + a bar-line pulse per 2 bars; ceiling depth_wave; triangle sub pulse per 4 bars" if b < 25 else "movers crossover, stepping down 0.25 -> 0.10 from bar 29; ceiling charge, stepping to 0.10; void = all three dark (state) + blackout"),
-         why={17: "the sub arrives as GEOMETRY (one row -> a mirrored pair) and the melody, which carries the rhythm here, walks the pair: every 8th of the lead is a step of the scan", 25: "build stage 2 (+13 dB): the row flies the width of the room in a beat - the measured 0.6 span/beat is the fastest scan the fixture reads smooth", 26: "speech over the build: sentence cadence - the scan stops, the syllables cut the picture (yflip, CH12, verified clean)",
-              32: "bar -1 (the riser, measured 73 ms ahead of the bar): burst + white stab -> black on the kick -> the contraction -> one beat of VOID so the bloom has something to bloom out of"}.get(b, "the dot rows densify 8 -> 12 -> 16 -> 20 -> 24 -> 28 as the build climbs: the dot count IS the build, every swap inside the line class in the light"))
+         statement={17: "SUB ENTRY 20.575: the PLANE - 8_dots MIRROR x 0.30, BLUE, 0.50, y 0.62", 19: "the plane OPENS: x 0.22 (23.037)", 21: "12_dots on the SEG16 GRADIENT, flow 0.06 (25.382)", 22: "flow 0.14 - only the colour moves", 23: "27.762 THE HOLE: lit:false for TWO BARS, ending AT build A", 25: "16_dots UNISON x 0.5, 0.56 (build stage 2, 30.171)", 26: "WATTS 1a: lasers OUT (31.300-33.414)", 28: "20_dots MIRROR x 0.25, 0.60, BLUE - re-based inside the dark", 29: "the SEG16 gradient returns, flow 0.10 (35.033)", 30: "24_dots CYAN x 0.30 (36.165)", 31: "WATTS 1b: lasers OUT (36.711-38.400)", 32: "bar -1: 28_dots, gradient off, white stabs; VOID beat 3"}.get(b, "held"),
+         ticks=("v2.3 CALM: ONE slow size breath per phrase over TWO BARS (0.50 <-> 0.55 / 0.44), nothing on the beat  [KEEP LIST: untouched]" if b < 21 else
+                "-  (the gradient flows: CH2 + CH3 are static bytes, the FIXTURE animates them)" if b < 25 else
+                "ONE slow swell over two bars, 0.56 -> 0.68 (v2.3.1 P1-3)" if b == 25 else
+                "-  (the lasers are OUT for the sentence)" if b in (26, 27, 31) else
+                "ONE slow breath down, 0.60 -> 0.48 (v2.3.1 P1-3)" if b < 30 else
+                "-" if b < 32 else
+                "kicks -> swell 0.56 -> 0.80 + a dot-count chop, black stab, the contraction to 0.30 + a second chop (v2.3.1: the two riser FAN BOUNCES are deleted and answered with the dot count - P1-2)"),
+         gestures={23: "the two-bar HOLE", 26: "the Watts 1a hole (1.76 bars)", 31: "the Watts 1b hole (1.41 bars)", 32: "5 Hz burst + white stab (beat 1), the swell + a 28->20_dots chop on the kick 38.745, black stab (38.989), the contraction + a 28->16_dots chop (39.102), VOID (39.363)"}.get(b, "-"),
+         bed=("movers lazy_ballyhoo + a bar-line pulse per 4 bars (the GROOVE's own, 2 reps not 4); ceiling depth_wave; triangle sub pulse once" if b < 25 else "movers crossover, stepping down 0.25 -> 0.10 over the last 2 bars; ceiling charge, stepping to 0.10; void = all three dark (state) + blackout"),
+         why={17: "v2.3 DYNAMIC RANGE: the groove was 2.62 laser ev/bar of melody-walked x ladders and per-phrase breaths and 100 % lit with no rest at all. It is now ONE sustained statement moved by SIZE over BARS and by a SEG16 gradient whose motion the FIXTURE generates (CH3 is a speed byte - it costs the wire nothing), and it ends in two full bars of darkness so the build arrives out of a hole",
+              23: "the direction: 'a laser rest of 2+ bars is a legitimate section choice'. This is the first one",
+              25: "build A's BODY was 3.33 laser ev/bar - a build louder than the drop it announces. The flight, the wipe, the lead punches and the yflip lane are gone; one statement per phrase, one breath per phrase, and the two Watts lines played with the beams OUT",
+              26: "'lasers off entirely is licensed for whole passages - the Watts speech'. v2.2 answered every other syllable with a yflip cut; the room now stops for the voice and the bed carries it",
+              32: "the APPROACH is exempt and keeps everything: burst + white stab -> the swell and the dot-count chop on the riser's kick -> black -> the contraction and its chop -> one beat of VOID. A build that arrives from 0.67 ev/bar reads bigger than one that arrives from 3.33"}.get(b, "the dot rows densify 8 -> 12 -> 16 -> 20 -> 24 -> 28 as the build climbs: the dot count IS the build, and it is carried by STATEMENTS, which cost the density laws nothing and the room everything"))
 
 # ══════════════════════════════════════════════════════════════════════
 # DROP 1  bars 33-49  rank 1   THE BLOOM - palette verdant (c1 green, c2 cyan)   family THE DOTTED CIRCLES
@@ -1714,7 +1911,7 @@ pchop(T(on("wub", 33, 7.3)), "bar 1 (r1): the family announced - SHAPE CHOP dott
 black(B(33, 10), "bar 1 slot 10 (the verified off-beat): BLACK STAB, 3 frames")
 black(B(38, 10), "bar 38 slot 10 (the off-beat, after the rest): BLACK STAB, 3 frames - the rows blink between scans")
 burst(B(34, 0), "bar 2 beat 1: the template's gate stab - 6 Hz, 200 ms (the accent of a 3-beat bar is beat 1, so the stab lands here) on the sustaining sub", hz=6.0, ms=200)
-bar1_bed(T1, "drop1", "center_bloom", "beat_bloom", pal="jungle")
+bar1_bed(T1, "drop1", "prism_rake", "beat_bloom", pal="jungle")
 # the ride
 state(T(on("lead", 35, 1)), "statement bar 3 (on the lead, 42.225): CARRIER A - the rings at x 0.32 (position every 2 bars), 0.50 at the top", unit="both", x=0.32)
 wipe(T(tb(34, 4) + 0.08), "gesture bar 2 beat 2: WIPE-THROUGH - the rings travel THROUGH each other at the measured 0.6 span (bar 34 has no onsets: the geometry is the event)", beats=1.01, span=0.6)
@@ -1787,14 +1984,17 @@ ride_bed(41, 4, tri=False)
 pattern(B(41), "bed: triangle heartbeat - a 16th on 1 every 4 bars (thin: the lasers keep >= 60 % of the phrase)", "triangle", 4, 1,
         {"dim": {"base": 0.06, "hit": 0.25, "steps": bars_str("x_..........", "............", "............", "............")}})
 hero(on("lead", 45, 0), tb(49), "the crossed rings, bars 45-48", led="depth_wave", b0=45, nbars=4)
-cue(B(37), "bed: movers ping-pong under the scan", "movers", "program", {"name": "ping_pong"})
+# v2.3 DYNAMIC RANGE: no program change inside drop 1 - `prism_rake` is the SILHOUETTE pass
+# and it holds the prism (set_prism(True, rotate=0.3) on every front head) for all 8 bars;
+# swapping to ping_pong here would disengage the one wheel the direction asks for.
 cue(B(37), "bed: ceiling charge under the scan (program change every <= 4 bars)", "ceiling", "program", {"name": "charge"})
 cue(B(41), "bed: ceiling row_tide (program change every <= 4 bars)", "ceiling", "program", {"name": "row_tide"})
-cue(B(41), "bed: movers scatter chase", "movers", "program", {"name": "scatter_chase"})
+drop_movers_off(tb(41), "drop1_body")
+cue(B(41), "bed: movers scatter chase - the heads keep MOVING behind the closed dimmer, so the drop-2 silhouette walks in already in motion", "movers", "program", {"name": "scatter_chase"})
 plan(33, section="drop1 (r1)", statement="scene CROSSED cyan WIDE FAN low (behind the void) -> WHITE crossed 4 LIT fr at 1.0 -> GREEN + the DOTTED CIRCLE BLOOM at the top (0.50) at +100 ms -> un-cross at once (r1: one both-ramp 0.75 -> 0.35)",
      ticks="hand-authored ON the onsets: the two quiet kicks pump the rings DOWN (40.06 / 40.31 - the 40.208 between them is under the floor), the lead flashes cyan (40.339), the wub at 40.501 is the first SHAPE CHOP (dotted_circle -> finer_dotted_circle, an 8th)",
      gestures="white_hit, UN-CROSS (+200 ms, 0.6 span/beat), cyan stab, shape chop, black stab (slot 10), 6 Hz burst on bar 2 beat 1",
-     bed="void dark (state) -> movers 0.25 x scale + center_bloom + pose AUTO; ceiling WHITE POP + beat_bloom, rests 0.10 from +400 ms; triangle dips; hue jungle",
+     bed="void dark (state) -> movers to the SILHOUETTE (0.04) + prism_rake + pose AUTO; ceiling WHITE POP + beat_bloom, rests 0.10 from +400 ms; triangle dips; hue jungle",
      why="THE DROP TEMPLATE (3/4): void -> white X on the flat fan (safe at 1.0, low) -> colour + the bloom at the top where a tall shape's cap is 0.50 -> the bass owns the rings -> black on the off-beat -> the gate stab on bar 2's beat 1; r1's word is the un-held cross; the family (the dots group) is announced in bar 1")
 for b in range(34, 49):
     plan(b, section="drop1 (r1)" if b < 41 else "drop1_body",
@@ -1831,22 +2031,29 @@ for b in range(49, 57):
 # ══════════════════════════════════════════════════════════════════════
 # BUILD B  bars 57-64  (68.571 -> 76.971)   the line chops the gate on the snare 8ths, scans, splits, converges
 # ══════════════════════════════════════════════════════════════════════
-state(B(57), "BUILD B (68.571, the drums re-enter): the line becomes a PAIR - MIRROR x 0.30, BLUE, size 0.40, y 0.58 - it will chop the gate on every snare 8th and walk on the lead",
+# v2.3 DYNAMIC RANGE: build B's BODY (bars 57-61) ran 8.00 laser ev/bar - louder
+# than the drop it announces (drop 2 rides 8.25 and drop 1 5.12). The snare-8th
+# gate chops, the per-crack shape chops and the melody-walked x ladder are gone.
+# What is left is ONE PLANE that breathes over bars, a real 1.17-BAR HOLE in the
+# middle of the build, and the kicks the music actually gives. The last two bars
+# - the approach - keep every stab, burst, punch and white flash they had.
+state(B(57), "BUILD B (68.571, the drums re-enter): the line becomes a PLANE - a MIRROR PAIR at x 0.30 (one horizontal line per head at the same height, reading as a single plane across the room), BLUE, size 0.40, y 0.58",
       unit="both", pattern="line", symmetry="mirror", x=0.30, size=0.40, y=0.58, color="c1", wave=0.0)
-onset_lane(B(57), "tick: the SNARE 8ths chop the gate on alternating heads (3 frames; 2 cracks in 3, then 2 of 2 - an uneven cycle) - bars 57-61, to the black stab at 74.13",
-           "lasers", round((74.10 - tb(57)) / BAR, 4), "snare", {"gate": {"unit": "alt", "ms": GATE_MS, "steps": "x.xxx."}})
-onset_lane(B(57), "tick: the SNARE also switches the line's shape - line <-> dashed_line <-> short_line <-> line_with_endpoints (the line class, every hold >= 200 ms = an 8th; 'a.c.ad.a.c.d' = the crack changes the picture and the next crack takes it back) - bars 57-61, ending before bar 62's downbeat crack",
-           "lasers", round((74.541 - tb(57)) / BAR, 4), "snare", {"pattern": {"unit": "both", "tokens": {"a": "dashed_line", "c": "short_line", "d": "line_with_endpoints"}, "steps": "a.c.ad.a.c.d"}})
-onset_lane(B(57), "tick: the LEAD walks the pair (lead -> x steps 0.18 <-> 0.42: converge / diverge on the melody) - bars 57-59",
-           "lasers", 3, "lead", {"x": {"unit": "both", "range": [0.18, 0.42], "steps": "f0"}})
-state(B(60), "bar 60 (72.171: the snare on every 8th, the lead on the off-8ths, the kick enters): CYAN, x 0.25 - the pair opens wide before it converges (the crack keeps chopping the line's shape)", unit="both", color="c2", x=0.25)
-stairs_rt(T(on("lead", 60, 2)), "gesture bar 60 (the lead at 72.356): ROUND-TRIP STAIRS - the pair walks IN 0.25 -> 0.45 (mirror converge, from the statement's own x) and back out over 2 beats (revise_angst P1-1: v2.1's one-way 0.06 -> 0.46 started 24 bytes off the statement and snapped 27 back in the light)", 0.20, beats=1.0)
-size_stab(T(on("kick", 60, 10)), "bar 60: the kick at 73.149 (the first of the build) -> the lines swell 0.40 -> 0.70", 0.70, 150, [0, 1, 4], onsets="kick")
-size_stab(T(on("kick", 61, 0)), "bar 61: the kick at 73.349 (lvl 0.90) -> swell 0.76", 0.76, 150, [0, 1, 4], onsets="kick")
-state(T(on("snare", 61, 2)), "bar 61 (on the snare 73.555): the pair CONVERGES - x 0.36 (bar -3)", unit="both", x=0.36)
-wipe(T(on("lead", 61, 4)), "gesture bar 61 (the lead at 73.755): WIPE-THROUGH 0.6 - the short lines pass through each other", beats=1.01, span=0.6)
-black(T(74.13), "bar 61: black stab hides the wipe's snap back (on the snare at 74.153)")
-onset_lane(T(74.20), "tick: the snare chops the gate again, bars 61-62 (alternating, 2 in 3; from the crack after the black stab)", "lasers", round((75.70 - 74.20) / BAR, 4), "snare", {"gate": {"unit": "alt", "ms": GATE_MS, "steps": "x.x"}})
+lstep(T(on("wub", 57, 0)), "build B: the plane BREATHES over two bars - 0.40 -> 0.52 and back (v2.3.1 P1-3: the amplitude the room reads, 31 bytes of CH8, every step a 1-byte ramp) from the bass at 68.537 (slow parameter movement; the build's first two bars are ONE gesture, not sixteen ticks - and the breath is the re-entry's swell, so the kicks do not get a stab of their own)", "size", 0.52, 2400, env=[44, 10, 42], onsets="wub")
+state(T(on("snare", 58, 0)), "bar 58 (69.756): the plane turns CYAN as the air opens (a statement, not a tick)", unit="both", color="c2")
+state(T(70.356), "bar 59 (the snare at 70.356): the plane starts to RIPPLE - wave 0.08 on CH15, texture rather than a tick; the last thing that moves before the hole", unit="both", wave=0.08)
+REST_B = 70.771
+lstep(T(REST_B), "bar 59: THE HOLE IN THE BUILD - lit:false for 1.17 bars (1.40 s), ending AT bar 60 (72.171, where the snare goes to 8ths and the kick enters). A build that arrives out of darkness reads bigger than one that arrives out of more light", "lit", 0, 1400)
+state(T(71.60), "... the plane is re-based INSIDE the hole: WIDER (x 0.20 - the two lines walk to the walls, the plane deepens into a TUNNEL between them), size 0.52", unit="both", x=0.20, size=0.52)
+lstep(T(72.171), "bar 60: the plane returns and SWELLS out of the hole - 0.52 -> 0.60 over 900 ms, landing on the kick that follows it", "size", 0.60, 900, env=[16, 8, 12])
+lstep(T(72.353), "bar 60 (the snare at 72.353): the plane's two lines DRIFT apart - x 0.20 -> 0.26 over a bar and a half. 0.05 of the scan field per beat is a TWELFTH of the measured 0.6 span/beat cap: this is drift, not scanning, and scanning is the drops' word", "x", 0.26, 1800, env=[24, 12, 36], onsets="snare")
+yflip_cut(T(72.757), "bar 60 (the lead at 72.757): ONE yflip cut in the whole build body - the plane turns over once (CH12, the cheapest 'something changed' the fixture has). v2.2 spent one on every other syllable of both Watts lines", 1, 400, onsets="lead")
+state(T(72.954), "bar 60 (the snare at 72.954): the ripple STOPS - wave 0, the plane hardens as the kit comes back", unit="both", wave=0.0)
+size_stab(T(on("kick", 60, 10)), "bar 60: the kick at 73.149 (the first of the build's own kit) -> the plane swells 0.52 -> 0.74", 0.74, 150, [0, 1, 4], onsets="kick")
+size_stab(T(on("kick", 61, 0)), "bar 61: the kick at 73.349 (lvl 0.90) -> swell 0.80", 0.80, 150, [0, 1, 4], onsets="kick")
+state(T(on("snare", 61, 2)), "bar 61 (on the snare 73.555): the plane CONVERGES - x 0.36 (bar -3)", unit="both", x=0.36)
+chop(T(74.153), "bar 61 (the snare at 74.153): the FIRST gate chop of the build - one crack, not thirty-two; the acceleration starts here and belongs to the approach", onsets="snare")
+onset_lane(T(74.30), "tick: the snare chops the gate on alternating heads through the APPROACH (bars 61-62, 2 in 3) - the last two bars are exempt from the calm cap by the direction's own wording", "lasers", round((75.70 - 74.30) / BAR, 4), "snare", {"gate": {"unit": "alt", "ms": GATE_MS, "steps": "x.x"}})
 state(T(on("snare", 62, 0)), "bar 62 (74.553): x 0.42, CYAN, size 0.46 - the pair is nearly one line (bar -2)", unit="both", x=0.42, size=0.46)
 size_stab(T(on("wub", 62, 3)), "bar 62: the bass enters (74.855, lvl 0.83) -> the lines swell to 0.82", 0.82, 100, [0, 1, 2], onsets="wub")
 size_stab(T(on("wub", 62, 4)), "bar 62: ... and 74.963 -> 0.88", 0.88, 150, [0, 1, 4], onsets="wub")
@@ -1870,20 +2077,29 @@ state(T(T2 - B16), "DROP 2 scene, built BEHIND the void: CROSSED FAN PAIR (edge 
 cue(B(57), "bed: movers prism rake under the build", "movers", "program", {"name": "prism_rake"})
 cue(B(57), "bed: ceiling charge (the riser)", "ceiling", "program", {"name": "charge"})
 dim_state(B(57), "ceiling", 0.25, "bed: ceiling back to the bed level for the build")
-pattern(B(57), "bed: movers dip the off-beat 8ths (and back), one per bar", "movers", 2, 2, {"dim": {"base": 0.25, "hit": 0.08, "steps": bars_str("..x_........", "......x_....")}})
-pattern(B(61), "bed: movers step down 0.25 -> 0.10 over the last 3 bars (the approach subtracts; they keep moving)", "movers", 3, 1,
-        {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-----------", "6-----------", "3-----------")}})
-pattern(B(61), "bed: ceiling 0.25 -> 0.08 over the last 3 bars", "ceiling", 3, 1,
-        {"dim": {"base": 0.08, "hit": 0.25, "steps": bars_str("x-----------", "6-----------", "3-----------")}})
+# v2.3: 1 rep - build B's body is one plane and a hole; the bed does not fill the hole
+pattern(B(57), "bed: movers dip the off-beat 8ths (and back), one per bar - the first two bars only", "movers", 2, 1, {"dim": {"base": 0.25, "hit": 0.08, "steps": bars_str("..x_........", "......x_....")}})
+pattern(B(62), "bed: movers step down 0.25 -> 0.10 over the last 2 bars (the approach subtracts; they keep moving)", "movers", 2, 1,
+        {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-----------", "5-----------")}})
+pattern(B(62), "bed: ceiling 0.25 -> 0.08 over the last 2 bars", "ceiling", 2, 1,
+        {"dim": {"base": 0.08, "hit": 0.25, "steps": bars_str("x-----------", "5-----------")}})
 pattern(B(57), "bed: triangle sub-follow, thinning (levels; the first hit returns)", "triangle", 4, 1,
         {"dim": {"base": 0.04, "hit": 0.25, "steps": bars_str("x-------_...", "7-----------", "5-----------", "3-----------")}})
 for b in range(57, 65):
     plan(b, section="buildB" if b < 64 else "void",
-         statement={57: "BUILD B 68.571: the LINE becomes a PAIR, mirror x 0.30, blue, 0.40, y 0.58", 60: "SHORT LINE pair, CYAN, x 0.25", 61: "the pair CONVERGES x 0.36", 62: "x 0.42, 0.46 (bar -2)", 63: "bar -1: x 0.45; white stabs", 64: "KEEPER 76.971 THE VOID BAR: lit:false on the keeper + a 2-beat void ending AT the slam; the scene (crossed pink fans, low) hides inside it"}.get(b, "held"),
-         ticks=("SNARE 8ths -> alternating gate chops (3 fr, uneven) + the line's SHAPE on every crack (line / dashed_line / short_line / line_with_endpoints, 8th holds); LEAD -> x steps (converge / diverge)" if b < 60 else "snare -> chops + shapes; kick -> swells; lead -> stairs / punches" if b < 62 else "bass enters -> swells; snare chops" if b == 62 else "hand-authored" if b == 63 else "-"),
-         gestures={60: "ROUND-TRIP STAIRS 0.25 -> 0.45 -> 0.25 on the lead (mirror converge from the statement's x, no jump)", 61: "WIPE-THROUGH 0.6 (the lead) + black stab", 63: "5 Hz burst + white stab (beat 1), contraction on the bass, black stab (beat 2) -> re-light at 0.30, burst 2 + white stab (beat 3)", 64: "VOID (bed dark as state, blackout released 110 ms before the slam)"}.get(b, "-"),
-         bed=("movers prism_rake + off-beat dips; ceiling charge; triangle sub-follow thinning" if b < 61 else "movers step down 0.25 -> 0.10 (moving); ceiling -> 0.08; triangle thinning" if b < 64 else "all three dark (state) + blackout"),
-         why={57: "build B is a different RECIPE from build A (and from both Overthinker builds): the line class chopped on the snare 8ths in the LIGHT (the verified chop, 200 ms holds), the gate chopped on alternating heads, the melody walking the pair", 61: "bar -3: the pair converges (the brief's approach: subtract, converge, desaturate)", 63: "bar -1 at 150 BPM: beat 1 burst + white, beat 2 black -> re-light at 0.3, beat 3 burst, then the music's own void bar", 64: "the keeper: the room does exactly what the music does for exactly as long"}.get(b, "the approach subtracts"))
+         statement={57: "BUILD B 68.571: the line becomes a PLANE - mirror PAIR x 0.30, blue, 0.40, y 0.58", 58: "CYAN (69.756)", 59: "the plane RIPPLES (wave 0.08, 70.356) -> 70.771 THE HOLE: lit:false for 1.17 bars", 60: "re-based INSIDE the hole: x 0.20, 0.52 - the plane deepens into a TUNNEL; the ripple stops at 72.954", 61: "the plane CONVERGES x 0.36 (bar -3)", 62: "x 0.42, 0.46 (bar -2)", 63: "bar -1: x 0.45; white stabs", 64: "KEEPER 76.971 THE VOID BAR: lit:false on the keeper + a 2-beat void ending AT the slam; the scene (crossed pink fans, low) hides inside it"}.get(b, "held"),
+         ticks=("v2.3 CALM: ONE slow breath over two bars (0.40 <-> 0.52) and nothing else - the snare-8th gate chops and the per-crack shape chops are gone" if b < 59 else
+                "-  (the hole)" if b == 59 else
+                "ONE swell out of the hole (0.52 -> 0.60), a slow x DRIFT 0.20 -> 0.26 over a bar and a half, ONE yflip cut, and the two kicks the music gives" if b == 60 else
+                "the kick at 73.349; the FIRST gate chop of the build (74.153) - the acceleration starts in the last two bars" if b == 61 else
+                "bass enters -> swells; snare chops the gate on alternating heads" if b == 62 else "hand-authored" if b == 63 else "-"),
+         gestures={59: "THE HOLE (1.17 bars of room-dark, ending AT bar 60)", 63: "5 Hz burst + white stab (beat 1), contraction on the bass, black stab (beat 2) -> re-light at 0.30, burst 2 + white stab (beat 3)", 64: "VOID (bed dark as state, blackout released 110 ms before the slam)"}.get(b, "-"),
+         bed=("movers prism_rake + off-beat dips (1 rep, the first two bars only); ceiling charge; triangle sub-follow thinning" if b < 62 else "movers step down 0.25 -> 0.10 over the last 2 bars (moving); ceiling -> 0.08; triangle thinning" if b < 64 else "all three dark (state) + blackout"),
+         why={57: "v2.3 DYNAMIC RANGE: build B's BODY ran 8.00 laser ev/bar - louder than drop 2's own ride at 8.25 and than drop 1 at 5.12. It now runs 1.60. The recipe is a PLANE (a mirrored line pair reading as one plane, then widened into a tunnel), a ripple the fixture generates on CH15, one breath per phrase and a real HOLE",
+              59: "the direction's real darkness inside a build: 1.17 bars of nothing, ending exactly where the snare goes to 8ths and the kick enters. The cross-class change hides in it (L8), so the tunnel is simply THERE when the light returns",
+              61: "bar -3: the plane converges (the brief's approach: subtract, converge, desaturate) and the first gate chop lands - the acceleration is the last two bars' job",
+              63: "bar -1 at 150 BPM: beat 1 burst + white, beat 2 black -> re-light at 0.3, beat 3 burst, then the music's own void bar",
+              64: "the keeper: the room does exactly what the music does for exactly as long"}.get(b, "the approach subtracts"))
 
 # ══════════════════════════════════════════════════════════════════════
 # DROP 2 MAIN  bars 65-81  rank 2   palette blood (c1 red, c2 pink)   family THE BEAM LADDER - the chop + scan drop
@@ -1915,7 +2131,7 @@ black(B(65, 10.2), "slot 10.2 (the off-beat, 160 ms clear of bar 2's burst): BLA
 pchop(B(65, 11), "bar 1 (r2): the second rung - SHAPE CHOP fan -> TWO DASHED-LINE FANS (edge 120: two fans per head) on the last 16th, an 8th into bar 2", "two_dashed_line_fans")
 burst(T(on("snare", 66, 0)), "bar 2 beat 1 (the snare at 79.354): the template's gate stab - 6 Hz, 250 ms", hz=6.0, ms=250)
 stairs_rt(T(on("snare", 66, 4)), "bar 2 (the ghost snare at 79.74, beats 2-3): ROUND-TRIP STAIRS - the pair walks IN 0.35 -> 0.73 (through centre, almost an X) and back OUT (from the statement's x: no jump, no snap)", 0.38, beats=0.9)
-bar1_bed(T2, "drop2", "down_matrix", "shockwave", pal="bloodmoon")
+bar1_bed(T2, "drop2", "prism_rake", "shockwave", pal="bloodmoon")
 # the ride, bars 66-80
 state(T(on("kick", 67, 1)), "statement bar 3 (on the kick 80.698): CARRIER A - the FAN PAIR wide, x 0.30 (position every 2 bars), 0.62, low", unit="both", x=0.30)
 wipe(T(on("snare", 67, 4) - 0.025), "gesture bar 3 (the snare at 80.954, beat 2 - a frame early so its black clears the next crack): WIPE-THROUGH at the measured 0.6 span - the fans travel THROUGH each other (L to house right, R to house left)", beats=1.01, span=0.6)
@@ -1996,15 +2212,16 @@ ride_bed(66, 7)
 ride_bed(73, 4)
 hero(HERO2, UNX2, "the crossed X on the wide fan, bars 13-14", led="depth_wave", b0=78, nbars=1)
 ride_bed(79, 2, tri=False)
-cue(B(69), "bed: movers scatter chase under the beam row", "movers", "program", {"name": "scatter_chase"})
+# v2.3 DYNAMIC RANGE: drop 2 is the second SILHOUETTE pass - `prism_rake` holds for its 8 bars
 cue(B(69), "bed: ceiling beat_bloom (program change every <= 4 bars)", "ceiling", "program", {"name": "beat_bloom"})
-cue(B(73), "bed: movers line wave under the canon", "movers", "program", {"name": "line_wave"})
+drop_movers_off(tb(73), "drop2_body")
+cue(B(73), "bed: movers line wave under the canon (dark: the pass is OFF, but the heads keep travelling)", "movers", "program", {"name": "line_wave"})
 cue(B(73), "bed: ceiling row_tide", "ceiling", "program", {"name": "row_tide"})
 cue(B(77), "bed: movers ballyhoo for the exit", "movers", "program", {"name": "ballyhoo"})
 plan(65, section="drop2 (r2)", statement="scene CROSSED pink FANS, LOW (behind the void) -> WHITE crossed 4 LIT fr at 1.0 -> RED at +100 ms, the X HELD through beat 1 (r2) -> un-cross on beat 2 (one both-ramp, BOTH heads lit) -> mirror x 0.35 on beat 3",
      ticks="hand-authored: the kick at 78.33 swells the X to 0.93; beat 2 = the L-only T1 stab (L 0.95 for 150 ms, R holds - the recipe's beat-2 word); SHAPE CHOPS fan -> dashed_line_fan (slot 6.6) and -> two_dashed_line_fans (slot 11, an 8th into bar 2): the BEAM LADDER announced",
      gestures="white_hit, UN-CROSS (both heads seen opening), R SOLO + YFLIP CUT (beat 3; R flips, L is dark), black stab (slot 10.2), 6 Hz burst on bar 2's snare",
-     bed="void dark (state) -> movers 0.25 x scale + down_matrix + pose AUTO; ceiling WHITE POP + shockwave, rests 0.10; triangle dips; hue bloodmoon",
+     bed="void dark (state) -> movers to the SILHOUETTE (0.04) + prism_rake + pose AUTO; ceiling WHITE POP + shockwave, rests 0.10; triangle dips; hue bloodmoon",
      why="Rank 2: the held cross (no tick disturbs the X during beat 1), the Angst recipe (beat 1 both, beat 2 L, beat 3 R), TWO rungs of the ladder in bar 1 - strictly more events and primitives than the bloom; the white X slams LOW (y 0.62) on the flat fan where the user wants the light; revise_angst P1-2: the beat-2 word is a size stab on L, not R dark, so the un-cross is seen on both heads")
 for b in range(66, 81):
     plan(b, section="drop2 (r2)" if b < 73 else "drop2_body",
@@ -2099,9 +2316,23 @@ W2B = emit_ride("drop2b", tb(81, 1), TAPE, sizes=SZ_UP,
 lead_punches("drop2b", tb(81, 4), TAPE, lvl_min=0.8, x_busy=[(KILL1 - 0.05, REST1 + 0.25)], max_per_bar=2)
 emit_rests("drop2b", tb(81), TAPE, W2B, solo_first="L", prefer_solo=True, avoid=[(KILL1 - 0.1, REST1 + 0.3), (tb(81), tb(81, 3)), (107.05, 107.55), (TAPE - 0.6, TAPE + 0.1)], canon_spans=[(CANON2B, TAPE)])
 ride_bed(82, 3)
+# v2.3 FAN BOUNCE, experiment 2 of 2 (the user, 2026-08-22): a DROP RIDE PULSE on three
+# consecutive beats across the bar line - beats 2 and 3 of bar 81 and beat 1 of bar 82,
+# i.e. the three beats straight after the 97.370 RE-HIT, so the new carrier announces
+# itself vertically. The carrier is the DOT ROW (16_dots, extent class `line`, angle 0,
+# no spin, y 0.58): extent_apply returns a parked flat shape untouched, so CH8 holds
+# still while CH14 travels and the accent is PURELY vertical while the radar pans the
+# row in x underneath it. The window was chosen off the WIRE: all three beats render
+# 92-100 % CH1-lit with dCH8 = 0, so nothing else is competing for the eye. Authored in
+# r2, not r1, so L15's vocabulary ladder keeps climbing.
+for _k, _bt in enumerate((tb(81, 4), tb(81, 8), tb(82, 0))):
+    gesture(T(_bt), "bars 81-82 FAN BOUNCE %d/3 - THE PULSE: CH14 snaps 0.58 -> 0.24 on the beat and climbs back over half a beat in 3 holds (8 of the band's 24 bytes at 1.53 bytes/frame, the fast end of the measured y ladder where Y is SMOOTH). One bar of pulsation on the beam row - the user's 'bouncing fans up and down quickly for pulsations/beats for edm'" % (_k + 1),
+            "fan_bounce", to=0.24, beats=0.5, steps=3)
 hero(RIVER, on("snare", 87, 0), "the seg16 river, bars 21-22", led="row_tide", b0=85, nbars=2)
 ride_bed(87, 1, tri=False)
 ride_bed(89, 5)
+plan(81, gestures="v2.3 FAN BOUNCE 1-2/3 (beats 2-3): CH14 snaps 0.58 -> 0.24 and climbs back in 3 holds - a PURELY vertical accent (CH8 parked: a flat carrier at angle 0 is returned untouched by extent_apply)")
+plan(82, gestures="v2.3 FAN BOUNCE 3/3 (beat 1)")
 for b in range(81, 94):
     plan(b, section="drop2b",
          statement={81: "97.370 RE-HIT (pink, 0.70; the colour held 16 frames = a beat, P2-6) on the DOT ROW (16_dots UNISON, low, built in the void)", 85: "HERO: THE RIVER - 24_dots + the SEG16 gradient flowing, mirror x 0.30, bed ducks (its own chase); lands inside the last radar's black", 87: "the gradient stops: RED 28_dots x 0.26 (the roll)", 88: "KEEPER 105.769 ONE-BAR KILL: lit:false on the keeper + the 2-beat void; scene inside it", 89: "KEEPER 106.969 RE-HIT (pink 0.70, the colour held a beat) exactly one bar later", 90: "CANON x 0.26 (the dots echo)", 91: "L pink / R red split under the canon (91-92)", 93: "112.968 KEEPER: black on the tape stop"}.get(b, "held"),
@@ -2120,11 +2351,17 @@ for b in range(81, 94):
 _TK = [t for t, _ in onsets("snare", 113.70, 115.90)]
 _TK += [115.454, 115.554, 115.654, 115.954, 116.054, 116.154]
 _TK = sorted(set(round(t, 4) for t in _TK))
-TICK_A = [t for t in _TK if t < 114.974]                 # 13 ticks before the voice
+# v2.3 DYNAMIC RANGE: the lasers now return on the BAR-95 line, not on the 8th tick.
+# The keeper black at 112.968 therefore owns a WHOLE BAR of room-dark (1.20 s) and the
+# tick train runs entirely inside the tape stop's last two bars - which the direction
+# licenses as the APPROACH. That took the section's 1-bar body from 10.00 laser ev/bar
+# (a build louder than any drop in the file) to 0.83, and it made the stop a real hole
+# instead of a short one: the collapse is the only thing that breaks it.
+LINE_IN = min(t for t in _TK if t >= tb(95))              # 114.253: a full bar after the cut
+TICK_A = [t for t in _TK if LINE_IN - 1e-6 <= t < 114.974]   # the ticks before the voice
 TICK_B = [t for t in _TK if t >= 114.974]                # 11 ticks under the voice
 TICK_C = [116.240, 116.312]                              # the collapse (86 / 72 ms) - size and x only
-LINE_IN = TICK_A[0]                                       # 113.752: the lasers return on the 8th tick, > 2 beats after the cut
-state(T(LINE_IN), "the tape stop is NOT silent: on the 8th tick (113.752, > 2 beats after the cut) TWO DASHES (edge 32: two short beams side by side - the beam-fan family, flat) return, tiny (0.20), CYAN, LOW (y 0.55), MIRROR x 0.42 - the tick train's instrument",
+state(T(LINE_IN), "the tape stop is NOT silent - but the room stays black for a WHOLE BAR after the keeper cut. On the first tick of bar 95 (%.3f, a full bar after 112.968) TWO DASHES (edge 32: two short beams side by side - the beam-fan family, flat) return, tiny (0.20), CYAN, LOW (y 0.55), MIRROR x 0.42 - the tick train's instrument" % LINE_IN,
       unit="both", lit=True, pattern="two_dashes_on_the_same_level", color="c2", size=0.20, x=0.42, y=Y_LOW, wave=0.0, flow=0.0, symmetry="mirror", palette="trench")
 SPEECH0, SPEECH1 = 114.974, 116.123
 
@@ -2163,10 +2400,10 @@ state(T(T3 - B16), "RESTART scene, built BEHIND the void: CROSSED WIDE FAN (flat
       unit="both", lit=True, pattern="wide_fan", color="c2", size=0.74, x=0.25, y=0.66, wave=0.0, flow=0.0, yflip=0, symmetry="crossed", palette="inferno")
 for b in range(94, 97):
     plan(b, section="tape_stop",
-         statement={94: "KEEPER 112.968 BLACK on the stop's bar line; 113.752 (the 8th tick): TWO DASHES (edge 32, the beam-fan family), tiny, cyan, low, mirror x 0.42", 95: "KEEPER 114.974: the triangle ALONE for the voice", 96: "KEEPER 116.123: triangle out; the collapse; pre-hit flash 116.312; VOID 116.368 -> 116.568; the scene (crossed red wide fan) behind it"}.get(b),
-         ticks={94: "every 16th tick: a size STEP held to the next (0.22 -> 0.46, a staircase); every other tick the heads SWAP sides (x 0.42 <-> 0.58, 80 ms); every other tick a 3-frame gate chop (200 ms apart)", 95: "under the voice: the staircase goes DOWN (0.44 -> 0.24), the swaps continue, no gate (the voice owns the air)", 96: "the collapse (116.240 / 116.312): 2-frame size pops UP + swaps; then the void"}.get(b),
+         statement={94: "KEEPER 112.968 BLACK on the stop's bar line - and the room stays black for the WHOLE BAR (v2.3: the lasers used to return on the 8th tick at 113.752; they now return on the bar-95 line, 114.253)", 95: "114.253 (the first tick of bar 95): TWO DASHES (edge 32, the beam-fan family), tiny, cyan, low, mirror x 0.42; KEEPER 114.974: the triangle ALONE for the voice", 96: "KEEPER 114.974: the triangle ALONE for the voice", 96: "KEEPER 116.123: triangle out; the collapse; pre-hit flash 116.312; VOID 116.368 -> 116.568; the scene (crossed red wide fan) behind it"}.get(b),
+         ticks={94: "- (a whole bar of room-dark: v2.3 took the tape stop's body from 10.00 laser ev/bar - the busiest build body in the file - to 0.00, and made the stop a real hole instead of a short one)", 95: "from 114.253 every 16th tick: a size STEP held to the next (0.22 -> 0.46, a staircase); every other tick the heads SWAP sides (x 0.42 <-> 0.58, 80 ms); every other tick a 3-frame gate chop (200 ms apart). Under the voice: the staircase goes DOWN (0.44 -> 0.24), the swaps continue, no gate (the voice owns the air)", 96: "the collapse (116.240 / 116.312): 2-frame size pops UP + swaps; then the void"}.get(b),
          gestures={96: "pre-hit flash (white, 2 frames) on the last tick; VOID"}.get(b, "-"),
-         bed={94: "all three dark (state) on the stop", 95: "triangle 0.25 ALONE from 114.974", 96: "triangle out at 116.123; black to the slam"}.get(b),
+         bed={94: "all three dark (state) on the stop - nothing is lit at all", 95: "triangle 0.25 ALONE from 114.974", 96: "triangle out at 116.123; black to the slam"}.get(b),
          why="the lanes' largest finding: the 'silence' is a full-scale 16th tick train accelerating into the slam - a gift-wrapped build the v1 show threw away; authored on every tick within the 150 ms chop floor (gate on the 8ths, size / x on the 16ths, the collapse on size / x only), the keeper instants verbatim")
 
 # ══════════════════════════════════════════════════════════════════════
@@ -2248,6 +2485,7 @@ cue(T(REST2), "bed: ceiling beat_bloom", "ceiling", "program", {"name": "beat_bl
 pattern(B(104), "r3 L/R SPLIT FLIP: L goes YELLOW for 2 beats in every 6 against R red - bars 104-105 (the second flip ends before the bar-106 stab)", "lasers", 2, 1,
         {"color": {"unit": "L", "tokens": {"a": "c1"}, "steps": ["a-------....", "....a-----.."]}})
 stairs_rt(T(on("snare", 104, 4)), "gesture bar 8 (the snare at 125.362): ROUND-TRIP STAIRS 0.30 -> 0.68 -> 0.30 under canon (R an 8th late)", 0.38, beats=1.0, out=1.0)
+cue(B(105), "DYNAMIC RANGE reprise: the SILHOUETTE returns for the last pass - movers back to 4 % under `gobo_scatter` (v2.3.1: the GOBO half of the user's 'gobos/prisms' becomes authorable for the first time - the engine registered `gobo_scatter` on 2026-08-22, and it walks _GOBO_RING open/dots/lines/break/star, stepping the wheel only on a frame a head is already dark and reaching the wheel ONLY through set_gobo, so MidMovingHead's GOBO_MAX 127 clamp still binds. Drops 1 / 3 / 5 are PRISM silhouettes and this one is the GOBO silhouette, so the four lit passes are not one repeated word. NOTE, measured: the generative drop envelope still owns the heads from 124.650 to 135.725 under `exclusive` (critic_angst_v3 P0-1, owner ENGINE), so THIS cue does not reach the fixtures on today's wire - the render is byte-identical with or without it. It is authored where it belongs and the cue sheet records both the authored choice and the wire truth)", "movers", "program", {"name": "gobo_scatter"})
 burst(T(on("kick", 105, 0)), "bar 9 (126.151: kick + snare + wub at 1.0): 8 Hz burst, 375 ms", hz=8.0, ms=375)
 stairs_rt(B(105, 7), "bar 9 slot 7: ROUND-TRIP STAIRS under canon", 0.38, beats=1.0)
 onset_lane(T(127.45), "the '...' aside (127.486): the syllable flips the picture (vocal lane)", "lasers", 0.25, "vocal", {"yflip": {"unit": "both", "steps": "x"}})
@@ -2319,7 +2557,7 @@ ride_bed(105, 4, tri=False)
 plan(97, section="restart (r3)", statement="pre-hit flash 116.312 -> scene CROSSED red WIDE FAN (behind the void) -> WHITE crossed 4 LIT fr at 1.0 -> YELLOW + the X-CROSS at the top (0.50) at +100 ms, the X HELD through beat 1 -> un-cross beat 2 (BOTH heads lit) -> mirror x 0.35 beat 3",
      ticks="hand-authored: the wub + kick at 116.727 contract the crosses + a red stab; beat 2 = the L-only T1 stab (L 0.34 for 150 ms, R holds - the recipe's beat-2 word); SHAPE CHOPS x_cross -> PLUS (slot 5.5), -> THIN PLUS (slot 9.2) and -> FOUR-POINT STAR on the thin plus's return (slot 11.2): three rungs, a cross that rotates by shape - THE CROSSES announced",
      gestures="white_hit, red stabs (the wub 116.727, the R solo), UN-CROSS (both heads seen opening), R SOLO + YFLIP CUT (beat 3), black stab (slot 10), 6 Hz burst on bar 2 beat 1",
-     bed="void dark -> movers 0.25 x scale + drop_ride + pose AUTO; ceiling WHITE POP + shockwave, rests 0.10; triangle dips; hue ember",
+     bed="void dark -> movers stay FULLY OFF (0.0) through the whole restart + drop_ride keeps them travelling + pose AUTO; ceiling WHITE POP + shockwave, rests 0.10; triangle dips; hue ember",
      why="Rank 3: the pre-hit flash (the r3 word), the held cross, the beat-2 L stab + beat-3 R solo, three chops in bar 1 on a new family - strictly more events and primitives than the main drop; the largest step in the file gets the tallest picture (the crosses at the top) after a tick train built it")
 for b in range(98, 112):
     plan(b, section="restart (r3)" if b < 105 else "reprise",
@@ -2348,19 +2586,34 @@ dim_state(T(ACT2), "movers", 0.06, "act2_close 134.400: movers sink to 0.06 (x s
 dim_state(T(ACT2), "ceiling", 0.06, "134.400: ceiling sinks")
 dim_state(T(ACT2), "triangle", 0.06, "134.400: triangle sinks")
 cue(T(ACT3), "act 3 (135.767): palette ember - coals in the dark", "look", "palette", {"name": "ember"})
-cue(T(ACT3), "bed: movers silhouette (sky) for the monologue", "movers", "pose", {"name": "sky"})
+# v2.3.1 P1-1 (critic_angst_v3): the `pose sky` pin used to sit here, and
+# dmx/show.py is explicit that a pinned pose "outranks the program's own aim" -
+# so for all 33 bars of the monologue the booth heads' pan/tilt moved in 0.8 %
+# of frames and the mid heads' in 0.6 %, the only such stretch in the file, in
+# the one section where the lasers are (correctly) dark for 15.90 bars and the
+# movers are the only surface left breathing. The pose is handed back to the
+# program: `breakdown_drift` aims, and its label stops being false.
+cue(T(ACT3), "bed: movers pose AUTO - `breakdown_drift` aims and the silhouette WALKS through the monologue (v2.3.1 P1-1: a pinned pose outranks the program, so the pin is gone)", "movers", "pose", {"name": "auto"})
 cue(T(ACT3), "bed: movers breakdown drift (moving, slow)", "movers", "program", {"name": "breakdown_drift"})
 cue(T(ACT3), "bed: ceiling embers", "ceiling", "program", {"name": "embers"})
 state(T(MONO), "MONOLOGUE p1 (141.787, anchor 4): the lasers stay DARK - but the statement is re-based in the dark for the arrival (a LINE, blue, 0.22, low, liquid; palette night) so no hold exceeds 16 bars and the CH4/CH5 change is hidden",
       unit="both", lit=False, pattern="line", color="c1", size=0.22, x=0.5, y=Y_LOW, wave=0.12, flow=0.0, yflip=0, angle=0.0, spin={"v": 0.0, "ccw": False}, symmetry="unison", palette="night")
 state(T(P3S), "THE ARRIVAL (154.924, p3 - the longest sentence in the track, 10.97 s): out of 20 s of laser darkness ONE liquid LINE returns, LOW (y 0.55), blue, thin - timed to the sentence",
       unit="both", lit=True, size=0.22)
-pattern(T(P3S), "the arrival draws in: size 0.22 -> 0.40 over two beats (CH16 write-on is refused, so the aperture draws it)", "lasers", 1, 1,
-        {"size": {"unit": "both", "base": 0.22, "hit": 0.40, "env": [0, 6, 12], "steps": ".4-6-8-x----"}})
+lstep(T(P3S + 0.020), "the arrival DRAWS IN: size 0.22 -> 0.40 over 1.18 s, one continuous aperture ramp (CH16 write-on is refused, so the aperture draws it). v2.3.1: this was a 4-step pattern lane - four counted events and four 10-byte snaps; it is now ONE excursion and 46 bytes of CH8 in 1-byte steps, which is what 'slow parameter movement' means and what leaves act3 the budget for its breaths", "size", 0.40, 1180, env=[47, 0, 0])
 state(T(P3S + BAR), "... the line holds at 0.40", unit="both", size=0.40)
+# v2.3.1 P2-1 (critic_angst_v3): the arrival then held a byte-identical laser
+# frame for 9.78 s (156.050-165.825) and the p4 line for another 6.05 s - inside
+# L6's 16-bar cap and inside the passage the user licensed, but "slow parameter
+# movement" was authored nowhere in those 14 bars. One breath per spoken phrase,
+# at the slow end: ~20 bytes of CH8 over 2.4 s of ramp = a byte every ~120 ms.
+lstep(T(157.300), "p3, phrase 1: the line BREATHES IN over 4.8 s - 0.40 -> 0.32 and back, a byte of CH8 every ~120 ms. The monologue's lasers stay one sustained statement; what moves is the aperture, over bars", "size", 0.32, 4800, env=[96, 0, 96])
+lstep(T(162.300), "p3, phrase 2: and OUT - 0.40 -> 0.46 and back over 3.5 s, ending before the sentence's own rest at 165.889", "size", 0.46, 3500, env=[70, 0, 70])
 lstep(T(P3E), "p3 ends (165.889): the line RESTS for the pause (2.2 s) - sentence cadence", "lit", 0, round((P4S - P3E) * 1000.0, 1))
 state(T(P4S), "p4 (168.101, the last small line): the line returns as a DASHED LINE (same class), 0.30", unit="both", lit=True, pattern="dashed_line", size=0.30)
+lstep(T(168.400), "p4: the dashed line breathes ONCE across the whole phrase - 0.30 -> 0.38 and back over 5.6 s (a byte every ~140 ms), ending before the turn at 174.164 (v2.3.1 P2-1)", "size", 0.38, 5600, env=[112, 0, 112])
 state(T(TURN), "outro_phrase_turn (174.164, exactly 32 bars after act 3 began): the line thins to 0.20 - the room strips to one element before the final line", unit="both", size=0.20)
+lstep(T(174.900), "v2.3: the BREATH before the bloom - the line goes out at 174.900 and stays out until the keeper (959 ms, ending AT 175.860). The drop template's void, applied to the quiet climax: the filter re-open has to arrive out of darkness", "lit", 0, 959)
 for tp, why in ((MONO, "p1 in"), (P2S, "p2 in"), (P3S, "p3 in"), (P4S, "p4 in")):
     cue(T(tp - 0.05), "bed: movers swell on the sentence START at %.3f (%s - the voice's real cadence, not a clock)" % (tp, why), "movers", "step", {"dim": "dim", "value": 0.18, "dur_ms": 700})
 for tp in (P1E, P2E, P3E, P4E):
@@ -2372,8 +2625,8 @@ dim_state(T(TURN), "ceiling", 0.0, "174.164: ceiling OUT")
 for b in range(112, 146):
     plan(b, section="act2_close" if b < 113 else "act3",
          statement={112: "134.400 CUT (lit:false)", 118: "141.787 monologue p1 (anchor 4): dark; the line re-based in the dark", 129: "154.924 THE ARRIVAL: one blue LIQUID LINE, low, draws in 0.22 -> 0.40 over 2 beats", 138: "165.889: the line rests (sentence pause)", 140: "168.101 p4: a DASHED LINE, 0.30", 145: "174.164: the line thins to 0.20"}.get(b, "dark" if b < 129 else "line held" if b < 138 else "dark" if b < 140 else "dashed line held"),
-         ticks="-", gestures="-",
-         bed="movers sky + breakdown_drift, swelling on each sentence START; the ceiling breathes out on each sentence END; triangle = the voice (1 in 4 syllables); 174.164 movers + ceiling OUT",
+         ticks=("ONE slow size breath per spoken phrase (v2.3.1 P2-1): 0.40 <-> 0.32 from 157.300, 0.40 <-> 0.46 from 162.300, 0.30 <-> 0.38 from 168.400 - a byte of CH8 every 120-140 ms" if b >= 129 else "-"), gestures="-",
+         bed="movers pose AUTO + breakdown_drift (v2.3.1: the heads WALK - the `pose sky` pin froze them for all 33 bars), swelling on each sentence START; the ceiling breathes out on each sentence END; triangle = the voice (1 in 4 syllables); 174.164 movers + ceiling OUT",
          why="Act 3: the emotional centrepiece - <= 0.4 laser ev/bar by law, dark > 50 %, ONE arrival timed to the longest sentence, rests on the real pauses, the bed authored to the voice's cadence; everything low (the user's direction)")
 
 # ══════════════════════════════════════════════════════════════════════
@@ -2381,8 +2634,8 @@ for b in range(112, 146):
 # ══════════════════════════════════════════════════════════════════════
 REOPEN = 175.860                    # KEEPER: the filter re-open, the mel-novelty global maximum
 END = 191.050                       # the button: music_end (measured, 87 ms after the bar)
-state(T(REOPEN), "KEEPER 175.860 - THE FILTER RE-OPEN on the final line ('No amount of anxiety makes any difference...', the loudest vocal in the track): the line BLOOMS INTO COLOUR - the SEG16 GRADIENT flowing (flow 0.28), size 0.34 - colour IS the show, exactly as the spectrum re-opens",
-      unit="both", lit=True, pattern="line", color="c2", flow=0.28, size=0.34)
+state(T(REOPEN), "KEEPER 175.860 - THE FILTER RE-OPEN on the final line ('No amount of anxiety makes any difference...', the loudest vocal in the track): the line BLOOMS INTO COLOUR - the SEG16 GRADIENT flowing (flow 0.28), size 0.40 - colour IS the show, exactly as the spectrum re-opens (v2.3.1: 0.34 -> 0.40, so the outro's decay has 48 bytes of CH8 to spend and still lands ABOVE the 0.20 hot-beam floor - a small picture with a parked galvo is a burn risk the envelope forbids)",
+      unit="both", lit=True, pattern="line", color="c2", flow=0.28, size=0.40)
 dim_state(T(REOPEN), "movers", 0.25, "KEEPER 175.860: the movers re-open WITH the filter")
 dim_state(T(REOPEN), "ceiling", 0.25, "KEEPER 175.860: the ceiling re-opens")
 cue(T(REOPEN), "KEEPER 175.860: palette aurora - the breakdown sky's colour, resolved", "look", "palette", {"name": "aurora"})
@@ -2393,16 +2646,50 @@ pattern(T(REOPEN), "bed: movers breathe per 2 bars as the music decays", "movers
         vary={"cycle": ["A", "A", "B", "A"], "B": {"lanes": {"dim": {"steps": bars_str("7-----------", "3-----------")}}}})
 pattern(T(REOPEN), "bed: ceiling breathes", "ceiling", 2, 7, {"dim": {"base": 0.06, "hit": 0.18, "steps": bars_str("x-----------", "4-----------")}})
 onset_lane(T(REOPEN), "bed: the triangle follows the final line's syllables (1 in 3, back on the next)", "triangle", 4, "vocal", {"dim": {"base": 0.05, "hit": 0.22, "steps": "x_."}})
+lstep(T(179.612), "v2.3: the final line ENDS (annex speech_end 179.612) and the room goes DARK with it - 4.8 s, spanning the last 1.46 bars of the line and the first 2.54 bars of the outro, then the gradient returns for the decay. The outro used to be 8 bars of continuous beam with no rest at all", "lit", 0, 4800)
+lstep(T(RELIGHT - 0.012), "v2.3.1 P1-4 (critic_angst_v3): THE OUTRO EXHALES. The gradient line re-lights at 184.412 and used to hold CH8 at 86 with ZERO bytes of swing for the last 8 bars - one wire event in 20.9 s, the passage closest to the boredom line and the last thing the audience sees. It now DECAYS with the music: size 0.40 -> 0.21 in one monotone ramp, 48 bytes of CH8 (102 -> 54) at a byte every ~138 ms, and never under CH8 51 - the envelope forbids a small picture over a parked galvo, still running when the button cuts it black. The cue is authored 12 ms BEFORE the relight so the ramp is already live on the first lit frame (the schedule runs 75 ms ahead), which also keeps the `outro` section at ZERO laser cues - L4 prices an outro at 0.10 laser ev/bar, i.e. none at all in 8 bars. One cue, no new vocabulary, and the flow / wave the fixture animates stay exactly as they were", "size", 0.21, 6800, env=[272, 0, 0])
 state(T(END), "THE BUTTON (191.050, music_end - a -15.9 dB cut in 100 ms, measured 87 ms after the bar): the lasers go black ON the cut (lit:false) - the show ENDS DARK", unit="both", lit=False)
 cue(T(END), "the button: movers out with the cut", "movers", "step", {"dim": "dim", "value": 0.0, "dur_ms": 300})
 cue(T(END), "the button: ceiling out", "ceiling", "step", {"dim": "dim", "value": 0.0, "dur_ms": 300})
 cue(T(END), "the button: triangle out", "triangle", "step", {"dim": "dim", "value": 0.0, "dur_ms": 300})
 for b in range(146, 169):
     plan(b, section="final_line" if b < 151 else "outro" if b < 159 else "tail",
-         statement={146: "KEEPER 175.860: the line blooms into the SEG16 GRADIENT (flow 0.28), 0.34", 159: "191.050 THE BUTTON: black on the cut"}.get(b, "gradient line held" if b < 159 else "dark"),
-         ticks="-", gestures="-",
+         statement={146: "174.900 the BREATH: the line goes OUT for 959 ms, ending AT the keeper (v2.3) -> KEEPER 175.860: the line blooms into the SEG16 GRADIENT (flow 0.28), 0.40, out of darkness", 149: "179.612 the final line ENDS (annex speech_end) and the room goes DARK with it - 4.8 s, through the last 1.46 bars of the line and the first 2.54 bars of the outro (v2.3)", 153: "the gradient line RETURNS for the decay - and DECAYS with it: one monotone size ramp 0.40 -> 0.21, 48 bytes of CH8 at a byte every ~138 ms, running until the button cuts it (v2.3.1 P1-4)", 159: "191.050 THE BUTTON: black on the cut"}.get(b, "dark" if 149 <= b < 153 else "gradient line DECAYING (0.40 -> 0.21)" if b < 159 else "dark"),
+         ticks=("ONE slow size decay across the whole lit outro (v2.3.1 P1-4)" if 153 <= b < 159 else "-"), gestures="-",
          bed=("movers + ceiling re-open at 175.860 (aurora), drift breathing per 2 bars; triangle on the final line's syllables" if b < 159 else "all out on the cut"),
-         why=("the filter re-open is the track's novelty maximum: the single line becomes colour as the spectrum opens - the anxiety line answered in light; then it holds as the music decays (outro: <= 0.1 laser ev/bar by law)" if b < 159 else "the button: black on the cut, authored to the sound; the reverb tail is dark"))
+         why=("v2.3 DYNAMIC RANGE: the filter re-open is the track's novelty maximum, so the drop template's VOID is applied to it - the line goes out for 959 ms and the bloom arrives out of darkness. When the last word lands (179.612) the room goes dark WITH it for 4.8 s: the outro used to be 8 bars of continuous beam with no rest at all, and it now carries a 2.5-bar hole before the gradient returns for the decay" if b < 159 else "the button: black on the cut, authored to the sound; the reverb tail is dark"))
+
+# ══════════════════════════════════════════════════════════════════════
+# v2.3 DYNAMIC RANGE - the MOVER CHOICE per drop, recorded in the cue sheet
+# (the user: "A mix of fully off and ~4 % silhouette maybe with gobos/prisms",
+#  "chosen so consecutive drops differ, and recorded per drop in the cue sheet")
+# ══════════════════════════════════════════════════════════════════════
+for _a, _b, _nm, _lvl, _prog in DROP_MOVERS:
+    if _lvl <= 0.0:
+        _tag = ("MOVERS FULLY OFF for the whole of %s (dim 0.0) - the user's 'even off fully'. "
+                "The dimmer is closed and the heads keep TRAVELLING behind it, so the next "
+                "silhouette pass walks in already in motion and nothing about the drop is a wash" % _nm)
+    elif _prog == "gobo_scatter":
+        _tag = ("MOVERS = a %d %% SILHOUETTE through %s (dim %.2f = byte %d of 255) under `%s` - the GOBO "
+                "pass. It walks _GOBO_RING (open/dots/lines/break/star), steps the wheel every 2 bars and "
+                "adopts it PER HEAD only on a frame that head is already dark, and reaches the wheel only "
+                "through set_gobo, so MidMovingHead's GOBO_MAX 127 clamp binds and no head can be commanded "
+                "into a banned band. WIRE TRUTH, measured (critic_angst_v3 P0-1, owner ENGINE): the "
+                "generative drop envelope publishes drop_phase='sustain' from 124.650 to 135.725 under "
+                "`exclusive` and the DROP KIT renders the heads for the whole of this section, so what the "
+                "room actually gets here is the kit's own chase - silhouette dim, prism 0, gobo 0, and the "
+                "four mid heads at their reset-default aim. The authored program is the one above and it "
+                "will reach the fixtures the moment `_latch_envelope` is guarded with `_tc_exclusive()`"
+                % (round(_lvl * 100), _nm, _lvl, round(_lvl * 255), _prog))
+    else:
+        _tag = ("MOVERS = a %d %% SILHOUETTE through %s (dim %.2f = byte %d of 255) under `%s`, the "
+                "authorable program that engages the PRISM (set_prism(True, rotate=0.3) on every front head; "
+                "MidMovingHead inverts the band to byte %d and re-clamps it in finalize(), so a show cannot "
+                "command a mid head into a banned band). Measured on the wire: prism 166 front / %d mid, "
+                "gobo 0 (clamped), dimmer byte <= %d"
+                % (round(_lvl * 100), _nm, _lvl, round(_lvl * 255), _prog, int(255 - 0.3 * 127),
+                   int(255 - 0.3 * 127), round(_lvl * 255) + 1))
+    plan(max(0, int(round((_a - DB0) / BAR))), bed=_tag)
 
 # ══════════════════════════════════════════════════════════════════════
 # WRITE  (with the closing audits)

@@ -39,8 +39,8 @@
  ],
  "counts": {
   "source_cues": 43,
-  "events": 297,
-  "laser_events": 205
+  "events": 287,
+  "laser_events": 195
  },
  "events": [
   {
@@ -856,7 +856,7 @@
    "track": "lasers",
    "dim": "x",
    "value": 0.75,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.1,
    "kind": "gesture",
    "source": "gesture",
@@ -868,23 +868,6 @@
   },
   {
    "seq": 39,
-   "src": 12,
-   "t_s": 181.334633,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.25,
-   "unit": "R",
-   "dur_s": 0.1,
-   "kind": "gesture",
-   "source": "gesture",
-   "section": "drop2",
-   "rank": 1,
-   "bar": 68.0,
-   "slot": 0,
-   "label": "KEEPER: DROP 2 - the impact, heads cross \u00b7 cross"
-  },
-  {
-   "seq": 40,
    "src": 41,
    "t_s": 181.334633,
    "track": "ceiling",
@@ -906,7 +889,7 @@
    ]
   },
   {
-   "seq": 41,
+   "seq": 40,
    "src": 40,
    "t_s": 181.334633,
    "track": "movers",
@@ -928,7 +911,7 @@
    ]
   },
   {
-   "seq": 42,
+   "seq": 41,
    "src": 42,
    "t_s": 181.334633,
    "track": "triangle",
@@ -950,7 +933,7 @@
    ]
   },
   {
-   "seq": 43,
+   "seq": 42,
    "src": 16,
    "t_s": 181.4785,
    "track": "lasers",
@@ -972,7 +955,7 @@
    ]
   },
   {
-   "seq": 44,
+   "seq": 43,
    "src": 40,
    "t_s": 182.0013,
    "track": "movers",
@@ -994,7 +977,7 @@
    ]
   },
   {
-   "seq": 45,
+   "seq": 44,
    "src": 16,
    "t_s": 182.2447,
    "track": "lasers",
@@ -1016,7 +999,7 @@
    ]
   },
   {
-   "seq": 46,
+   "seq": 45,
    "src": 18,
    "t_s": 182.334633,
    "track": "lasers",
@@ -1033,7 +1016,7 @@
    "label": "odd cycle: one colour mark per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 47,
+   "seq": 46,
    "src": 16,
    "t_s": 182.4624,
    "track": "lasers",
@@ -1055,7 +1038,7 @@
    ]
   },
   {
-   "seq": 48,
+   "seq": 47,
    "src": 41,
    "t_s": 182.667967,
    "track": "ceiling",
@@ -1077,7 +1060,7 @@
    ]
   },
   {
-   "seq": 49,
+   "seq": 48,
    "src": 40,
    "t_s": 182.667967,
    "track": "movers",
@@ -1099,7 +1082,7 @@
    ]
   },
   {
-   "seq": 50,
+   "seq": 49,
    "src": 16,
    "t_s": 182.6917,
    "track": "lasers",
@@ -1121,7 +1104,7 @@
    ]
   },
   {
-   "seq": 51,
+   "seq": 50,
    "src": 16,
    "t_s": 182.8978,
    "track": "lasers",
@@ -1143,7 +1126,7 @@
    ]
   },
   {
-   "seq": 52,
+   "seq": 51,
    "src": 16,
    "t_s": 183.1242,
    "track": "lasers",
@@ -1165,7 +1148,7 @@
    ]
   },
   {
-   "seq": 53,
+   "seq": 52,
    "src": 20,
    "t_s": 183.334633,
    "track": "lasers",
@@ -1182,7 +1165,7 @@
    "label": "rest: L solo, the other head out \u00b7 solo"
   },
   {
-   "seq": 54,
+   "seq": 53,
    "src": 40,
    "t_s": 183.334633,
    "track": "movers",
@@ -1204,7 +1187,7 @@
    ]
   },
   {
-   "seq": 55,
+   "seq": 54,
    "src": 16,
    "t_s": 183.6785,
    "track": "lasers",
@@ -1226,7 +1209,7 @@
    ]
   },
   {
-   "seq": 56,
+   "seq": 55,
    "src": 16,
    "t_s": 183.9891,
    "track": "lasers",
@@ -1248,7 +1231,7 @@
    ]
   },
   {
-   "seq": 57,
+   "seq": 56,
    "src": 40,
    "t_s": 184.0013,
    "track": "movers",
@@ -1270,7 +1253,7 @@
    ]
   },
   {
-   "seq": 58,
+   "seq": 57,
    "src": 16,
    "t_s": 184.3461,
    "track": "lasers",
@@ -1292,7 +1275,7 @@
    ]
   },
   {
-   "seq": 59,
+   "seq": 58,
    "src": 16,
    "t_s": 184.6596,
    "track": "lasers",
@@ -1314,7 +1297,7 @@
    ]
   },
   {
-   "seq": 60,
+   "seq": 59,
    "src": 40,
    "t_s": 184.667967,
    "track": "movers",
@@ -1336,7 +1319,7 @@
    ]
   },
   {
-   "seq": 61,
+   "seq": 60,
    "src": 16,
    "t_s": 184.9005,
    "track": "lasers",
@@ -1358,7 +1341,7 @@
    ]
   },
   {
-   "seq": 62,
+   "seq": 61,
    "src": 16,
    "t_s": 185.1269,
    "track": "lasers",
@@ -1380,7 +1363,7 @@
    ]
   },
   {
-   "seq": 63,
+   "seq": 62,
    "src": 40,
    "t_s": 185.334633,
    "track": "movers",
@@ -1402,7 +1385,7 @@
    ]
   },
   {
-   "seq": 64,
+   "seq": 63,
    "src": 17,
    "t_s": 185.9831,
    "track": "lasers",
@@ -1419,7 +1402,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 65,
+   "seq": 64,
    "src": 40,
    "t_s": 186.0013,
    "track": "movers",
@@ -1441,7 +1424,7 @@
    ]
   },
   {
-   "seq": 66,
+   "seq": 65,
    "src": 19,
    "t_s": 186.195,
    "track": "lasers",
@@ -1458,7 +1441,7 @@
    "label": "off-grid hit: the dragged wub the lane skips"
   },
   {
-   "seq": 67,
+   "seq": 66,
    "src": 16,
    "t_s": 186.5317,
    "track": "lasers",
@@ -1480,7 +1463,7 @@
    ]
   },
   {
-   "seq": 68,
+   "seq": 67,
    "src": 16,
    "t_s": 186.6391,
    "track": "lasers",
@@ -1502,7 +1485,7 @@
    ]
   },
   {
-   "seq": 69,
+   "seq": 68,
    "src": 41,
    "t_s": 186.667967,
    "track": "ceiling",
@@ -1524,7 +1507,7 @@
    ]
   },
   {
-   "seq": 70,
+   "seq": 69,
    "src": 13,
    "t_s": 186.667967,
    "track": "lasers",
@@ -1550,7 +1533,7 @@
    "label": "statement: opposed - the pair counter-rotates"
   },
   {
-   "seq": 71,
+   "seq": 70,
    "src": 40,
    "t_s": 186.667967,
    "track": "movers",
@@ -1572,7 +1555,7 @@
    ]
   },
   {
-   "seq": 72,
+   "seq": 71,
    "src": 42,
    "t_s": 186.667967,
    "track": "triangle",
@@ -1594,7 +1577,7 @@
    ]
   },
   {
-   "seq": 73,
+   "seq": 72,
    "src": 21,
    "t_s": 186.834633,
    "track": "lasers",
@@ -1611,7 +1594,7 @@
    "label": "rest: R solo, the other head out \u00b7 solo"
   },
   {
-   "seq": 74,
+   "seq": 73,
    "src": 16,
    "t_s": 187.3154,
    "track": "lasers",
@@ -1633,7 +1616,7 @@
    ]
   },
   {
-   "seq": 75,
+   "seq": 74,
    "src": 17,
    "t_s": 187.3241,
    "track": "lasers",
@@ -1650,7 +1633,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 76,
+   "seq": 75,
    "src": 40,
    "t_s": 187.334633,
    "track": "movers",
@@ -1672,7 +1655,7 @@
    ]
   },
   {
-   "seq": 77,
+   "seq": 76,
    "src": 16,
    "t_s": 187.4286,
    "track": "lasers",
@@ -1694,7 +1677,7 @@
    ]
   },
   {
-   "seq": 78,
+   "seq": 77,
    "src": 16,
    "t_s": 187.5853,
    "track": "lasers",
@@ -1716,7 +1699,7 @@
    ]
   },
   {
-   "seq": 79,
+   "seq": 78,
    "src": 16,
    "t_s": 187.7914,
    "track": "lasers",
@@ -1738,7 +1721,7 @@
    ]
   },
   {
-   "seq": 80,
+   "seq": 79,
    "src": 17,
    "t_s": 187.9946,
    "track": "lasers",
@@ -1755,7 +1738,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 81,
+   "seq": 80,
    "src": 41,
    "t_s": 188.0013,
    "track": "ceiling",
@@ -1777,7 +1760,7 @@
    ]
   },
   {
-   "seq": 82,
+   "seq": 81,
    "src": 40,
    "t_s": 188.0013,
    "track": "movers",
@@ -1799,7 +1782,7 @@
    ]
   },
   {
-   "seq": 83,
+   "seq": 82,
    "src": 16,
    "t_s": 188.2355,
    "track": "lasers",
@@ -1821,7 +1804,7 @@
    ]
   },
   {
-   "seq": 84,
+   "seq": 83,
    "src": 16,
    "t_s": 188.4561,
    "track": "lasers",
@@ -1843,7 +1826,7 @@
    ]
   },
   {
-   "seq": 85,
+   "seq": 84,
    "src": 16,
    "t_s": 188.6592,
    "track": "lasers",
@@ -1865,7 +1848,7 @@
    ]
   },
   {
-   "seq": 86,
+   "seq": 85,
    "src": 40,
    "t_s": 188.667967,
    "track": "movers",
@@ -1887,7 +1870,7 @@
    ]
   },
   {
-   "seq": 87,
+   "seq": 86,
    "src": 16,
    "t_s": 189.0104,
    "track": "lasers",
@@ -1909,7 +1892,7 @@
    ]
   },
   {
-   "seq": 88,
+   "seq": 87,
    "src": 16,
    "t_s": 189.3268,
    "track": "lasers",
@@ -1931,7 +1914,7 @@
    ]
   },
   {
-   "seq": 89,
+   "seq": 88,
    "src": 40,
    "t_s": 189.334633,
    "track": "movers",
@@ -1953,7 +1936,7 @@
    ]
   },
   {
-   "seq": 90,
+   "seq": 89,
    "src": 16,
    "t_s": 189.4748,
    "track": "lasers",
@@ -1975,7 +1958,7 @@
    ]
   },
   {
-   "seq": 91,
+   "seq": 90,
    "src": 17,
    "t_s": 189.9944,
    "track": "lasers",
@@ -1992,7 +1975,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 92,
+   "seq": 91,
    "src": 40,
    "t_s": 190.0013,
    "track": "movers",
@@ -2014,7 +1997,7 @@
    ]
   },
   {
-   "seq": 93,
+   "seq": 92,
    "src": 16,
    "t_s": 190.2469,
    "track": "lasers",
@@ -2036,7 +2019,7 @@
    ]
   },
   {
-   "seq": 94,
+   "seq": 93,
    "src": 16,
    "t_s": 190.3224,
    "track": "lasers",
@@ -2058,7 +2041,7 @@
    ]
   },
   {
-   "seq": 95,
+   "seq": 94,
    "src": 16,
    "t_s": 190.4559,
    "track": "lasers",
@@ -2080,7 +2063,7 @@
    ]
   },
   {
-   "seq": 96,
+   "seq": 95,
    "src": 16,
    "t_s": 190.6503,
    "track": "lasers",
@@ -2102,7 +2085,7 @@
    ]
   },
   {
-   "seq": 97,
+   "seq": 96,
    "src": 17,
    "t_s": 190.659,
    "track": "lasers",
@@ -2119,7 +2102,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 98,
+   "seq": 97,
    "src": 40,
    "t_s": 190.667967,
    "track": "movers",
@@ -2141,7 +2124,7 @@
    ]
   },
   {
-   "seq": 99,
+   "seq": 98,
    "src": 16,
    "t_s": 190.8971,
    "track": "lasers",
@@ -2163,7 +2146,7 @@
    ]
   },
   {
-   "seq": 100,
+   "seq": 99,
    "src": 16,
    "t_s": 191.1438,
    "track": "lasers",
@@ -2185,7 +2168,7 @@
    ]
   },
   {
-   "seq": 101,
+   "seq": 100,
    "src": 17,
    "t_s": 191.2163,
    "track": "lasers",
@@ -2202,7 +2185,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 102,
+   "seq": 101,
    "src": 17,
    "t_s": 191.3266,
    "track": "lasers",
@@ -2219,7 +2202,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 103,
+   "seq": 102,
    "src": 40,
    "t_s": 191.334633,
    "track": "movers",
@@ -2241,7 +2224,7 @@
    ]
   },
   {
-   "seq": 104,
+   "seq": 103,
    "src": 16,
    "t_s": 191.5501,
    "track": "lasers",
@@ -2263,7 +2246,7 @@
    ]
   },
   {
-   "seq": 105,
+   "seq": 104,
    "src": 18,
    "t_s": 191.667967,
    "track": "lasers",
@@ -2280,7 +2263,7 @@
    "label": "odd cycle: one colour mark per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 106,
+   "seq": 105,
    "src": 16,
    "t_s": 191.791,
    "track": "lasers",
@@ -2302,7 +2285,7 @@
    ]
   },
   {
-   "seq": 107,
+   "seq": 106,
    "src": 17,
    "t_s": 191.9942,
    "track": "lasers",
@@ -2319,7 +2302,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 108,
+   "seq": 107,
    "src": 41,
    "t_s": 192.0013,
    "track": "ceiling",
@@ -2341,7 +2324,7 @@
    ]
   },
   {
-   "seq": 109,
+   "seq": 108,
    "src": 14,
    "t_s": 192.0013,
    "track": "lasers",
@@ -2363,7 +2346,7 @@
    "label": "statement: crossed - each head aims past centre"
   },
   {
-   "seq": 110,
+   "seq": 109,
    "src": 40,
    "t_s": 192.0013,
    "track": "movers",
@@ -2385,7 +2368,7 @@
    ]
   },
   {
-   "seq": 111,
+   "seq": 110,
    "src": 42,
    "t_s": 192.0013,
    "track": "triangle",
@@ -2407,7 +2390,7 @@
    ]
   },
   {
-   "seq": 112,
+   "seq": 111,
    "src": 16,
    "t_s": 192.119,
    "track": "lasers",
@@ -2429,7 +2412,7 @@
    ]
   },
   {
-   "seq": 113,
+   "seq": 112,
    "src": 18,
    "t_s": 192.334633,
    "track": "lasers",
@@ -2446,7 +2429,7 @@
    "label": "odd cycle: one colour mark per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 114,
+   "seq": 113,
    "src": 17,
    "t_s": 192.6618,
    "track": "lasers",
@@ -2463,7 +2446,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 115,
+   "seq": 114,
    "src": 16,
    "t_s": 192.6647,
    "track": "lasers",
@@ -2485,7 +2468,7 @@
    ]
   },
   {
-   "seq": 116,
+   "seq": 115,
    "src": 40,
    "t_s": 192.667967,
    "track": "movers",
@@ -2507,7 +2490,7 @@
    ]
   },
   {
-   "seq": 117,
+   "seq": 116,
    "src": 16,
    "t_s": 192.8359,
    "track": "lasers",
@@ -2529,7 +2512,7 @@
    ]
   },
   {
-   "seq": 118,
+   "seq": 117,
    "src": 41,
    "t_s": 193.334633,
    "track": "ceiling",
@@ -2551,7 +2534,7 @@
    ]
   },
   {
-   "seq": 119,
+   "seq": 118,
    "src": 22,
    "t_s": 193.334633,
    "track": "lasers",
@@ -2568,7 +2551,7 @@
    "label": "rest: L solo, the other head out \u00b7 solo"
   },
   {
-   "seq": 120,
+   "seq": 119,
    "src": 40,
    "t_s": 193.334633,
    "track": "movers",
@@ -2590,7 +2573,7 @@
    ]
   },
   {
-   "seq": 121,
+   "seq": 120,
    "src": 16,
    "t_s": 193.4687,
    "track": "lasers",
@@ -2612,7 +2595,7 @@
    ]
   },
   {
-   "seq": 122,
+   "seq": 121,
    "src": 17,
    "t_s": 193.994,
    "track": "lasers",
@@ -2629,7 +2612,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 123,
+   "seq": 122,
    "src": 40,
    "t_s": 194.0013,
    "track": "movers",
@@ -2651,7 +2634,7 @@
    ]
   },
   {
-   "seq": 124,
+   "seq": 123,
    "src": 16,
    "t_s": 194.2117,
    "track": "lasers",
@@ -2673,7 +2656,7 @@
    ]
   },
   {
-   "seq": 125,
+   "seq": 124,
    "src": 17,
    "t_s": 194.2204,
    "track": "lasers",
@@ -2690,7 +2673,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 126,
+   "seq": 125,
    "src": 16,
    "t_s": 194.351,
    "track": "lasers",
@@ -2712,7 +2695,7 @@
    ]
   },
   {
-   "seq": 127,
+   "seq": 126,
    "src": 16,
    "t_s": 194.5194,
    "track": "lasers",
@@ -2734,7 +2717,7 @@
    ]
   },
   {
-   "seq": 128,
+   "seq": 127,
    "src": 17,
    "t_s": 194.6616,
    "track": "lasers",
@@ -2751,7 +2734,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 129,
+   "seq": 128,
    "src": 40,
    "t_s": 194.667967,
    "track": "movers",
@@ -2773,7 +2756,7 @@
    ]
   },
   {
-   "seq": 130,
+   "seq": 129,
    "src": 16,
    "t_s": 194.7109,
    "track": "lasers",
@@ -2795,7 +2778,7 @@
    ]
   },
   {
-   "seq": 131,
+   "seq": 130,
    "src": 17,
    "t_s": 194.8822,
    "track": "lasers",
@@ -2812,7 +2795,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 132,
+   "seq": 131,
    "src": 16,
    "t_s": 195.1057,
    "track": "lasers",
@@ -2834,7 +2817,7 @@
    ]
   },
   {
-   "seq": 133,
+   "seq": 132,
    "src": 17,
    "t_s": 195.3263,
    "track": "lasers",
@@ -2851,7 +2834,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 134,
+   "seq": 133,
    "src": 40,
    "t_s": 195.334633,
    "track": "movers",
@@ -2873,7 +2856,7 @@
    ]
   },
   {
-   "seq": 135,
+   "seq": 134,
    "src": 16,
    "t_s": 195.5643,
    "track": "lasers",
@@ -2895,7 +2878,7 @@
    ]
   },
   {
-   "seq": 136,
+   "seq": 135,
    "src": 17,
    "t_s": 195.9938,
    "track": "lasers",
@@ -2912,7 +2895,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 137,
+   "seq": 136,
    "src": 16,
    "t_s": 195.9938,
    "track": "lasers",
@@ -2934,7 +2917,7 @@
    ]
   },
   {
-   "seq": 138,
+   "seq": 137,
    "src": 40,
    "t_s": 196.0013,
    "track": "movers",
@@ -2956,7 +2939,7 @@
    ]
   },
   {
-   "seq": 139,
+   "seq": 138,
    "src": 16,
    "t_s": 196.2318,
    "track": "lasers",
@@ -2978,7 +2961,7 @@
    ]
   },
   {
-   "seq": 140,
+   "seq": 139,
    "src": 40,
    "t_s": 196.667967,
    "track": "movers",
@@ -3000,7 +2983,7 @@
    ]
   },
   {
-   "seq": 141,
+   "seq": 140,
    "src": 17,
    "t_s": 196.8878,
    "track": "lasers",
@@ -3017,7 +3000,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 142,
+   "seq": 141,
    "src": 17,
    "t_s": 197.1084,
    "track": "lasers",
@@ -3034,7 +3017,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 143,
+   "seq": 142,
    "src": 16,
    "t_s": 197.3261,
    "track": "lasers",
@@ -3056,7 +3039,7 @@
    ]
   },
   {
-   "seq": 144,
+   "seq": 143,
    "src": 15,
    "t_s": 197.334633,
    "track": "lasers",
@@ -3080,7 +3063,7 @@
    "label": "statement: back to unison for the approach"
   },
   {
-   "seq": 145,
+   "seq": 144,
    "src": 41,
    "t_s": 197.334633,
    "track": "ceiling",
@@ -3102,7 +3085,7 @@
    ]
   },
   {
-   "seq": 146,
+   "seq": 145,
    "src": 40,
    "t_s": 197.334633,
    "track": "movers",
@@ -3124,7 +3107,7 @@
    ]
   },
   {
-   "seq": 147,
+   "seq": 146,
    "src": 42,
    "t_s": 197.334633,
    "track": "triangle",
@@ -3146,7 +3129,7 @@
    ]
   },
   {
-   "seq": 148,
+   "seq": 147,
    "src": 17,
    "t_s": 197.9937,
    "track": "lasers",
@@ -3163,7 +3146,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 149,
+   "seq": 148,
    "src": 16,
    "t_s": 197.9966,
    "track": "lasers",
@@ -3185,7 +3168,7 @@
    ]
   },
   {
-   "seq": 150,
+   "seq": 149,
    "src": 40,
    "t_s": 198.0013,
    "track": "movers",
@@ -3207,7 +3190,7 @@
    ]
   },
   {
-   "seq": 151,
+   "seq": 150,
    "src": 16,
    "t_s": 198.0894,
    "track": "lasers",
@@ -3229,7 +3212,7 @@
    ]
   },
   {
-   "seq": 152,
+   "seq": 151,
    "src": 16,
    "t_s": 198.2984,
    "track": "lasers",
@@ -3251,7 +3234,7 @@
    ]
   },
   {
-   "seq": 153,
+   "seq": 152,
    "src": 18,
    "t_s": 198.334633,
    "track": "lasers",
@@ -3268,7 +3251,7 @@
    "label": "odd cycle: one colour mark per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 154,
+   "seq": 153,
    "src": 16,
    "t_s": 198.6554,
    "track": "lasers",
@@ -3290,7 +3273,7 @@
    ]
   },
   {
-   "seq": 155,
+   "seq": 154,
    "src": 17,
    "t_s": 198.6612,
    "track": "lasers",
@@ -3307,7 +3290,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 156,
+   "seq": 155,
    "src": 41,
    "t_s": 198.667967,
    "track": "ceiling",
@@ -3329,7 +3312,7 @@
    ]
   },
   {
-   "seq": 157,
+   "seq": 156,
    "src": 40,
    "t_s": 198.667967,
    "track": "movers",
@@ -3351,7 +3334,7 @@
    ]
   },
   {
-   "seq": 158,
+   "seq": 157,
    "src": 16,
    "t_s": 198.7657,
    "track": "lasers",
@@ -3373,7 +3356,7 @@
    ]
   },
   {
-   "seq": 159,
+   "seq": 158,
    "src": 16,
    "t_s": 199.1517,
    "track": "lasers",
@@ -3395,7 +3378,7 @@
    ]
   },
   {
-   "seq": 160,
+   "seq": 159,
    "src": 40,
    "t_s": 199.334633,
    "track": "movers",
@@ -3417,7 +3400,7 @@
    ]
   },
   {
-   "seq": 161,
+   "seq": 160,
    "src": 16,
    "t_s": 199.3723,
    "track": "lasers",
@@ -3439,7 +3422,7 @@
    ]
   },
   {
-   "seq": 162,
+   "seq": 161,
    "src": 17,
    "t_s": 199.6249,
    "track": "lasers",
@@ -3456,7 +3439,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 163,
+   "seq": 162,
    "src": 17,
    "t_s": 199.86,
    "track": "lasers",
@@ -3473,7 +3456,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 164,
+   "seq": 163,
    "src": 40,
    "t_s": 200.0013,
    "track": "movers",
@@ -3495,7 +3478,7 @@
    ]
   },
   {
-   "seq": 165,
+   "seq": 164,
    "src": 16,
    "t_s": 200.0689,
    "track": "lasers",
@@ -3517,7 +3500,7 @@
    ]
   },
   {
-   "seq": 166,
+   "seq": 165,
    "src": 17,
    "t_s": 200.6639,
    "track": "lasers",
@@ -3534,7 +3517,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 167,
+   "seq": 166,
    "src": 40,
    "t_s": 200.667967,
    "track": "movers",
@@ -3556,7 +3539,7 @@
    ]
   },
   {
-   "seq": 168,
+   "seq": 167,
    "src": 17,
    "t_s": 200.8874,
    "track": "lasers",
@@ -3573,7 +3556,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 169,
+   "seq": 168,
    "src": 23,
    "t_s": 201.167967,
    "track": "lasers",
@@ -3590,7 +3573,7 @@
    "label": "rest: R solo, the other head out \u00b7 solo"
   },
   {
-   "seq": 170,
+   "seq": 169,
    "src": 40,
    "t_s": 201.334633,
    "track": "movers",
@@ -3612,7 +3595,7 @@
    ]
   },
   {
-   "seq": 171,
+   "seq": 170,
    "src": 17,
    "t_s": 201.5637,
    "track": "lasers",
@@ -3629,7 +3612,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 172,
+   "seq": 171,
    "src": 17,
    "t_s": 201.793,
    "track": "lasers",
@@ -3646,7 +3629,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 173,
+   "seq": 172,
    "src": 25,
    "t_s": 202.0013,
    "track": "lasers",
@@ -3663,7 +3646,7 @@
    "label": "the void before DROP 2B - the beams hold their breath"
   },
   {
-   "seq": 174,
+   "seq": 173,
    "src": 40,
    "t_s": 202.0013,
    "track": "movers",
@@ -3685,7 +3668,7 @@
    ]
   },
   {
-   "seq": 175,
+   "seq": 174,
    "src": 17,
    "t_s": 202.0252,
    "track": "lasers",
@@ -3702,7 +3685,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 176,
+   "seq": 175,
    "src": 17,
    "t_s": 202.4925,
    "track": "lasers",
@@ -3719,7 +3702,7 @@
    "label": "tick: the crack chops the gate, alternating heads"
   },
   {
-   "seq": 177,
+   "seq": 176,
    "src": 24,
    "t_s": 202.501,
    "track": "ceiling",
@@ -3736,7 +3719,7 @@
    "label": "KEEPER: the pickup 16th - the ceiling answers while the beams are out"
   },
   {
-   "seq": 178,
+   "seq": 177,
    "src": 27,
    "t_s": 202.667967,
    "track": "lasers",
@@ -3762,7 +3745,7 @@
    "label": "DROP 2B scene, built behind the void: dots, unison, wide open"
   },
   {
-   "seq": 179,
+   "seq": 178,
    "src": 40,
    "t_s": 202.667967,
    "track": "movers",
@@ -3784,7 +3767,7 @@
    ]
   },
   {
-   "seq": 180,
+   "seq": 179,
    "src": 41,
    "t_s": 202.667967,
    "track": "ceiling",
@@ -3806,7 +3789,7 @@
    ]
   },
   {
-   "seq": 181,
+   "seq": 180,
    "src": 42,
    "t_s": 202.667967,
    "track": "triangle",
@@ -3828,7 +3811,7 @@
    ]
   },
   {
-   "seq": 182,
+   "seq": 181,
    "src": 32,
    "t_s": 202.7218,
    "track": "lasers",
@@ -3845,7 +3828,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 183,
+   "seq": 182,
    "src": 26,
    "t_s": 202.728,
    "track": "lasers",
@@ -3862,7 +3845,7 @@
    "label": "KEEPER: DROP 2B - the dragged slam, 60 ms behind bar 76 \u00b7 white_hit"
   },
   {
-   "seq": 184,
+   "seq": 183,
    "src": 26,
    "t_s": 202.728,
    "track": "lasers",
@@ -3879,7 +3862,7 @@
    "label": "KEEPER: DROP 2B - the dragged slam, 60 ms behind bar 76 \u00b7 white_hit"
   },
   {
-   "seq": 185,
+   "seq": 184,
    "src": 26,
    "t_s": 202.728,
    "track": "lasers",
@@ -3896,13 +3879,13 @@
    "label": "KEEPER: DROP 2B - the dragged slam, 60 ms behind bar 76 \u00b7 white_hit"
   },
   {
-   "seq": 186,
+   "seq": 185,
    "src": 26,
    "t_s": 202.728,
    "track": "lasers",
    "dim": "x",
    "value": 0.75,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.1,
    "kind": "gesture",
    "source": "gesture",
@@ -3913,24 +3896,7 @@
    "label": "KEEPER: DROP 2B - the dragged slam, 60 ms behind bar 76 \u00b7 white_hit"
   },
   {
-   "seq": 187,
-   "src": 26,
-   "t_s": 202.728,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.25,
-   "unit": "R",
-   "dur_s": 0.1,
-   "kind": "gesture",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 76.0,
-   "slot": 0,
-   "label": "KEEPER: DROP 2B - the dragged slam, 60 ms behind bar 76 \u00b7 white_hit"
-  },
-  {
-   "seq": 188,
+   "seq": 186,
    "src": 40,
    "t_s": 203.334633,
    "track": "movers",
@@ -3952,7 +3918,7 @@
    ]
   },
   {
-   "seq": 189,
+   "seq": 187,
    "src": 33,
    "t_s": 203.5013,
    "track": "lasers",
@@ -3969,7 +3935,7 @@
    "label": "odd cycle: a y step per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 190,
+   "seq": 188,
    "src": 31,
    "t_s": 203.6738,
    "track": "lasers",
@@ -3991,7 +3957,7 @@
    ]
   },
   {
-   "seq": 191,
+   "seq": 189,
    "src": 41,
    "t_s": 204.0013,
    "track": "ceiling",
@@ -4013,7 +3979,7 @@
    ]
   },
   {
-   "seq": 192,
+   "seq": 190,
    "src": 40,
    "t_s": 204.0013,
    "track": "movers",
@@ -4035,7 +4001,7 @@
    ]
   },
   {
-   "seq": 193,
+   "seq": 191,
    "src": 32,
    "t_s": 204.1324,
    "track": "lasers",
@@ -4052,7 +4018,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 194,
+   "seq": 192,
    "src": 31,
    "t_s": 204.2834,
    "track": "lasers",
@@ -4074,7 +4040,7 @@
    ]
   },
   {
-   "seq": 195,
+   "seq": 193,
    "src": 31,
    "t_s": 204.382,
    "track": "lasers",
@@ -4096,7 +4062,7 @@
    ]
   },
   {
-   "seq": 196,
+   "seq": 194,
    "src": 31,
    "t_s": 204.6171,
    "track": "lasers",
@@ -4118,7 +4084,7 @@
    ]
   },
   {
-   "seq": 197,
+   "seq": 195,
    "src": 40,
    "t_s": 204.667967,
    "track": "movers",
@@ -4140,7 +4106,7 @@
    ]
   },
   {
-   "seq": 198,
+   "seq": 196,
    "src": 32,
    "t_s": 204.8377,
    "track": "lasers",
@@ -4157,7 +4123,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 199,
+   "seq": 197,
    "src": 34,
    "t_s": 205.05,
    "track": "lasers",
@@ -4174,7 +4140,7 @@
    "label": "off-grid hit: the pushed crack the lane skips"
   },
   {
-   "seq": 200,
+   "seq": 198,
    "src": 31,
    "t_s": 205.2063,
    "track": "lasers",
@@ -4196,7 +4162,7 @@
    ]
   },
   {
-   "seq": 201,
+   "seq": 199,
    "src": 40,
    "t_s": 205.334633,
    "track": "movers",
@@ -4218,7 +4184,7 @@
    ]
   },
   {
-   "seq": 202,
+   "seq": 200,
    "src": 32,
    "t_s": 205.543,
    "track": "lasers",
@@ -4235,7 +4201,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 203,
+   "seq": 201,
    "src": 37,
    "t_s": 206.0013,
    "track": "lasers",
@@ -4252,7 +4218,7 @@
    "label": "rest: R solo \u00b7 solo"
   },
   {
-   "seq": 204,
+   "seq": 202,
    "src": 40,
    "t_s": 206.0013,
    "track": "movers",
@@ -4274,7 +4240,7 @@
    ]
   },
   {
-   "seq": 205,
+   "seq": 203,
    "src": 31,
    "t_s": 206.1177,
    "track": "lasers",
@@ -4296,7 +4262,7 @@
    ]
   },
   {
-   "seq": 206,
+   "seq": 204,
    "src": 31,
    "t_s": 206.2483,
    "track": "lasers",
@@ -4318,7 +4284,7 @@
    ]
   },
   {
-   "seq": 207,
+   "seq": 205,
    "src": 31,
    "t_s": 206.5009,
    "track": "lasers",
@@ -4340,13 +4306,13 @@
    ]
   },
   {
-   "seq": 208,
+   "seq": 206,
    "src": 35,
    "t_s": 206.667967,
    "track": "lasers",
    "dim": "x",
    "value": 0.5,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "gesture",
    "source": "gesture",
@@ -4357,24 +4323,7 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 209,
-   "src": 35,
-   "t_s": 206.667967,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.5,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "gesture",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 8,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 210,
+   "seq": 207,
    "src": 40,
    "t_s": 206.667967,
    "track": "movers",
@@ -4396,13 +4345,13 @@
    ]
   },
   {
-   "seq": 211,
+   "seq": 208,
    "src": 35,
    "t_s": 206.7513,
    "track": "lasers",
    "dim": "x",
    "value": 0.55,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4413,30 +4362,13 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 212,
-   "src": 35,
-   "t_s": 206.7513,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.45,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 8,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 213,
+   "seq": 209,
    "src": 35,
    "t_s": 206.834633,
    "track": "lasers",
    "dim": "x",
    "value": 0.6,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4447,30 +4379,13 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 214,
-   "src": 35,
-   "t_s": 206.834633,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.4,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 9,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 215,
+   "seq": 210,
    "src": 35,
    "t_s": 206.917967,
    "track": "lasers",
    "dim": "x",
    "value": 0.65,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4481,24 +4396,7 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 216,
-   "src": 35,
-   "t_s": 206.917967,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.35,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 10,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 217,
+   "seq": 211,
    "src": 32,
    "t_s": 206.9566,
    "track": "lasers",
@@ -4515,13 +4413,13 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 218,
+   "seq": 212,
    "src": 35,
    "t_s": 207.0013,
    "track": "lasers",
    "dim": "x",
    "value": 0.7,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4532,24 +4430,7 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 219,
-   "src": 35,
-   "t_s": 207.0013,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.30000000000000004,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 10,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 220,
+   "seq": 213,
    "src": 31,
    "t_s": 207.0668,
    "track": "lasers",
@@ -4571,13 +4452,13 @@
    ]
   },
   {
-   "seq": 221,
+   "seq": 214,
    "src": 35,
    "t_s": 207.084633,
    "track": "lasers",
    "dim": "x",
    "value": 0.75,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4588,30 +4469,13 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 222,
-   "src": 35,
-   "t_s": 207.084633,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.25,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 10,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 223,
+   "seq": 215,
    "src": 35,
    "t_s": 207.167967,
    "track": "lasers",
    "dim": "x",
    "value": 0.8,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4622,30 +4486,13 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 224,
-   "src": 35,
-   "t_s": 207.167967,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.2,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 11,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 225,
+   "seq": 216,
    "src": 35,
    "t_s": 207.2513,
    "track": "lasers",
    "dim": "x",
    "value": 0.85,
-   "unit": "L",
+   "unit": "both",
    "dur_s": 0.083333,
    "kind": "sweep",
    "source": "gesture",
@@ -4656,24 +4503,7 @@
    "label": "gesture: the pair travels through each other \u00b7 wipe_through"
   },
   {
-   "seq": 226,
-   "src": 35,
-   "t_s": 207.2513,
-   "track": "lasers",
-   "dim": "x",
-   "value": 0.15000000000000002,
-   "unit": "R",
-   "dur_s": 0.083333,
-   "kind": "sweep",
-   "source": "gesture",
-   "section": "drop2b",
-   "rank": 2,
-   "bar": 77.0,
-   "slot": 12,
-   "label": "gesture: the pair travels through each other \u00b7 wipe_through"
-  },
-  {
-   "seq": 227,
+   "seq": 217,
    "src": 40,
    "t_s": 207.334633,
    "track": "movers",
@@ -4695,7 +4525,7 @@
    ]
   },
   {
-   "seq": 228,
+   "seq": 218,
    "src": 32,
    "t_s": 207.5893,
    "track": "lasers",
@@ -4712,7 +4542,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 229,
+   "seq": 219,
    "src": 32,
    "t_s": 207.9028,
    "track": "lasers",
@@ -4729,7 +4559,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 230,
+   "seq": 220,
    "src": 41,
    "t_s": 208.0013,
    "track": "ceiling",
@@ -4751,7 +4581,7 @@
    ]
   },
   {
-   "seq": 231,
+   "seq": 221,
    "src": 28,
    "t_s": 208.0013,
    "track": "lasers",
@@ -4773,7 +4603,7 @@
    "label": "statement: canon - R replays L an 8th late"
   },
   {
-   "seq": 232,
+   "seq": 222,
    "src": 40,
    "t_s": 208.0013,
    "track": "movers",
@@ -4795,7 +4625,7 @@
    ]
   },
   {
-   "seq": 233,
+   "seq": 223,
    "src": 42,
    "t_s": 208.0013,
    "track": "triangle",
@@ -4817,7 +4647,7 @@
    ]
   },
   {
-   "seq": 234,
+   "seq": 224,
    "src": 32,
    "t_s": 208.3701,
    "track": "lasers",
@@ -4834,7 +4664,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 235,
+   "seq": 225,
    "src": 40,
    "t_s": 208.667967,
    "track": "movers",
@@ -4856,7 +4686,7 @@
    ]
   },
   {
-   "seq": 236,
+   "seq": 226,
    "src": 31,
    "t_s": 208.8345,
    "track": "lasers",
@@ -4878,7 +4708,7 @@
    ]
   },
   {
-   "seq": 237,
+   "seq": 227,
    "src": 31,
    "t_s": 209.0638,
    "track": "lasers",
@@ -4900,7 +4730,7 @@
    ]
   },
   {
-   "seq": 238,
+   "seq": 228,
    "src": 32,
    "t_s": 209.0725,
    "track": "lasers",
@@ -4917,7 +4747,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 239,
+   "seq": 229,
    "src": 41,
    "t_s": 209.334633,
    "track": "ceiling",
@@ -4939,7 +4769,7 @@
    ]
   },
   {
-   "seq": 240,
+   "seq": 230,
    "src": 40,
    "t_s": 209.334633,
    "track": "movers",
@@ -4961,7 +4791,7 @@
    ]
   },
   {
-   "seq": 241,
+   "seq": 231,
    "src": 32,
    "t_s": 209.7807,
    "track": "lasers",
@@ -4978,7 +4808,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 242,
+   "seq": 232,
    "src": 31,
    "t_s": 209.9142,
    "track": "lasers",
@@ -5000,7 +4830,7 @@
    ]
   },
   {
-   "seq": 243,
+   "seq": 233,
    "src": 40,
    "t_s": 210.0013,
    "track": "movers",
@@ -5022,7 +4852,7 @@
    ]
   },
   {
-   "seq": 244,
+   "seq": 234,
    "src": 31,
    "t_s": 210.1493,
    "track": "lasers",
@@ -5044,7 +4874,7 @@
    ]
   },
   {
-   "seq": 245,
+   "seq": 235,
    "src": 38,
    "t_s": 210.334633,
    "track": "lasers",
@@ -5061,7 +4891,7 @@
    "label": "rest: L solo \u00b7 solo"
   },
   {
-   "seq": 246,
+   "seq": 236,
    "src": 31,
    "t_s": 210.4831,
    "track": "lasers",
@@ -5083,7 +4913,7 @@
    ]
   },
   {
-   "seq": 247,
+   "seq": 237,
    "src": 36,
    "t_s": 210.667967,
    "track": "lasers",
@@ -5100,7 +4930,7 @@
    "label": "gesture: colour snap to c2 \u00b7 color_snap"
   },
   {
-   "seq": 248,
+   "seq": 238,
    "src": 40,
    "t_s": 210.667967,
    "track": "movers",
@@ -5122,7 +4952,7 @@
    ]
   },
   {
-   "seq": 249,
+   "seq": 239,
    "src": 32,
    "t_s": 211.1913,
    "track": "lasers",
@@ -5139,7 +4969,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 250,
+   "seq": 240,
    "src": 31,
    "t_s": 211.3103,
    "track": "lasers",
@@ -5161,7 +4991,7 @@
    ]
   },
   {
-   "seq": 251,
+   "seq": 241,
    "src": 40,
    "t_s": 211.334633,
    "track": "movers",
@@ -5183,7 +5013,7 @@
    ]
   },
   {
-   "seq": 252,
+   "seq": 242,
    "src": 31,
    "t_s": 211.6586,
    "track": "lasers",
@@ -5205,7 +5035,7 @@
    ]
   },
   {
-   "seq": 253,
+   "seq": 243,
    "src": 32,
    "t_s": 211.8966,
    "track": "lasers",
@@ -5222,7 +5052,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 254,
+   "seq": 244,
    "src": 40,
    "t_s": 212.0013,
    "track": "movers",
@@ -5244,7 +5074,7 @@
    ]
   },
   {
-   "seq": 255,
+   "seq": 245,
    "src": 32,
    "t_s": 212.6048,
    "track": "lasers",
@@ -5261,7 +5091,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 256,
+   "seq": 246,
    "src": 40,
    "t_s": 212.667967,
    "track": "movers",
@@ -5283,7 +5113,7 @@
    ]
   },
   {
-   "seq": 257,
+   "seq": 247,
    "src": 33,
    "t_s": 212.834633,
    "track": "lasers",
@@ -5300,7 +5130,7 @@
    "label": "odd cycle: a y step per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 258,
+   "seq": 248,
    "src": 31,
    "t_s": 212.8457,
    "track": "lasers",
@@ -5322,7 +5152,7 @@
    ]
   },
   {
-   "seq": 259,
+   "seq": 249,
    "src": 32,
    "t_s": 212.9705,
    "track": "lasers",
@@ -5339,7 +5169,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 260,
+   "seq": 250,
    "src": 32,
    "t_s": 213.075,
    "track": "lasers",
@@ -5356,7 +5186,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 261,
+   "seq": 251,
    "src": 32,
    "t_s": 213.194,
    "track": "lasers",
@@ -5373,7 +5203,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 262,
+   "seq": 252,
    "src": 31,
    "t_s": 213.2143,
    "track": "lasers",
@@ -5395,7 +5225,7 @@
    ]
   },
   {
-   "seq": 263,
+   "seq": 253,
    "src": 29,
    "t_s": 213.334633,
    "track": "lasers",
@@ -5418,7 +5248,7 @@
    "label": "statement: mirror, the ride settles"
   },
   {
-   "seq": 264,
+   "seq": 254,
    "src": 41,
    "t_s": 213.334633,
    "track": "ceiling",
@@ -5440,7 +5270,7 @@
    ]
   },
   {
-   "seq": 265,
+   "seq": 255,
    "src": 40,
    "t_s": 213.334633,
    "track": "movers",
@@ -5462,7 +5292,7 @@
    ]
   },
   {
-   "seq": 266,
+   "seq": 256,
    "src": 42,
    "t_s": 213.334633,
    "track": "triangle",
@@ -5484,7 +5314,7 @@
    ]
   },
   {
-   "seq": 267,
+   "seq": 257,
    "src": 33,
    "t_s": 213.5013,
    "track": "lasers",
@@ -5501,7 +5331,7 @@
    "label": "odd cycle: a y step per 2 bars, re-phased on 3 beats"
   },
   {
-   "seq": 268,
+   "seq": 258,
    "src": 31,
    "t_s": 213.5452,
    "track": "lasers",
@@ -5523,7 +5353,7 @@
    ]
   },
   {
-   "seq": 269,
+   "seq": 259,
    "src": 32,
    "t_s": 213.5481,
    "track": "lasers",
@@ -5540,7 +5370,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 270,
+   "seq": 260,
    "src": 32,
    "t_s": 213.7803,
    "track": "lasers",
@@ -5557,7 +5387,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 271,
+   "seq": 261,
    "src": 31,
    "t_s": 213.7948,
    "track": "lasers",
@@ -5579,7 +5409,7 @@
    ]
   },
   {
-   "seq": 272,
+   "seq": 262,
    "src": 40,
    "t_s": 214.0013,
    "track": "movers",
@@ -5601,7 +5431,7 @@
    ]
   },
   {
-   "seq": 273,
+   "seq": 263,
    "src": 32,
    "t_s": 214.0154,
    "track": "lasers",
@@ -5618,7 +5448,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 274,
+   "seq": 264,
    "src": 31,
    "t_s": 214.3144,
    "track": "lasers",
@@ -5640,7 +5470,7 @@
    ]
   },
   {
-   "seq": 275,
+   "seq": 265,
    "src": 41,
    "t_s": 214.667967,
    "track": "ceiling",
@@ -5662,7 +5492,7 @@
    ]
   },
   {
-   "seq": 276,
+   "seq": 266,
    "src": 39,
    "t_s": 214.667967,
    "track": "lasers",
@@ -5679,7 +5509,7 @@
    "label": "rest: R solo \u00b7 solo"
   },
   {
-   "seq": 277,
+   "seq": 267,
    "src": 40,
    "t_s": 214.667967,
    "track": "movers",
@@ -5701,7 +5531,7 @@
    ]
   },
   {
-   "seq": 278,
+   "seq": 268,
    "src": 40,
    "t_s": 215.334633,
    "track": "movers",
@@ -5723,7 +5553,7 @@
    ]
   },
   {
-   "seq": 279,
+   "seq": 269,
    "src": 32,
    "t_s": 215.4289,
    "track": "lasers",
@@ -5740,7 +5570,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 280,
+   "seq": 270,
    "src": 31,
    "t_s": 215.5973,
    "track": "lasers",
@@ -5762,7 +5592,7 @@
    ]
   },
   {
-   "seq": 281,
+   "seq": 271,
    "src": 30,
    "t_s": 216.0013,
    "track": "lasers",
@@ -5787,7 +5617,7 @@
    "label": "statement: opposed for the last bar"
   },
   {
-   "seq": 282,
+   "seq": 272,
    "src": 40,
    "t_s": 216.0013,
    "track": "movers",
@@ -5809,7 +5639,7 @@
    ]
   },
   {
-   "seq": 283,
+   "seq": 273,
    "src": 32,
    "t_s": 216.1342,
    "track": "lasers",
@@ -5826,7 +5656,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 284,
+   "seq": 274,
    "src": 32,
    "t_s": 216.3722,
    "track": "lasers",
@@ -5843,7 +5673,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 285,
+   "seq": 275,
    "src": 40,
    "t_s": 216.667967,
    "track": "movers",
@@ -5865,7 +5695,7 @@
    ]
   },
   {
-   "seq": 286,
+   "seq": 276,
    "src": 32,
    "t_s": 216.8395,
    "track": "lasers",
@@ -5882,7 +5712,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 287,
+   "seq": 277,
    "src": 31,
    "t_s": 216.9411,
    "track": "lasers",
@@ -5904,7 +5734,7 @@
    ]
   },
   {
-   "seq": 288,
+   "seq": 278,
    "src": 40,
    "t_s": 217.334633,
    "track": "movers",
@@ -5926,7 +5756,7 @@
    ]
   },
   {
-   "seq": 289,
+   "seq": 279,
    "src": 31,
    "t_s": 217.5332,
    "track": "lasers",
@@ -5948,7 +5778,7 @@
    ]
   },
   {
-   "seq": 290,
+   "seq": 280,
    "src": 32,
    "t_s": 217.5449,
    "track": "lasers",
@@ -5965,7 +5795,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 291,
+   "seq": 281,
    "src": 40,
    "t_s": 218.0013,
    "track": "movers",
@@ -5987,7 +5817,7 @@
    ]
   },
   {
-   "seq": 292,
+   "seq": 282,
    "src": 31,
    "t_s": 218.0354,
    "track": "lasers",
@@ -6009,7 +5839,7 @@
    ]
   },
   {
-   "seq": 293,
+   "seq": 283,
    "src": 32,
    "t_s": 218.2502,
    "track": "lasers",
@@ -6026,7 +5856,7 @@
    "label": "tick: the crack chops, alternating heads"
   },
   {
-   "seq": 294,
+   "seq": 284,
    "src": 31,
    "t_s": 218.3895,
    "track": "lasers",
@@ -6048,7 +5878,7 @@
    ]
   },
   {
-   "seq": 295,
+   "seq": 285,
    "src": 31,
    "t_s": 218.494,
    "track": "lasers",
@@ -6070,7 +5900,7 @@
    ]
   },
   {
-   "seq": 296,
+   "seq": 286,
    "src": 31,
    "t_s": 218.6188,
    "track": "lasers",

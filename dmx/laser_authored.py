@@ -74,9 +74,10 @@ import math
 from .laser import (FIXED_COLORS, GROUP_BANDS, LASER_CUES, LaserCue,
                     _BENCH_CACHE, _BENCH_FALLBACK, _BENCH_PATH,
                     _bar_index, _cfg, _clampi, _clip01, _ctx_knobs,
-                    _flow_forward, _frame, _lr, _now,
+                    _flow_forward, _frame, _lr, _now, _spin_span,
                     angle_room, bench_table, palette_laser, pos_room,
-                    preview_extent, spin_room, worst_dev_size_cap)
+                    preview_extent, spin_pair_max, spin_room,
+                    worst_dev_size_cap)
 
 log = logging.getLogger("laser.authored")
 
@@ -152,6 +153,7 @@ STATS = {
     "edge_refused": 0,       # CH1 rises the G1 ceiling held back
     "unverified_refused": 0,  # bench-gated bytes refused
     "travel_clamped": 0,     # X sweeps clipped to the whiptest span cap
+    "spin_clamped": 0,       # CH10 spins asked for above spin_pair_max()
     "excursion_frames": 0,   # live excursions x units x frames -
                              # the cheapest proof the schedule is
                              # actually being read every frame
@@ -1421,6 +1423,28 @@ class AuthoredLaserCue(LaserCue):
         worst_dev = 0.0
         if spin > 0.0:
             ccw_l, ccw_r = sym_pair_ccw(sym, bool(authored("spin_ccw")))
+            # RIG DIAGNOSTIC 2026-08-22: a mirrored pair counter-rotates by
+            # sitting in OPPOSITE CH10 direction bands, and the rate that is
+            # reachable is `spin_pair_max()`. `_cap_rotate` now enforces one
+            # ceiling for both bands, so a higher authored number is not a
+            # faster spin — it is the SAME byte, silently. Count it, so an
+            # author who wrote one sees it in STATS instead of on the rig.
+            pair_max = spin_pair_max()
+            if pair_max > 0.0 and spin > pair_max + 1e-9:
+                STATS["spin_clamped"] += 1
+                self._warn_once(
+                    "spin:%.3f" % spin,
+                    "laser spin %.3f exceeds the pair-symmetric ceiling "
+                    "%.3f (CH10 offset %d); both units render the ceiling",
+                    spin, pair_max, _spin_span())
+                spin = pair_max
+            # pair_max == 0 means LASER_MAX_SPEED_VAL has been set below the
+            # CCW band base (192): every spin is already pinned to offset 0
+            # on BOTH units, so the pair is symmetric and there is nothing to
+            # clamp. Clamping to 0.0 here would park CH10 flat instead —
+            # turning a spin into a static angle, which is a different look,
+            # not a slower one. Let _cap_rotate keep its documented
+            # behaviour: slowest spin in the band, direction preserved.
             spin_room(las, spin, ccw_r if side == "R" else ccw_l)
             # Any continuous spin passes vertical every half turn, so the
             # extent rule prices it at dev = 1.0 (envelope P9).

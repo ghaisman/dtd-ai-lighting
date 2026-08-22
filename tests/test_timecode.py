@@ -107,6 +107,13 @@ non-negotiable.
            through the real Director, every expanded event lands within
            one frame of its authored instant, the schedule reaches the
            ShowFrame, and the state cues at an impact dispatch AFTER it.
+  group 20 v2.4 THE FAN BOUNCE and DYNAMIC RANGE. Every macro in the
+           registry `reads` exactly the parameters its ops consume; the
+           bounce moves a CH14 byte on every step of a 24-byte band, is
+           room space per unit under all seven symmetry modes, and is
+           refused when it leaves the band; and L17 prices the contrast
+           between the drops and everything else on the three shipped
+           shows without un-gating them.
 
 Run:  .venv\\Scripts\\python.exe tests\\test_timecode.py
 """
@@ -3888,6 +3895,309 @@ def group_19(g: Group) -> None:
                    sorted({round(e.dur_s, 4) for e in evs})))
 
 
+
+# ══════════════════════════════════════════════════════════════════════
+# group 20 — the FAN BOUNCE (G13) and the DYNAMIC-RANGE rows (L17/L18)
+# ══════════════════════════════════════════════════════════════════════
+#
+# The user, 2026-08-22: "try experimenting with bouncing fans up and down
+# quickly for pulsations/beats for edm", and — the half this group exists
+# to MEASURE — "the lasers should be somewhat de-emphasized during other
+# parts of the show ... then the bright fans, beams, chops and scanning
+# come during the drops."
+#
+# So: the bounce must put a BYTE on CH14 on every step of a 24-byte band
+# (the failure mode `beam_whip` had, one dimension over), it must survive
+# every symmetry mode per unit (Y is the one dimension the pair rule does
+# NOT touch — proved here, not assumed), and the contrast between the
+# drops and everything else must be a number the gate prints.
+def _fb_show(name, gestures, *, y=0.60, pattern="fan", symmetry="mirror",
+             size=0.5, sections=None, extra=(), bpm=None):
+    """A minimal exclusive show: arm, pin, ONE statement, then gestures."""
+    kw = {"bpm": bpm} if bpm else {}
+    body = show_dict(FIX.wav, confirm_n=1, anchors=(4.0,), cues=[], **kw)
+    body["laser_palettes"] = {"p": {"c1": "red", "c2": "blue"}}
+    cues = [
+        x_cue({"bar": 0}, "arm", "lasers", "arm", {"on": True}),
+        x_cue({"bar": 0}, "pin", "lasers", "dim", {"level": 1.0}),
+        x_cue({"bar": 1}, "statement", "lasers", "state",
+              {"unit": "both", "lit": True, "pattern": pattern,
+               "color": "c1", "size": size, "x": 0.5, "y": y, "angle": 0.0,
+               "symmetry": symmetry, "palette": "p"}),
+    ]
+    for k, params in enumerate(gestures):
+        cues.append(x_cue({"bar": 3 + k}, "bounce %d" % k, "lasers",
+                          "gesture", dict(params)))
+    cues.extend(extra)
+    body["cues"] = cues
+    if sections is not None:
+        body["sections"] = sections
+    return tc.load_show(write_show(FIX.dir, name, body), expectations="off")
+
+
+def _row(rep, law, needle):
+    for r in rep.rows:
+        if r.law == law and needle in r.name:
+            return r
+    return None
+
+
+def _params_used(spec) -> set:
+    """Every `$param` an op actually consumes ($state.* is the STATEMENT,
+    not a parameter)."""
+    out = set()
+
+    def walk(v):
+        if isinstance(v, str):
+            s = v
+            if s[:1] in "+-" and s[1:2] == "$":
+                s = s[1:]
+            if s.startswith("$") and not s.startswith("$state."):
+                out.add(s[1:])
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+
+    walk(spec.get("ops"))
+    return out
+
+
+def group_20(g: Group) -> None:
+    reg = tc.gesture_registry()
+    band = (int(cfg.LASER_Y_MIN), int(cfg.LASER_Y_MAX))
+    span = band[1] - band[0]
+
+    # ══ 1. `reads` is EXACTLY what the ops consume, for every macro ══
+    # The `cross` bug (open issue 8) was a declared parameter no op read;
+    # its mirror image is an op reading a parameter `reads` never names,
+    # which _check_gesture then refuses at LOAD. Both are one property.
+    for kind in sorted(reg):
+        spec = reg[kind] or {}
+        reads, used = set(spec.get("reads") or ()), _params_used(spec)
+        g.check(used <= reads,
+                "gesture %r: its ops read %s, which `reads` does not "
+                "declare — the cue would be refused at load"
+                % (kind, sorted(used - reads)))
+        g.check(reads <= used,
+                "gesture %r: `reads` declares %s that no op consumes — that "
+                "is the `cross` bug (a parameter the macro ignores is a note "
+                "that never lands)" % (kind, sorted(reads - used)))
+        g.check(set(spec.get("defaults") or ()) == reads,
+                "gesture %r: `defaults` %s must cover exactly `reads` %s"
+                % (kind, sorted(spec.get("defaults") or ()), sorted(reads)))
+    for kind in ("fan_bounce", "fan_bounce_x4"):
+        g.check(kind in reg, "the registry is missing %r" % kind)
+
+    # ══ 2. the bounce RENDERS BYTES on a real ZQ03251Laser ═══════════
+    from dmx.laser import ZQ03251Laser
+    las = ZQ03251Laser(name="g20", universe=0, addr=1)
+
+    def ch14(y):
+        las.pos(0.5, float(y))
+        return las.ch[las.POS_Y]
+
+    show = _fb_show("g20_default.timecode.json", [{"kind": "fan_bounce"}])
+    ys = [e for e in show.expanded if e.dim == "y"]
+    ys.sort(key=lambda e: e.t_s)
+    g.check(len(ys) >= 4, "fan_bounce must expand to its `steps` y events "
+                          "(got %d)" % len(ys))
+    bytes_ = [ch14(e.value) for e in ys]
+    moved = [abs(bytes_[k] - bytes_[k - 1]) for k in range(1, len(bytes_))]
+    g.check(moved and min(moved) >= 1,
+            "every step of the bounce must move >= 1 byte of CH14 on the "
+            "real fixture — the whole band is %d bytes, so a `steps` above "
+            "the amplitude renders nothing: %r" % (span, bytes_))
+    g.check(bytes_[0] == ch14(0.20) and bytes_[-1] == ch14(0.60),
+            "the bounce SNAPS to `to` and climbs back to the statement's "
+            "own y: CH14 %d..%d, wanted %d..%d"
+            % (bytes_[0], bytes_[-1], ch14(0.20), ch14(0.60)))
+    g.check(len([e for e in ys if e.counts]) == 1,
+            "one bounce is ONE counted event (RL-BRIEF §5.1: a sweep counts "
+            "once) — got %d" % len([e for e in ys if e.counts]))
+    gaps = [ys[k].t_s - ys[k - 1].t_s for k in range(1, len(ys))]
+    g.check(min(gaps) >= tc.frame_s() - 1e-9,
+            "two y steps inside one DMX frame: one of them never reaches "
+            "the wire (%.1f ms apart, a frame is %.1f ms)"
+            % (1000.0 * min(gaps), 1000.0 * tc.frame_s()))
+    rep = tc.check_laws(show)
+    for needle in ("stays in the CH14 band", "excursion moves CH14",
+                   "y step moves a byte", "one DMX frame apart",
+                   "measured ladder", "pump the extent cap"):
+        r = _row(rep, "L18", needle)
+        g.check(r is not None and r.ok,
+                "the default bounce must clear L18 %r: %s"
+                % (needle, "missing" if r is None else r.detail[:120]))
+
+    # ══ 3. AMPLITUDE is a parameter, and it is monotone in bytes ═════
+    amps, floors = [], []
+    for to in (0.45, 0.20, 0.00):
+        s = _fb_show("g20_amp_%d.timecode.json" % int(100 * to),
+                     [{"kind": "fan_bounce", "to": to, "beats": 0.5,
+                       "steps": 4}])
+        bs = [ch14(e.value) for e in sorted(
+            (e for e in s.expanded if e.dim == "y"), key=lambda e: e.t_s)]
+        amps.append(max(bs) - min(bs))
+        floors.append(min(bs))
+    g.check(amps == sorted(amps) and amps[0] < amps[-1],
+            "a deeper `to` must be a bigger bounce in BYTES: %r" % (amps,))
+    g.check(floors[-1] == band[0],
+            "to: 0.0 must aim at the very bottom of the calibrated band "
+            "(CH14 %d, wanted %d) - `0 = down` is the whole point of the "
+            "user's two floor edits on 2026-08-21"
+            % (floors[-1], band[0]))
+
+    # ══ 4. BAND SAFETY: a bounce out of the band is an ERROR ═════════
+    s = _fb_show("g20_band.timecode.json",
+                 [{"kind": "fan_bounce", "to": -0.35, "beats": 0.5}])
+    r = _row(tc.check_laws(s), "L18", "stays in the CH14 band")
+    g.check(r is not None and not r.ok and r.severity == "error",
+            "a bounce reaching y -0.35 must FAIL the band row (CH14 is "
+            "clamped at the setter and again at blit(), so it is a flat "
+            "spot at the rail, not a bigger bounce): %r"
+            % ((None if r is None else (r.ok, r.severity)),))
+
+    # ══ 5. a bounce with more steps than bytes is caught ═════════════
+    s = _fb_show("g20_dead.timecode.json",
+                 [{"kind": "fan_bounce", "to": 0.55, "beats": 0.5,
+                   "steps": 12}])
+    r = _row(tc.check_laws(s), "L18", "y step moves a byte")
+    g.check(r is not None and not r.ok,
+            "12 steps across a 1-byte amplitude must be reported: %s"
+            % ("missing" if r is None else r.detail[:120]))
+    s = _fb_show("g20_slow.timecode.json",
+                 [{"kind": "fan_bounce", "to": 0.50, "beats": 8.0,
+                   "steps": 3}])
+    r = _row(tc.check_laws(s), "L18", "measured ladder")
+    g.check(r is not None and not r.ok and "usable from" in r.detail,
+            "a slow y drift must be reported against the recal ladder — Y "
+            "is CHOPPY at the slow end, which is the whole argument for the "
+            "bounce: %s" % ("missing" if r is None else r.detail[:120]))
+
+    # ══ 6. per unit, under EVERY symmetry — Y has no pair rule ═══════
+    # dmx.laser_authored._render_unit passes x through sym_pair_x and angle
+    # through sym_pair_angle and writes y straight into pos_room. So the
+    # revise_ot_v22 P0-1 refusal does not apply to y, and a `unit: "L"`
+    # bounce is room space everywhere. The contrast case proves the
+    # refusal is still armed on the dimensions that DO need it.
+    for sym in ("mirror", "unison", "opposed", "crossed", "canon",
+                "solo_L", "solo_R"):
+        s = _fb_show("g20_sym.timecode.json",
+                     [{"kind": "fan_bounce", "unit": "L"}], symmetry=sym)
+        got = [e for e in s.expanded if e.dim == "y"]
+        g.check(got and {e.unit for e in got} == {"L"},
+                "a per-unit fan_bounce must expand under symmetry %r (Y is "
+                "not passed through the pair rule): %r"
+                % (sym, sorted({e.unit for e in got})))
+    body = show_dict(FIX.wav, confirm_n=1, anchors=(4.0,), cues=[])
+    body["cues"] = [
+        x_cue({"bar": 1}, "st", "lasers", "state",
+              {"unit": "both", "lit": True, "pattern": "fan", "x": 0.5,
+               "y": 0.6, "symmetry": "mirror"}),
+        x_cue({"bar": 2}, "split", "lasers", "gesture",
+              {"kind": "split", "beats": 1.0, "span": 0.3})]
+    g.raises(lambda: tc.load_show(
+        write_show(FIX.dir, "g20_splitref.timecode.json", body),
+        expectations="off"),
+        "room space", "a per-unit X op under `mirror` (the trap Y does "
+                      "NOT have) must still be refused")
+
+    # ══ 7. fan_bounce_x4 is four bounces, priced one run at a time ═══
+    s = _fb_show("g20_x4.timecode.json", [{"kind": "fan_bounce_x4"}])
+    ev = sorted((e for e in s.expanded if e.dim == "y"), key=lambda e: e.t_s)
+    g.check(len([e for e in ev if e.counts]) == 4,
+            "fan_bounce_x4 must be FOUR counted events, one per beat (got "
+            "%d)" % len([e for e in ev if e.counts]))
+    starts = [e.t_s for e in ev if e.counts]
+    g.check(all(abs((starts[k] - starts[k - 1]) - s.beat_s) < 1e-6
+                for k in range(1, len(starts))),
+            "... on four CONSECUTIVE beats: %r" % [round(t, 4)
+                                                   for t in starts])
+    r = _row(tc.check_laws(s), "L18", "measured ladder")
+    g.check(r is not None and r.ok and "4 y excursion" in r.detail,
+            "L18 must split one cue into RUNS, or a repeated pulse is "
+            "priced on the average across the stillness between its "
+            "bounces: %s" % ("missing" if r is None else r.detail[:120]))
+
+    # ══ 8. the extent PUMP under a tall statement ════════════════════
+    s = _fb_show("g20_tall.timecode.json",
+                 [{"kind": "fan_bounce", "to": 0.10, "beats": 0.5}],
+                 y=0.85, pattern="star", size=0.4)
+    r = _row(tc.check_laws(s), "L18", "pump the extent cap")
+    g.check(r is not None and not r.ok and "swings" in r.detail,
+            "a bounce under a TALL statement drives CH8 with CH14 (the cap "
+            "is y / half_span) and must be reported: %s"
+            % ("missing" if r is None else r.detail[:140]))
+
+    # ══ 9. L17 — the contrast the direction asks for ═════════════════
+    #  bar 1..5 = a groove, bar 5..9 = the drop. Same cue count in both
+    #  is a FAILED contrast; a quiet groove is a passing one.
+    def dyn(name, groove_ticks, drop_ticks, mover=0.10):
+        secs = [x_sec("groove", "groove", 1, 5),
+                x_sec("D1", "drop", 5, 9, rank=1)]
+        extra = [x_cue({"bar": 0}, "movers", "movers", "dim",
+                       {"level": mover})]
+        for bar, n, tag in ((1, groove_ticks, "groove"), (5, drop_ticks,
+                                                          "drop")):
+            for k in range(n):
+                extra.append(x_cue(
+                    {"bar": bar + k // 16, "beat16": k % 16},
+                    "%s tick %d" % (tag, k), "lasers", "step",
+                    {"dim": "size", "value": 0.4 + 0.01 * (k % 5),
+                     "dur_ms": 60}))
+        return tc.check_laws(_fb_show(name, [], sections=secs, extra=extra))
+
+    rep = dyn("g20_dyn_bad.timecode.json", 40, 40)
+    r = _row(rep, "L17", "contrast ratio (floor")
+    g.check(r is not None and not r.ok and r.severity == "error",
+            "a groove as busy as the drop must FAIL the contrast floor: %s"
+            % ("missing" if r is None else "%s %r" % (r.ok, r.detail[:110])))
+    r = _row(rep, "L17", "non-drop laser event rate")
+    g.check(r is not None and not r.ok and r.severity == "warn",
+            "... and the groove's own rate must be reported as a warning: "
+            "%s" % ("missing" if r is None else r.detail[:110]))
+
+    rep = dyn("g20_dyn_ok.timecode.json", 8, 40, mover=0.04)
+    for needle, want in (("contrast ratio (floor", True),
+                         ("contrast ratio (target", True),
+                         ("non-drop laser event rate", True),
+                         ("movers in a drop", True)):
+        r = _row(rep, "L17", needle)
+        g.check(r is not None and r.ok is want,
+                "a quiet groove + a 0.04 silhouette must clear L17 %r: %s"
+                % (needle, "missing" if r is None else r.detail[:110]))
+    r = _row(rep, "L17", "movers in a drop")
+    g.check(r is not None and "silhouette" in r.detail,
+            "... and the mover row must RECORD which choice each drop made "
+            "(off vs silhouette): %s"
+            % ("missing" if r is None else r.detail[:110]))
+
+    rep = dyn("g20_dyn_bed.timecode.json", 8, 40, mover=0.10)
+    r = _row(rep, "L17", "movers in a drop")
+    g.check(r is not None and not r.ok and r.severity == "warn"
+            and "0.100" in r.detail,
+            "a drop riding the 0.10 bed must be reported with its number: "
+            "%s" % ("missing" if r is None else r.detail[:110]))
+
+    # ══ 10. the three shipped shows PASS OR WARN, never fail ═════════
+    for stem in ("inzo_overthinker", "inzo_angst", "levity_pop_off"):
+        p = os.path.join("docs", "shows", "%s.timecode.json" % stem)
+        if not os.path.exists(p):
+            continue
+        rp = tc.check_laws(tc.load_show(p, expectations="off"))
+        bad = [r for r in rp.failures if r.law in ("L17", "L18")]
+        g.check(not bad,
+                "%s: the dynamic-range rows must MEASURE the shipped shows, "
+                "not un-gate them — %s"
+                % (stem, " | ".join("%s %s" % (r.law, r.detail[:80])
+                                    for r in bad)))
+        g.check(_row(rp, "L17", "contrast ratio (floor") is not None,
+                "%s: the contrast ratio must be reported on every show "
+                "with sections" % stem)
+
+
 def main() -> int:
     global FIX
     print("=" * 70)
@@ -3928,6 +4238,8 @@ def main() -> int:
             (19, "v2.0 the STROBE METER the gate reads, the counter that "
                  "degrades, L7b re-priced and the statement-aware dry "
                  "render", group_19),
+            (20, "v2.4 the FAN BOUNCE (G13) on the measured Y ladder, and "
+                 "the DYNAMIC-RANGE rows L17/L18", group_20),
         ]
         ok = True
         for num, title, fn in groups:

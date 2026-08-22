@@ -32,6 +32,16 @@ numbers, the real-server runs and the open items are in that file and in
 v1.1.2's ROOM LADDER (five anchors added, `riser_start` retired as an anchor,
 not one cue moved); §7's open-item table carries the measurement.
 
+**Gate 9 (`logs/timecode_gate9.json`) carried the user's DYNAMIC-RANGE
+direction (§2.1) through SIX shows** — the three above rechoreographed for
+contrast, plus **Crankdat & NGHTMRE - TYPE SH\*T** (549 source cues, 87.5 BPM),
+**Excision, Subtronics - Bunker Buster VIP** (980 cues, 145 BPM) and
+**Levity - Postman** (910 cues, 145 BPM, from scratch). All six: `laws` READY
+0 failed / 1 warned, builders byte-deterministic, the wire 0 faults / 0 dead
+events / determinism identical, and every one clears the 2.5× contrast target
+(5.73× / 8.53× / 4.38× / 4.96× / 5.92× / 8.70×). The GOBO open item below is
+closed — four of the six now carry a non-open gobo on the silhouette drops.
+
 **The thesis, in the user's words:** *"Every single beat, every note, every
 moment should be choreographed and dynamic, like a professional laser show.
 Especially the drop should be coordinated."* Everything below exists to make that
@@ -206,7 +216,8 @@ Helpers worth copying verbatim:
   and a stale one means the show never reaches `LOCKED_HARD` and nothing fires
   at all. It also warns when an anchor's evidence peaks more than 40 ms off its
   authored instant; that anchor drags the position by that much on every play.
-* `laws` prints ~48 rows, PASS/FAIL **with the number that decided each**. Under
+* `laws` prints **59-60 rows** (48 before the dynamic-range direction; L17 and
+  L18 added 12 between them), PASS/FAIL **with the number that decided each**. Under
   `authority: "exclusive"` a failed row is an ERROR. **READY = 0 failed.**
 * Rows carry a SCOPE: **list** (from the expansion), **render** (needs
   `dmx.laser`), **wire** (needs the full render — §1.7 / §6).
@@ -247,13 +258,14 @@ the same thing.
 ### 1.10 Gate on the REAL booted server, then hand it to the user
 
 ```
-sh logs/gate/gate8_harness/run_real.sh        :: drive8.py -> the real soundserver.py (three shows)
+sh logs/gate/gate9_harness/run_real9.sh       :: drive9.py -> the real soundserver.py (six shows, clean audio)
+sh logs/gate/gate9_harness/run_room9.sh       :: the three NEW shows through the room chain + one panic mid-drop
 sh logs/gate/gate8_harness/run_suites8.sh     :: 13 suites + check_dashboard + laser_test bench + regress5 + auto identity
 .venv\Scripts\python.exe logs\gate\gate8_harness\wire8.py --show <Name> --panic-at <s> --out logs\gate\gate8_harness\wire8_<tag>.json
 ```
 
 (gate 7's `gate7_harness/run_real.sh` / `run_suites7.sh` / `wire7.py` are the
-Overthinker-only originals; `wire8.py` is `wire7.py` made per-show plus the
+Overthinker-only originals; `drive9.py` is `drive8.py` re-homed, itself gate 6's `drive6.py` verbatim; `wire8.py` is `wire7.py` made per-show plus the
 y-placement, drop-motion, tape-stop, 0.10-bed and keeper-on-the-wire rows.)
 
 `drive7.py <tag> --wav <path> [--seconds 290] [--scenario ot|panic]
@@ -299,11 +311,111 @@ failure it now makes impossible.**
 | **L9** two colours | white ≤ 4 frames; ≤ 2 distinct hues across both units at any instant | White is the brightest state the fixture has — it is an accent, not a colour |
 | **L10** symmetry | 2–4 symmetry changes per drop | Symmetry is a statement variable, not per-beat wallpaper; `crossed` is reserved for impacts and hero bars |
 | **L11** the dry render | every authored name moves ≥ 1 byte on a real `ZQ03251Laser` **against the statement in force at its own instant**; every bench-unverified byte refused; every laser accent names a moment the laser layer actually consumes; + 3 warning rows (pure restatement, a chop lost inside authored darkness, an excursion stepped over at a canon boundary) | **15 of 18 authored laser gestures produced no light at all** — `beam_whip` ×4, `triple_pop`, `scissor_arm`, `sheet_drop`, `laser_dark` are names `dmx/laser.py` never reads. The v1 validator checked only that the name was in a dictionary |
-| **L12** the bed | movers/ceiling/triangle never above `bed.level`; all three carry an authored dim; mover dimmer byte ≤ 64 (the validator's 0.25 row; since `fafa50b` the movers ride a 0.10 bed, so the gate measures byte ≤ 26 — 25 on every drop frame of all three shows at gate 8) | The user's decision, and a wash brighter than the beams erases them. Bed hue = laser hue ± 30° (analogous, darker) — never the same hue, never the complement at equal saturation |
+| **L12** the bed | movers/ceiling/triangle never above `bed.level`; all three carry an authored dim; mover dimmer byte ≤ 64 (the validator's 0.25 row; since `fafa50b` the movers ride a 0.10 bed, so the gate measures byte ≤ 26. At gate 8 that read 25 on every DROP frame of all three shows; under the dynamic-range direction the drops are OFF or a silhouette instead, so at gate 9 the 25 is the OUTSIDE-drop bed and every drop BODY of all six shows reads **0 or ≤ 10** — see L17) | The user's decision, and a wash brighter than the beams erases them. Bed hue = laser hue ± 30° (analogous, darker) — never the same hue, never the complement at equal saturation |
 | **L13** timing floors | ≥ 2 frames / 50 ms (bench-measured gate floor: 3 frames / 75 ms); ≤ 2 gate bursts per bar, ≤ 0.5 s each; ≤ 8 Hz (10 Hz house ceiling); authored gate seconds ≤ `strobe_budget_s`, **the same number the room's meter bills**; **no two CH4/CH5 pattern instants on one unit closer than the bench's `chop_min_note`** — 1/16 @90 = 166.7 ms rounded DOWN to whole DMX frames = **150 ms = 6 frames**; a chop's start, its return, and a statement's pattern change each count; coincident instants are one switch | Art-Net is unacknowledged UDP: a 1-frame event is 50 % jitter and one lost packet erases it. The chop row is gate 7's: v2.2r as received had 125 ms polygon snaps, chops shortened to 78–113 ms, chops 6 ms apart, and a shortest wire hold of ONE frame — the tear the bench session was about |
 | **L14** extent | `|authored − rendered|` size ≤ 0.05 after `_apply_extent` — a silent cap is an AUTHORING error | v2.1 shipped 8 states the fixture quietly shrank (0.55→0.36, 0.56→0.32, 0.66→0.29). The fan the author drew was not the fan the room got |
 | **L15** escalation | `S(r+1) ≥ 1.15·S(r)` where `S = 1.0·bar-1 laser events + 2.0·distinct primitives + 1.0·peak ev/bar + 3.0·reserved words + 0.5·colour events`; bar-1 count strictly increasing; distinct primitives strictly increasing; bar-1 hashes distinct | "Escalation by *subtraction* made the first drop of each song a non-event." Every drop gets the full rig; later drops add **vocabulary** |
 | **L16** from scratch | 0 registry cue names; `lasers.cue` ∈ {off, authored}; 0 `ceremony.drop`; the song's keeper instants present within ±10 ms | "Instead of reusing effects from the show, come up with the choreography from scratch." The keepers are the moments the diagnosis judged worth keeping verbatim (§3) |
+
+### 2.1 DYNAMIC RANGE — the contrast law (user, 2026-08-22)
+
+> "For drops or laser dominated scenes, the movers need to be less distracting
+> or even off fully... A mix of fully off and ~4 % silhouette maybe with
+> gobos/prisms. **This also means that the lasers should be somewhat
+> de-emphasized during other parts of the show. Think slower movement, calmer,
+> gradients/tunnels/planes or off sometimes. Then the bright fans, beams, chops
+> and scanning come during the drops.**"
+
+Read it as a CONTRAST law, not a volume cut. **The drops are approved and keep
+everything they have** — the drop template, the density, the chops, the
+scanning, L4's 6–12 laser ev/bar. What was missing is the QUIET that makes them
+land, and no law before L17 could see it: L4 floors and caps each section on its
+own, so a show can clear every per-section band and still author a build as busy
+as its drop. Overthinker's `build1` runs **13.0 laser ev/bar** against its own
+drops' 10.5, and passed every row.
+
+So the non-drop half of the show changes:
+
+* **Cut the event rate.** ≤ 3 laser events per bar in grooves and in build
+  BODIES, ≤ 1 in speech / ambient / intro / outro, ≤ 1.5 in a breakdown. The
+  **last 2 bars of a build are exempt** — the approach still accelerates; it is
+  the four bars before it that were shimmer.
+* **One sustained statement, not a busy one.** Slow parameter movement (angle
+  sweeps at the SLOW end of the measured smooth band, size breathing over bars
+  rather than beats), gradients (`seg16` / `seg32` flows), planes and tunnels
+  (`two_lines`, line pairs, concentric-reading shapes), long holds.
+* **Real darkness.** A laser rest of 2+ bars is a legitimate section choice and
+  "lasers off entirely" is licensed for whole passages — the Watts speech, a
+  quiet breakdown, an intro pad. L8 caps darkness INSIDE a drop at 15 %; outside
+  one there is no cap at all.
+* **Movers in a drop are OFF or a silhouette** — `dim 0.0` through some impacts
+  and rides, ~0.04 as a moving silhouette in others, with GOBO and/or PRISM on
+  the silhouette passes where the fixture allows it (`dmx/fixtures.py`
+  MovingHead: a mid head clamps gobo ≤ 127 and has an inverted prism band, and
+  must never be commanded into a banned one). Choose per drop so consecutive
+  drops differ, and record the choice per drop in the cue sheet. Outside the
+  drops the bed stays at its authored `MOVER_BED` 0.10 with its rhythm chases.
+
+**The number that decides it is the CONTRAST RATIO** — drop laser ev/bar ÷
+non-drop laser ev/bar, printed by `laws` on every show with sections. A show
+whose builds are nearly as busy as its drops has failed this direction even if
+every other law passes. The gate errors below 1.5× and warns below the 2.5×
+target.
+
+**Where the three shipped shows stood the day the direction landed**
+(`logs/gate/engine_dynrange_report.md` has the per-section table) — this is the
+BEFORE, kept because it is what the rechoreography was measured against:
+
+| show | drop ev/bar | non-drop ev/bar | contrast | non-drop lit | longest calm rest |
+|---|---|---|---|---|---|
+| Overthinker v2.3 | 10.53 | 3.61 | **2.92×** | 78.2 % | 5.01 bars (breakdown) |
+| Angst v2.2.1 | 6.87 | 1.51 | **4.54×** | 65.8 % | 15.97 bars (act3) |
+| Pop Off v1.1.2 | 10.53 | 5.22 | **2.02×** | 75.9 % | 4.00 bars (breakdown) |
+
+**Where the six shows stand at gate 9** (`logs/timecode_gate9.json`; the law
+table's own L17 rows, re-run on this tree). All six clear the 2.5× target on
+the normative measure, and the three that were already shipped all improved:
+
+| show | drop ev/bar | non-drop ev/bar | contrast | non-drop lit | longest calm rest |
+|---|---|---|---|---|---|
+| Overthinker | 10.50 | 1.83 | **5.73×** | 64.0 % | 5.01 bars (breakdown) |
+| Angst | 6.92 | 0.81 | **8.53×** | 55.4 % | 15.97 bars (act3) |
+| Pop Off | 10.56 | 2.41 | **4.38×** | 56.1 % | 5.00 bars (intro) |
+| Type Shit | 10.67 | 2.15 | **4.96×** | 64.0 % | 2.50 bars (intro) |
+| Bunker Buster VIP | 7.77 | 1.31 | **5.92×** | 77.4 % | 8.00 bars (intro) |
+| Postman | 10.65 | 1.23 | **8.70×** | 72.0 % | 4.45 bars (intro) |
+
+**Read the ev/bar rows and the WIRE rows as two different questions.** The table
+above counts AUTHORED events, where RL-BRIEF §5.1 prices a sweep as ONE. That is
+the normative definition and the one `laws` prints. The wire counts BYTE CHANGES,
+and the calm vocabulary this direction asks for — a gradient, a plane breathed
+over bars, an angle sweep at the slow end — is one authored event that moves a
+byte every few frames for a whole section. So the same shows read LOWER on the
+wire, and the gap between the two numbers is the direction working, not a
+discrepancy:
+
+| show | authored contrast | wire byte-change contrast | drop lit | non-drop lit | lit ratio |
+|---|---|---|---|---|---|
+| Overthinker | 5.73× | 3.63× | 93.2 % | 62.2 % | 1.50× |
+| Angst | 8.53× | 1.87× | 89.8 % | 60.7 % | 1.48× |
+| Pop Off | 4.38× | 2.42× | 94.8 % | 61.4 % | 1.54× |
+| Type Shit | 4.96× | 1.85× | 90.3 % | 62.6 % | 1.44× |
+| Bunker Buster VIP | 5.92× | 1.82× | 89.9 % | 80.4 % | 1.12× |
+| Postman | 8.70× | 2.27× | 94.3 % | 78.0 % | 1.21× |
+
+On the wire measure **five of six sit under 2.5×**, and the two shows whose
+non-drop half is still the most LIT are Bunker Buster (80.4 %) and Postman
+(78.0 %) — both flagged by L17's own rest row for calm sections of ≥ 4 bars that
+carry no rest of a bar (7 sections and 2 sections respectively). Those two are
+where the next darkness pass belongs; nothing there fails a law.
+
+
+The **fan bounce** (`fan_bounce`, `fan_bounce_x4`) belongs to the loud half:
+"bouncing fans up and down quickly for pulsations/beats for edm" is a DROP
+primitive, because Y is smooth only at the fast end of its measured ladder. Its
+grammar is in `AUTHORING.md` §5 and `logs/gate/engine_dynrange_report.md`.
+
+---
 
 Two definitions decide most of the numbers (RL-BRIEF §5.1): **a sweep counts as
 ONE event** (pricing a wipe-through as eight events would blow the L4 cap and
@@ -817,16 +929,29 @@ has no cap. `logs/gate/wire_summary.txt` is the same thing as text, with the
 un-evaluated rows listed so a designer can see which promises this harness is
 not the one keeping.
 
-**The five FAIL rows that are NOT the show's.** They have failed identically
-since v2.1 and every gate has recorded them as explained:
+**The SIX FAIL rows that are NOT the show's.** Five have failed identically
+since v2.1; the sixth arrived with the dynamic-range direction. Every gate has
+recorded them as explained (the figures below are Overthinker's at gate 9):
 
 | row | reads | why it is not the show |
 |---|---|---|
 | `laser_any_change_gap_s_max_drop` | 1.125 s vs cap 0.667 | the DROP 2 vocal-break FREEZE at 200.477 + its lead-in — a freeze the brief LICENSES ("lasers freeze for the break, resume with a re-hit"). The harness has no licensed-freeze list |
+| `laser_any_change_gap_s_max_build` | 3.0 s vs cap 1.333 | **NEW at gate 9, and it is §2.1 landing.** The cap is 2 beats; a build BODY is now capped at 3 laser ev/bar and a rest of 2+ bars outside a drop is a legitimate section choice. Every over-cap gap measured at gate 9 is 0.97–1.42 bars of AUTHORED DARKNESS, and in 9 of 11 cases the last 2 bars — the licensed approach — then accelerate hard over the body (Overthinker build2: body 12.2 byte-changes/bar → approach 39.5). The two that do not (Angst buildA, buildB) approach by SUBTRACTION, which is the drop template. Measured per section by `logs/gate/gate9/gaps_probe.py` |
 | `led_any_change_gap_s_max_drop` | 4.025 s vs 0.667 | the logger sees the LED *program* and *gain*, not pixels; the program is legitimately held while the pixels move |
-| `laser_modal_gap_share_max` | 0.902 vs 0.35 | the merged-1/16 form of L7b, informational since the per-lane re-pricing; on the wire every sweep/stab frame counts as a change, which is what a ramp is |
-| `ceiling_gain_max` | 1.0 vs 0.255 | the RAW maximum — the strobe-class exemption working. The exemption-aware row (`ceiling_bed_exceed_windows_unexempt`) reads 0 |
-| `unrequested_state_changes` | 25 vs 0 | authored `look.palette`, `ceiling.program` and `movers.pose` cues that the attribution table in `eval_show.wire_metrics` does not know. All land within one frame of their dispatch. On the REAL server, where L1 attribution is done properly, the same show reads **0** |
+| `laser_modal_gap_share_max` | 0.904 vs 0.35 | the merged-1/16 form of L7b, informational since the per-lane re-pricing; on the wire every sweep/stab frame counts as a change, which is what a ramp is |
+| `ceiling_gain_max` | 1.0 vs 0.255 | the RAW maximum — the strobe-class exemption working. The exemption-aware row (`ceiling_bed_exceed_windows_unexempt`) reads 0 on all six shows |
+| `unrequested_state_changes` | 23 vs 0 | authored `look.palette`, `ceiling.program` and `movers.pose` cues that the attribution table in `eval_show.wire_metrics` does not know. All land within one frame of their dispatch. On the REAL server, where L1 attribution is done properly, the same show reads **0** |
+
+A seventh row, `laser_byte_change_events_per_bar_drop_min`, fails on Angst (3),
+Pop Off (5) and Postman (5) against a floor of 6. On Pop Off and Postman it is a
+**bar-grid artefact and not a thin drop bar at all**: `eval_show` counts any bar
+with one frame inside the drop, so the bar that straddles the authored pre-slam
+VOID — the void L8 REQUIRES to end exactly at the slam — reads thin. Recomputed
+over bars ENTIRELY inside the drop the same shows read **15** and **13**
+(`logs/gate/gate9/dynrange_wire.py`, the `drop_min_bars_fully_inside` row; the thin bars themselves are in `logs/gate/gate9/gaps.json`). Angst's
+3 is a real full bar: bar 102 at 122.58 s, 94 % dark, the 1.12 s rest inside the
+`restart` re-entry, unchanged since gate 8 and inside L8's 15 % drop-darkness
+budget.
 
 Anything else failing is yours. And note the asymmetry that keeps catching
 people: `laws` is the file, `wire_gate.py` is the render, `drive7.py` is the
@@ -846,6 +971,7 @@ room. A show is not done until all three agree.
 | **The Y band** | 8–32 today, after the user moved the floor twice. If the beam at CH14's lowest manual angle is still too high, the fix is PHYSICAL (tilt both yokes down) and then a re-measure; a new band re-fits every extent cap in the show | **User** (`laser_recal_wizard.py` step 1). Then re-run the builder → `expand` → `precompute` → `laws` → wire |
 | **Angst rebuild** | DONE at gate 8: `inzo_angst.timecode.json` v2.2.1 (`exclusive`, 797 cues, `logs/gate/revise_angst_report.md`; the v1.x file is parked as `_v1_inzo_angst.timecode.json` and never arms). D1 is the full impact with a bass-only ride (the dotted-circle bloom), as RL-BRIEF Q4 ruled | — |
 | **Pop Off on a degraded room** | DONE at gate 8 (v1.1.2, THE ROOM LADDER). Was: clean audio armed at 5.7 s (anchor 5.113, score 0.90) but through the gate-5 room chain (EQ + 25 dB SNR) anchors 5.113 / 11.883 read 0.34 / 0.55 and the show armed on 13.559 at **16.0 s - after the hookA slam** (three boots: 16.02 / 16.07 / 16.05). Diagnosis: the intro has no low end (`popoff_analysis_report.md`: < 150 Hz median -64.5 dBFS before 13.559) and its top five analyzer bands sit UNDER a room's own noise floor (8 of 16 bands over 6 dB band SNR at 5.113 against 15 of 16 at 13.148), so nothing before ~7.6 s scores at all - and a MISSED anchor holds the pre-lock chain for `SIG_POST_S + TIMECODE_RESEED_WINDOW_S` = 4.0 s, which is where the 16 s came from. Fix: five anchors added (7.6423 / 8.4898 / 9.3344 / 10.1907 / 13.1483, verified `lead` lane onsets promoted additively to fingerprint landmarks in the annex, marked `[Added 2026-08-21 for room lock]`), riser_start 11.8835 retired as an anchor; NO cue moved (expanded md5 unchanged, wire sha unchanged). Three fresh room boots: **9.250 / 9.276 / 9.300 s**, all 4.3 s before the slam, 0 cues on an unconfirmed position; clean audio unchanged. Instrument: `logs/gate/gate8_harness/anchor_room_bench.py` | Done (analyst / choreographer). The critic's P2-15 (the lock seed) is answered: the annex now carries fingerprint landmarks between 7.6 and 13.2 s |
+| **Mover GOBO under `exclusive` authority** | **CLOSED at gate 9.** The direction asks for "~4 % silhouette maybe with gobos/prisms" on the drop movers. At gate 8 PRISM worked (booth CH-PRISM 166, mid 216 inverted, 0 banned-band frames) and GOBO was on **zero frames of any show**: `scatter_chase` -> `MoverPrograms.g_scatter` hard-coded `h.set_gobo("open")`, and the `_GOBO_RING` walk lived only in `g_chase_deck` (reachable from `_render_arc`, which stands down under exclusive authority) and `g_gobo_morph` (the bench path). The engine added the **`gobo_scatter`** program (`dmx/mover_programs.py`), which walks the ring through `set_gobo` while `scatter_chase`'s yokes keep moving. Measured at gate 9 off the universe buffers (`logs/gate/gate9/movers_gobo_prism.py` — `WireLog` still does not carry the byte): non-open gobo on **15 397** unit-frames of Pop Off, **14 633** of Postman, **8 776** of Bunker Buster and **2 628** of Type Shit, values {20, 24, 40, 48, 60, 72, 80, 96}, **0 frames with a mid head over its GOBO_MAX 127**. Overthinker and Angst carry the silhouette on PRISM instead (166 / 216, and 178 / 204 on Angst's restart), which is the same instruction answered the other way | Done (engine). Remaining: `WireLog` still has no gobo/prism column, so the row is measured by a side probe rather than by `wire_gate.py` — **harness owner** |
 | **The generative drop envelope under `exclusive`** | `Director._latch_envelope` still latches on the reactive detector while an exclusive show conducts: on Angst the restart (116.6) fires a SOFT impact and a `strobe` arc 124.7 → 141.2, published as `drop_arc` / `drop_phase`. The WIRE is byte-identical with the latch inert (gate 8 A/B, `logs/gate/gate8_harness/arc_ab.py`): the only effect is one unrequested dashboard field flip (L1 raw 1 on both Angst runs) | **Engineer**: guard `_latch_envelope` (and the arc promotion) with `_tc_exclusive()`, the way the ceremony, the heroes and the meter already are (`3b278cf` did it for one-shots) |
 | **A `both` excursion inside one DMX frame of a canon entry** | Angst 87.7395 / 124.964: a size stab 3–4 ms before the canon statement has its R half replayed an 8th late (G12 — the engine resolves the symmetry per frame). Delayed, not lost; the wire classifier names it `canon_entry_delayed_half` | **Show / validator**: the Pop Off builder refuses a live excursion inside `canon_offset` of an entry; Angst's does not yet |
 

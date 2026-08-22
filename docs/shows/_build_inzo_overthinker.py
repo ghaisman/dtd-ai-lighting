@@ -1,5 +1,116 @@
 # -*- coding: utf-8 -*-
-"""gen_ot.py - builds docs/shows/inzo_overthinker.timecode.json (v2.3, exclusive).
+"""gen_ot.py - builds docs/shows/inzo_overthinker.timecode.json (v2.5, exclusive).
+
+v2.5 (revise_ot_v3, 2026-08-22) answers logs/gate/critic_ot_v3.md. The critic
+found the DYNAMIC RANGE direction HALF delivered: the loud/quiet axis was fixed
+(contrast 2.92x -> 5.86x on the file) and the drops were provably intact, but
+the quiet was not calm, it was FROZEN - 48.2 s, 46 % of every LIT frame outside
+the drops, held not one authored byte for two seconds or more - and the two
+things the direction names by name, gradients outside the drops and gobos on
+the silhouettes, were on ZERO frames of the wire.
+
+  THE BUDGET THAT SHAPES THE WHOLE PASS. L4's per-section table caps a
+  `speech` / `intro` / `ambient` section at 0.50 LASER EVENTS PER BAR and a
+  `breakdown` at 1.00 - stricter than L17's calm cap and than the direction's
+  own "<= 1 in speech/ambient". watts_intro may carry FIVE events over ten
+  bars and two of those are the bar-0 arm and dim pins; the tail may carry
+  four and the rest, the return and the ending are three of them. So the calm
+  could not be fixed by ADDING events. It is fixed by making the events that
+  were already there MOVE:
+
+  ONE LONG ENVELOPE PER PASSAGE. RL-BRIEF 5.1 prices a sweep as one event, so
+  a `lasers.step` size excursion carries an arbitrarily long authored ramp for
+  a single count. watts_intro gets a 20.4-SECOND envelope (rise across the
+  whole first lit window, hold through the 9.2 s rest, fall across the second
+  - so the rings are biggest as they go dark and smaller when they return);
+  the breakdown one of 8.45 s that releases across the spiral; outro_speech
+  one of 10.55 s whose PEAK lands on the last sentence pause at 242.16 (the
+  moment v2.4 spent a 1.5 s stab on); the tail one of 10.55 s whose peak IS
+  the 263.994 crest. Longest LIT hold, per section: intro 11.5 -> 0.35 s,
+  breakdown 8.0 -> 0.35 s, outro 7.5 -> 0.40 s, tail 10.7 -> 1.12 s. Frozen
+  share of all non-drop lit time 46 % -> 10 % (and the 10 % is `sub_groove`
+  and `return`, which the critic named as the model to copy).
+
+  THE GRADIENTS, WHERE THE DIRECTION PUT THEM. A colour bank and a CH3 flow
+  are STATE keys, so they cost nothing: the intro rings, the breakdown planes
+  and spirals, the outro clocks and the tail plane all wear SEG-16 (CH2 186)
+  under a slow forward flow. v2.4 had every segment frame and every flow frame
+  of the show INSIDE a drop, which is the precise inverse of the instruction.
+
+  THE PLANES AND TUNNELS. Also free: a SYMMETRY. Every calm passage is now a
+  MIRRORED PAIR (intro rings L 0.35 / R 0.65, breakdown planes 0.42/0.58,
+  outro clocks 0.42/0.58, tail plane 0.38/0.62) instead of one picture drawn
+  twice at dead centre. Frames with both units lit and |CH13_L - CH13_R| <= 2:
+  intro 100 -> 1 %, breakdown 99.5 -> 14 %, outro 100 -> 0 %, tail 100 -> 0 %.
+  And the show now ENDS on the shape the direction names: the three circles
+  (ring -> spiral -> clock) resolve into TWO_LINES on the +21 dB swell.
+
+  THE FAN BOUNCE REACHES EVERY DROP. It was proven on the wire and then used
+  in 2 bars of 98, in the smallest drop only. Now: r1 x3 (the fill, unchanged),
+  r2 x1 (the downbeat of the last hero bar), r3 x2 (the hero bar's back half),
+  r4 x2 (beats 1 and 3 of the last full bar). Each is authored ON a transcribed
+  onset so the ride's own answered-cluster rule deletes the tick it replaces
+  and L4's 12.00/bar drop cap holds, which drop2 and drop2b sit AT.
+
+  THE CIRCLES CARRY THE FINALE (P1-4). drop2b bars 81-82 belong to the FLOWER
+  (geo 48) at the flat cap at the top of the band, and the bass chops back to
+  the fan - the same inversion that fixed the other three drops and the one
+  place v2.2r's fix did not land.
+
+  THE GOBO CLAIM IS STRUCK (P1-1). The mover gobo byte is 0 on all 12 heads on
+  all 10484 frames and no show under `authority: exclusive` can currently make
+  it anything else (g_scatter hard-codes `open`; the _GOBO_RING walk lives in
+  g_chase_deck and g_gobo_morph, reachable only from the generative arc and
+  the bench). The silhouettes are PRISM-only and say so. Filed as an engine
+  item in logs/gate/revise_ot_v3_report.md.
+
+  Also: P2-7, the fill ride no longer puts a gate inside a bounce's climb (the
+  gate_busy rule now generalises the gate_crowded skip, which is what it always
+  meant); P2-1 and P2-2 are recorded in the two comment blocks below.
+
+v2.4 (recho_ot, 2026-08-22) applies the user's DYNAMIC RANGE direction. It is a
+CONTRAST law, not a volume cut: the drops are approved and keep everything they
+have, and what was missing is the QUIET that makes them land.
+
+  THE LASERS OUTSIDE THE DROPS. Every calm section was re-priced from the tick
+  layer to ONE sustained statement moving slowly, plus real darkness. build1's
+  BODY went 13.00 -> 2.00 laser ev/bar and build2's 8.33 -> 2.55 (both were
+  LOUDER than the drops they announce: 9.75 and 11.13); sub_groove 2.25 -> 1.37
+  and `return` 2.50 -> 1.37, by deleting five wub/lead/kick FOLLOWER lanes and
+  replacing them with size breaths over BARS (CH8, the one continuous channel -
+  the y ladder forbids the same breath on CH14). Four REAL RESTS were authored:
+  sub_groove bars 13-14 (2.00 bars), build1 21.87-23 (1.13), build2 bar 64
+  (1.25) and the tail's opening (4.00 bars, 245.33-255.99, a `lasers.state
+  {lit: false}` so the ambient cap of 0.5 ev/bar still holds). The APPROACH -
+  the last two bars of each build, exempt by TIMECODE_BUILD_APPROACH_BARS -
+  keeps every tick lane it had: the acceleration is now the last two bars only.
+  CONTRAST 2.92x -> 5.28x on the file, 2.23x -> 2.88x on the wire; non-drop lit
+  78.2 % -> 64.0 %; laser-dark share of the armed show 17.4 % -> 26.9 %.
+
+  THE MOVERS. Per drop, and consecutive drops differ (DROP_MOVER_MODE):
+  drop1 OFF (dim 0.0), drop1b SILHOUETTE 0.04 with the GOBO ring
+  (scatter_chase) then the PRISM (prism_rake) from bar 38, drop2 OFF, drop2b
+  SILHOUETTE 0.04 with the PRISM first then the GOBO ring - the mirror of r2.
+  OFF and SILHOUETTE both keep `pose auto` and the program running, so the
+  heads still MOVE in 99.5-100 % of every drop frame (the v2.2r keeper); they
+  are dark or a 4 % shape. The silhouette re-scales the whole authored chase so
+  its PEAK is 0.04, exactly as MOVER_SCALE does for the rest of the show.
+
+  THE FAN BOUNCE (the user's experiment, G13). Two musical situations: build1
+  bar 24, the last full bar of the approach, `fan_bounce_x4` on the flat plane
+  at y 0.60; and drop1 bar 33, the fill, `fan_bounce` x3 on beats 1-2-3 on the
+  flat wide fan at y 0.70. Both snap 12 BYTES - half the 24-byte band - in one
+  frame and climb back over an eighth at 1.00-1.09 bytes/frame in 5 holds
+  (2.2-2.4 frames/step): measured on the wire, it READS. Three, not four, in
+  drop1 because a bounce is a GESTURE event and L15 scores a reserved word at
+  3.0 (see logs/gate/recho_ot_report.md).
+
+  Also: the drop1/drop1b and drop2/drop2b section boundaries are now written as
+  the ROUNDED bar instant (T(tb(34)), T(tb(76))) on both sides. tb() rounds to
+  4 dp and 34 and 76 both round DOWN, so each slam's own bar-1 cues were being
+  attributed to the PREVIOUS drop by 23 microseconds - which is what made L17
+  read every drop's movers as the next drop's level.
+
 
 v2.3 (ot_ylower, 2026-08-21) applies the user's direction after the room
 test of v2.2r ("generally move the effects a bit lower down in the y range
@@ -144,6 +255,23 @@ FLAT |= {k for k, v in _BENCH["patterns"].items() if v.get("extent_class") == "l
 # their bar-1 family chops need the 0.50 cap). A flat carrier that hosts
 # TALL chops sits at cap_size(its y) so every chop inherits a safe size
 # without a companion size stab (the event counts do not move).
+# P2-1 (critic_ot_v3), RECORDED, not changed. Four FLAT statements sit at the
+# very top of the band against the standing rule "flat statements 0.55-0.70,
+# heroes to 0.85": 69.166 fan y 1.00 · 90.499 wide_fan y 1.00 · 181.168 fan
+# y 1.00 · 202.668 wide_fan y 1.00 - CH14 byte 32. They are the four SLAM
+# SCENES, built behind each void, and the white hit lands on them at size 1.0.
+# They stay at the top ON PURPOSE and the critic offers this as the alternative
+# to lowering them: (a) the white hit is the one frame of the show that must be
+# the biggest thing in the room, and at y 0.85 it would be 15 % smaller; (b)
+# bar 1 of every drop chops the drop's TALL family over that flat carrier, and
+# a tall chop inherits worst_dev_size_cap(y, 1.0) - 0.50 at the top, 0.41 at
+# 0.85 - so lowering the slam bar shrinks every bar-1 bloom, which is exactly
+# what v2.3 was told not to do ("the blooms are not shrunk"); (c) it is
+# physically safe and measured: 0 of 14 865 lit unit-frames put a shape below
+# the marked floor, worst overhang +0.000 bands, because a beam fan's flat
+# half-span is 0.050. Four bars of 98 at the top of the band, each of them a
+# slam. If the room says the ceiling still catches them, the fix is these four
+# lines and nothing else.
 Y_TOP = 1.0           # TALL shapes + the slam bars: the cap is largest here (0.50)
 Y_HERO = 0.85         # flat HERO bars (the crossed X on the wide fan, the gradient heroes): cap 0.41
 Y_RIDE = 0.70         # flat RIDE carriers (the fan pairs the family chops over): cap 0.35
@@ -205,25 +333,110 @@ def plan(bar, **kw):
 MOVER_BED = 0.10
 MOVER_SCALE = MOVER_BED / 0.25
 
+# ── v2.4 DYNAMIC RANGE, the mover half (user, 2026-08-22) ──────────────
+# "For drops or laser dominated scenes, the movers need to be less
+#  distracting or even off fully... A mix of fully off and ~4 % silhouette
+#  maybe with gobos/prisms."
+# So each drop picks ONE of the two and CONSECUTIVE DROPS DIFFER; the
+# choice is recorded per drop in the cue sheet and read back by L17's
+# "movers in a drop are OFF or a silhouette" row (which prices the HIGHEST
+# mover dim in force anywhere inside the drop, cap 0.05):
+#
+#   drop1  (r1, bars 26-34)   OFF          every mover dim 0.0 - the room is
+#                                          the beams and nothing else
+#   drop1b (r2, bars 34-43)   SILHOUETTE   0.04 top, scatter_chase (gobo
+#                                          OPEN - see below) then PRISM
+#                                          (prism_rake) from bar 38
+#   drop2  (r3, bars 68-76)   OFF          the biggest slam of the show lands
+#                                          with the wash gone
+#   drop2b (r4, bars 76-227.95) SILHOUETTE 0.04 top, PRISM (prism_rake) then
+#                                          scatter_chase (gobo OPEN) at 80
+#
+# OFF is `dim 0.0` on every mover level inside the window - the heads keep
+# MOVING (pose auto + the program still run, so the keeper "pan/tilt bytes
+# change in >= 96 % of every drop bar" survives), they are simply dark.
+# SILHOUETTE keeps the whole authored rhythm chase and re-scales it so its
+# PEAK is 0.04 instead of the 0.10 bed: the dips, the hero ducks and the
+# exit decay keep their proportions exactly as MOVER_SCALE does for the
+# rest of the show. Gobo/prism are not per-channel authorable from a show
+# file - they ride the PROGRAMS that carry them.
+#
+# P1-1 (critic_ot_v3), and it is a CORRECTION, not a change of intent: the
+# GOBO half of the user's "gobos/prisms" is NOT on this wire and v2.4's sheet
+# and report both said it was. The critic dumped the mover gobo byte off the
+# universe buffers (WireLog does not carry it) and read **0 on all 12 heads
+# on all 10484 frames**. The cause is in dmx/mover_programs.py, not here:
+# `scatter_chase` dispatches to MoverPrograms.g_scatter, which hard-codes
+# h.set_gobo("open") on both lines (l. 2982 front, l. 3038 floor). The
+# _GOBO_RING walk lives only in g_chase_deck (reachable from `_render_arc`,
+# which stands down under exclusive authority) and g_gobo_morph (reachable
+# only from gesture_demo, the bench path), and `self._gobo_i` is incremented
+# only inside those two - so under `authority: exclusive` NO show can
+# currently put a non-open gobo on the wire. That is an engine gap this show
+# is the first to walk into; it is filed in logs/gate/revise_ot_v3_report.md
+# against the mover-programs owner (add a `gobo` lane to movers.pattern - the
+# show already authors `dim` and `pose` lanes there - or drive _gobo_i off a
+# program-level clock). Until it lands, the SILHOUETTE passes are PRISM-only
+# and the two programs differ by MOTION (scatter_chase's per-head walk vs
+# prism_rake's rake), which is what the room will actually see.
+#
+# The PRISM half is real and measured: booth CH-PRISM 166 = int(128+0.3*127),
+# mid CH-PRISM 216 = int(255-0.3*127) - the inverted mid band, exactly as
+# MidMovingHead.set_prism documents, on 0 banned-band frames on any head. The
+# mid-head clamps are structural (set_gobo clamps to GOBO_MAX 127, set_prism
+# inverts the rotation band, both re-applied in finalize()), so a program
+# cannot command a mid head into a banned band.
+DROP_MOVER_SIL = 0.04
+SIL_SCALE = DROP_MOVER_SIL / 0.25
+DROP_MOVER_MODE = [
+    (tb(26), tb(34), "off"),
+    (tb(34), tb(43), "sil"),
+    (tb(68), tb(76), "off"),
+    (tb(76), 227.950, "sil"),
+]
 
-def _scale_mover_dims(track, action, params):
-    if track != "movers" or MOVER_SCALE == 1.0:
+
+def mover_mode_at(t):
+    if t is None:
+        return None
+    for t0, t1, mode in DROP_MOVER_MODE:
+        if t0 - 1e-6 <= t < t1 - 1e-6:
+            return mode
+    return None
+
+
+def _mover_scale_at(t):
+    m = mover_mode_at(t)
+    return 0.0 if m == "off" else (SIL_SCALE if m == "sil" else MOVER_SCALE)
+
+
+def _scale_mover_dims(track, action, params, t=None):
+    if track != "movers":
+        return params
+    k = _mover_scale_at(t)
+    if k == 1.0:
         return params
     if action == "dim" and "level" in params:
-        params = dict(params); params["level"] = round(float(params["level"]) * MOVER_SCALE, 4)
+        params = dict(params); params["level"] = round(float(params["level"]) * k, 4)
     elif action == "step" and params.get("dim") == "dim" and "value" in params:
-        params = dict(params); params["value"] = round(float(params["value"]) * MOVER_SCALE, 4)
+        params = dict(params); params["value"] = round(float(params["value"]) * k, 4)
     elif action == "pattern" and isinstance(params.get("lanes"), dict) and "dim" in params["lanes"]:
         lanes = dict(params["lanes"]); d = dict(lanes["dim"])
-        for k in ("base", "hit"):
-            if k in d:
-                d[k] = round(float(d[k]) * MOVER_SCALE, 4)
+        for kk in ("base", "hit"):
+            if kk in d:
+                d[kk] = round(float(d[kk]) * k, 4)
         lanes["dim"] = d; params = dict(params); params["lanes"] = lanes
     return params
 
 
+def _at_seconds(at):
+    if "t_s" in at:
+        return float(at["t_s"])
+    return tb(at["bar"], at.get("beat16", 0))
+
+
 def cue(at, label, track, action, params=None, **extra):
-    params = _scale_mover_dims(track, action, params or {})
+    params = _scale_mover_dims(track, action, params or {}, _at_seconds(at))
     c = {"at": at, "label": label, "track": track, "action": action, "params": params}
     c.update(extra)
     CUES.append(c)
@@ -475,6 +688,31 @@ def tall_spans(t0, t1):
 
 def size_stab(at, label, value, dur_ms=200, env=None, onsets=None):
     return lstep(at, label, "size", value, dur_ms, env=env or [0, 2, 6], onsets=onsets)
+
+
+# ── v2.5 (revise_ot_v3) THE CALM IS NOT A STILL PHOTOGRAPH ───────────────
+# critic_ot_v3 P0-1: 48.2 s - 46 % of every LIT frame outside the drops -
+# held not one authored byte for >= 2 s (watts_intro 99 %, tail 100 %,
+# breakdown 86 %, outro_speech 70 %). v2.4 read "calm" as "hold". The fix is
+# the shape sub_groove already had and the critic named as the model: ONE
+# statement, moving SLOWLY and CONTINUOUSLY on the section's own cadence.
+# `breath` is that primitive - ONE counted event (RL-BRIEF 5.1: the ramp
+# frames behind it are `sweep` rows, which count zero), carrying an
+# arbitrarily long authored ramp on one continuous channel. So an intro can
+# breathe for 26 s and still read 0.8 laser ev/bar, and the CONTRAST RATIO
+# does not move.
+def breath(t, label, dim, value, dur_s, rise=0.45, hold=0.10, unit="both"):
+    """A slow authored ramp on ONE continuous channel (CH8 size, CH3 flow,
+    CH15 wave): `dur_s` of MOVING bytes for one counted event. `rise` and
+    `hold` are fractions of dur_s; the remainder is the fall back to the
+    statement, so the section returns to its own base with nothing to
+    restate. Every step is >= 1 DMX frame by construction."""
+    fr = max(4, int(round(float(dur_s) / 0.025)))
+    a = max(2, int(round(fr * float(rise))))
+    h = max(0, int(round(fr * float(hold))))
+    r = max(2, fr - a - h)
+    return lstep(T(t), label, dim, value, round((a + h + r) * 25.0, 1),
+                 env=[a, h, r], unit=unit)
 
 
 def size_instants(t0, t1):
@@ -923,11 +1161,17 @@ def emit_ride(name, t0, t1, sizes, x_busy=(), quiet_kick=0.0, quiet_wub=0.0, gat
             dur = float(c_["params"]["dur_ms"])
             pat_ts.append((t, t + dur / 1000.0))
             written.append([t, "pattern", "both", None])
-        elif gate_crowded(t, "L" if gi % 2 == 0 else "R", gates) and in_any(t, x_busy):
-            # (gate 6) the gate is inside GATE_GAP of an authored pulse AND
-            # x belongs to a gesture here: the note is answered by that
-            # pulse; a tick would either be refused on the real server or
-            # overlap the gesture's dimension (L5).
+        elif (gate_crowded(t, "L" if gi % 2 == 0 else "R", gates) or in_any(t, gate_busy)) and in_any(t, x_busy):
+            # (gate 6) the gate is unavailable - inside GATE_GAP of an
+            # authored pulse, or inside a gate_busy window an authored
+            # gesture owns - AND x belongs to a gesture here: the note is
+            # answered by that gesture; a tick would either be refused on
+            # the real server or overlap the gesture's dimension (L5).
+            # revise_ot_v3: `or in_any(t, gate_busy)` generalises what the
+            # row always meant. Without it a gate_busy note fell through to
+            # the x-punch fallback and collided with the live x ramp (the
+            # drop1 fill's stairs, L5) - which is the same finding the
+            # gate_crowded half was written for.
             if "snare" in c["lanes"]:
                 si += 1
             print("  NOTE %s: tick at %.3f (%s) skipped - gate crowded by an authored pulse within %.0f ms and x busy"
@@ -1197,7 +1441,19 @@ HEADER = {
     "song": "INZO - Overthinker",
     "source_file": "music/INZO - Overthinker.wav",
     "duration_s": 268.0,
-    "notes": ("v2.3 (2026-08-21, ot_ylower - the user's room note on v2.2r: 'move the effects a bit lower down in the y range so it doesn't hit the ceiling as much'): "
+    "notes": ("v2.5 (2026-08-22, revise_ot_v3 - logs/gate/critic_ot_v3.md): the quiet was calm on the EVENT COUNT and FROZEN on the wire - 46 % of every lit frame outside the drops held zero authored bytes for >= 2 s. "
+          "L4 caps a speech/ambient section at 0.50 laser ev/bar, so the fix adds ONE event to the intro and one to the breakdown and NONE to the outro or the tail: each calm passage now rides ONE size envelope 8-20 s long (a sweep counts once), "
+          "wears the SEG-16 gradient the direction asks for OUTSIDE the drops (a colour bank and a CH3 flow are state keys, so they are free), and is a MIRRORED PAIR instead of one picture drawn twice at centre (a symmetry is free too). "
+          "Longest lit hold: intro 11.5 -> 0.35 s, breakdown 8.0 -> 0.35 s, outro 7.5 -> 0.40 s, tail 10.7 -> 1.12 s; frozen share of non-drop lit time 46 -> 10 %. The show ends on TWO_LINES, the plane the direction names. "
+          "The FAN BOUNCE reaches every drop (r1 x3, r2 x1, r3 x2, r4 x2, each on a transcribed onset so the ride deletes the tick it replaces); the FLOWER carries drop2b bars 81-82 so the finale is not five bars of one fan; "
+          "the GOBO claim is struck - the mover gobo byte is 0 on every frame and no show under exclusive authority can currently change that (an engine item, filed). "
+          "v2.4 (2026-08-22, recho_ot - the user's DYNAMIC RANGE direction, read as a CONTRAST law): the DROPS are untouched (their laser vocabulary is byte-identical bar for bar; only the mover bed changed) "
+          "and the quiet half of the show was re-priced. Five follower lanes deleted; build bodies 13.00 -> 2.00 and 8.33 -> 2.55 laser ev/bar, the grooves 2.25 / 2.50 -> 1.37; "
+          "four REAL RESTS authored (sub_groove 2.00 bars, build1 1.13, build2 1.25, the tail's opening 4.00); the last two bars of each build keep every tick lane (the approach still accelerates). "
+          "CONTRAST 2.92x -> 5.86x on the file (5.73x at v2.5) and 2.23x -> 2.88x on the wire; non-drop lit 78.2 -> 64.0 %. "
+          "MOVERS per drop, alternating: r1 OFF, r2 silhouette 0.04 (scatter then PRISM), r3 OFF, r4 silhouette 0.04 (PRISM then scatter) - heads still moving in 99.5-100 % of every drop frame. The gobo half of the user's 'gobos/prisms' is an ENGINE gap, not a show one: g_scatter hard-codes gobo `open` and the _GOBO_RING walk is unreachable under exclusive authority, so the silhouettes are prism-only until that lands (P1-1). "
+          "The FAN BOUNCE (G13) introduced: build1 bar 24 (fan_bounce_x4 on the plane) and drop1 bar 33 (fan_bounce x3 on the fill's wide fan) - 12 bytes, 1.0-1.09 B/frame on the wire; v2.5 carries it into r2, r3 and r4 as well. "
+          "v2.3 (2026-08-21, ot_ylower - the user's room note on v2.2r: 'move the effects a bit lower down in the y range so it doesn't hit the ceiling as much'): "
               "on the re-calibrated CH14 band (8-32, 0 = down) the FLAT statements sit lower - ride carriers y 0.70 at the ride aperture 0.35 (the flat cap at that height, so every family chop inherits a safe size without a companion stab), "
               "builds / grooves / the exit y 0.60, the flat hero bars y 0.85 (aperture 0.41); every TALL shape and every slam bar stays at y 1.0 (cap 0.50; a tall shape lowered shrinks - the blooms are not shrunk). 28 statements moved, 697 cues byte-identical. "
               "v2.2r gate 7 (2026-08-21): every CH4/CH5 pattern switch holds a 16th (the bench's chop_min_note, 6 frames) - a chop's return and a statement's pattern change count as switches; "
@@ -1272,14 +1528,14 @@ HEADER = {
         {"name": "watts_intro", "kind": "speech", "from": B(0), "to": B(10), "note": "a cappella dark; one liquid cyan RING under the pad from 5.334, resting through the middle sentences"},
         {"name": "sub_groove", "kind": "groove", "from": B(10), "to": B(18), "note": "sub-bass groove under the speech - the ring turns blue and grows (the arrival is size + colour); it splits at bar 13"},
         {"name": "build1", "kind": "build", "from": B(18), "to": B(26), "note": "drums enter; cyan fans -> polygons tightening -> the blue line flickering on the snare roll -> white stabs; void on beats 3-4 of bar 25"},
-        {"name": "drop1", "kind": "drop", "rank": 1, "from": B(26), "to": B(34), "note": "first slam - RED arrives; the full template, rank-1 vocabulary; shape family THE TEETH"},
-        {"name": "drop1b", "kind": "drop", "rank": 2, "from": B(34), "to": B(43), "note": "kick-driven, bass-less; the ELLIPSE BLOOM crossed and held a whole bar, canon for 4 bars, pink/red split, the two-plane sheet + seg-16 gradient; family THE ANGLES"},
+        {"name": "drop1", "kind": "drop", "rank": 1, "from": B(26), "to": T(tb(34)), "note": "first slam - RED arrives; the full template, rank-1 vocabulary; shape family THE TEETH"},
+        {"name": "drop1b", "kind": "drop", "rank": 2, "from": T(tb(34)), "to": B(43), "note": "kick-driven, bass-less; the ELLIPSE BLOOM crossed and held a whole bar, canon for 4 bars, pink/red split, the two-plane sheet + seg-16 gradient; family THE ANGLES"},
         {"name": "breakdown", "kind": "breakdown", "from": B(43), "to": B(52), "note": "everything drops away; Watts a cappella 118.4-138.3; the 128.001 arrival; the spiral from 135.45"},
         {"name": "return", "kind": "groove", "from": B(52), "to": B(60), "note": "bass and groove return under the voice"},
         {"name": "build2", "kind": "build", "from": B(60), "to": T(181.013), "note": "drums re-enter on a WIDE fan -> picture frame -> arches; the pair converges over 64-66 and collapses to a two_lines plane that contracts in the gated bar 67; the crux"},
         {"name": "void2", "kind": "void", "from": T(181.013), "to": B(68), "note": "the song's own 0.32 s lowpass gate - everything dark (the bucket ends on the bar line, 1 ms before the slam)"},
-        {"name": "drop2", "kind": "drop", "rank": 3, "from": B(68), "to": B(76), "note": "the main drop - GREEN arrives; pre-hit flash, solo alternation, the propeller scissor at the extent cap, pink split, the wide-fan X; family STARS & BLADES"},
-        {"name": "drop2b", "kind": "drop", "rank": 4, "from": B(76), "to": T(227.95), "note": "the dragged re-entry (202.728) on the ellipse bloom - red/yellow, canon for 8 bars, the seg-32 gradient callback, the reverse stairs, the four-stab exit; family THE CIRCLES"},
+        {"name": "drop2", "kind": "drop", "rank": 3, "from": B(68), "to": T(tb(76)), "note": "the main drop - GREEN arrives; pre-hit flash, solo alternation, the propeller scissor at the extent cap, pink split, the wide-fan X; family STARS & BLADES"},
+        {"name": "drop2b", "kind": "drop", "rank": 4, "from": T(tb(76)), "to": T(227.95), "note": "the dragged re-entry (202.728) on the ellipse bloom - red/yellow, canon for 8 bars, the seg-32 gradient callback, the reverse stairs, the four-stab exit; family THE CIRCLES"},
         {"name": "outro_speech", "kind": "speech", "from": T(227.95), "to": B(92), "note": "music falls away under the voice at 227.950 - lasers cut with it; a liquid clock for the last sentences"},
         {"name": "tail", "kind": "ambient", "from": B(92), "to": T(268.0), "note": "lowpassed tail and the final swell - the clock, ends dark"},
     ],
@@ -1301,10 +1557,37 @@ cue(B(0), "bed hue for the Watts cyan: voltage (blue, 45 deg off the cyan)", "lo
 # S0  WATTS INTRO  bars 0-10  (speech)   P1-9 / P2-1
 # ══════════════════════════════════════════════════════════════════════
 PAUSES_INTRO = (9.15, 12.16, 14.02, 17.52, 21.33)
-state(T(5.334), "ATMOSPHERE (the base statement): the a cappella is dark; the pad + sub enter (5.334) and one thin cyan RING (the user's ellipse, geo 0) breathes in under the voice (wave 0.10 = liquid, size 0.25, at the top of the 12-step band: a round shape hangs below its centre, so it sits high and under the flat cap 0.50) - the bench wheel's atmospheric shape, not a line",
-      unit="both", lit=True, pattern="ellipse", color="c1", size=0.25, x=0.5, y=Y_TOP, angle=0.0,
-      wave=0.10, flow=0.0, symmetry="unison", palette="watts")
-lstep(T(12.16), "the ring RESTS through the middle sentences (12.16 -> 21.33, both real pauses): lasers dark > 50 % of the speech; it breathes back in at 21.33", "lit", 0, round((21.33 - 12.16) * 1000.0, 1))
+# v2.5 (revise_ot_v3) P0-1 / P0-2 / P1-2, all ONE edit and, crucially, ONE
+# EXTRA EVENT. v2.4's intro was FOUR distinct wire states in 26.7 s - the
+# ring lit, the same bytes dark, the same bytes lit again, the drop into
+# sub_groove - 99 % of its lit time frozen, over 11 lead notes, with L and
+# R one byte apart on every frame.
+#
+# THE BUDGET, because it decides the whole shape of this pass: L4's
+# per-section table caps a `speech` / `intro` / `ambient` section at 0.50
+# LASER EVENTS PER BAR (`breakdown` at 1.00) - half of L17's calm cap and
+# a quarter of the direction's "<= 1 in speech/ambient". watts_intro is 10
+# bars, so it may carry FIVE laser events in total, and two of those are
+# the bar-0 arm and dim pins. The calm therefore cannot be fixed by adding
+# events; it has to be fixed by making the events already there MOVE. So:
+#   * ONE size excursion whose envelope is 20.4 SECONDS long - attack
+#     across the whole first lit window, hold through the 9.2 s rest,
+#     release across the whole second one. One counted event, 817 frames
+#     of CH8 travelling, a byte every ~10 frames. The ring is biggest as
+#     it goes dark and smaller when it returns: the rest breathes too.
+#   * the TUNNEL for free - the pair MIRRORED, so L sits at 0.35 and R at
+#     0.65 in room space (38 bytes of CH13 apart) instead of both heads
+#     drawing the same picture at centre. A symmetry costs no event (P1-2).
+#   * the SEG-16 GRADIENT for free - a colour bank and a CH3 flow are
+#     STATE keys, so the gradient the direction names for the quiet rides
+#     the statement that was going to be authored anyway (P0-2). v2.4 had
+#     every segment frame of the show inside a drop.
+state(T(5.334), "ATMOSPHERE (the base statement): the a cappella is dark; the pad + sub enter (5.334) and TWO thin RINGS (the user's ellipse, geo 0) breathe in under the voice - MIRRORED, so L draws at 0.35 and R at 0.65 in room space (P1-2: v2.4 put the same picture on both heads at dead centre on 100 % of this section's frames) - wearing the SEG-16 GRADIENT (CH2 186, the bench-verified bank) under a slow forward flow (P0-2: the direction asks for gradients OUTSIDE the drops and v2.4 had every segment frame of the show inside one), at the top of the band under the flat cap 0.50",
+      unit="both", lit=True, pattern="ellipse", color="seg16", size=0.36, x=0.35, y=Y_TOP, angle=0.0,
+      wave=0.10, flow=0.05, symmetry="mirror", palette="watts")
+lstep(T(5.900), "CALM MOTION (P0-1), the whole intro in ONE event: the rings swell 0.36 -> 0.50 (the flat cap) across the entire first lit window (250 frames, a byte of CH8 every ~10 frames), HOLD at the cap through the 9.2 s rest, and fall back to 0.36 across the whole second one. 20.4 s of moving bytes for one counted event - which is all L4's 0.50 laser/bar speech cap leaves after the bar-0 pins and the rest. v2.4 held four wire states here for 26.7 s",
+      "size", 0.50, 20425.0, env=[250, 367, 200])
+lstep(T(12.16), "the rings REST through the middle sentences (12.16 -> 21.33, both real pauses): lasers dark > 50 % of the speech; they breathe back in at 21.33, smaller than they left (the swell holds through the dark and releases into the second window)", "lit", 0, round((21.33 - 12.16) * 1000.0, 1))
 cue(B(0), "bed: movers silhouette behind the booth (pose sky) while Watts speaks", "movers", "pose", {"name": "sky"})
 cue(B(0), "bed: movers ambient wash under the pose", "movers", "program", {"name": "ambient_wash"})
 cue(B(0), "bed: ceiling breathes", "ceiling", "program", {"name": "breathe"})
@@ -1324,27 +1607,39 @@ pattern(B(2), "bed: triangle pulses the sub on the bar line, every other bar",
         "triangle", 2, 4, {"dim": {"base": 0.05, "hit": 0.25, "steps": bars_str("x...............", "................")}})
 for b in range(0, 10):
     plan(b, section="watts_intro",
-         statement={0: "DARK (a cappella)", 2: "5.334: one cyan LIQUID RING (ellipse, geo 0), size 0.25 (the pad/sub entry)", 4: "dark from 12.16 (the pause)", 8: "21.33: the ring breathes back in (the pause)"}.get(b, "ring held" if b in (3,) else "dark" if 4 <= b < 8 else "ring held"),
-         ticks="-", gestures={4: "rest from 12.16", 8: "re-entry at 21.33"}.get(b, "-"),
+         statement={0: "DARK (a cappella)", 2: "5.334: TWO SEG-16 GRADIENT RINGS (ellipse, geo 0) MIRRORED to L 0.35 / R 0.65 - a tunnel - size 0.36 (the pad/sub entry)", 4: "dark from 12.16 (the pause)", 8: "21.33: the rings breathe back in, smaller (the pause)"}.get(b, "rings held, breathing" if b in (3,) else "dark" if 4 <= b < 8 else "rings held, breathing"),
+         ticks=("ONE 20.4 s size envelope (v2.5 P0-1): CH8 rises 0.36 -> 0.50 across the whole first lit window, holds through the 9.2 s rest, falls across the second - a byte every ~10 frames, one counted event" if b in (2, 3, 8, 9) else "-"),
+         gestures={4: "rest from 12.16", 8: "re-entry at 21.33"}.get(b, "-"),
          bed="movers sky silhouette, 0.06-0.22 swells; ceiling swells on the 5 sentence pauses (9.15, 12.16, 14.02, 17.52, 21.33); triangle syllable flickers (1/5) + bar-line pulse",
-         why="Speech: atmospheric (the user's choice for the Watts passages) - one liquid RING under the pad (the wheel's ellipse, verified by the user), resting through the middle sentences so the lasers are dark > 50 % by law and the bed breathes on the voice's own pauses")
+         why="Speech, v2.5 CALM IS NOT FROZEN (critic_ot_v3 P0-1/P0-2/P1-2): v2.4 carried FOUR wire states here in 26.7 s and 99 % of its lit time held not one authored byte. L4 caps a speech section at 0.50 laser ev/bar - five events over ten bars, two of them the bar-0 pins - so the calm is fixed by making the events MOVE, not by adding any: one 20.4-second size envelope, the pair MIRRORED into a tunnel (free: a symmetry costs no event) and the SEG-16 gradient on the statement (free: a colour bank and a CH3 flow are state keys). Longest lit hold 11.5 s -> 0.35 s; L/R one byte apart on 100 % of frames -> 1 %")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # S1  SUB GROOVE  bars 10-18  (groove)  palette frost (c1 blue, c2 cyan) - COOL
 # ══════════════════════════════════════════════════════════════════════
 cue(B(10), "bed hue for the blue line: ocean (teal, analogous)", "look", "palette", {"name": "ocean"})
-state(B(10), "ARRIVAL by colour + size: the RING turns BLUE as the sub-bass groove enters (26.667)",
-      unit="both", lit=True, pattern="ellipse", color="c1", size=0.22, wave=0.10, symmetry="unison", palette="frost")
-pattern(B(10), "write-on substitute (CH16 draw is still refused): the ring grows over two beats",
-        "lasers", 1, 1, {"size": {"unit": "both", "base": 0.22, "hit": 0.42, "env": [0, 4, 8], "steps": "3-5-7-x-........"}})
+state(B(10), "ARRIVAL by colour + size + CONVERGENCE: the two speech rings land on centre (the tunnel's ramp ends here, so x 0.50 unison is the ramp's own value - no jump) and turn BLUE as the sub-bass groove enters (26.667); the gradient stops with the speech and the fixed colour returns",
+      unit="both", lit=True, pattern="ellipse", color="c1", size=0.22, x=0.50, y=Y_TOP, wave=0.10, flow=0.0, symmetry="unison", palette="frost")
+# v2.4 DYNAMIC RANGE: the groove was 18 laser events (2.25/bar) of which 12
+# were a six-bar wub->size tick lane - a bass follower playing every phrase.
+# The direction asks for ONE sustained statement moving SLOWLY and a REAL
+# rest, so the tick lane is gone and the ring now BREATHES over bars instead
+# of notes (CH8 is the one continuous channel; the ladder forbids the same
+# breath on Y) with two bars of total darkness in the middle of the phrase.
+pattern(B(10), "write-on substitute (CH16 draw is still refused): the ring grows over two beats (v2.4: two steps, not four - the arrival is a swell, not a ladder)",
+        "lasers", 1, 1, {"size": {"unit": "both", "base": 0.22, "hit": 0.42, "env": [0, 6, 12], "steps": "3---x-.........."}})
 state(B(10, 8), "the ring has grown: statement size 0.42 holds what the write-on drew", unit="both", size=0.42)
-onset_lane(B(11), "tick: the sub owns the ring's size - two bass notes in five (peak 0.50 = the flat cap of a round shape, P0-2)",
-           "lasers", 6, "wub", {"size": {"unit": "both", "base": 0.42, "hit": 0.50, "env": [0, 3, 8], "steps": "x..6."}})
-gesture(B(13, 8), "gesture: SPLIT - the one ring divides: L slides to 0.95, R to 0.05 in a beat (0.45 span; the measured cap is 0.6/beat) and the dark beat hides the snap back (the flyover is gone: 12 steps of Y do not read). `split` is the per-unit macro and is legal ONLY under unison (P0-1)", "split", beats=1.0, span=0.45)
-lstep(B(13, 12), "dark beat: one laser-dark beat per phrase (hides the split's snap back)", "lit", 0, 667)
-state(B(14), "statement: cyan for the back half of the phrase", unit="both", color="c2")
+pattern(B(11), "v2.4 CALM: the ring BREATHES over two bars - 0.42 -> 0.50 (the flat cap of a round shape) and back, one step per bar, not one per bass note",
+        "lasers", 2, 1, {"size": {"unit": "both", "base": 0.42, "hit": 0.50, "env": [0, 12, 24], "steps": bars_str("x---------------", "................")}})
+lstep(B(13, 0), "v2.4 THE REST: the room goes DARK for TWO BARS under the middle of the monologue (the direction licenses a 2+ bar rest as a section choice) - the groove keeps playing and the lasers say nothing",
+      "lit", 0, round(2.0 * BAR * 1000.0, 1))
+state(B(14, 8), "statement (inside the rest): cyan for the back half of the phrase", unit="both", color="c2")
+gesture(B(15, 8), "gesture: SPLIT - the one ring divides: L slides to 0.95, R to 0.05 in a beat (0.45 span; the measured cap is 0.6/beat) and the dark beat hides the snap back. `split` is the per-unit macro and is legal ONLY under unison (P0-1)", "split", beats=1.0, span=0.45)
+lstep(B(15, 12), "dark beat: one laser-dark beat per phrase (hides the split's snap back)", "lit", 0, 667)
 state(B(16), "statement: blue, the ring thicker (size 0.48)", unit="both", size=0.48, color="c1")
-gesture(B(17, 4), "gesture: cyan stab (4 frames) on the 'and' the sub leans on", "color_snap", color="c2", frames=4)
+gesture(B(16, 4), "gesture: cyan stab (4 frames) on the 'and' the sub leans on - the one colour event of the groove", "color_snap", color="c2", frames=4)
+pattern(B(16, 8), "v2.4 CALM: the last breath before the build - 0.48 -> 0.50 and back over a bar and a half",
+        "lasers", 1, 1, {"size": {"unit": "both", "base": 0.48, "hit": 0.50, "env": [0, 8, 16], "steps": "x-------6-------"}})
 lstep(B(17, 12), "dark beat + the hiding window for the bar-18 pattern change (ring -> fans, a cross-class change)", "lit", 0, 680)
 cue(B(10), "bed: movers hand the aim back to the program - they keep moving", "movers", "pose", {"name": "auto"})
 cue(B(10), "bed: movers lazy ballyhoo - slow, majestic, never a static bed", "movers", "program", {"name": "lazy_ballyhoo"})
@@ -1358,11 +1653,12 @@ pattern(B(10), "bed: triangle = the sub pulse, one per bar (two beats, then back
         "triangle", 4, 2, {"dim": {"base": 0.05, "hit": 0.25, "steps": bars_str("x-------_.......", "6-------_.......", "8-------_.......", "5-------_.......")}})
 for b in range(10, 18):
     plan(b, section="sub_groove",
-         statement={10: "the RING turns BLUE (frost), grows over 2 beats", 14: "cyan", 16: "blue, size 0.48"}.get(b, "blue ring held"),
-         ticks="wub -> size (2 bass notes in 5)" if b >= 11 else "size write-on ladder",
-         gestures={13: "SPLIT: the ring divides, L/R slide to the walls (0.45 span, b16 8) + dark beat (b16 12)", 17: "cyan stab (b16 4) + dark beat (b16 12)"}.get(b, "-"),
+         statement={10: "the two speech rings CONVERGE on centre (unison x 0.50) and turn BLUE (frost); the gradient stops with the monologue; grows over 2 beats", 13: "DARK", 14: "cyan (set inside the rest)", 15: "the ring returns", 16: "blue, size 0.48"}.get(b, "blue ring held" if b not in (13, 14) else "DARK"),
+         ticks="-" if b in (13, 14) else ("size breath over BARS (v2.4: the six-bar wub->size follower is gone)" if b in (11, 12, 16, 17) else "size write-on ladder"),
+         gestures={13: "THE REST: room dark for TWO BARS (5333 ms)", 15: "SPLIT: the ring divides, L/R slide to the walls (0.45 span, b16 8) + dark beat (b16 12)", 16: "cyan stab (b16 4)"}.get(b, "-"),
          bed="movers lazy_ballyhoo + off-beat 8th dip chase; ceiling row_tide breathing 1/3; triangle sub pulse",
-         why="Groove: 1-4 laser ev/bar; COOL hues here so the drop's red reads as the arrival of colour; the bass thickens the ring, the bed takes the off-beats; the split replaces v2.1's flyover (Y is 12 steps on this rig)")
+         why="Groove, v2.4 DYNAMIC RANGE: 1.37 laser ev/bar (was 2.25, and 12 of the 18 events were one six-bar bass follower). ONE sustained statement, a size breath over BARS not notes, and a TWO-BAR hole in the middle of the monologue - the direction's 'a laser rest of 2+ bars is a legitimate section choice'. COOL hues so the drop's red reads as the arrival of colour")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # S2  BUILD 1  bars 18-26  (build)   architectural: width -> depth, cool -> white
@@ -1378,21 +1674,24 @@ state(B(17, 14), "statement: FAN PAIR, mirror, CYAN - the drums enter at bar 18 
 # statement writes `angle`, so the opt-out holds for the whole show (the only rotation is the scissor's spin).
 state(T(tb(17, 14) + 0.001), "P1-1: the RIGHT unit draws every asymmetric shape UPRIGHT - explicit room angle 0 on R (CH10 0; mirror's complement would be 127 = 180 deg); inside the dark beat",
       unit="R", angle=0.0)
-# P0-2: the polygons of bars 20-21 are ROUND shapes (they hang below their centre); they sit at the top of the band
-# at the flat cap 0.50 and the kick / lead lanes pump DOWN from it there (the fans of 18-19 and the sheet of 22-25
-# are flat and take the full stabs). Three kick lanes instead of one: the gap histogram is still the kick's own.
-onset_lane(B(18), "tick: the drum-entry roll (48.03-48.97) - every kick an aperture stab on the fans (bars 18-19; the lane ends a 16th before the octagon so no 0.90 stab is still releasing when the round shape arrives)",
-           "lasers", 1.875, "kick", {"size": {"unit": "both", "base": 0.55, "hit": 0.90, "env": [0, 2, 5], "steps": "x7x8x7x"}})
-onset_lane(B(20), "tick: the kicks pump the POLYGONS DOWN from the flat cap 0.50 (bars 20-21: a round shape hangs below its centre, so the stab goes down, the scissor's idiom)",
-           "lasers", 1.9375, "kick", {"size": {"unit": "both", "base": 0.50, "hit": 0.30, "env": [0, 2, 5], "steps": "x7x8x7x"}})
-onset_lane(B(21, 15), "tick: the kicks of bars 22-25 stab the SHEET (flat) - every kick an aperture stab to the bar-25 kicks",
-           "lasers", 3.6625, "kick", {"size": {"unit": "both", "base": 0.52, "hit": 0.90, "env": [0, 2, 5], "steps": "x7x8x7x"}})
-onset_lane(B(18), "tick: the bass nudges the pair in and out (wub -> x steps >= 0.16, mirror = converge/diverge) - bars 18-20; bar 21 is the wipe's",
-           "lasers", 3.0, "wub", {"x": {"unit": "both", "range": [0.20, 0.40], "steps": "f00f"}})
-onset_lane(B(18, 8), "tick: the LEAD thickens the fans where the kicks are silent (lead -> size, two in three) - from the bar-18 lead at slot 11.8 to a 16th before the octagon",
-           "lasers", 1.375, "lead", {"size": {"unit": "both", "base": 0.55, "hit": 0.78, "env": [0, 2, 5], "steps": "x7."}})
-onset_lane(B(20), "tick: the LEAD pumps the polygons DOWN (lead -> size, two in three) - bars 20-21",
-           "lasers", 1.75, "lead", {"size": {"unit": "both", "base": 0.50, "hit": 0.34, "env": [0, 2, 5], "steps": "x7."}})
+# v2.4 DYNAMIC RANGE - THE BUILD BODY. The build was 78 laser events over its
+# first six bars (13.00 ev/bar against its own drop's 9.75): six onset lanes
+# running at once, so the room heard the DROP's density four bars early and the
+# slam had nothing left to add. The body now runs ONE statement chain (fans ->
+# dashed fans -> octagon -> pentagon -> square -> triangle -> the plane:
+# statements cost no events, which is exactly why the direction calls for
+# them), ONE breath per two bars on CH8, one gesture per two bars, and a
+# 1.13-BAR HOLE where the snare roll used to shimmer. The APPROACH (bars 24-25,
+# exempt by TIMECODE_BUILD_APPROACH_BARS) keeps every tick lane it had and
+# gains the fan bounce - the acceleration is now the last two bars only.
+# P0-2 stands: the polygons of bars 20-21 are ROUND shapes at the flat cap 0.50
+# at the top of the band and the kick pumps them DOWN; the fans and the plane
+# are flat and take the full stabs.
+size_stab(T(on("kick", 18, 0)), "the DRUM ENTRY (48.03): ONE aperture stab on the first kick of the roll - the whole roll used to be seven", 0.90, 200, [0, 2, 5], onsets="kick")
+pattern(B(18), "v2.4 CALM: the fan pair BREATHES over two bars - 0.55 -> 0.80 on the 2 of bar 18 (clear of the entry stab's release: L5 gives one dimension one excursion at a time), back on bar 19 beat 3 (size over BARS, not notes; CH8 is the one continuous channel and the y ladder forbids the same breath on CH14)",
+        "lasers", 2, 1, {"size": {"unit": "both", "base": 0.55, "hit": 0.80, "env": [0, 8, 20], "steps": bars_str("....x-----------", "........6-------")}})
+onset_lane(B(20), "v2.4 CALM: the LEAD pumps the POLYGONS down from the flat cap 0.50 - ONE note in four (a round shape hangs below its centre, so the stab goes down: the scissor's idiom). There is no kick anywhere in bars 20-23; the old kick lanes there fired on nothing",
+           "lasers", 2.0, "lead", {"size": {"unit": "both", "base": 0.50, "hit": 0.30, "env": [0, 3, 8], "steps": "x..."}})
 state(B(19), "statement: the fans become DASHED-LINE FANS (edge 40 - the same beam-fan family, a same-class swap in the light: the bench-verified chop) - the geometry starts to tighten", unit="both", pattern="dashed_line_fan")
 yflip_cut(B(19, 8), "gesture: YFLIP CUT - the dashed fans flip for a beat on beat 3 (CH12, verified clean; x belongs to the bass here, Y does not read)", 1, 667)
 state(B(20), "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50, at the TOP of the band (a tall shape; the fans sat at y 0.60) - polygons tightening toward the line", unit="both", color="c1", pattern="octagon", size=0.50, y=Y_TOP)
@@ -1400,23 +1699,56 @@ state(B(20, 8), "statement: PENTAGON (geo 72) - five sides", unit="both", patter
 state(B(21), "statement: SQUARE (geo 60) - four sides (no rotation anywhere in the build: every polygon is flat-angled and capped at 0.50 at the top of the band)", unit="both", pattern="square")
 wipe(B(21, 4), "gesture: WIPE - the pair travels THROUGH each other at the measured 0.6 span on beat 2 (the bass is silent there): one both-ramp, L to house right, R to house left", beats=1.0, span=0.6)
 state(B(21, 8), "statement: TRIANGLE (geo 56) - three sides, the last polygon before the line", unit="both", pattern="triangle")
-lstep(B(21, 14), "dark beat: hides the change to the sheet (bar 22) - polygon -> line is a CROSS-class change", "lit", 0, 680)
-state(B(21, 15), "statement: the SHEET (line, unison, BLUE) at y 0.60 (flat: down from the polygons' top) - one plane; it will flicker on the snare roll",
+# v2.4 THE REST: the polygons collapse into DARKNESS and the snare roll starts
+# with nothing over it. 1.13 bars of room-dark (over L17's 1-bar floor, and the
+# direction's "a laser rest of 2+ bars is a legitimate section choice" read at
+# the build's scale), which is also the >= 1 beat hiding window the CROSS-class
+# polygon -> line change has always needed. One event where fourteen were.
+lstep(B(21, 14), "v2.4 THE REST: the beams go OUT on the last polygon and stay out for 1.13 BARS - the snare roll builds over an empty room, and the cross-class polygon -> line change hides inside it",
+      "lit", 0, round((tb(23) - tb(21, 14)) * 1000.0, 1))
+state(B(22, 14), "statement (inside the rest): the SHEET (line, unison, BLUE) at y 0.60 (flat: down from the polygons' top) - ONE plane, arriving out of the dark on the bar line",
       unit="both", lit=True, pattern="line", color="c1", size=0.52, x=0.5, y=Y_FLAT, symmetry="unison")
-# P0-5 / v2.2: the roll is answered on the SNARE ROLL's own onsets (it accelerates with the music) - as a SHAPE flicker,
-# not a descent: 12 steps of CH14 make y 0.80 -> 0.35 a 5-byte move nobody sees; line <-> dashed_line is the verified chop
-_sn = [t for t, _ in onsets("snare", tb(22), tb(25, 8))]
-_ld = [t for t, _ in onsets("lead", tb(22), tb(24, 15.5))]
-_sstr = "".join(("x" if i == 0 else "%d" % max(1, 9 - int(round(9.0 * i / (len(_ld) - 1))))) for i in range(len(_ld)))
-onset_lane(B(22), "build: the sheet FLICKERS ON THE SNARE ROLL - line <-> dashed_line (geo 12 <-> 216, both the line class) on four cracks in six through bar 25 beat 2 (%d cracks; the roll accelerates, so does the flicker; every hold a 16th)" % len(_sn),
-           "lasers", 3.45, "snare", {"pattern": {"unit": "both", "tokens": {"a": "dashed_line", "b": "line"}, "steps": "ab.a.b"}})  # 3.45 bars (gate 7): the lane ends before the 67.997 crack, so no token is truncated under the 16th hold
-onset_lane(B(22), "build: the aperture shrinks 0.52 -> 0.30 on the LEAD's 8ths (%d notes)" % len(_ld),
-           "lasers", 2.97, "lead", {"size": {"unit": "both", "base": 0.30, "hit": 0.52, "env": [0, 3, 6], "steps": _sstr}})
-onset_lane(B(22), "tick: the snare roll chops the gate (2 cracks in 3), alternating heads",
-           "lasers", 2.9, "snare", {"gate": {"unit": "alt", "ms": 50, "steps": "x.x"}})
-onset_lane(B(22), "tick: the bass shifts the sheet sideways (wub -> x, 0.16)",
-           "lasers", 3, "wub", {"x": {"unit": "both", "range": [0.42, 0.58], "steps": "f.0."}})
+# bar 23 is the plane ALONE: a slow contraction over the bar (0.52 -> 0.30, two
+# steps) and the two loudest cracks of the roll as alternating gate chops. The
+# accelerating flicker lane now starts at bar 24 - the approach.
+pattern(B(23), "v2.4 CALM: the plane CONTRACTS over the whole bar - 0.52 on the bar line, 0.30 from beat 3 (the shrink the room used to get per eighth)",
+        "lasers", 1, 1, {"size": {"unit": "both", "base": 0.30, "hit": 0.52, "env": [0, 6, 12], "steps": "x-------7-------"}})
+_sn23 = [t for t, _ in onsets("snare", tb(23), tb(23, 15.0))]
+for _i, _t in enumerate(([_sn23[0], _sn23[-1]] if len(_sn23) >= 2 else _sn23)):
+    chop(T(_t), "bar 23: the roll's %s crack chops the gate on %s alone (two events for a bar that used to carry 28)"
+         % ("first" if _i == 0 else "last", "L" if _i == 0 else "R"),
+         unit=("L" if _i == 0 else "R"), onsets="snare")
 state(B(23), "statement: colour desaturates one step (cyan) on the way to the white stabs", unit="both", color="c2")
+# -- THE APPROACH: bars 24-25 only (TIMECODE_BUILD_APPROACH_BARS = 2) -------
+# P0-5 / v2.2: the roll is answered on the SNARE ROLL's own onsets (it accelerates with the music) - as a SHAPE flicker,
+# not a descent: 25 steps of CH14 make y 0.80 -> 0.35 a 5-byte move nobody sees; line <-> dashed_line is the verified chop
+_sn = [t for t, _ in onsets("snare", tb(24), tb(25, 8))]
+_ld = [t for t, _ in onsets("lead", tb(24), tb(25, 4.0))]
+onset_lane(B(24), "APPROACH: the sheet FLICKERS ON THE SNARE ROLL - line <-> dashed_line (geo 12 <-> 216, both the line class) through bar 25 beat 2 (%d cracks; the roll accelerates, so does the flicker; every hold a 16th)" % len(_sn),
+           "lasers", 1.45, "snare", {"pattern": {"unit": "both", "tokens": {"a": "dashed_line", "b": "line"}, "steps": "ab..a.b..ab."}})  # the 12-step cycle is chosen for its GAP HISTOGRAM: 10 chops at 1/16, 1/8, 3/16 and 5/16 apart = 33 % modal over 4 distinct values, where the old 6-step shuttle read 54 % over 3 (L7b)
+# the ladder fires on FIVE of the approach's lead notes, not all of them.
+# The lead in bars 24-25 alternates an eighth and a quarter and nothing else,
+# so a lane on every note carries two gap values and a 50 % modal share
+# against the lead's own 27 % across the build - unsatisfiable at any step
+# string (the search is in logs/gate/recho_ot_report.md). Under
+# TIMECODE_LAW_GAP_LANE_MIN a five-instant ladder is not a rhythm at all: it
+# is priced with the hand-authored grid, which is what it is.
+onset_lane(B(24), "APPROACH: the aperture shrinks 0.52 -> 0.30 as a four-rung LADDER on five of the lead's notes (not a follower on all of them)",
+           "lasers", 1.2, "lead", {"size": {"unit": "both", "base": 0.30, "hit": 0.52, "env": [0, 3, 6], "steps": "x7.9"}})
+onset_lane(B(24), "APPROACH: the snare roll chops the gate (2 cracks in 3), alternating heads - bar 24 only, so no chop lands inside bar 25's two 0.5 s bursts (L11's lost-chop row)",
+           "lasers", 0.9, "snare", {"gate": {"unit": "alt", "ms": 50, "steps": "x.x"}})
+onset_lane(B(24), "APPROACH: the bass shifts the sheet sideways (wub -> x, 0.16)",
+           "lasers", 1.5, "wub", {"x": {"unit": "both", "range": [0.42, 0.58], "steps": "f.0."}})
+# THE FAN BOUNCE, situation 2 of 2 (user, 2026-08-22: "try experimenting with
+# bouncing fans up and down quickly for pulsations/beats for edm"). The plane is
+# FLAT (`line`, angle 0, no spin) at y 0.60, so extent_apply returns it
+# untouched and CH8 holds still while CH14 travels: 0.60 -> 0.10 is
+# 0.50 x 24 = 12 BYTES of the 24-byte band, recovered over an eighth in 5 steps
+# = 1.13 bytes/frame, inside the measured ladder's smooth rung (1.0-2.0) and
+# half the band per beat. Four beats of pulsation on the last full bar of the
+# build - the approach's acceleration made VERTICAL.
+gesture(B(24, 0), "APPROACH bar 24: FAN BOUNCE x4 - the plane snaps DOWN to y 0.10 on every beat and climbs back to 0.60 over an eighth (12 bytes at 1.13 B/frame, the measured smooth rung); the pulsation a size stab cannot draw",
+        "fan_bounce_x4", to=0.10, beats=0.5, steps=5)
 burst(B(25, 0), "bar -1: 16th burst 1 (6 Hz, 0.5 s) on the snare run - it STROBES", hz=6.0, ms=500)
 lstep(B(25, 0), "bar -1: white stab (4 frames) under burst 1", "color", "white", 100)
 size_stab(B(25, 2), "bar -1: the last aperture step down", 0.38)
@@ -1430,33 +1762,49 @@ void_bed(V1, T1, "drop1")
 cue(B(18), "bed: movers crossover - the pair of beams trade sides under the fans", "movers", "program", {"name": "crossover"})
 cue(B(18), "bed: ceiling charge (the riser)", "ceiling", "program", {"name": "charge"})
 cue(B(18), "bed hue voltage under the cyan/blue build", "look", "palette", {"name": "voltage"})
-pattern(B(18), "bed: movers dip the 8th off-beats (and back), densifying per 2 bars",
-        "movers", 2, 2, {"dim": {"base": 0.25, "hit": 0.08, "steps": bars_str("..x_............", "......6_..x_....")}})
+pattern(B(18), "bed: movers dip ONE off-beat 8th per two bars (v2.4: the bed goes calm with the beams - L2 wants the lasers to be the majority voice of a build, and a body that rests cannot be under a bed that does not)",
+        "movers", 4, 1, {"dim": {"base": 0.25, "hit": 0.08, "steps": bars_str("..x_............", "................", "......6_........", "................")}})
 pattern(B(22), "bed: movers freeze pose (focus) over bars 22-25 - one fast voice: the lasers (released at the slam)",
         "movers", 1, 1, {"pose": {"tokens": {"f": "focus"}, "steps": "f..............."}})
 pattern(B(22), "bed: movers dim steps down 0.25 -> 0.10 as the sheet descends (the approach subtracts)",
         "movers", 4, 1, {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x-------8-------", "6-------5-------", "4-------2-------", "1---------------")}})
-pattern(B(18), "bed: ceiling rhythm echo on 1 (a beat, then back), thinning", "ceiling", 2, 2,
-        {"dim": {"base": 0.06, "hit": 0.25, "steps": bars_str("x---_...........", "8-------_.......")}})
+pattern(B(18), "bed: ceiling rhythm echo on 1 (a beat, then back), thinning - once every two bars now", "ceiling", 4, 1,
+        {"dim": {"base": 0.06, "hit": 0.25, "steps": bars_str("x---_...........", "................", "8-------_.......", "................")}})
 pattern(B(22), "bed: ceiling steps 0.25 -> 0.10 over the last 4 bars, holds 0.10 for the void",
         "ceiling", 4, 1, {"dim": {"base": 0.10, "hit": 0.25, "steps": bars_str("x---------------", "7---------------", "4---------------", "1---------------")}})
-pattern(B(18), "bed: triangle sub-follow decays with the starved low band (levels; the first hit returns)", "triangle", 4, 2,
-        {"dim": {"base": 0.04, "hit": 0.25, "steps": bars_str("x-------_.......", "8---------------", "6---------------", "4---------------")}})
+pattern(B(18), "bed: triangle sub-follow decays with the starved low band (levels; the first hit returns) - one ladder over the whole build, not two", "triangle", 8, 1,
+        {"dim": {"base": 0.04, "hit": 0.25, "steps": bars_str("x-------_.......", "................", "8---------------", "................", "6---------------", "................", "4---------------", "................")}})
 for b in range(18, 26):
     plan(b, section="build1",
          statement={18: "FAN PAIR mirror CYAN, x 0.25, y 0.60 (drums enter); R's angle pinned upright (P1-1)", 19: "DASHED-LINE FANS (edge 40)", 20: "BLUE; OCTAGON -> PENTAGON (beat 3) at the flat cap 0.50 at the TOP of the band (tall), kicks pump DOWN", 21: "SQUARE -> TRIANGLE (beat 3): polygons tightening, all at 0.50 at the top",
                     22: "SHEET (line, unison, blue) at y 0.60 flickering line <-> dashed_line ON THE SNARE ROLL", 23: "cyan sheet, flickering, compressing",
                     24: "the roll accelerates, the flicker with it; size -> 0.30", 25: "bar -1: 2 x 0.5 s bursts + white stabs, then VOID beats 3-4 (bed dark as state)"}.get(b, "held"),
-         ticks=("kick roll -> size; wub -> x converge/diverge (0.16)" if b == 18 else "lead -> size; wub -> x" if b < 20 else "kick + lead -> size DOWN from the cap (the polygons); wub -> x" if b < 22 else
-                "snare roll -> shape flicker + alt gate chops (3 fr); lead -> size ladder; wub -> x shifts" if b < 25 else "kick lane answers the bar-25 kicks; hand-authored"),
-         gestures={19: "YFLIP CUT (b16 8)", 20: "-", 21: "WIPE through each other (0.6 span) + dark beat", 25: "strobe bursts x2 (0.5 s), white stabs x2, VOID"}.get(b, "-"),
+         ticks=("ONE kick stab on the drum entry (48.028) + a two-bar size BREATH" if b == 18 else "the breath's return (bar 19 beat 3)" if b == 19 else "the LEAD pumps the polygons down, one note in four" if b < 22 else "-" if b == 22 else
+                "the plane contracts over the bar (2 steps) + 2 gate chops on the roll's loudest cracks" if b == 23 else
+                "APPROACH: snare roll -> shape flicker (12-step cycle) + alt gate chops; lead -> a four-rung size ladder; wub -> x shifts" if b == 24 else "APPROACH: hand-authored - white stabs, aperture steps, the void"),
+         gestures={19: "YFLIP CUT (b16 8)", 21: "WIPE through each other (0.6 span, b16 4); THE REST begins at b16 14", 22: "THE REST: room dark the whole bar (the sheet statement is built inside it)", 24: "FAN BOUNCE x4 - the plane snaps to y 0.10 on every beat and climbs back to 0.60 over an eighth", 25: "strobe bursts x2 (0.5 s), white stabs x2, VOID"}.get(b, "-"),
          bed=("movers crossover + 8th dip chase; ceiling charge; triangle sub decay" if b < 22 else
               "movers FROZEN on focus, dims 0.25 -> 0.10; ceiling 0.25 -> 0.10; triangle decays; void = all three dark (state) + blackout"),
-         why="Build: architectural GEOMETRY from the verified wheel - fans -> dashed fans -> octagon -> pentagon -> square -> triangle -> the single line (polygons tightening, every swap same-class in the light, the cross-class one in the dark beat; the polygons are round shapes, so they sit at the top of the band at the flat cap 0.50 and the kicks pump them DOWN), cool hues desaturating to white; the roll is answered as a shape flicker on its own accelerating onsets (12 steps of Y could not carry the old descent); the void is the contrast the slam is made of")
+         why="Build, v2.4 DYNAMIC RANGE - the body runs 2.00 laser ev/bar (it was 13.00, against this drop's own 9.75: the build WAS the drop). Six onset lanes became one kick stab, one two-bar breath, one sparse lead lane, two gestures and a 1.13-BAR HOLE at bars 21.87-23 where the snare roll now builds over an empty room; the last two bars (the APPROACH, exempt by TIMECODE_BUILD_APPROACH_BARS) keep every tick lane they had and gain the FAN BOUNCE. Architectural GEOMETRY from the verified wheel - fans -> dashed fans -> octagon -> pentagon -> square -> triangle -> the single line (polygons tightening, every swap same-class in the light, the cross-class one in the dark beat; the polygons are round shapes, so they sit at the top of the band at the flat cap 0.50 and the kicks pump them DOWN), cool hues desaturating to white; the roll is answered as a shape flicker on its own accelerating onsets (12 steps of Y could not carry the old descent); the void is the contrast the slam is made of")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # DROP 1  bars 26-34  rank 1   palette bloodmoon (c1 red, c2 pink) - the ARRIVAL of heat
 # ══════════════════════════════════════════════════════════════════════
+# ── P2-2 (critic_ot_v3): THE L15 LADDER HAS 2.3 % OF HEADROOM. READ THIS
+# BEFORE ADDING ANY COUNTED EVENT TO A DROP. ─────────────────────────────
+# L15 scores S = 1.0*bar-1 events + 2.0*distinct primitives + 1.0*peak ev/bar
+# + 3.0*RESERVED WORDS (every `source == "gesture"` event) + 0.5*colour events,
+# and demands S(r+1) >= 1.15 * S(r). At v2.5 the ladder reads
+#   r1 128.5 -> r2 156.0 -> r3 183.5 -> r4 224.0
+# and the binding rung is r3 over r2: 156.0 * 1.15 = 179.4 against 183.5, i.e.
+# 2.3 %. ONE more gesture in drop1b (+3.0 reserved, and +2.0 if its (dim,value)
+# is new) fails the show. That is why r2 carries ONE fan bounce and not two,
+# and why r3's two are placed on the snares at bar 74 slots 11.12 and 13.75 -
+# the only pair in that bar that the ride already answered, so drop2 stays at
+# 95 events under L4's 12.00/bar cap (96 fails). drop2b sits at 113 of 113.7.
+# The four drops have, in laser events per bar: 10.75 / 11.67 / 11.88 / 11.92
+# against a cap of 12.00. There is room in drop1 and almost nowhere else.
 SZ1 = [0.74, 0.80, 0.86, 0.92, 0.97]
 # P0-2: on a ROUND carrier (saw wheel, ellipse, star, segmented circle - all at the flat cap 0.50, top of the
 # band) the bass stabs go DOWN from the cap, the scissor's idiom; louder note = deeper contraction
@@ -1501,6 +1849,24 @@ FRZ1 = 86.290
 gesture(T(FRZ1), "FREEZE: the vocal break inside drop 1 (86.29) - hold the shape, no tick, no gesture, for 0.8 s", "freeze", beats=(87.10 - FRZ1) / BEAT)
 state(T(on("kick", 33, 0)), "statement bar 8 (fill): MIRROR x 0.30, the ride aperture 0.35 at y 0.70 - the X opens for the fill (still the wide fan)", unit="both", symmetry="mirror", x=0.30, size=RIDE_AP, y=Y_RIDE)
 gesture(T(on("kick", 33, 0)), "fill bar 33: STAIRS 0.06 -> 0.46 over beats 1-2.5 under the snare fill (mirror converge scan)", "stairs", beats=2.5, steps=8, **{"from": 0.06, "to": 0.46})
+# THE FAN BOUNCE, situation 1 of 2 (user, 2026-08-22: "try experimenting with
+# bouncing fans up and down quickly for pulsations/beats for edm") - the DROP
+# RIDE PULSE. THREE bounces, on beats 1-2-3 of the FILL bar, into the void on
+# beat 4 and the 1B slam: the fill is the one bar of a drop whose whole job is
+# to say "here it comes", and the pulse is that in the one axis the ride never
+# uses. Why here and why three: a bounce is a GESTURE event and L15 scores a
+# reserved word at 3.0, so four of them in r2 lifted r2's score 151 -> 165 and
+# left r3 (177.5) under the 1.15x escalation rung; three in r1 lift r1 to 128.5
+# and r2's 151.0 still clears 1.15x. The carrier is the WIDE FAN at the ride
+# aperture 0.35, y 0.70 - FLAT (angle 0, no spin), so dmx.laser.extent_apply
+# returns it untouched and CH8 holds still while CH14 travels. 0.70 -> 0.20 is
+# CH14 25 -> 13 = 12 BYTES of the 24-byte band, recovered over an eighth in
+# 5 steps = 1.13 bytes/frame: the measured ladder's smooth rung (1.0-2.0), and
+# 2.7 frames per step. The stairs own x in the same bar; y and x are different
+# dimensions, so nothing shares an excursion (L5).
+for _bt in (0, 4, 8):
+    gesture(T(tb(33, _bt)), "RIDE PULSE fill bar 33 beat %d (r1): FAN BOUNCE - the wide fan SNAPS DOWN to y 0.20 and climbs back to 0.70 over an eighth (12 bytes of CH14 at 1.13 B/frame, the measured smooth rung); the beat made VERTICAL while the stairs walk x" % (_bt // 4 + 1),
+            "fan_bounce", to=0.20, beats=0.5, steps=5)
 W = emit_ride("drop1", tb(27), FRZ1, sizes=SZ1, x_busy=[(on("snare", 29, 8), tb(29, 12))],
               quiet_kick=0.35, budget=56, snare_cycle="cxpccxp", punch=(0.18, -0.18),
               gate_busy=[(on("snare", 31, 12), on("snare", 31, 12) + 0.40)],
@@ -1508,7 +1874,12 @@ W = emit_ride("drop1", tb(27), FRZ1, sizes=SZ1, x_busy=[(on("snare", 29, 8), tb(
               shapes=[(tb(27), SAW1, SH1), (SAW1, on("kick", 30, 0), SH1_SAW), (on("kick", 30, 0), SAW2, SH1), (SAW2, FRZ1, SH1_SAW)],
               size_override=[(SAW1, on("kick", 30, 0), SZ_DN5), (SAW2, SWH, SZ_DN5)])
 emit_rests("drop1", tb(27), tb(33), W, solo_first="L", avoid=[(SWH - 0.1, SWH + 0.8), (FRZ1 - 0.1, 87.2)])
+# P2-7 (critic_ot_v3): the fill ride put a 3-frame gate inside the THIRD
+# bounce's climb (89.475-89.525 read CH1 0 for three frames, so the last
+# third of that bounce was invisible). Every bounce window is now gate_busy:
+# a vertical pulse the room cannot see is a lane spent on nothing.
 W = emit_ride("drop1-fill", 87.10, tb(33, 12), sizes=SZ1, x_busy=[(tb(33, 0), tb(33, 10))], gate_start=1, punch=(0.18, -0.18),
+              gate_busy=[(tb(33, b) - 0.02, tb(33, b) + 0.36) for b in (0, 4, 8)],
               shapes=SH1, wub_cycle="sp", snare_cycle="cp")
 V1B = tb(33, 12)
 T1B = tb(34)
@@ -1522,7 +1893,7 @@ cue(B(28), "bed: ceiling row_tide (program change every <= 4 bars)", "ceiling", 
 plan(26, section="drop1 (r1)", statement="scene CROSSED pink fans (behind the void) -> WHITE crossed 4 LIT fr -> RED at +100 ms -> un-cross at once (r1: mirror at t0, one both-ramp 0.75 -> 0.35, L opens left while R opens right) -> mirror x 0.35",
      ticks="hand-authored ON the transcribed wub/kick/snare: slots 0.5, 3.8, 5.2, 6.3, 10.1 (SHAPE CHOP fan -> saw_wheel), 13.9, 16 (declared lanes)",
      gestures="white_hit, UN-CROSS (+270 ms, 0.40 over 0.67 beat = 0.6 span/beat), STAIRS 0.06 -> 0.46 (the kick at 5.15), 8 Hz stab (beat 3), YFLIP CUT (beat 4, the T6 word), black stab 3 fr (and-of-4)",
-     bed="void dark as state -> movers 0.25 + crossover + pose AUTO (they move); ceiling WHITE POP + shockwave, rests at 0.10 from +400 ms; triangle 0.25 + dips; hue dusk",
+     bed="MOVERS OFF for the whole drop (v2.4 dynamic range: dim 0.0, r1's choice) - crossover + pose AUTO still run, so the heads MOVE in 99.5 % of the drop's frames, they are simply dark; ceiling WHITE POP + shockwave, rests at 0.10 from +400 ms; triangle 0.25 + dips; hue dusk",
      why="THE DROP TEMPLATE bar 1: void -> white X (a real X now: the scene is crossed) -> colour -> ticks -> geometry on beat 2 -> snare stab -> the yflip cut (the brief's T6, verified) -> black; r1's word is the un-held cross; the first shape chop of the show lands on the wub at 10.1")
 for b in range(27, 34):
     plan(b, section="drop1 (r1)",
@@ -1531,13 +1902,14 @@ for b in range(27, 34):
                     31: "HERO: CROSSED X on the WIDE FAN (the swap, in the dark), red, y 0.85 at 0.41, the bass pumps it, bed 0.10 - arrives with the bass roll", 33: "mirror x 0.30 (fill), y 0.70"}.get(b, "held"),
          ticks=("every unanswered kick/snare/wub cluster: wub -> size stab (5 levels; DOWN from the cap on the saw-wheel carrier) or, one bass note in three, a SHAPE CHOP saw_wheel <-> spiky_circle (on the saw-wheel carrier: spiky_circle <-> FAN); snare -> alt chop (3 fr) / x punch / TRIANGLE snap (triangle_with_vertices); kick -> x punch >= 0.15; every carrier sits at its height's cap (the teeth 0.50 at the top, the fans 0.35 at y 0.70) so every chop to a round shape inherits a size under the flat cap" if b < 33 else "the snare fill -> chops + polygon snaps, stairs under it"),
          gestures={27: "YFLIP alternation: L flips on the snare (beat 3), R on the pickup snare into 28", 28: "-", 29: "WIPE-THROUGH 0.6 span (beat 3: L to house right, R to house left, they pass at centre) + black stab (beat 4)", 30: "-",
-                   31: "8 Hz stab (the one snare)", 32: "FREEZE at 86.29 (vocal break), 0.8 s", 33: "STAIRS 0.06 -> 0.46 under the snare-fill chops, VOID beat 4"}.get(b, "-") + " · rest in the music's gap (1 per 2 bars)",
+                   31: "8 Hz stab (the one snare)", 32: "FREEZE at 86.29 (vocal break), 0.8 s", 33: "FAN BOUNCE x3 (beats 1-2-3: the wide fan snaps to y 0.20 and climbs back to 0.70 over an eighth - 12 bytes of CH14 at 1.09 B/frame on the wire) + STAIRS 0.06 -> 0.46 under the snare-fill chops, VOID beat 4"}.get(b, "-") + " · rest in the music's gap (1 per 2 bars)",
          bed=("movers off-beat DIP chase (3-beat cycle) + crossover/ping_pong; ceiling rests 0.10, follows the LEAD to 0.25; triangle heartbeat" if b not in (31, 32, 33) else
               "bed DUCKED (state): ceiling 0.08 / triangle 0.08 / movers 0.10 under the hero X" if b in (31, 32) else "movers frozen on the bar line; void = all three dark (state)"),
          why={27: "ride: every bass note moves the aperture or SWITCHES THE SHAPE (the verified chop, one extent class: fan/saw_wheel/spiky_circle are all fanlike), the crack chops or snaps a triangle, the kick punches the pair >= 19 bytes - on the sound; the flyover is gone because 12 steps of CH14 do not read - the two heads flip instead",
               28: "change SOMETHING every 2 bars: the FAMILY becomes the carrier (P1-2) - two bars of saw wheels at the flat cap 0.50, the fan the accent; the room sees the teeth, not a fan with flickers", 29: "bar 4 = the wipe at the measured 0.6 span: the two-head signature, the heads travel THROUGH each other (one both-ramp under mirror)",
               30: "the 4-bar colour event (pink) on the fan pair + a position statement, then the saw-wheel carrier into the hero (the tilt is gone: rotated the extent rule caps the fan at 0.32) - the second half must not repeat the first", 31: "crossed is reserved for impacts and HERO bars; the wide fan is the largest visible change this fixture has, hidden in the music's own gap - the bed ducks on the wire now",
-              32: "speech break inside the drop: silence in the loudest voice is the accent", 33: "fill bar: stairs + chops + the void that makes the 1B hit land"}.get(b, ""))
+              32: "speech break inside the drop: silence in the loudest voice is the accent", 33: "fill bar: the RIDE PULSE (v2.4 - the user's fan-bounce experiment: the beat made VERTICAL, on the one axis the ride never uses, in the bar whose whole job is 'here it comes') + stairs + chops + the void that makes the 1B hit land"}.get(b, ""))
+
 
 # ══════════════════════════════════════════════════════════════════════
 # DROP 1B  bars 34-43  rank 2   palette candy (c1 pink, c2 red)
@@ -1579,7 +1951,18 @@ SW1B2 = on("snare", 39, 16)
 swap_window(SW1B2, 0.680, tb(40, 3.55), "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two planes, not a stack) at the hero height 0.85 with the SEG-16 GRADIENT flowing (bench-verified band; r2 word) - a cross-class change, hidden",
             pattern="line", symmetry="mirror", x=0.35, size=0.50, y=Y_HERO, color="seg16", flow=0.28)
 gesture(T(on("snare", 40, 8)), "gesture bar 7: STAIRS - the two planes scan 0.15 -> 0.75 over 2 beats (converge and cross; 0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.15, "to": 0.75})
-state(T(on("kick", 41, 0)), "statement bar 8: the planes converge to x 0.42/0.58, size 0.56 (position, not height: Y is 12 steps)", unit="both", x=0.42, size=0.56)
+# P1-3 (critic_ot_v3): the fan bounce was proven on the wire (12 bytes, half
+# the band, snapped in one frame and climbed back at 1.00-1.09 B/frame) and
+# then deployed in 2 bars of 98, in the SMALLEST drop only. It now escalates
+# through the ladder as a VOCABULARY word: r1 x3 (the fill), r2 x2 (one per
+# hero bar), r3 x3 (the hero bar's back half), r4 x4 (the whole of bar 83).
+# Every one is authored ON a transcribed onset (except r4's metric x4, as
+# build1 bar 24 already is), so the ride's own answered-cluster rule deletes
+# the tick it replaces and the L4 12/bar cap holds. The carriers are FLAT at
+# every bounce instant (the r2 sheet is `line`, r3's hero is `wide_fan`,
+# r4's is `fan`), so extent_apply leaves CH8 alone while CH14 travels.
+state(T(on("kick", 41, 0)), "statement bar 8: the planes converge to x 0.42/0.58, size 0.56 (position, not height: Y is 25 steps)", unit="both", x=0.42, size=0.56)
+gesture(T(on("kick", 41, 0)), "RIDE PULSE (r2): FAN BOUNCE on the downbeat kick of the last hero bar - the two PLANES snap DOWN from y 0.85 to 0.35 as they converge and climb back over an eighth (12 bytes of CH14 at 1.13 B/frame, the measured smooth rung). The sheet is `line`, flat, so extent_apply leaves the aperture alone while CH14 travels. ONE, not two: a second bounce here lifts r2 to 159.0 and leaves r3 (183.5) inside 0.4 % of the L15 1.15x rung", "fan_bounce", to=0.35, beats=0.5, steps=5)
 burst(T(on("snare", 41, 8)), "gesture bar 8: 8 Hz stab on the snare")
 black(T(on("snare", 41, 14.66)), "bar 8: 2-frame black stab on the last 8th before the exit")
 state(B(42), "statement: the tail bar - one plane at centre (unison), pink, small, low (y 0.60), the gradient stops", unit="both", symmetry="unison", x=0.50, y=Y_FLAT, color="c1", flow=0.0, size=0.34)
@@ -1599,7 +1982,7 @@ W = emit_ride("drop1b", tb(35), tb(42), sizes=SZ1B,
 emit_rests("drop1b", tb(35), tb(41), W, solo_first="R", prefer_solo=True, avoid=[(SW1B - 0.1, SW1B + 0.8), (SW1B2 - 0.1, SW1B2 + 0.8)])
 ride_bed(35, 5, follow="lead")
 hero(40, 2, "under the two-plane gradient hero", led="depth_wave")
-cue(B(38), "bed: movers line wave under the canon", "movers", "program", {"name": "line_wave"})
+cue(B(38), "bed drop1b SILHOUETTE: scatter_chase hands over to the PRISM for the canon half (P1-1: scatter_chase's gobo is OPEN on every frame - g_scatter hard-codes it - so the first half of r2's silhouette is a MOTION word, not a gobo one; the mid-head clamps invert the prism band and finalize() re-applies them, so a program cannot reach a banned one)", "movers", "program", {"name": "prism_rake"})
 cue(B(38), "bed: ceiling starfield (program change every <= 4 bars)", "ceiling", "program", {"name": "starfield"})
 pattern(B(42), "bed: tail bar - the bed decays with the music", "movers", 1, 1, {"dim": {"base": 0.03, "hit": 0.18, "steps": "x...7...4...2..."}})
 pattern(B(42), "bed: ceiling decays", "ceiling", 1, 1, {"dim": {"base": 0.03, "hit": 0.18, "steps": "x...6...3......."}})
@@ -1607,19 +1990,20 @@ pattern(B(42), "bed: triangle decays", "triangle", 1, 1, {"dim": {"base": 0.03, 
 plan(34, section="drop1b (r2)", statement="scene: CROSSED red WIDE FAN (behind the void) -> WHITE crossed 4 LIT fr at size 1.0 on the flat fan -> PINK + the ELLIPSE BLOOM at +100 ms (two rings at the flat cap 0.50, top of the band) -> the X HELD the WHOLE bar, the rings pumping DOWN on the kicks",
      ticks="hand-authored ON the kicks: slots 0.7, 3.2(wub), 4.1, 5.5, 6.8, 8.7, 9.5, 10.8 - the kick is the sub; every pump contracts the rings from 0.50; the 14.17 kick is the bar-1 SHAPE CHOP (ellipse -> x_cross, the family announced)",
      gestures="white_hit, 8 Hz stab (beat 3), RED colour stab (beat 4 - the r2 word keeps the X), black stab 3 fr (13.3), UN-CROSS begins on the pickup snare (mirror at t0, one both-ramp)",
-     bed="void dark (state) -> movers 0.25 + scatter_chase + pose auto; ceiling WHITE POP + beat_bloom, rests 0.10; triangle 0.25 + dips; hue ember",
+     bed="MOVERS SILHOUETTE 0.04 for the whole drop (r2's choice, the opposite of r1): scatter_chase to bar 38 (a per-head SCATTER, gobo OPEN - P1-1: no show under exclusive authority can currently reach a non-open gobo), then prism_rake takes the canon half - PRISM on, booth CH-PRISM 166 / mid 216, the inverted mid band; byte 10 of 255, pan/tilt moving in 100 % of frames; ceiling WHITE POP + beat_bloom, rests 0.10; triangle 0.25 + dips; hue ember",
      why="Rank 2's bar-1 word is the HELD cross on the ELLIPSE BLOOM: the white slam is full-size on the flat fan (a round shape at 1.0 would hang 1.4 bands below the floor), the rings bloom in with the colour at the cap the measured extent table allows, nothing moves the X for a whole bar, the rings contract on every kick, beat 4 is a colour stab instead of a jump; the un-cross is bar 2's first beat")
 for b in range(35, 43):
     plan(b, section="drop1b (r2)",
          statement={35: "UN-CROSS (from the pickup) -> MIRROR x 0.35 on beat 1; rings at the cap 0.50 at the top", 36: "CANON (R an 8th late) for 4 bars, x 0.28, pink rings (0.50, top)", 37: "beat 3: FAN PAIR (swap in the 99.3 gap) at y 0.70, 0.35 + full stabs", 38: "RED (colour event), x 0.40; L/R split flip per 2 beats (38-39)",
-                    39: "x 0.44 (the roll tightens the room)", 40: "HERO: two-plane SHEET (line mirror 0.35/0.65) at y 0.85 + SEG-16 gradient (cross-class swap in the dark)", 41: "planes converge x 0.42/0.58, size 0.56", 42: "tail: one plane, pink, small, y 0.60"}.get(b, "held"),
+                    39: "x 0.44 (the roll tightens the room)", 40: "HERO: two-plane SHEET (line mirror 0.35/0.65) at y 0.85 + SEG-16 gradient (cross-class swap in the dark)", 41: "planes converge x 0.42/0.58, size 0.56 + the r2 FAN BOUNCE on the downbeat kick", 42: "tail: one plane, pink, small, y 0.60"}.get(b, "held"),
          ticks=("every unanswered cluster on the sound: wub -> size (5 levels; DOWN from the cap while the rings carry, bars 35-37) or, every other bass note, a SHAPE CHOP x_cross <-> v_shape (in the line hero: dashed_line <-> line_with_endpoints); snare -> chop (3 fr) / punch / SQUARE snap (short_line in the hero); kick -> x punch >= 0.15; R an 8th late under canon; every carrier sits at its height's cap (the rings 0.50 at the top, the fans 0.35 at y 0.70; the line hero's chops are flat) so every chop inherits a size under the flat cap" if b < 42 else "4 quarter gate stabs (3 fr) + aperture steps down"),
          gestures={35: "black stab (kick 12.05)", 36: "SHAPE HOLD: x crosses for 2 beats (beat 3)", 37: "hiding window in the gap (99.35), WIPE-THROUGH 0.6 (pushed kick; L right, R left an 8th late), black stab", 38: "8 Hz stab (beat 3)", 39: "the hiding window opens on the last snare",
-                   40: "STAIRS 0.15 -> 0.75 (beat 3)", 41: "8 Hz stab, black stab (last 8th)", 42: "-"}.get(b, "-") + (" · rest in the gap" if b < 41 else ""),
+                   40: "STAIRS 0.15 -> 0.75 (beat 3)", 41: "RIDE PULSE (r2): FAN BOUNCE on the downbeat kick - the two planes snap y 0.85 -> 0.35 and climb back over an eighth (12 bytes at 1.13 B/frame) · 8 Hz stab, black stab (last 8th)", 42: "-"}.get(b, "-") + (" · rest in the gap" if b < 41 else ""),
          bed=("movers DIP chase (3-beat cycle) + scatter_chase/line_wave; ceiling rests 0.10, follows the LEAD; triangle heartbeat" if b < 40 else "bed DUCKED (state) under the gradient hero" if b < 42 else "bed decays with the music"),
          why={35: "the kick-driven variant: the rings answer the kick because the bass patch is gone; the X opens on bar 2's downbeat", 36: "canon is the pair's signature rhythmic move, reserved for rank >= 2 - FOUR bars of it, measurable; the shape hold (x crosses) replaces the flyover, which 12 steps of Y cannot carry",
               37: "the fan pair is the drop's visible 'something changed', hidden in the music's own gap; bar 4 = the wipe at 0.6", 38: "the 4-bar colour event + the per-2-beat split (r2 word)", 39: "the roll tightens the geometry",
               40: "depth after width: two planes, not one stack - and the 16-segment gradient at full resolution (verified band), one bank, drop body only; the chops switch to the LINE class here; the bed ducks", 42: "exit: four quarter stabs then the cut on the downbeat of 43"}.get(b, "change something every 2 bars"))
+
 
 # ══════════════════════════════════════════════════════════════════════
 # BREAKDOWN  bars 43-52   (P2-1: the breaths on the real pauses)
@@ -1641,36 +2025,47 @@ pattern(B(44), "bed: ceiling breathes once per bar under the monologue", "ceilin
         {"dim": {"base": 0.04, "hit": 0.12, "steps": bars_str("x---------------", "6---------------")}})
 state(B(48), "KEEPER (shape): 128.001 - after 13 s of laser silence one cyan line arrives, thin (0.21) and low; the palette turns to Watts cyan",
       unit="both", lit=True, pattern="line", color="c1", size=0.21, x=0.5, y=0.40, wave=0.10, flow=0.0, symmetry="unison", palette="watts")
-pattern(B(48), "the arrival is a write-on: size 0.21 -> 0.40 over two beats (CH16 draw is still refused, so the aperture draws it)",
-        "lasers", 1, 1, {"size": {"unit": "both", "base": 0.21, "hit": 0.40, "env": [0, 6, 12], "steps": ".4---x--........"}})
-state(B(48, 8), "the arrival has drawn in: statement size 0.40 holds it", unit="both", size=0.40)
+lstep(B(48), "the arrival is a write-on: size 0.21 -> 0.40 over two beats (CH16 draw is still refused, so the aperture draws it). v2.5: ONE 50-frame ramp instead of a two-rung lane - a breakdown may carry nine laser events by L4 and the section needs its ninth for the calm swell; the draw itself is unchanged on the wire except that it now starts ON the keeper instant instead of a 16th after it",
+      "size", 0.40, 1330.0, env=[50, 3, 0])
+state(B(48, 8), "the arrival has drawn in: statement size 0.40 holds it - and the KEEPER's cyan line now becomes a PAIR OF PLANES (symmetry MIRROR at x 0.42 = L 0.42 / R 0.58, P1-2: v2.4 drew the same line on both heads on 99.5 % of this section's frames) wearing the SEG-16 GRADIENT under a slow flow (P0-2). The keeper instant at 128.001 itself is untouched: the line ARRIVES cyan at centre and the gradient and the depth open a beat and a half later, on the write-on's landing",
+      unit="both", size=0.40, color="seg16", flow=0.06, symmetry="mirror", x=0.42)
+lstep(T(129.450), "CALM MOTION (P0-1), the whole breakdown in ONE event (L4 caps a breakdown at 1.00 laser/bar and the section already carries eight): the planes swell 0.40 -> 0.50 over 5.5 s under the monologue, hold half a second, and release across the SPIRAL after the pause - 8.45 s of CH8 travelling, a byte every ~9 frames, over the 5.55 s v2.4 held frozen",
+      "size", 0.50, 8450.0, env=[220, 20, 98])
 lstep(T(134.86), "breath: the beams OUT on the sentence pause at 134.86 (the real pause) - 700 ms, the dark window that hides the line -> spiral change (cross-class)", "lit", 0, 700)
-state(T(135.45), "ATMOSPHERE under Watts: a SPIRAL (geo 20) - the overthinking spiral - cyan, size 0.30, liquid (wave 0.10), at the top of the band (a round shape), lit again as the pause ends", unit="both", lit=True, pattern="spiral", size=0.30, y=Y_TOP, wave=0.10)
+state(T(135.45), "ATMOSPHERE under Watts: a SPIRAL (geo 20) - the overthinking spiral - now a PAIR (mirror x 0.42) wearing the SEG-16 GRADIENT, size 0.44 under the flat cap 0.50, liquid (wave 0.10), at the top of the band (a round shape), lit again as the pause ends. The 129.450 swell is still releasing through it, so the spiral arrives MOVING instead of parked",
+      unit="both", lit=True, pattern="spiral", size=0.44, y=Y_TOP, wave=0.10, color="seg16", flow=0.08)
 lstep(T(138.0), "handover: the beams out for the last word (138.0 -> 138.70, the 138.39 pause) - hides the change to fans", "lit", 0, 700)
 for b in range(43, 52):
     plan(b, section="breakdown",
-         statement={43: "CUT to black on the downbeat; dark 13.3 s", 48: "ARRIVAL 128.001: cyan LINE, thin, draws in over 2 beats (KEEPER)", 50: "135.45: a cyan SPIRAL (geo 20) at the top of the band - the overthinking spiral, liquid"}.get(b, "dark" if b < 48 else "cyan line held" if b < 50 else "spiral held"),
-         ticks="-", gestures={50: "beams out on the pause at 134.86 (hides line -> spiral)", 51: "beams out for the last word (138.0)"}.get(b, "-"),
+         statement={43: "CUT to black on the downbeat; dark 13.3 s", 48: "ARRIVAL 128.001: cyan LINE, thin, draws in over 2 beats (KEEPER, untouched) - then at 129.335 it becomes TWO PLANES (mirror x 0.42) wearing the SEG-16 GRADIENT", 50: "135.45: a SEG-16 SPIRAL PAIR (geo 20) at the top of the band - the overthinking spiral, liquid, arriving inside the 129.450 swell's release"}.get(b, "dark" if b < 48 else "gradient planes held, breathing" if b < 50 else "spirals held, breathing"),
+         ticks=("ONE 8.45 s size envelope (v2.5 P0-1): 0.40 -> 0.50 over 5.5 s under the monologue, held, then released across the spiral - a byte every ~9 frames, one counted event of the nine L4 allows a breakdown" if b in (48, 49, 50, 51) else "-"),
+         gestures={50: "beams out on the pause at 134.86 (hides line -> spiral)", 51: "beams out for the last word (138.0)"}.get(b, "-"),
          bed="movers sky silhouette + breakdown_drift, swells on the 5 real pauses (119.58, 122.67, 128.0, 134.86, 138.39); ceiling embers breathing; triangle = the voice (vocal 1/4)",
-         why="Breakdown/speech: <= 1 laser ev/bar by law; the laser silence is what makes the arrival an event (the 128.001 line is a keeper, untouched); the spiral is the wheel's atmospheric shape under the monologue, arriving inside a real pause; the bed is choreographed to the Watts sentences' real pauses, not a clock")
+         why="Breakdown/speech, v2.5 (critic_ot_v3 P0-1/P0-2/P1-2): the laser silence is still what makes the arrival an event and the 128.001 keeper is cue-identical - but 86 % of what followed it held zero bytes for 5.55 s over six lead notes, drew the same picture on both heads on 99.5 % of frames, and carried no gradient. One 8.45 s envelope, one MIRROR (L 0.42 / R 0.58) and the SEG-16 bank fix all three inside the section's own event budget. Longest lit hold 8.0 s -> 0.35 s, separation <= 2 bytes 99.5 % -> 14 %")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # RETURN  bars 52-60  (groove)  palette watts
 # ══════════════════════════════════════════════════════════════════════
-state(B(52), "statement: the music returns (138.664) - FAN PAIR mirror, cyan, small", unit="both",
-      lit=True, pattern="fan", color="c1", size=0.42, x=0.26, y=Y_FLAT, wave=0.0, symmetry="mirror")
-onset_lane(B(52), "tick: the bass thickens the fans (wub -> size, two notes in five) - bars 52-53, to a 16th before the circles", "lasers", 1.9375, "wub",
-           {"size": {"unit": "both", "base": 0.42, "hit": 0.66, "env": [0, 3, 8], "steps": "x..6."}})
-onset_lane(B(54), "tick: the bass CONTRACTS the squiggly circles (wub -> size, down from 0.42: a round shape, P0-2) - bars 54-55", "lasers", 2.0, "wub",
-           {"size": {"unit": "both", "base": 0.42, "hit": 0.24, "env": [0, 3, 8], "steps": "x..6."}})
-onset_lane(B(56), "tick: the bass thickens the fans again (wub -> size) - bars 56-59", "lasers", 3.75, "wub",
-           {"size": {"unit": "both", "base": 0.42, "hit": 0.66, "env": [0, 3, 8], "steps": "x..6."}})
+state(B(52), "statement: the music returns (138.664) - FAN PAIR mirror, cyan, small; the breakdown's SEG-16 gradient stops here with the speech (flow 0 explicitly: a CH3 flow left running under a FIXED colour band is a texture nobody authored)", unit="both",
+      lit=True, pattern="fan", color="c1", size=0.42, x=0.26, y=Y_FLAT, wave=0.0, flow=0.0, symmetry="mirror")
+# v2.4 DYNAMIC RANGE: the second groove ran three wub->size follower lanes end
+# to end (12 of its 20 events) and never rested for longer than a quarter of a
+# bar. It now BREATHES over bars instead of notes and carries a 1.75-BAR HOLE
+# in the middle of the phrase, so the pair walks back in out of darkness.
+pattern(B(52), "v2.4 CALM: the fan pair BREATHES with the returning bass - 0.42 -> 0.66 on the bar line of 52, back on the 3 of 53 (over two BARS, not per note; the release is 14 frames so it clears the bar-54 contraction - L5)",
+        "lasers", 2, 1, {"size": {"unit": "both", "base": 0.42, "hit": 0.66, "env": [0, 6, 14], "steps": bars_str("x---------------", "........6---....")}})  # the second lobe is released a beat before the bar line so its 14-frame tail clears the bar-54 contraction (L5)
 state(B(54), "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars at the top of the band (a tall shape) - a same-class swap in the light (the verified chop); 0.42 is under the flat cap", unit="both", pattern="squiggly_circle", y=Y_TOP)
+pattern(B(54), "v2.4 CALM: the circles CONTRACT over the bar - 0.42 -> 0.24 (down from the cap: a round shape, P0-2), one step, not five",
+        "lasers", 1, 1, {"size": {"unit": "both", "base": 0.42, "hit": 0.24, "env": [0, 6, 14], "steps": "x---------------"}})
 wipe(B(54, 8), "gesture: WIPE - the squiggly circles travel through each other at the measured 0.6 span (replaces the flyover)", beats=1.0, span=0.6)
 black(B(54, 12), "black stab (3 frames) hides the wipe's snap back")
-lstep(B(55, 12), "dark beat per phrase", "lit", 0, 667)
-state(B(56), "statement: blue FAN PAIR again, narrower: x 0.32, back down at y 0.60", unit="both", color="c2", pattern="fan", x=0.32, y=Y_FLAT)
-gesture(B(57, 8), "gesture: cyan stab (4 frames)", "color_snap", color="c1", frames=4)
+lstep(B(55, 4), "v2.4 THE REST: the groove keeps playing and the beams go OUT for 1.75 BARS (the direction's 2-bar rest read at this section's scale) - the fan pair returns out of the dark on bar 57",
+      "lit", 0, round((tb(57) - tb(55, 4)) * 1000.0, 1))
+state(B(56), "statement (inside the rest): blue FAN PAIR again, narrower: x 0.32, back down at y 0.60", unit="both", color="c2", pattern="fan", x=0.32, y=Y_FLAT)
+gesture(B(57, 8), "gesture: cyan stab (4 frames) - the return's one colour event", "color_snap", color="c1", frames=4)
+pattern(B(57), "v2.4 CALM: the pair breathes back up over bars 57-58 - 0.42 -> 0.66 and back (one step per bar)",
+        "lasers", 2, 1, {"size": {"unit": "both", "base": 0.42, "hit": 0.66, "env": [0, 8, 20], "steps": bars_str("x---------------", "........6-------")}})
 gesture(B(58, 12), "gesture: STAIRS - the pair walks in 0.06 -> 0.66 over 2 beats (0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.06, "to": 0.66})
 lstep(B(59, 12), "dark beat before the build (hides the change to the wide fan)", "lit", 0, 667)
 cue(B(52), "bed: movers back to the program (pose auto)", "movers", "pose", {"name": "auto"})
@@ -1683,32 +2078,35 @@ pattern(B(52), "bed: ceiling on 1 and 3 (a beat each)", "ceiling", 2, 4, {"dim":
 pattern(B(52), "bed: triangle sub pulse (two beats, then back)", "triangle", 4, 2,
         {"dim": {"base": 0.05, "hit": 0.25, "steps": bars_str("x-------_.......", "6-------_.......", "8-------_.......", "5-------_.......")}})
 for b in range(52, 60):
-    plan(b, section="return", statement={52: "FAN PAIR mirror cyan 0.42, y 0.60 (music returns)", 54: "SQUIGGLY CIRCLES (geo 16), 0.42, at the top (tall)", 56: "blue FAN PAIR, x 0.32, y 0.60"}.get(b, "held"),
-         ticks="wub -> size (2/5)" if b not in (54, 55) else "wub -> size DOWN (the circles contract on the bass)", gestures={54: "WIPE 0.6 span (b16 8) + black stab", 55: "dark beat", 57: "cyan stab", 58: "STAIRS 0.06 -> 0.66", 59: "dark beat"}.get(b, "-"),
+    plan(b, section="return", statement={52: "FAN PAIR mirror cyan 0.42, y 0.60 (music returns)", 54: "SQUIGGLY CIRCLES (geo 16), 0.42, at the top (tall)", 55: "DARK from beat 2", 56: "blue FAN PAIR set INSIDE the rest, x 0.32, y 0.60", 57: "the pair returns out of the dark"}.get(b, "held" if b not in (56,) else "DARK"),
+         ticks=("a two-bar size BREATH (v2.4: the three wub->size follower lanes are gone)" if b in (52, 53, 57, 58) else "the circles CONTRACT over the bar, one step" if b == 54 else "-"),
+         gestures={54: "WIPE 0.6 span (b16 8) + black stab", 55: "THE REST begins (b16 4): room dark for 1.75 BARS", 56: "-", 57: "cyan stab (b16 8)", 58: "STAIRS 0.06 -> 0.66", 59: "dark beat"}.get(b, "-"),
          bed="movers phrase_fan + off-beat dip chase; ceiling starfield 1/3; triangle sub pulse",
-         why="Groove: 1-4 ev/bar; the pair returns with the bass; the second groove differs from the first (fans and squiggly circles vs the ring, cyan vs blue); the wipe at 0.6 replaces the flyover")
+         why="Groove, v2.4 DYNAMIC RANGE: 1.37 laser ev/bar (was 2.50) and a 1.75-BAR hole - the pair walks back in out of darkness instead of never having stopped. The second groove still differs from the first (fans and squiggly circles vs the ring, cyan vs blue)")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # BUILD 2  bars 60-67.88   a DIFFERENT shape: wide-fan carrier -> the pair converges -> descends only in the gated bar
 # ══════════════════════════════════════════════════════════════════════
 state(B(59, 15), "statement: build 2 opens on a WIDE FAN (geo 158) - not build 1's fan pair - blue, x 0.25 (the swap hides in the dark beat)",
       unit="both", lit=True, pattern="wide_fan", size=0.52, x=0.25, y=Y_FLAT, color="c2", symmetry="mirror")
-# P0-2: the frame and the arches (bars 61-63.9) are round shapes at the flat cap 0.50 - the kick lane pumps them
-# DOWN there; the wide fan (60) and the fan pair (63.9-67) are flat and take the full stabs. Three kick lanes.
-onset_lane(B(60), "tick: the drum re-entry roll (bar 60) - five of its seven kicks a stab on the wide fan (to a 16th before the frame)", "lasers", 0.9375, "kick",
-           {"size": {"unit": "both", "base": 0.52, "hit": 0.88, "env": [0, 2, 5], "steps": "x.x.xxxx"}})
-onset_lane(B(61), "tick: the kicks pump the FRAME and the ARCHES DOWN from the flat cap 0.50 (bars 61-63: round shapes, P0-2)", "lasers", 2.875, "kick",
-           {"size": {"unit": "both", "base": 0.50, "hit": 0.30, "env": [0, 2, 5], "steps": "x.x.xxxx"}})
-onset_lane(B(63, 14), "tick: the kicks of bars 64-66 stab the fan pair (flat, full stabs)", "lasers", 3.0625, "kick",
-           {"size": {"unit": "both", "base": 0.55, "hit": 0.88, "env": [0, 2, 5], "steps": "x.x.xxxx"}})
+# v2.4 DYNAMIC RANGE - BUILD 2's BODY. Was 49 laser events over bars 60-65.9
+# (8.33 ev/bar against DROP 2's 11.13): six onset lanes again. The body now
+# keeps the ARCHITECTURE (wide fan -> picture frame -> double arch -> arch ->
+# the converging pair: statements, which cost no events) and one gesture per
+# bar, and gives bar 64 away entirely to a 1.25-BAR HOLE. The approach
+# (bars 66-67) keeps the ticks and the bursts.
+# P0-2: the frame and the arches (bars 61-63.9) are round shapes at the flat
+# cap 0.50 - the lead lane pumps them DOWN there; the wide fan (60) and the fan
+# pair (63.9-67) are flat and take the full stabs.
+onset_lane(B(60), "the DRUM RE-ENTRY (bar 60): ONE aperture stab on the roll's first kick (it used to be five)", "lasers", 0.25, "kick",
+           {"size": {"unit": "both", "base": 0.52, "hit": 0.88, "env": [0, 2, 5], "steps": "x..."}})
 onset_lane(B(66, 15), "tick: the gated kick of bar 67 pumps the TWO-LINES plane DOWN from 0.50 (a stacked shape, P0-2; so the lane's gap histogram is the kick's own, not a clock's)", "lasers", 0.1125, "kick",
            {"size": {"unit": "both", "base": 0.50, "hit": 0.30, "env": [0, 2, 5], "steps": "x"}})
-onset_lane(B(60), "tick: the bass nudges the fan (wub -> x, 0.2 steps) through the roll", "lasers", 0.6, "wub", {"x": {"unit": "both", "range": [0.20, 0.40], "steps": "0ff0"}})
-onset_lane(B(61), "tick: the bass nudges the fan again in bars 61-63 (wub -> x)", "lasers", 2.7, "wub", {"x": {"unit": "both", "range": [0.20, 0.40], "steps": "f00f"}})
 wipe(B(60, 10), "gesture: WIPE-THROUGH into bar 61 at the measured 0.6 span (the hole after the roll is filled by the two heads crossing)", beats=1.0, span=0.6)
 black(B(60, 14), "bar 60: black stab hides the wipe's snap back")
-onset_lane(B(61), "tick: the LEAD pumps the frame and the arches DOWN (lead -> size, three notes in four) - build 2 adds the lead", "lasers", 2.75, "lead",
-           {"size": {"unit": "both", "base": 0.50, "hit": 0.34, "env": [0, 2, 5], "steps": "x77."}})
+onset_lane(B(61), "v2.4 CALM: the LEAD pumps the frame and the arches DOWN from the flat cap 0.50 - ONE note in four now, not three (bars 61-63)", "lasers", 2.5, "lead",
+           {"size": {"unit": "both", "base": 0.50, "hit": 0.34, "env": [0, 3, 8], "steps": "x..."}})
 state(B(61), "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band (a tall shape; the wide fan sat at y 0.60) - the wide fan becomes a frame inside a frame (architectural; same-class swap in the light). No tilt: rotated the extent rule caps the fan at 0.36 (L14)", unit="both", pattern="picture_frame", size=0.50, y=Y_TOP)
 yflip_cut(B(61, 3), "gesture: the frame FLIPS for a beat from the 16th before beat 2 (yflip cut; the lead and the bass are sparse in bar 61 - v2.1's angle sweep carried this bar and the extent rule forbids it now)", 1, 667)
 black(B(61, 9), "gesture: the frame BLINKS on the 16th after beat 3 (3-frame black stab) - off the beat grid so the approach is not a metronome")
@@ -1719,16 +2117,25 @@ gesture(B(62, 13), "gesture: ... then L SOLO on the 16th after beat 4 - R dark h
 state(B(63), "statement: blue; a single ARCH (geo 100) - the geometry tightens to one arch before the pair", unit="both", color="c2", pattern="arch")
 gesture(B(63, 5), "gesture: cyan stab (4 frames) on the 16th after beat 2 under the arch", "color_snap", color="c1", frames=4)
 black(B(63, 11), "gesture: the arch BLINKS on the 16th before beat 4 (3-frame black stab) - no bar of the approach holds still for more than a beat")
-lstep(B(63, 12), "dark beat: hides the change to the fan pair", "lit", 0, 680)
-state(B(63, 14), "statement: the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55, down at y 0.60 (the full stabs return) - it will CONVERGE over bars 64-66 to a vertical pair",
+# v2.4 THE REST: build 2's own 1.25-BAR HOLE. The arch goes out on the last
+# beat of bar 63 and the room stays dark through the WHOLE of bar 64 - the
+# snare roll starts on nothing, and the converging pair walks back into an
+# empty room on bar 65. The cross-class arch -> fan change hides in it as
+# before; this is the same event, made 5 times longer.
+lstep(B(63, 12), "v2.4 THE REST: the arch goes out and the room stays dark for 1.25 BARS - the whole of bar 64 (the snare roll builds on nothing); the arch -> fan pair change hides inside it",
+      "lit", 0, round((tb(65) - tb(63, 12)) * 1000.0, 1))
+state(B(63, 14), "statement (inside the rest): the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55, down at y 0.60 (the full stabs return) - it will CONVERGE over bars 65-66 to a vertical pair",
       unit="both", lit=True, pattern="fan", color="c2", size=0.55, x=0.25, y=Y_FLAT, symmetry="mirror")
-onset_lane(B(64), "tick: snare roll -> alternating gate chops (2 in 3)", "lasers", 3, "snare", {"gate": {"unit": "alt", "ms": 50, "steps": "x.x"}})
-onset_lane(B(64), "tick: the bass thickens the pair (wub -> size)", "lasers", 2, "wub", {"size": {"unit": "both", "base": 0.55, "hit": 0.82, "env": [0, 2, 6], "steps": "x.9"}})
-onset_lane(B(64), "tick: the lead shifts the pair sideways (lead -> x, 0.16, one note in three) - bar 64; bar 65 is the stairs'", "lasers", 0.95, "lead",
-           {"x": {"unit": "both", "range": [0.25, 0.41], "steps": "f.0."}})
+onset_lane(B(65), "v2.4 CALM: the bass thickens the returning pair - ONE bass note in three, over bar 65 only (the lane used to run bars 64-65 at one in two)", "lasers", 1.0, "wub",
+           {"size": {"unit": "both", "base": 0.55, "hit": 0.82, "env": [0, 3, 8], "steps": "x.."}})
 state(B(65), "statement: the pair converges - x 0.33 (bar -3: 0.25 -> 0.35 over the bar, the brief's convergence)", unit="both", x=0.33)
 gesture(B(65, 0), "gesture: STAIRS - the pair steps in 0.08 -> 0.68 over 2 beats (mirror converge scan, 0.6 span = 76 bytes)", "stairs", beats=2.0, steps=8, **{"from": 0.08, "to": 0.68})
 state(B(65, 12), "statement: colour desaturates - CYAN; x 0.38", unit="both", color="c1", x=0.38)
+# -- THE APPROACH: bars 66-67 only (TIMECODE_BUILD_APPROACH_BARS = 2) -------
+onset_lane(B(66), "APPROACH: snare roll -> alternating gate chops - the roll is answered in the last two bars, not the last four, and on an uneven 9-step cycle (6 chops at 1/16, 1/8, 3/16 and 1/4 apart: 40 % modal over 4 values, where the old 2-in-3 read 62 % over 2 - L7b)", "lasers", 0.95, "snare",
+           {"gate": {"unit": "alt", "ms": 50, "steps": "x..x..x.x"}})
+onset_lane(B(66), "APPROACH: the lead shifts the converging pair sideways (lead -> x, 0.16, one note in three)", "lasers", 0.9, "lead",
+           {"x": {"unit": "both", "range": [0.25, 0.41], "steps": "f.0."}})
 pattern(B(66), "bar -2: the pair thins 0.50 -> 0.40 on the off-beats (0.50: the lane runs into the two_lines plane on beat 4)", "lasers", 1, 1,
         {"size": {"unit": "both", "base": 0.40, "hit": 0.50, "env": [0, 3, 6], "steps": "..x...7...4...1."}})
 state(B(66, 8), "statement: x 0.44 - nearly vertical, the pair is one narrow V", unit="both", x=0.44)
@@ -1750,14 +2157,14 @@ dim_state(T(V2), "triangle", 0.0, "the void: triangle dark (state)")
 cue(T(181.013), "KEEPER 181.013: the 0.32 s hard lowpass gate - the ROOM goes black on it (the instant is the keeper; the hold releases 100 ms before the slam)", "room", "hold", {"carrier": "blackout"}, dur=0.22)
 cue(B(60), "bed: movers prism rake", "movers", "program", {"name": "prism_rake"})
 cue(B(60), "bed: ceiling charge (the riser program carries the ceiling; no echo lane in build 2)", "ceiling", "program", {"name": "charge"})
-pattern(B(60), "bed: movers off-beat dip chase (and back)", "movers", 2, 2, {"dim": {"base": 0.25, "hit": 0.08, "steps": bars_str("..x_............", "......6_..x_....")}})
+pattern(B(60), "bed: movers dip ONE off-beat 8th per two bars (v2.4: the bed goes calm with the beams)", "movers", 4, 1, {"dim": {"base": 0.25, "hit": 0.08, "steps": bars_str("..x_............", "................", "......6_........", "................")}})
 pattern(B(64), "bed: movers freeze on focus for the last 4 bars (released at the slam)", "movers", 1, 1, {"pose": {"tokens": {"f": "focus"}, "steps": "f..............."}})
 pattern(B(64), "bed: movers step down 0.25 -> 0.12 (the approach subtracts)", "movers", 3, 1,
         {"dim": {"base": 0.12, "hit": 0.25, "steps": bars_str("x-------8-------", "6-------4-------", "2-------1-------")}})
 pattern(B(64), "bed: ceiling 0.25 -> 0.08 over the last 4 bars", "ceiling", 3, 1,
         {"dim": {"base": 0.08, "hit": 0.25, "steps": bars_str("x---------------", "6---------------", "3---------------")}})
-pattern(B(60), "bed: triangle decays with the starved low band (levels; the first hit returns)", "triangle", 4, 2,
-        {"dim": {"base": 0.03, "hit": 0.25, "steps": bars_str("x-------_.......", "8---------------", "6---------------", "4---------------")}})
+pattern(B(60), "bed: triangle decays with the starved low band (levels; the first hit returns) - one ladder over the whole build", "triangle", 8, 1,
+        {"dim": {"base": 0.03, "hit": 0.25, "steps": bars_str("x-------_.......", "................", "8---------------", "................", "6---------------", "................", "4---------------", "................")}})
 cue(T(179.850), "KEEPER 179.850: movers dim to 0.12 for the last line", "movers", "dim", {"level": 0.12})
 cue(T(179.850), "KEEPER 179.850: ceiling dims to 0.08", "ceiling", "dim", {"level": 0.08})
 cue(T(179.850), "KEEPER 179.850: triangle out - the voice alone", "triangle", "dim", {"level": 0.0})
@@ -1765,11 +2172,12 @@ for b in range(60, 68):
     plan(b, section="build2",
          statement={60: "WIDE FAN mirror blue x 0.25, y 0.60 (drums re-enter; a different carrier from build 1)", 61: "PICTURE FRAME (geo 88) at the flat cap 0.50 at the top (tall)", 62: "cyan DOUBLE ARCH (geo 108)", 63: "blue ARCH (geo 100); beat 4: FAN PAIR 0.55 at y 0.60 (in the dark beat)",
                     65: "the pair CONVERGES: x 0.33 -> 0.38, cyan", 66: "x 0.44 - one narrow V; beat 4: TWO LINES (geo 220), one plane at 0.50 at the top", 67: "bar 67: the plane CONTRACTS (size); 179.850 narrows to 0.24"}.get(b, "held"),
-         ticks=("kick roll -> size; wub -> x (0.2)" if b == 60 else "kick + lead -> size DOWN from the cap (frame / arches); wub -> x" if b < 64 else "snare roll -> alt gate (3 fr); wub -> size; lead -> x shifts" if b < 67 else "hand-authored"),
-         gestures={60: "WIPE-THROUGH 0.6 (b16 10) + black stab", 61: "YFLIP CUT (b16 3), black stab (b16 9), cyan stab (b16 14)", 62: "R SOLO (beat 3) then L SOLO (b16 13), half a beat each", 63: "cyan stab (b16 5), black stab (b16 11), dark beat", 65: "STAIRS 0.08 -> 0.68 (converge)", 66: "size thinning",
+         ticks=("ONE kick stab on the drum re-entry" if b == 60 else "the LEAD pumps the frame and the arches DOWN, one note in four" if b < 64 else "-" if b == 64 else "the bass thickens the returning pair, one note in three" if b == 65 else "APPROACH: snare roll -> alt gate chops (9-step cycle); lead -> x shifts" if b == 66 else "APPROACH: hand-authored - the plane contracts, white stabs, the crux"),
+         gestures={60: "WIPE-THROUGH 0.6 (b16 10) + black stab", 61: "YFLIP CUT (b16 3), black stab (b16 9), cyan stab (b16 14)", 62: "R SOLO (beat 3) then L SOLO (b16 13), half a beat each", 63: "cyan stab (b16 5), black stab (b16 11); THE REST begins at b16 12", 64: "THE REST: room dark the whole bar (the fan pair is built inside it)", 65: "STAIRS 0.08 -> 0.68 (converge)", 66: "size thinning",
                    67: "2 x 0.5 s bursts + white stabs, pre-hit flash 180.45, VOID 180.585 (bed dark as state), blackout 181.013 (0.22 s)"}.get(b, "-"),
          bed=("movers prism_rake + dip chase; ceiling charge; triangle decays" if b < 64 else "movers frozen on focus, dims 0.25 -> 0.12; ceiling -> 0.08; at 179.850 dims 0.12/0.08/0 (KEEPER); 180.585 all dark"),
-         why="Build 2 is a different SHAPE and a different FAMILY from build 1: wide fan -> picture frame -> double arch -> arch (the frame/arch family, every swap same-class in the light, round shapes at the flat cap 0.50 with the kicks pumping them down), then a fan pair that CONVERGES to a narrow V over 64-66 and collapses to a two_lines plane that contracts in the gated bar 67 (no tilt: the measured extent rule would cap a rotated fan at 0.36; no descent: Y is 12 steps); the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word")
+         why="Build 2, v2.4 DYNAMIC RANGE - the body runs 2.55 laser ev/bar (it was 8.33 against DROP 2's 11.13), and the WHOLE of bar 64 is a hole: the arch goes out on the last beat of 63 and the converging pair walks back into an empty room on 65. The approach (66-67) keeps the ticks and both bursts. Build 2 is a different SHAPE and a different FAMILY from build 1: wide fan -> picture frame -> double arch -> arch (the frame/arch family, every swap same-class in the light, round shapes at the flat cap 0.50 with the kicks pumping them down), then a fan pair that CONVERGES to a narrow V over 64-66 and collapses to a two_lines plane that contracts in the gated bar 67 (no tilt: the measured extent rule would cap a rotated fan at 0.36; no descent: Y is 12 steps); the crux (179.850 -> 181.013 -> 181.335) is kept verbatim; the r3 pre-hit flash is the saved word")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # DROP 2  181.335 -> bar 76  rank 3   palette venom (c1 green, c2 pink) - TOXIC, not the build's blue
@@ -1830,6 +2238,9 @@ SW2 = on("kick", 74, 0) - 0.02
 swap_window(SW2, 0.680, tb(74, 3.55), "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the hero height 0.85 at the ride aperture 0.41 (flat: the bass pumps it to 0.98) - the downbeat is dark, the X slams on the 2",
             pattern="wide_fan", symmetry="crossed", x=0.25, size=HERO_AP, y=Y_HERO, color="c1")
 burst(T(on("snare", 74, 8)), "gesture bar 7: hero-bar snare stab, 8 Hz")
+for _k, (_ln, _sl) in enumerate((("snare", 11.12), ("snare", 13.75))):
+    gesture(T(on(_ln, 74, _sl)), "RIDE PULSE (r3, %d of 2): FAN BOUNCE on the %s at slot %.2f - the CROSSED X on the wide fan snaps from y 0.85 to 0.35 and climbs back over an eighth. Y is room space under every symmetry (there is no sym_pair_y), so the crossed hero keeps its X while the beat goes vertical" % (_k + 1, _ln, _sl),
+            "fan_bounce", to=0.35, beats=0.5, steps=5)
 black(T(on("kick", 74, 16)), "bar 7: black stab on the last kick before the break")
 FRZ2 = 200.477
 # P1-3 (c): the wub at 200.069 (bar 75 slot 0.4) was unanswered - 0.48 s idle before the licensed freeze; the aperture takes it
@@ -1859,18 +2270,19 @@ pattern(T(200.477), "bed: the vocal break - the ceiling takes the snare fill the
 plan(68, section="drop2 (r3)", statement="scene CROSSED pink fans (behind the gate; the void ends AT the slam) -> pre-hit flash 180.45 -> WHITE crossed 4 LIT fr at 181.335 -> GREEN +100 ms -> un-cross beat 2 (mirror at t0, one both-ramp) -> mirror x 0.35 beat 3",
      ticks="hand-authored ON the wub roll: slots 0.9, 5.5, 6.8, 8.2 (L solo), 9.4 (SHAPE CHOP fan -> star), 10.8 (R solo), 12.2 (yflip cut), 14.1 (black), 15.96 (the pickup: SHAPE CHOP fan -> four_point_star)",
      gestures="white_hit, UN-CROSS, L/R SOLO alternation on the wub pair (beat 3 - the r3 word; bar 68 has no snare), YFLIP CUT (beat 4), black stab 3 fr (and-of-4)",
-     bed="void dark (state) from 180.585 -> movers 0.25 + down_matrix + pose auto; ceiling WHITE POP + shockwave, rests 0.10; triangle 0.25; hue aurora",
+     bed="MOVERS OFF for the whole drop (v2.4: r3's choice - the biggest slam of the show lands with the wash gone) - down_matrix + pose auto still run, heads moving in 100 % of frames at dim 0.0; ceiling WHITE POP + shockwave, rests 0.10; triangle 0.25; hue aurora",
      why="Rank 3: the pre-hit flash, the held cross and the solo alternation - strictly more events and primitives than 1B; GREEN out of a blue build is the arrival of colour")
 for b in range(69, 76):
     plan(b, section="drop2 (r3)",
          statement={69: "CARRIER A: fans wide (x 0.25) at y 0.70 at the ride aperture 0.35, green", 70: "CARRIER C: the PROPELLER SCISSOR (tri_blade_propeller, opposed spin 0.10, size 0.50 = the cap at the top of the band), bed 0.10", 72: "PINK (colour event); CARRIER B: the STAR (geo 96) at the flat cap 0.50 at the top, x 0.22; L green / R pink split per 2 beats", 73: "stars held; the split flips",
-                    74: "HERO: CROSSED X on the WIDE FAN (swap in the dark downbeat) at y 0.85 (0.41), the bass pumps it, bed 0.10"}.get(b, "held"),
+                    74: "HERO: CROSSED X on the WIDE FAN (swap in the dark downbeat) at y 0.85 (0.41), the bass pumps it, bed 0.10 + the r3 RIDE PULSE on the back half"}.get(b, "held"),
          ticks=("every unanswered cluster on the sound: wub -> size (8 levels) or, every other bass note, a SHAPE CHOP star <-> four_point_star (under the scissor: pinwheel <-> snowflake; on the star carrier of 72-73: FAN / four_point_star / propeller, the stabs DOWN from the cap; every carrier sits at its height's cap - the stars / the scissor 0.50 at the top, the fans 0.35 at y 0.70, the hero X 0.41 at 0.85 - so every chop inherits a size under the flat cap); snare -> chop (3 fr) / punch / PENTAGON snap (outline / five dots alternating; ring_of_triangles under the scissor); kick -> x punch >= 0.15" if b < 75 else "the 200.069 wub answered by the aperture, ticks to 200.477, FREEZE 0.82 s, the snare fill pulls the beams back (201.3-202.2)"),
          gestures={69: "WIPE-THROUGH 0.6 (wub 8.5; L right, R left, through each other) + black stab", 70: "8 Hz stab, R solo (5.53)", 71: "WIPE-THROUGH 0.5 (beat 3) + black stab (beat 4), pink stab (14.65)", 72: "STAIRS 0.06 -> 0.66; L/R colour split", 73: "GREEN stab (snare 15); the split", 74: "8 Hz stab, black stab (last kick)",
                    75: "FREEZE 200.477; VOID 202.20 (bed dark as state); pickup pop 202.501 (ceiling)"}.get(b, "-") + (" · rest in the gap" if b < 75 else ""),
          bed=("bed DUCKED (state) under the scissor" if b in (70, 71) else "bed DUCKED (state) under the hero X" if b in (74, 75) else "movers DIP chase (3-beat cycle) + down_matrix/center_bloom; ceiling rests 0.10, follows the LEAD; triangle heartbeat"),
          why={70: "the scissor is the between-drops wow, reserved for rank 3 - on the PROPELLER, which reads as rotation, sized to worst_dev_size_cap (a spin is dev 1.0 on every frame: 0.50 at the top of the band; v2.1's 0.66 fan rendered at 0.29); the bed ducks so the blades read", 71: "bar 4 = the wipe, through the scissor", 72: "carrier order rotated vs drop 1; the FAMILY carries (P1-2): two bars of stars at the cap with the fan as the accent; the 4-bar colour event: PINK after four bars of green, now with the L/R split the biggest drop was missing (P1-4: green 68-71, pink/green split 72-73, green X 74)",
               74: "hero X before the break, on the WIDE fan (the drop's pattern swap) - the dark downbeat makes the X an arrival on the 2", 75: "speech break: freeze, the fill as the pickup, then the void the dragged slam needs"}.get(b, "ride: change something every 2 bars"))
+
 
 # ══════════════════════════════════════════════════════════════════════
 # DROP 2B  bar 76 (202.663) / slam 202.728  rank 4   palette inferno (c1 red, c2 yellow) - the RED callback
@@ -1882,6 +2294,8 @@ SZ2B = [0.71, 0.75, 0.79, 0.83, 0.87, 0.90, 0.93, 0.96, 0.99]
 SH2B = {"wub": ["segmented_circle", "squiggly_circle", "dashed_elipse", "flower"], "snare": ["hexagon_with_vertices", "octagon_with_vertices"]}
 # P1-2: bars 77-78 are carried by the SEGMENTED CIRCLE (the family) at the cap; the bass chops back to the FAN
 SH2B_SEG = {"wub": ["fan", "squiggly_circle", "dashed_elipse", "flower"], "snare": ["hexagon_with_vertices", "octagon_with_vertices"]}
+# P1-4: over the FLOWER carrier of bars 81-82 the bass chops back to the FAN
+SH2B_FLOWER = {"wub": ["fan", "segmented_circle", "dashed_elipse"], "snare": ["hexagon_with_vertices", "octagon_with_vertices"]}
 # P0-2 (as 1B): the white hit lands on the flat WIDE FAN at 1.0; the ELLIPSE BLOOM follows at +100 ms at the cap 0.50
 state(B(76), "DROP 2B scene, built behind the void: CROSSED WIDE FAN (geo 158), yellow, size 0.80 - the white hit lands on the flat fan; the ELLIPSE BLOOM follows it at the cap - palette inferno",
       unit="both", lit=True, pattern="wide_fan", color="c2", size=0.80, x=0.25, y=Y_TOP, wave=0.0, flow=0.0, symmetry="crossed", palette="inferno")
@@ -1906,7 +2320,7 @@ yflip_cut(T(on("snare", 76, 13.05)), "beat 4 word (T6, on the snare 13.05): YFLI
 pchop(T(on("wub", 76, 3.4)), "bar 1 (r4): SHAPE CHOP ellipse -> SEGMENTED CIRCLE (the user's 4-arc ring, geo 212) on the first wub - the circle family announced, held to the 4.6 snap (one switch)", "segmented_circle", round((on("snare", 76, 4.6) - on("wub", 76, 3.4)) * 1000.0, 1), onsets="wub")
 black(T(on("kick", 76, 14.3)), "and-of-4: BLACK STAB (3 frames) on the ghost kick")
 size_stab(T(on("wub", 76, 15.3)), "tick: wub x (slot 15.3)", 0.24, 150, [0, 1, 5], onsets="wub")
-bar1_bed(T2B, "drop2b", "ballyhoo", "shockwave", pal="ember", pop_ms=340)
+bar1_bed(T2B, "drop2b", "prism_rake", "shockwave", pal="ember", pop_ms=340)
 state(T(on("snare", 77, 1.3)), "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc ring - the FAMILY as the carrier for two bars, P1-2) at the cap 0.50 at the top, x 0.30, red both; the bass chops back to the FAN as the accent", unit="both", pattern="segmented_circle", size=0.50, color="c1", x=0.30, y=Y_TOP)
 burst(T(on("snare", 77, 5.5)), "gesture bar 2: 8 Hz stab on the syncopated snare (slot 5.5)")
 black(T(on("kick", 77, 14.03)), "bar 2: black stab on the kick at 14.03")
@@ -1925,12 +2339,30 @@ burst(T(on("snare", 80, 1.3)), "gesture bar 5: 8 Hz stab on the bar-80 double sn
 lstep(T(214.73), "REST bar 80: both heads out 345 ms in the music's own gap (214.72-215.42, bar 80 beats 2-3)", "lit", 0, 345)
 state(T(215.30), "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at the ride aperture 0.35, y 0.70, with the SEG-32 GRADIENT flowing (the finest bank the fixture has, bench-verified), still canon, x 0.26 - on beat 3.5 of bar 80",
       unit="both", pattern="fan", color="seg32", flow=0.28, size=RIDE_AP, y=Y_RIDE, x=0.26)
-state(T(on("kick", 81, 0.8)), "statement bar 6: the gradient fans at x 0.30 (position every 2 bars)", unit="both", x=0.30)
+# P1-4 (critic_ot_v3): drop2b's last five bars were all the same edge-51
+# carrier - fan family 64 % of the drop, the CIRCLES one bar - which is the
+# inversion v2.2r fixed everywhere except the finale. Bars 81 and 82 now
+# belong to the FLOWER (geo 48, the family's fourth shape and the one the
+# show has never carried) at the flat cap 0.50 at the top of the band, and
+# the bass chops BACK to the fan. Same extent family (extent_family folds
+# `tall` into `fanlike`), so the swap is legal in the light.
+T81F = on("kick", 81, 0.8)
+T82H = on("kick", 82, 10.2)
+state(T(T81F), "statement bars 6-7 (P1-4): the gradient fans become the FLOWER (geo 48) at the flat cap 0.50, at the TOP of the band - the CIRCLES family carries two bars of the finale and the fan becomes the accent, the same inversion that fixed the other three drops; x 0.30 (position every 2 bars)", unit="both", pattern="flower", size=cap_size(Y_TOP), y=Y_TOP, x=0.30)
 gesture(T(on("kick", 81, 0.8)), "gesture bar 6: REVERSE STAIRS - the gradient fans walk OUT 0.68 -> 0.08 over 2 beats (the counter-move to bar 8's walk in; v2.1's counter angle sweep would cap the fan at 0.36 under the measured extent rule)", "stairs", beats=2.0, steps=8, **{"from": 0.68, "to": 0.08})
 burst(T(on("snare", 81, 9.3)), "gesture bar 6: 8 Hz stab on the snare")
 SW2B2 = on("snare", 82, 6) + 0.02
 lstep(T(SW2B2), "REST bar 82: both heads out 345 ms in the music's own gap (6.0 -> 10.2)", "lit", 0, 345)
-state(T(on("kick", 82, 10.2)), "HERO bars 82-83 (on the kick after the rest): the gradient fans at x 0.22, the hero height 0.85 at the aperture 0.41, flat - wide under the duck", unit="both", x=0.22, size=HERO_AP, y=Y_HERO)
+state(T(T82H), "HERO bars 82-83 (on the kick after the rest): the flower opens back into the gradient FANS at x 0.22, the hero height 0.85 at the aperture 0.41, flat - wide under the duck", unit="both", pattern="fan", x=0.22, size=HERO_AP, y=Y_HERO)
+# r4's pulse is TWO bounces, not four, and it is a HARD budget decision, not
+# a taste one: drop2b sits AT L4's 12.00 laser/bar cap (115 of a possible
+# 113.7 with four), its ride refuses to shed another tick without opening a
+# hole, and the drops keep what the user approved. Two on the half-bar it is
+# - authored as separate `fan_bounce` cues rather than `fan_bounce_x4` so
+# `laser_instants` sees each one and the ride deletes the tick it replaces.
+for _b16 in (0, 8):
+    gesture(T(tb(83, _b16)), "RIDE PULSE (r4, %d of 2): FAN BOUNCE on beat %d of the last full bar of the last drop - the gradient fans snap from y 0.85 to 0.35 and climb back over an eighth (12 bytes of CH14 at 1.13 B/frame), under the stairs walking x" % (_b16 // 4 + 1, _b16 // 4 + 1),
+            "fan_bounce", to=0.35, beats=0.5, steps=5)
 black(T(on("snare", 82, 14.47)), "bar 7: black stab on the pushed snare")
 gesture(T(on("wub", 83, 1.40)), "gesture bar 8 (on the wub at 1.40): STAIRS - the gradient fans scan 0.08 -> 0.68 over 2 beats (0.6 span)", "stairs", beats=2.0, steps=8, **{"from": 0.08, "to": 0.68})
 black(T(on("snare", 83, 15.42)), "bar 8: black stab on the last 8th before the exit")
@@ -1955,8 +2387,8 @@ W = emit_ride("drop2b", tb(77), tb(84), sizes=SZ2B,
               quiet_kick=0.30, quiet_wub=0.35, gate_start=1, budget=52, snare_cycle="cxpcxp", punch=(0.18, -0.18, 0.22, -0.15, -0.20, 0.16),
               dark_spans=[(SW2B, SW2B + 0.70), (214.73, 215.08), (SW2B2, SW2B2 + 0.345)],
               gate_busy=[(on("snare", b_, s_), on("snare", b_, s_) + 0.40) for b_, s_ in ((77, 5.5), (79, 13.85), (80, 1.3), (81, 9.3), (83, 11.19))],
-              shapes=[(tb(77), SW2B, SH2B_SEG), (SW2B, tb(85), SH2B)], wub_cycle="sppsp",
-              size_override=[(tb(77), SW2B, SZ_DN9)])
+              shapes=[(tb(77), SW2B, SH2B_SEG), (SW2B, T81F, SH2B), (T81F, T82H, SH2B_FLOWER), (T82H, tb(85), SH2B)], wub_cycle="sppsp",
+              size_override=[(tb(77), SW2B, SZ_DN9), (T81F, T82H, SZ_DN9)])
 emit_rests("drop2b", tb(77), tb(85), W, solo_first="R", prefer_solo=True, avoid=[(SW2B - 0.1, SW2B + 0.8), (214.60, 215.50), (SW2B2 - 0.1, SW2B2 + 0.5), (tb(84) - 0.1, tb(85) + 0.1)])
 state(B(85), "bar 85 (226.662): the outro speech begins over the tail - the beams narrow to 0.24", unit="both", size=0.24)
 size_stab(T(on("kick", 85, 2)), "the last two kicks under the voice (226.99)", 0.36, 150, [0, 1, 5], onsets="kick")
@@ -1965,7 +2397,7 @@ T88 = tb(88)
 lstep(T(227.950), "KEEPER 227.950: the music falls away under the voice - the lasers fall with it (dark until bar 88)", "lit", 0, round((T88 - 227.950 + 0.03) * 1000.0, 1))
 ride_bed(77, 5, follow="lead")
 hero(82, 2, "under the gradient callback", led="row_tide")
-cue(B(80), "bed: movers prism rake under the gradient", "movers", "program", {"name": "prism_rake"})
+cue(B(80), "bed drop2b SILHOUETTE: the PRISM hands over to the SCATTER under the gradient (r4 runs prism -> scatter, the mirror of r2's scatter -> prism; P1-1: scatter_chase's gobo is open, so the contrast between the two halves is motion and prism, not gobo)", "movers", "program", {"name": "scatter_chase"})
 cue(B(80), "bed: ceiling depth_wave (program change every <= 4 bars)", "ceiling", "program", {"name": "depth_wave"})
 pattern(B(84), "bed: exit - movers decay with the last hits", "movers", 1, 1, {"dim": {"base": 0.04, "hit": 0.22, "steps": ".x.8.6..4......."}})
 pattern(B(84), "bed: exit - ceiling decays", "ceiling", 1, 1, {"dim": {"base": 0.04, "hit": 0.20, "steps": ".x...6..3......."}})
@@ -1973,19 +2405,20 @@ pattern(B(84), "bed: exit - triangle decays", "triangle", 1, 1, {"dim": {"base":
 plan(76, section="drop2b (r4)", statement="scene: CROSSED yellow WIDE FAN (behind the void; the void ends AT the slam) -> WHITE crossed 4 LIT fr ON THE SOUND 202.728 on the flat fan -> RED + the ELLIPSE BLOOM at +100 ms (two rings at the cap 0.50) -> un-cross on the syncopated snare (4.6; mirror at t0, one both-ramp) -> CANON from the second snare (8.8) -> L yellow split (10.8)",
      ticks="hand-authored ON the syncopated kick/wub/snare: slots 3.4 (SHAPE CHOP ellipse -> segmented_circle), 4.6 (burst + hexagon snap), 6.1, 6.5 (chop), 7.5, 8.8 (burst + octagon snap + yellow), 10.3, 11.7, 13.05 (yflip cut), 14.3 (black flips it back), 15.3 - the bass stabs contract the rings from the cap",
      gestures="white_hit, UN-CROSS, TWO 8 Hz stabs on the syncopated snares, yellow stab, YFLIP CUT to the black stab",
-     bed="void dark (state) -> movers 0.25 + ballyhoo + pose auto; ceiling WHITE POP + shockwave (the 202.501 pickup pop was the call), rests 0.10; triangle 0.25; hue ember",
+     bed="MOVERS SILHOUETTE 0.04 for the whole drop (r4's choice) with the PRISM first - prism_rake (h.set_prism(True, rotate=0.3) on every front head; booth CH-PRISM 166, mid 216 inverted, 0 banned-band frames) to bar 80, then the SCATTER (scatter_chase, gobo OPEN - P1-1): the mirror of r2's scatter-then-prism; ceiling WHITE POP + shockwave (the 202.501 pickup pop was the call), rests 0.10; triangle 0.25; hue ember",
      why="Rank 4: the hit is authored to the dragged onset, not the grid; the canon begins inside bar 1; two real bursts on the syncopation; more events and primitives than drop 2")
 for b in range(77, 86):
     plan(b, section="drop2b (r4)",
          statement={77: "CANON holds; CARRIER B: SEGMENTED CIRCLES (geo 212) at the cap 0.50 at the top for bars 2-3 (x 0.30), red - the family carries, the fan is the chop", 78: "segmented circles held; L yellow 2 beats in 4 against R red (78-79, the colour event)", 79: "FINER DASHED-LINE FAN canon x 0.34 at y 0.70 (0.35), yellow (swap in the dark)", 80: "beat 3.5: CARRIER A' callback - fans + SEG-32 gradient at y 0.70, the ride aperture 0.35 (change hidden in the 214.7 gap)",
-                    81: "x 0.30", 82: "HERO: the gradient fans wide (x 0.22) at y 0.85 (0.41), bed 0.10", 84: "EXIT (y 0.60): mirror red 0.50 -> the ladder 0.44 / 0.40 / 0.32 / 0.28 HOLDS -> black stab on the last 8th", 85: "226.662 the voice: beams narrow to 0.24; 227.950 CUT"}.get(b, "held"),
+                    81: "P1-4 the CIRCLES CARRY: the gradient fans become the FLOWER (geo 48) at the flat cap 0.50 at the TOP of the band for bars 81-82, x 0.30 - and the bass chops BACK to the fan", 82: "HERO (from the kick at 10.2): the flower opens back into the gradient fans, wide (x 0.22) at y 0.85 (0.41), bed 0.10", 84: "EXIT (y 0.60): mirror red 0.50 -> the ladder 0.44 / 0.40 / 0.32 / 0.28 HOLDS -> black stab on the last 8th", 85: "226.662 the voice: beams narrow to 0.24; 227.950 CUT"}.get(b, "held"),
          ticks=("every unanswered cluster on the sound: wub -> size (9 levels; DOWN from the cap on the circle carrier of 77-78) or, three bass notes in five, a SHAPE CHOP through the circle family (segmented_circle / squiggly_circle / dashed_elipse / flower; on the circle carrier: FAN / squiggly / dashed / flower); snare -> chop (3 fr) / punch / HEXAGON or OCTAGON snap; kick -> x punch >= 0.15 - R an 8th late under canon; every carrier sits at its height's cap (the circles 0.50 at the top, the fans 0.35 at y 0.70, the hero 0.41 at 0.85) so every chop inherits a size under the flat cap" if b < 84 else
                 "THE FOUR-STAB EXIT: 3-frame cuts on the music's last four hits, the aperture stepping DOWN and HOLDING between them (0.44 / 0.40 / 0.32 / 0.28), then the black on the last 8th" if b == 84 else "two last kicks as small stabs"),
          gestures={77: "8 Hz stab (slot 5.5), yellow stab (wub 7.03), black stab (kick 14.03)", 78: "SHAPE HOLD: the FAN PAIR for 2 beats (snare 2.25) - the accent on the circle carrier, L solo (6.46), hiding window from the snare 14.94", 79: "WIPE-THROUGH 0.6 (slot 7.4; L right, R left an 8th late) + black stab, 8 Hz stab (13.85)", 80: "8 Hz stab (the double snare), rest in the gap (214.73)", 81: "REVERSE STAIRS 0.68 -> 0.08, 8 Hz stab",
-                   82: "rest in the gap, black stab", 83: "STAIRS 0.08 -> 0.68 (wub 1.40), yellow stab (wub 4.22), 8 Hz stab (11.19), black stab (last 8th)", 84: "THE EXIT (4 cuts + the held 4-step ladder + the black on the last 8th)", 85: "the cut at 227.950 (KEEPER)"}.get(b, "-") + (" · rest in the gap" if b < 83 else ""),
+                   82: "rest in the gap, black stab", 83: "RIDE PULSE (r4): FAN BOUNCE on beats 1 and 3 - y 0.85 -> 0.35 and back over an eighth, under the stairs walking x · STAIRS 0.08 -> 0.68 (wub 1.40), yellow stab (wub 4.22), 8 Hz stab (11.19), black stab (last 8th)", 84: "THE EXIT (4 cuts + the held 4-step ladder + the black on the last 8th)", 85: "the cut at 227.950 (KEEPER)"}.get(b, "-") + (" · rest in the gap" if b < 83 else ""),
          bed=("bed DUCKED (state) under the gradient" if b in (82, 83) else "decays with the music" if b >= 84 else "movers DIP chase (3-beat cycle) + ballyhoo/prism_rake; ceiling rests 0.10, follows the LEAD; triangle heartbeat"),
          why={77: "canon for 8 bars is the r4 reserved word - on a triplet-leaning syncopated section the echo IS the rhythm; the circle family (four shapes, two polygons) is the widest chop vocabulary of the four drops and it CARRIES bars 2-3 (P1-2), the fan the accent", 78: "the shape hold replaces the flyover (Y is 12 steps); the circle callback to the ring the show opened on - now the circles are the picture and the fan is the two-beat word", 79: "bar 4 = the pattern swap (the finer beam fan) + the wipe at 0.6", 80: "the callback carrier with the 32-segment gradient at full resolution, hidden in the music's own gap - nothing shared with drop 2 for more than 4 bars",
-              81: "the lost word re-keyed: a reverse walk-out under the gradient (a counter angle sweep would cap the fan at 0.36, L14)", 84: "the exit: the rig says goodbye on the music's last hits at the measured 3-frame gate floor, the aperture contracting and HOLDING between them, then the black on the last 8th before the voice (no static fan pair in the last beat and a half)", 85: "the outro falls with the music at 227.950 - an omission as a gesture, kept"}.get(b, "ride: the syncopation is answered on its own onsets"))
+              81: "P1-4: v2.4 gave the last five bars of the finale to the same edge-51 fan (64 % carrier share) - the one place v2.2r's family inversion did not land. The FLOWER (the circle family's fourth shape, never carried before) takes bars 81-82 at the top of the band and the fan becomes the two-beat accent, the same inversion that fixed the other three drops. Under it, the reverse walk-out (a counter angle sweep would cap the fan at 0.36, L14)", 84: "the exit: the rig says goodbye on the music's last hits at the measured 3-frame gate floor, the aperture contracting and HOLDING between them, then the black on the last 8th before the voice (no static fan pair in the last beat and a half)", 85: "the outro falls with the music at 227.950 - an omission as a gesture, kept"}.get(b, "ride: the syncopation is answered on its own onsets"))
+
 
 # ══════════════════════════════════════════════════════════════════════
 # OUTRO SPEECH  227.950 -> bar 92
@@ -2000,27 +2433,32 @@ onset_lane(B(86), "bed: the triangle is the voice again (vocal lane, one syllabl
 for tp in (229.18, 234.03, 237.32, 240.41, 242.16):
     cue(T(tp - 0.05), "bed: movers swell on the sentence pause at %.2f" % tp, "movers", "step", {"dim": "dim", "value": 0.18, "dur_ms": 700})
 pattern(B(86), "bed: ceiling breathes per bar", "ceiling", 2, 3, {"dim": {"base": 0.04, "hit": 0.12, "steps": bars_str("x---------------", "6---------------")}})
-state(B(88), "bar 88 (234.662): one cyan LIQUID CLOCK (geo 140 - a circle with a hand: TIME, the overthinker's night; wave 0.12) arrives under the last sentences - the resolution after the spiral: ring -> spiral -> clock, three circles (the change hid in the dark; P2-5: the heart was the one kitsch shape on the wheel)",
-      unit="both", lit=True, pattern="clock", color="c1", size=0.24, x=0.5, y=Y_TOP, wave=0.12, flow=0.0, symmetry="unison", palette="watts")
-lstep(T(242.16), "breath: the clock swells on the last sentence pause (242.16, the real one)", "size", 0.36, 1500, env=[6, 30, 20])
+state(B(88), "bar 88 (234.662): TWO LIQUID CLOCKS (geo 140 - a circle with a hand: TIME, the overthinker's night; wave 0.12) arrive under the last sentences - the resolution after the spiral: ring -> spiral -> clock, three circles. v2.5: a PAIR (mirror x 0.42 = L 0.42 / R 0.58, P1-2 - the outro read 100 % of its frames with the two heads one byte apart) wearing the SEG-16 GRADIENT under a slow flow (P0-2), at 0.34 where the bank still resolves",
+      unit="both", lit=True, pattern="clock", color="seg16", size=0.34, x=0.42, y=Y_TOP, wave=0.12, flow=0.06, symmetry="mirror", palette="watts")
+lstep(T(234.750), "CALM MOTION (P0-1) and the 242.16 swell, ONE event (L4 leaves a 6.5-bar speech section three laser events and the 227.950 cut and the statement are two of them): the clocks open 0.34 -> 0.50 across SEVEN AND A HALF SECONDS so the peak lands ON the last sentence pause at 242.16 - the authored moment v2.4 spent a 1.5 s stab on - then fall away into the 245.328 cut. 10.55 s of CH8 travelling, a byte every ~7 frames, over the 7.47 s v2.4 held frozen",
+      "size", 0.50, 10550.0, env=[296, 12, 114])
 for b in range(86, 92):
-    plan(b, section="outro_speech", statement={88: "cyan LIQUID CLOCK (geo 140) arrives, wave 0.12"}.get(b, "dark" if b < 88 else "clock held"),
-         ticks="-", gestures={90: "breath at 242.16"}.get(b, "-"),
+    plan(b, section="outro_speech", statement={88: "TWO LIQUID CLOCKS (geo 140) arrive MIRRORED at x 0.42/0.58, wearing the SEG-16 GRADIENT, wave 0.12"}.get(b, "dark" if b < 88 else "clocks held, breathing"),
+         ticks=("ONE 10.55 s size envelope (v2.5 P0-1): 0.34 opening to the flat cap 0.50 over 7.4 s so the PEAK lands on the last sentence pause at 242.16, then falling into the 245.328 cut - a byte every ~7 frames. L4 leaves a 6.5-bar speech section three laser events and the cut and the statement are the other two" if b >= 88 else "-"),
+         gestures={90: "the swell crests ON the 242.16 pause"}.get(b, "-"),
          bed="movers sky + breakdown_drift, swells on the 5 real pauses; ceiling embers breathing; triangle = the voice (vocal 1/4)",
-         why="Outro speech: the lasers fell with the music at 227.950; one clock face returns for the last sentences (the wheel's atmospheric shapes: ring -> spiral -> clock across the three Watts passages - three circles, the last one with a hand); the bed is authored to the voice")
+         why="Outro speech, v2.5 (critic_ot_v3 P0-1/P0-2/P1-2): the lasers still fall with the music at 227.950 and the clock is still the third of the three circles - but v2.4 held ONE picture for 7.47 s over three lead notes, on both heads at the same galvo position on 100 % of frames, with no gradient. The 1.5 s stab at 242.16 became a 10.55 s envelope that CRESTS there instead; the pair is mirrored; the bank is seg16. Longest lit hold 7.5 s -> 0.40 s, separation <= 2 bytes 100 % -> 0 %")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # TAIL  bar 92 (245.328) -> 268.0  (ambient)
 # ══════════════════════════════════════════════════════════════════════
-state(B(92), "245.328: the monologue ends, the lowpassed tail begins - the clock turns blue, wave 0.14", unit="both", color="c2", size=0.26, wave=0.14)
+state(B(92), "v2.4 THE REST: 245.328 - the monologue ends and the room goes DARK for FOUR BARS. The tail used to be 94 % lit wall to wall; the lowpassed bottom of the song is the one passage in the show with nothing to answer, and the direction licenses lasers off entirely for a whole passage. A statement, so the ambient cap of 0.5 laser ev/bar still holds", unit="both", lit=False)
 cue(B(92), "bed: movers drift", "movers", "program", {"name": "drift"})
 cue(B(92), "bed: movers pose auto", "movers", "pose", {"name": "auto"})
 cue(B(92), "bed: ceiling breathe", "ceiling", "program", {"name": "breathe"})
 pattern(B(92), "bed: movers breathe per 2 bars, low", "movers", 2, 3, {"dim": {"base": 0.05, "hit": 0.16, "steps": bars_str("x---------------", "5---------------")}})
 pattern(B(92), "bed: ceiling breathes", "ceiling", 2, 3, {"dim": {"base": 0.04, "hit": 0.12, "steps": bars_str("x---------------", "6---------------")}})
 pattern(B(94), "bed: triangle follows the 1/4 wub in bars 94-95", "triangle", 2, 1, {"dim": {"base": 0.04, "hit": 0.16, "steps": bars_str("x...6...x...6...", "x...6...x...6...")}})
-state(T(255.99), "bar 96: the swell begins (255.6 -> 264.0, +21 dB) - the clock thickens to 0.34", unit="both", size=0.34)
-state(T(263.994), "bar 99 (263.994) CREST: the filter opens - the clock widens to the flat cap 0.50 (a round shape's ceiling at the top of the band)", unit="both", size=0.50)
+state(T(255.99), "bar 96: the swell begins (255.6 -> 264.0, +21 dB) and the room comes back as a PLANE. The three circles of the show (ring -> spiral -> clock) RESOLVE into TWO_LINES (geo 220 - two parallel lines, the plane the direction names by name and v2.4 drew on 10 % of one build bar and nowhere else), a mirrored PAIR at x 0.38 (L 0.38 / R 0.62, P1-2: v2.4's tail was 100 % same-picture) wearing the SEG-16 GRADIENT, at 0.34 out of four dark bars. The cross-family shape change hides inside the 10.7 s of room-dark it arrives from",
+      unit="both", lit=True, pattern="two_lines", color="seg16", flow=0.06, size=0.34, x=0.38, wave=0.14)
+lstep(T(256.100), "CALM MOTION (P0-1) and THE CREST, ONE event (L4 caps an ambient section at 0.50 laser/bar - 8.5 bars, four events, and the rest, the return and the ending are three of them): the planes RIDE THE FILTER - 0.34 opening to the flat cap 0.50 across 7.9 s so the peak lands ON the 263.994 crest, held a second, then falling as the beams go. v2.4 rode the same filter as ONE CH8 step and held one picture for 8.00 s over 9 kicks and 10 wubs; this is 422 frames of CH8 travelling, a byte every ~8 frames",
+      "size", 0.50, 10550.0, env=[316, 40, 66])
 pattern(B(99), "bed: the crest - movers rise to the level once", "movers", 1, 1, {"dim": {"base": 0.06, "hit": 0.25, "steps": "x-------6-------"}})
 pattern(B(99), "bed: ceiling on the crest", "ceiling", 1, 1, {"dim": {"base": 0.05, "hit": 0.25, "steps": "x-------5-------"}})
 pattern(B(99), "bed: triangle on the crest", "triangle", 1, 1, {"dim": {"base": 0.04, "hit": 0.25, "steps": "x-------5-------"}})
@@ -2029,9 +2467,12 @@ cue(B(100), "the end: movers fade out", "movers", "step", {"dim": "dim", "value"
 cue(B(100), "the end: ceiling out", "ceiling", "step", {"dim": "dim", "value": 0.0, "dur_ms": 1340})
 cue(B(100), "the end: triangle out", "triangle", "step", {"dim": "dim", "value": 0.0, "dur_ms": 1340})
 for b in range(92, 101):
-    plan(b, section="tail", statement={92: "blue liquid clock", 96: "size 0.34 (the swell begins)", 99: "CREST 263.994: widens to 0.50 (the cap)", 100: "OUT - ends dark"}.get(b, "held"),
-         ticks="-", gestures="-", bed="movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
-         why="Ambient tail: <= 0.5 laser ev/bar; one clock rides the filter to the crest and the show ends dark")
+    plan(b, section="tail", statement={92: "DARK - the monologue ends and the room goes out", 96: "255.99: the three circles RESOLVE INTO A PLANE - TWO_LINES (geo 220) mirrored at x 0.38/0.62 with the SEG-16 GRADIENT, returning on the swell at 0.34", 99: "CREST 263.994: the envelope peaks at the flat cap 0.50", 100: "OUT - ends dark"}.get(b, "DARK" if b < 96 else "the plane held, riding the filter"),
+         ticks=("ONE 10.55 s size envelope (v2.5 P0-1) IS the crest: 0.34 opening to 0.50 across 7.9 s so the peak lands on 263.994, held a second, then falling as the beams go - 422 frames of CH8 travelling. L4 caps an ambient section at 0.50 laser ev/bar: 8.5 bars, four events, and the rest, the return and the ending are the other three" if b >= 96 else "-"),
+         gestures={92: "THE REST: room dark for FOUR BARS (245.33 - 255.99)"}.get(b, "-"),
+         bed="movers drift breathing; ceiling breathe; triangle on the 1/4 wub (94-95); crest at 99; all out at 100",
+         why="Ambient tail, v2.4 DYNAMIC RANGE + v2.5 CALM (critic_ot_v3 P0-1/P0-2/P1-2). The four dark bars are v2.4's and they stay. What follows them was the worst frozen passage in the show: ONE image for 8.00 s over 9 kick and 10 wub onsets, then one CH8 step, then 2.68 s more - 100 % of its lit time frozen, both heads one byte apart, no gradient, and `two_lines` on 10 % of one build bar and nowhere else. Now the show ENDS ON THE PLANE the direction names: two_lines, mirrored 0.38/0.62, seg-16, riding one 10.55 s envelope whose peak IS the 263.994 crest. Longest lit hold 10.7 s -> 1.12 s, separation <= 2 bytes 100 % -> 0 %, and the section still spends exactly the four events L4 allows it")
+
 
 # ══════════════════════════════════════════════════════════════════════
 # WRITE

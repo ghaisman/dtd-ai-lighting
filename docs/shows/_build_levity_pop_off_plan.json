@@ -1,11 +1,11 @@
 {
  "0": {
   "section": "intro",
-  "statement": "DARK (the synth cadence alone)",
+  "statement": "DARK - an authored `lit: false` on the first frame, not an absence",
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "1": {
   "section": "intro",
@@ -13,7 +13,7 @@
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "2": {
   "section": "intro",
@@ -21,7 +21,7 @@
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "3": {
   "section": "intro",
@@ -29,23 +29,23 @@
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "4": {
   "section": "intro",
-  "statement": "6.798 intro_stage3: one cyan LIQUID LINE, low (y 0.55), 0.26",
+  "statement": "dark",
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "5": {
   "section": "intro",
-  "statement": "line held",
+  "statement": "8.4898 THE FIRST LIGHT: one cyan LIQUID LINE, low (y 0.55), 0.26, held to the riser",
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "6": {
   "section": "intro",
@@ -53,7 +53,7 @@
   "ticks": "-",
   "gestures": "-",
   "bed": "movers sky silhouette breathing 0.06-0.16; ceiling starfield breathing, a swell on intro_stage2 (5.113); triangle flickers on every E3 stab",
-  "why": "Intro: atmospheric, dark > 50 % by law (<= 0.5 laser events per bar, and the three pins at bar 0 are two of them) - the first light arrives with the low band's first step, not the first note; everything sits low in the band (the user's direction)"
+  "why": "v1.2 DYNAMIC RANGE: the intro is a PAD, so the lasers sit it out. FIVE BARS of authored room-dark (0.037 -> 8.490) with the bed alone carrying the E3 cadence, then ONE statement - a single thin line, low, liquid, no tick and no gesture behind it - for the last two bars. 0.43 laser ev/bar against the drops' 10.5: the room learns what quiet looks like before it is asked to hear a drop"
  },
  "7": {
   "section": "riser",
@@ -337,66 +337,66 @@
  },
  "42": {
   "section": "midbreak",
-  "statement": "71.018 mid_break: SHORT-LINE pair mirror x 0.30, BLUE, 0.40, y 0.62 (the thin picture under the voice)",
-  "ticks": "VOCAL -> yflip cuts (one syllable in four, unflipped by the next); the snare quarters chop the gate on alternating heads; the kicks punch x; the thinned bass stabs the aperture",
+  "statement": "71.018 mid_break: THE GRADIENT PLANE - SHORT-LINE pair mirror x 0.30, size 0.40, y 0.62, coloured SEG16 with a slow forward flow 0.14",
+  "ticks": "v1.2: NONE. The body of the break is one sustained statement, one size breath and a bar of darkness - the vocal yflip lane and the whole ride are gone (7.62 -> 0.70 laser ev/bar)",
   "gestures": "-",
-  "bed": "movers scatter_chase + dip chase; ceiling row_tide, the snare quarters the lasers thin out on; triangle = the voice (1 in 3)",
-  "why": "the vocal break inside the drop: the picture thins to a line pair and the voice CUTS it (yflip, CH12 verified); the bed takes the snare quarters so the laser hits stay special (Corbin Sharpe's division of labour)"
+  "bed": "v1.2 CALM: movers scatter_chase, one dip every two bars; ceiling one breath every two bars; triangle = the voice, one syllable in nine",
+  "why": "v1.2 DYNAMIC RANGE: the vocal break is the quiet the drops are supposed to land out of, so the picture is ONE gradient plane that breathes over bars, the voice keeps the room to itself, and bar 45 is dark. The bed goes calm with it (L2 keeps the beams >= 60 % of a build's events - a build whose beams are cut and whose bed is not has moved the shimmer, not removed it)"
  },
  "43": {
   "section": "midbreak",
-  "statement": "held",
-  "ticks": "VOCAL -> yflip cuts (one syllable in four, unflipped by the next); the snare quarters chop the gate on alternating heads; the kicks punch x; the thinned bass stabs the aperture",
+  "statement": "the plane BREATHES 0.40 -> 0.52 and back over bars 43-44 (one event, 54/27/54 frames)",
+  "ticks": "v1.2: NONE. The body of the break is one sustained statement, one size breath and a bar of darkness - the vocal yflip lane and the whole ride are gone (7.62 -> 0.70 laser ev/bar)",
   "gestures": "-",
-  "bed": "movers scatter_chase + dip chase; ceiling row_tide, the snare quarters the lasers thin out on; triangle = the voice (1 in 3)",
-  "why": "the vocal break inside the drop: the picture thins to a line pair and the voice CUTS it (yflip, CH12 verified); the bed takes the snare quarters so the laser hits stay special (Corbin Sharpe's division of labour)"
+  "bed": "v1.2 CALM: movers scatter_chase, one dip every two bars; ceiling one breath every two bars; triangle = the voice, one syllable in nine",
+  "why": "v1.2 DYNAMIC RANGE: the vocal break is the quiet the drops are supposed to land out of, so the picture is ONE gradient plane that breathes over bars, the voice keeps the room to itself, and bar 45 is dark. The bed goes calm with it (L2 keeps the beams >= 60 % of a build's events - a build whose beams are cut and whose bed is not has moved the shimmer, not removed it)"
  },
  "44": {
   "section": "midbreak",
-  "statement": "LINE WITH ENDPOINTS x 0.34, CYAN",
-  "ticks": "VOCAL -> yflip cuts (one syllable in four, unflipped by the next); the snare quarters chop the gate on alternating heads; the kicks punch x; the thinned bass stabs the aperture",
+  "statement": "LINE WITH ENDPOINTS x 0.34, the gradient holds; the REST opens on slot 14",
+  "ticks": "v1.2: NONE. The body of the break is one sustained statement, one size breath and a bar of darkness - the vocal yflip lane and the whole ride are gone (7.62 -> 0.70 laser ev/bar)",
   "gestures": "-",
-  "bed": "movers scatter_chase + dip chase; ceiling row_tide, the snare quarters the lasers thin out on; triangle = the voice (1 in 3)",
-  "why": "the vocal break inside the drop: the picture thins to a line pair and the voice CUTS it (yflip, CH12 verified); the bed takes the snare quarters so the laser hits stay special (Corbin Sharpe's division of labour)"
+  "bed": "v1.2 CALM: movers scatter_chase, one dip every two bars; ceiling one breath every two bars; triangle = the voice, one syllable in nine",
+  "why": "v1.2 DYNAMIC RANGE: the vocal break is the quiet the drops are supposed to land out of, so the picture is ONE gradient plane that breathes over bars, the voice keeps the room to itself, and bar 45 is dark. The bed goes calm with it (L2 keeps the beams >= 60 % of a build's events - a build whose beams are cut and whose bed is not has moved the shimmer, not removed it)"
  },
  "45": {
   "section": "midbreak",
-  "statement": "held",
-  "ticks": "VOCAL -> yflip cuts (one syllable in four, unflipped by the next); the snare quarters chop the gate on alternating heads; the kicks punch x; the thinned bass stabs the aperture",
+  "statement": "DARK - 1.12 bars of room-dark under the last vocal phrase",
+  "ticks": "v1.2: NONE. The body of the break is one sustained statement, one size breath and a bar of darkness - the vocal yflip lane and the whole ride are gone (7.62 -> 0.70 laser ev/bar)",
   "gestures": "-",
-  "bed": "movers scatter_chase + dip chase; ceiling row_tide, the snare quarters the lasers thin out on; triangle = the voice (1 in 3)",
-  "why": "the vocal break inside the drop: the picture thins to a line pair and the voice CUTS it (yflip, CH12 verified); the bed takes the snare quarters so the laser hits stay special (Corbin Sharpe's division of labour)"
+  "bed": "v1.2 CALM: movers scatter_chase, one dip every two bars; ceiling one breath every two bars; triangle = the voice, one syllable in nine",
+  "why": "v1.2 DYNAMIC RANGE: the vocal break is the quiet the drops are supposed to land out of, so the picture is ONE gradient plane that breathes over bars, the voice keeps the room to itself, and bar 45 is dark. The bed goes calm with it (L2 keeps the beams >= 60 % of a build's events - a build whose beams are cut and whose bed is not has moved the shimmer, not removed it)"
  },
  "46": {
   "section": "midbreak",
-  "statement": "77.778 mid_fill_b47: DASHED LINE pair x 0.38, 0.46, BLUE - the rolls begin",
-  "ticks": "the kick / snare ROLLS: alternating gate chops on the 8ths and 16ths (211 ms per unit), x punches between the round trips, the loud 16th snares under the stairs go to the gate",
-  "gestures": "two ROUND-TRIP STAIRS (slot 0 and beat 3): the pair converges through centre (0.38 -> 0.88) and re-opens, 16 steps of 53 ms each, no jump in, no snap out",
-  "bed": "movers FROZEN on focus, 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
+  "statement": "77.778 mid_fill_b47: DASHED LINE pair x 0.38, 0.46, BLUE (the gradient stops) - the rolls begin",
+  "ticks": "v1.2: NONE. The body of the break is one sustained statement, one size breath and a bar of darkness - the vocal yflip lane and the whole ride are gone (7.62 -> 0.70 laser ev/bar)",
+  "gestures": "ONE ROUND-TRIP STAIRS (slot 0): the pair converges through centre (0.38 -> 0.88) and re-opens - one scan a bar in the body, not two",
+  "bed": "movers FROZEN on focus, two steps 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
   "why": "the busiest percussion in the track (kick 5.5 / snare 7.9 per bar, 16ths from bar 49) is the approach to 2b: ROUND-TRIP STAIRS fly the pair in through centre and back out at the measured 0.6 span/beat twice a bar (v1.0's one-way ladders jumped 21-53 bytes in and snapped out in the light; these start and end on the carrier's x) with alternating chops on the 8ths; white is a stab, then the contraction, the pre-hit flash (r3) and the one-beat void the 145 ms sub notch becomes"
  },
  "47": {
   "section": "midbreak",
   "statement": "held",
-  "ticks": "the kick / snare ROLLS: alternating gate chops on the 8ths and 16ths (211 ms per unit), x punches between the round trips, the loud 16th snares under the stairs go to the gate",
-  "gestures": "two ROUND-TRIP STAIRS (slots 1 and 8.5 - drifting off the 8-slot grid so the gesture lane is not a clock)",
-  "bed": "movers FROZEN on focus, 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
+  "ticks": "v1.2: NONE. The body of the break is one sustained statement, one size breath and a bar of darkness - the vocal yflip lane and the whole ride are gone (7.62 -> 0.70 laser ev/bar)",
+  "gestures": "ONE ROUND-TRIP STAIRS (slot 8.5)",
+  "bed": "movers FROZEN on focus, two steps 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
   "why": "the busiest percussion in the track (kick 5.5 / snare 7.9 per bar, 16ths from bar 49) is the approach to 2b: ROUND-TRIP STAIRS fly the pair in through centre and back out at the measured 0.6 span/beat twice a bar (v1.0's one-way ladders jumped 21-53 bytes in and snapped out in the light; these start and end on the carrier's x) with alternating chops on the 8ths; white is a stab, then the contraction, the pre-hit flash (r3) and the one-beat void the 145 ms sub notch becomes"
  },
  "48": {
   "section": "midbreak",
-  "statement": "LINE pair x 0.42, 0.52, CYAN",
-  "ticks": "the kick / snare ROLLS: alternating gate chops on the 8ths and 16ths (211 ms per unit), x punches between the round trips, the loud 16th snares under the stairs go to the gate",
+  "statement": "LINE pair x 0.42, 0.52, CYAN - converging into the slam",
+  "ticks": "the kick / snare ROLLS (the APPROACH, the last two bars, where a build may accelerate): alternating gate chops on the 8ths and 16ths (211 ms per unit), x punches between the round trips, the loud 16th snares under the stairs go to the gate",
   "gestures": "two ROUND-TRIP STAIRS (slot 0 and slot 7.5)",
-  "bed": "movers FROZEN on focus, 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
+  "bed": "movers FROZEN on focus, two steps 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
   "why": "the busiest percussion in the track (kick 5.5 / snare 7.9 per bar, 16ths from bar 49) is the approach to 2b: ROUND-TRIP STAIRS fly the pair in through centre and back out at the measured 0.6 span/beat twice a bar (v1.0's one-way ladders jumped 21-53 bytes in and snapped out in the light; these start and end on the carrier's x) with alternating chops on the 8ths; white is a stab, then the contraction, the pre-hit flash (r3) and the one-beat void the 145 ms sub notch becomes"
  },
  "49": {
   "section": "midbreak",
   "statement": "white stabs; contracts to 0.30 to the void; pre-hit flash; VOID 84.117",
-  "ticks": "the kick / snare ROLLS: alternating gate chops on the 8ths and 16ths (211 ms per unit), x punches between the round trips, the loud 16th snares under the stairs go to the gate",
+  "ticks": "the kick / snare ROLLS (the APPROACH, the last two bars, where a build may accelerate): alternating gate chops on the 8ths and 16ths (211 ms per unit), x punches between the round trips, the loud 16th snares under the stairs go to the gate",
   "gestures": "ROUND-TRIP STAIRS (slot 0.5) landing before the last snare, white stabs (83.586 / 83.696) + contraction, pre-hit flash (84.04), VOID",
-  "bed": "movers FROZEN on focus, 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
+  "bed": "movers FROZEN on focus, two steps 0.25 -> 0.10; ceiling 0.25 -> 0.10; void = all three dark (state) + blackout",
   "why": "the busiest percussion in the track (kick 5.5 / snare 7.9 per bar, 16ths from bar 49) is the approach to 2b: ROUND-TRIP STAIRS fly the pair in through centre and back out at the measured 0.6 span/beat twice a bar (v1.0's one-way ladders jumped 21-53 bytes in and snapped out in the light; these start and end on the carrier's x) with alternating chops on the 8ths; white is a stab, then the contraction, the pre-hit flash (r3) and the one-beat void the 145 ms sub notch becomes"
  },
  "50": {
@@ -593,130 +593,130 @@
  },
  "74": {
   "section": "build1",
-  "statement": "125.11 build1_start: THE LINE PAIR mirror x 0.20, BLUE, 0.40, y 0.62",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
-  "gestures": "cyan flash (125.11)",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "statement": "125.11 build1_start: THE PLANE - two LINES mirror x 0.20, size 0.40, y 0.62, coloured SEG16 with a slow forward flow 0.16; the size breath (slot 3) and the x drift (slot 11) run two bars each",
+  "ticks": "v1.2: NONE in the body - the 16 off-beat x nudges are deleted (sixteen 80 ms steps, not one of them on a note) and the ride runs only in the approach",
+  "gestures": "-",
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "75": {
   "section": "build1",
-  "statement": "held",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
-  "gestures": "cyan flash (127.64)",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "statement": "DASHED LINE pair x 0.26, size 0.30 (slot 4) - the pair converges and thins for the turn",
+  "ticks": "v1.2: NONE in the body - the 16 off-beat x nudges are deleted (sixteen 80 ms steps, not one of them on a note) and the ride runs only in the approach",
+  "gestures": "THE SLOW TURN (slot 9): an angle sweep of a HALF TURN over 1.25 bars - 0.47 half-turns/s, the slow end of the measured smooth band 0.375-1.5, sized 0.30 for the worst deviation so nothing pumps, landing back on the horizontal",
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "76": {
   "section": "build1",
-  "statement": "DASHED LINE pair x 0.26",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
-  "gestures": "cyan flash (128.49), YFLIP CUT (129.76)",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "statement": "THE SLOW TURN runs (from bar 75 slot 9, 1.25 bars); YFLIP CUT slot 5; the REST opens on slot 12",
+  "ticks": "v1.2: NONE in the body - the 16 off-beat x nudges are deleted (sixteen 80 ms steps, not one of them on a note) and the ride runs only in the approach",
+  "gestures": "YFLIP CUT (slot 5), then the 1.25-bar REST (slot 12)",
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "77": {
   "section": "build1",
-  "statement": "held",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
-  "gestures": "cyan flash (131.02)",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "statement": "DARK - the room is out for 1.25 bars, ending AT build1_stage2",
+  "ticks": "v1.2: NONE in the body - the 16 off-beat x nudges are deleted (sixteen 80 ms steps, not one of them on a note) and the ride runs only in the approach",
+  "gestures": "-",
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "78": {
   "section": "build1",
-  "statement": "131.88 build1_stage2 (the kick enters): LINE WITH ENDPOINTS x 0.32, CYAN, 0.46",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
-  "gestures": "ROUND-TRIP STAIRS (132.72): the lines converge through centre (0.32 -> 0.77) and re-open over 1.5 beats, between the nudges",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "statement": "131.88 build1_stage2 (the kick enters): LINE WITH ENDPOINTS x 0.32, CYAN, 0.46; the x close (slot 7) over 1.25 bars",
+  "ticks": "v1.2: NONE in the body - the 16 off-beat x nudges are deleted (sixteen 80 ms steps, not one of them on a note) and the ride runs only in the approach",
+  "gestures": "-",
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "79": {
   "section": "build1",
-  "statement": "held",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
-  "gestures": "-",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "statement": "blue flash (slot 6), the plane opens to 0.58 (slot 13)",
+  "ticks": "v1.2: NONE in the body - the 16 off-beat x nudges are deleted (sixteen 80 ms steps, not one of them on a note) and the ride runs only in the approach",
+  "gestures": "blue colour snap on the snare (slot 6)",
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "80": {
   "section": "build1",
-  "statement": "SHORT LINE pair x 0.38, BLUE, 0.50; white stabs",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
+  "statement": "SHORT LINE pair x 0.38, BLUE, 0.50; white stabs - THE APPROACH",
+  "ticks": "the snare 2-and-4 chops the gate on alternating heads; the kick punches x; the melody flashes the other hue",
   "gestures": "WHITE stab (135.25), WIPE-THROUGH 0.6 (136.10) + black stab",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "81": {
   "section": "build1",
   "statement": "x 0.44 (nearly one line), CYAN; the dark beat at 138.20",
-  "ticks": "the snare 2-and-4 chops the gate on alternating heads (2 in 4 on x); the kick (from bar 78) punches x; the melody flashes cyan",
+  "ticks": "the snare 2-and-4 chops the gate on alternating heads; the kick punches x; the melody flashes the other hue",
   "gestures": "WHITE stab (138.0), the dark beat",
-  "bed": "movers phrase_fan + a dip every other bar; ceiling starfield breathing on 1, charge from bar 78; triangle = the snare 2-and-4",
-  "why": "Build 1 is a different RECIPE from build 2 and from both INZO builds: two LINES low in the band (the user's direction) that CONVERGE 0.20 -> 0.44 over eight bars as the line class ladders (line -> dashed -> endpoints -> short), the crack chopped on alternating heads, the melody in colour, blue -> cyan -> white"
+  "bed": "v1.2 CALM: movers phrase_fan, one dip every four bars; ceiling starfield, one breath every four bars, charge from bar 78; triangle = the backbeat every other bar",
+  "why": "v1.2 DYNAMIC RANGE: build 1 is a PLANE, not a tick lane - one gradient statement, one size breath over two bars, one x drift over two bars, ONE cut, ONE slow turn, and then 1.25 bars of nothing so that the kick entering at 131.88 is an event. 8.25 -> 1.50 laser ev/bar in the body; the last two bars keep everything they had"
  },
  "82": {
   "section": "build2",
-  "statement": "138.629 build2_start (the full band): FAN PAIR mirror x 0.25, CYAN, 0.55, y 0.62",
-  "ticks": "the beat kicks swell the fans (0.55 -> 0.86); the snare 8ths chop the gate on alternating heads (3 in 4) and punch x; the melody punches x (one per bar)",
-  "gestures": "-",
-  "bed": "movers crossover + off-beat dip chase; ceiling row_tide on 1, charge from bar 86; triangle = the sub pulse",
-  "why": "Build 2 is the plateau before the kill: the beam FANS densify (fan -> dashed -> finer -> even finer: more beams IS more) as the pair converges, the stairs fly at the measured 0.6 span/beat, the crack alternates the heads, cyan -> blue under white stabs"
+  "statement": "138.629 build2_start (the full band): FAN PAIR mirror x 0.25, CYAN, 0.55, y 0.62; the kick swells it once",
+  "ticks": "v1.2: NONE in the body - the whole ride and its lead punches are gone (12.00 -> 2.83 laser ev/bar). The body speaks in statements, two cuts, three colour words and one aperture hit",
+  "gestures": "blue colour snap on the melody (slot 6)",
+  "bed": "v1.2 CALM: movers crossover, one dip every three bars; ceiling row_tide, one breath every three bars, charge from bar 86; triangle = one sub pulse every two bars",
+  "why": "v1.2 DYNAMIC RANGE: build 2 was the worst row in the show - 12.00 laser ev/bar against drop 3's 11.04, so the build WAS the drop and nothing in the room had been quiet for a minute. The beam fans still densify (fan -> dashed -> finer -> even finer) but on statements and slow moves, and bar 87 is BLACK: the brief approaches by subtraction and this is the subtraction"
  },
  "83": {
   "section": "build2",
-  "statement": "held",
-  "ticks": "the beat kicks swell the fans (0.55 -> 0.86); the snare 8ths chop the gate on alternating heads (3 in 4) and punch x; the melody punches x (one per bar)",
-  "gestures": "ROUND-TRIP STAIRS (140.74): the fans converge through centre (0.25 -> 0.75) and re-open",
-  "bed": "movers crossover + off-beat dip chase; ceiling row_tide on 1, charge from bar 86; triangle = the sub pulse",
-  "why": "Build 2 is the plateau before the kill: the beam FANS densify (fan -> dashed -> finer -> even finer: more beams IS more) as the pair converges, the stairs fly at the measured 0.6 span/beat, the crack alternates the heads, cyan -> blue under white stabs"
+  "statement": "the fans BREATHE 0.55 -> 0.72 and back over bars 83-84 (one event from slot 6)",
+  "ticks": "v1.2: NONE in the body - the whole ride and its lead punches are gone (12.00 -> 2.83 laser ev/bar). The body speaks in statements, two cuts, three colour words and one aperture hit",
+  "gestures": "ROUND-TRIP STAIRS (140.74): the fans converge through centre (0.25 -> 0.75) and re-open; YFLIP CUT (slot 10, 500 ms)",
+  "bed": "v1.2 CALM: movers crossover, one dip every three bars; ceiling row_tide, one breath every three bars, charge from bar 86; triangle = one sub pulse every two bars",
+  "why": "v1.2 DYNAMIC RANGE: build 2 was the worst row in the show - 12.00 laser ev/bar against drop 3's 11.04, so the build WAS the drop and nothing in the room had been quiet for a minute. The beam fans still densify (fan -> dashed -> finer -> even finer) but on statements and slow moves, and bar 87 is BLACK: the brief approaches by subtraction and this is the subtraction"
  },
  "84": {
   "section": "build2",
   "statement": "DASHED-LINE FANS x 0.32, BLUE",
-  "ticks": "the beat kicks swell the fans (0.55 -> 0.86); the snare 8ths chop the gate on alternating heads (3 in 4) and punch x; the melody punches x (one per bar)",
-  "gestures": "WIPE-THROUGH 0.6 (142.85) + black stab, YFLIP CUT (142.43)",
-  "bed": "movers crossover + off-beat dip chase; ceiling row_tide on 1, charge from bar 86; triangle = the sub pulse",
-  "why": "Build 2 is the plateau before the kill: the beam FANS densify (fan -> dashed -> finer -> even finer: more beams IS more) as the pair converges, the stairs fly at the measured 0.6 span/beat, the crack alternates the heads, cyan -> blue under white stabs"
+  "ticks": "v1.2: NONE in the body - the whole ride and its lead punches are gone (12.00 -> 2.83 laser ev/bar). The body speaks in statements, two cuts, three colour words and one aperture hit",
+  "gestures": "WIPE-THROUGH 0.6 (142.85) + black stab, YFLIP CUT (142.43), YFLIP CUT (slot 13, 400 ms)",
+  "bed": "v1.2 CALM: movers crossover, one dip every three bars; ceiling row_tide, one breath every three bars, charge from bar 86; triangle = one sub pulse every two bars",
+  "why": "v1.2 DYNAMIC RANGE: build 2 was the worst row in the show - 12.00 laser ev/bar against drop 3's 11.04, so the build WAS the drop and nothing in the room had been quiet for a minute. The beam fans still densify (fan -> dashed -> finer -> even finer) but on statements and slow moves, and bar 87 is BLACK: the brief approaches by subtraction and this is the subtraction"
  },
  "85": {
   "section": "build2",
-  "statement": "held",
-  "ticks": "the beat kicks swell the fans (0.55 -> 0.86); the snare 8ths chop the gate on alternating heads (3 in 4) and punch x; the melody punches x (one per bar)",
-  "gestures": "ROUND-TRIP STAIRS beat 3, landing on its own x as bar 86 arrives",
-  "bed": "movers crossover + off-beat dip chase; ceiling row_tide on 1, charge from bar 86; triangle = the sub pulse",
-  "why": "Build 2 is the plateau before the kill: the beam FANS densify (fan -> dashed -> finer -> even finer: more beams IS more) as the pair converges, the stairs fly at the measured 0.6 span/beat, the crack alternates the heads, cyan -> blue under white stabs"
+  "statement": "blue flash (slot 2), the fans narrow to 0.44 over two beats (slot 11)",
+  "ticks": "v1.2: NONE in the body - the whole ride and its lead punches are gone (12.00 -> 2.83 laser ev/bar). The body speaks in statements, two cuts, three colour words and one aperture hit",
+  "gestures": "blue colour snap (slot 2)",
+  "bed": "v1.2 CALM: movers crossover, one dip every three bars; ceiling row_tide, one breath every three bars, charge from bar 86; triangle = one sub pulse every two bars",
+  "why": "v1.2 DYNAMIC RANGE: build 2 was the worst row in the show - 12.00 laser ev/bar against drop 3's 11.04, so the build WAS the drop and nothing in the room had been quiet for a minute. The beam fans still densify (fan -> dashed -> finer -> even finer) but on statements and slow moves, and bar 87 is BLACK: the brief approaches by subtraction and this is the subtraction"
  },
  "86": {
   "section": "build2",
-  "statement": "FINER DASHED-LINE FANS x 0.38, CYAN",
-  "ticks": "the beat kicks swell the fans (0.55 -> 0.86); the snare 8ths chop the gate on alternating heads (3 in 4) and punch x; the melody punches x (one per bar)",
-  "gestures": "ROUND-TRIP STAIRS (145.81), R SOLO (slot 13, after the round trip)",
-  "bed": "movers crossover + off-beat dip chase; ceiling row_tide on 1, charge from bar 86; triangle = the sub pulse",
-  "why": "Build 2 is the plateau before the kill: the beam FANS densify (fan -> dashed -> finer -> even finer: more beams IS more) as the pair converges, the stairs fly at the measured 0.6 span/beat, the crack alternates the heads, cyan -> blue under white stabs"
+  "statement": "FINER DASHED-LINE FANS x 0.38, CYAN; the REST opens on slot 15",
+  "ticks": "v1.2: NONE in the body - the whole ride and its lead punches are gone (12.00 -> 2.83 laser ev/bar). The body speaks in statements, two cuts, three colour words and one aperture hit",
+  "gestures": "ROUND-TRIP STAIRS (145.81), blue colour snap (slot 10), R SOLO (slot 13), then THE REST (slot 15)",
+  "bed": "v1.2 CALM: movers crossover, one dip every three bars; ceiling row_tide, one breath every three bars, charge from bar 86; triangle = one sub pulse every two bars",
+  "why": "v1.2 DYNAMIC RANGE: build 2 was the worst row in the show - 12.00 laser ev/bar against drop 3's 11.04, so the build WAS the drop and nothing in the room had been quiet for a minute. The beam fans still densify (fan -> dashed -> finer -> even finer) but on statements and slow moves, and bar 87 is BLACK: the brief approaches by subtraction and this is the subtraction"
  },
  "87": {
   "section": "build2",
-  "statement": "held",
-  "ticks": "the beat kicks swell the fans (0.55 -> 0.86); the snare 8ths chop the gate on alternating heads (3 in 4) and punch x; the melody punches x (one per bar)",
-  "gestures": "L SOLO (148.13)",
-  "bed": "movers crossover + off-beat dip chase; ceiling row_tide on 1, charge from bar 86; triangle = the sub pulse",
-  "why": "Build 2 is the plateau before the kill: the beam FANS densify (fan -> dashed -> finer -> even finer: more beams IS more) as the pair converges, the stairs fly at the measured 0.6 span/beat, the crack alternates the heads, cyan -> blue under white stabs"
+  "statement": "DARK - a whole bar of room-dark before the roll",
+  "ticks": "v1.2: NONE in the body - the whole ride and its lead punches are gone (12.00 -> 2.83 laser ev/bar). The body speaks in statements, two cuts, three colour words and one aperture hit",
+  "gestures": "DARK",
+  "bed": "v1.2 CALM: movers crossover, one dip every three bars; ceiling row_tide, one breath every three bars, charge from bar 86; triangle = one sub pulse every two bars",
+  "why": "v1.2 DYNAMIC RANGE: build 2 was the worst row in the show - 12.00 laser ev/bar against drop 3's 11.04, so the build WAS the drop and nothing in the room had been quiet for a minute. The beam fans still densify (fan -> dashed -> finer -> even finer) but on statements and slow moves, and bar 87 is BLACK: the brief approaches by subtraction and this is the subtraction"
  },
  "88": {
   "section": "build2",
-  "statement": "bar -2 (148.77, the 16th roll): EVEN-FINER fans x 0.44, blue under the white stabs",
-  "ticks": "the 16th snares ladder the pair in and out on x (14 steps per bar: the fast scan on the roll's own 16ths); 6 Hz bursts + white stabs on beats 1 and 3",
-  "gestures": "2 x 6 Hz bursts (0.5 s) + white stabs, the 16th-snare x WALK (14 steps of 11-15 bytes, out through centre and back, ending on the statement's x)",
-  "bed": "movers FROZEN on focus, 0.25 -> 0.10; ceiling 0.25 -> 0.10",
+  "statement": "bar -2 (148.77, the 16th roll): EVEN-FINER fans x 0.44, blue under the white stabs - THE APPROACH",
+  "ticks": "the 16th snares ladder the pair in and out on x (a 7-step template with FOUR RESTS, so the lane's gaps are 1 / 2 / 3 / 4 sixteenths and not one value); 6 Hz bursts + white stabs on beats 1 and 3",
+  "gestures": "2 x 6 Hz bursts (0.5 s) + white stabs, the 16th-snare x WALK with rests",
+  "bed": "movers FROZEN on focus, two steps 0.25 -> 0.10; ceiling 0.25 -> 0.10",
   "why": "bars -2 / -1: the brief's approach at 16th-roll density - bursts and white stabs on the beats, the 16th snares themselves WALKING the pair on x (11-15 bytes a 16th = 0.6 span per beat for four 16ths, then back: a tick voice, not a sweep - P2-12), the aperture contracting to 0.26; then the low-pass SLAM"
  },
  "89": {
   "section": "build2",
   "statement": "bar -1: contracts 0.36 -> 0.26 under the roll",
-  "ticks": "the 16th snares ladder the pair in and out on x (14 steps per bar: the fast scan on the roll's own 16ths); 6 Hz bursts + white stabs on beats 1 and 3",
-  "gestures": "2 x 6 Hz bursts + white stabs, the 16th-snare x WALK (12 steps), the contraction",
-  "bed": "movers FROZEN on focus, 0.25 -> 0.10; ceiling 0.25 -> 0.10",
+  "ticks": "the 16th snares ladder the pair in and out on x (a 7-step template with FOUR RESTS, so the lane's gaps are 1 / 2 / 3 / 4 sixteenths and not one value); 6 Hz bursts + white stabs on beats 1 and 3",
+  "gestures": "2 x 6 Hz bursts + white stabs, THE FAN BOUNCE x4 (the pulse: four snaps to y 0.20 on the four beats, 10 bytes of CH14 at 1.49 bytes/frame on the flat fan - it replaces the second x walk), the contraction",
+  "bed": "movers FROZEN on focus, two steps 0.25 -> 0.10; ceiling 0.25 -> 0.10",
   "why": "bars -2 / -1: the brief's approach at 16th-roll density - bursts and white stabs on the beats, the 16th snares themselves WALKING the pair on x (11-15 bytes a 16th = 0.6 span per beat for four 16ths, then back: a tick voice, not a sweep - P2-12), the aperture contracting to 0.26; then the low-pass SLAM"
  },
  "90": {

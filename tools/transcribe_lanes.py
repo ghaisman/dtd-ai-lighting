@@ -149,6 +149,319 @@ SONGS = {
                              (245.306, "speech_end")],
         "drop_sections": ["drop1", "drop1b", "drop2", "drop2b"],
     },
+    # Crankdat & NGHTMRE - TYPE SH*T (feat. Duke Deuce).  4 beats per bar at
+    # 87.500 BPM, so a bar is 16 sixteenths and a step is 171.429 ms - the
+    # widest step of any song in this repo, and the reason a 1/16 chop clears
+    # the engine's 150 ms floor here with 21 ms to spare.
+    # Every instant below is READ from docs/shows/crankdat_type_shit_timeline.json
+    # (the verified landmark table); this table only says WHICH landmark is
+    # which KIND of check.
+    # BAR NUMBERING: the annex's landmark table is 1-based; grid bars here are
+    # 0-based (t = 0.3780 + bar*2.74285714), so annex bar N = lane-sheet bar N-1.
+    "cts": {
+        "tag": "cts",
+        "wav": "music/Crankdat - Type Shit.wav",
+        "timeline": "docs/shows/crankdat_type_shit_timeline.json",
+        "sheet": "docs/shows/crankdat_type_shit_lanes.md",
+        "steps_per_bar": 16,
+        "sections": [
+            ("intro_hit",     0.000,   3.1209),
+            ("intro_drone",   3.1209,  22.3209),
+            ("intro_fill",   22.3209,  25.0637),
+            ("verse_a",      25.0637,  47.0066),
+            ("build_a",      47.0066,  57.9780),
+            ("kill_void_a",  57.9780,  60.7209),
+            ("riser_a",      60.7209,  68.9494),
+            ("drop1",        68.9494,  90.8923),
+            ("break_mid",    90.8923, 101.8637),
+            ("drop2",       101.8637, 123.8066),
+            ("verse_b",     123.8066, 145.7494),
+            ("build_b",     145.7494, 156.7209),
+            ("kill_void_b", 156.7209, 159.4637),
+            ("riser_b",     159.4637, 167.6923),
+            ("drop3",       167.6923, 189.6351),
+            ("outro",       189.6351, 195.1209),
+            ("outro_tail",  195.1209, 206.0923),
+            ("tail",        206.0923, 212.8573),
+        ],
+        # (t, tolerance_s).  The tolerance is the LANDMARK's own published
+        # precision_ms, not a number chosen to make the check pass.  Every one
+        # is a 2 ms broadband-RMS half-rise on the RAW WAVEFORM.
+        # ONLY instants a LANE can answer.  The drops' sub re-entries are
+        # deliberately absent: the riddim fundamental is 37.7-40.4 Hz, below
+        # the wub lane's bands and out-voted in the kick lane (see the
+        # `sub_events` block in the annex and the note below).  Checking the
+        # transcription against an instant no band it looks at contains would
+        # measure the band edge, not the transcription.
+        "impacts": [(25.0637, 0.025), (68.9360, 0.025), (75.7970, 0.025),
+                    (101.8637, 0.030), (112.8351, 0.025), (115.5780, 0.025),
+                    (167.6923, 0.025), (188.9490, 0.025)],
+        # DROP 1 is announced by a hit exactly ONE SIXTEENTH early (annex bar
+        # 25 step 15).  DROP 3 is NOT: measured at the mirror instant
+        # (167.5208) the riser simply runs on, 2 ms broadband RMS -4.5 to
+        # -7.8 dBFS with <150 Hz DECAYING.  One pickup in the whole track.
+        "pickups": [68.7640],
+        # nothing is force-deleted on this track: every verified gap is
+        # CHECKED (quiet_windows) rather than enforced.
+        "silences": [],
+        # (t0, t1, lanes-that-must-be-empty, label, lead_ms).  `lead_ms` is a
+        # TRAILING allowance: the event that ENDS the gap owns its own attack.
+        # 200 ms because the measured sub lag behind the broadband transient
+        # is +13.7 ms median over 15 impacts but +80 to +85 ms at the three
+        # big slams (the drop's sub note has a slow attack at 39 Hz).
+        "quiet_windows": [
+            # the file carries no low end at all until the bar-1 beat-4 stab
+            (0.000, 2.4351, ("kick", "wub"),
+             "<150 Hz 20 ms RMS median -44.0 dBFS before the first stab", 200),
+            # ONE BAR with nothing below 450 Hz.  <150 Hz median -55.7 dBFS.
+            (58.257, 60.7209, ("kick", "wub"),
+             "kill_void_a - annex bar 22, <150 Hz under -30 dBFS for 3.97 s",
+             200),
+            (157.224, 159.4637, ("kick", "wub"),
+             "kill_void_b - annex bar 58, the twin of bar 22 (mel corr 0.985)",
+             200),
+            # the deepest hole in the track
+            (99.541, 100.712, ("kick", "wub"),
+             "pre-DROP-2 starve, <150 Hz median -62.8 dBFS", 200),
+            (189.700, 190.070, ("kick", "wub"),
+             "0.64 s hole after DROP 3's last hit, into the outro", 150),
+            # no low end at all for the last four bars
+            (195.566, 206.981, ("kick", "wub"),
+             "outro_tail - <150 Hz under -30 dBFS continuously for 11.4 s",
+             200),
+        ],
+        # nothing on this track behaves like Angst's tape-stop tick train.
+        "pulse_trains": [],
+        # the rap is loud and stem-dominant everywhere it exists, so no
+        # window needs the dominance gate relaxed.
+        "dominance_relax": [],
+        # (lane, t0, t1, label) - the lane MUST carry at least one onset here
+        "required_lane_windows": [
+            ("vocal", 24.874, 35.251, "verse A, phrase 1 (10.4 s)"),
+            ("vocal", 63.483, 68.920, "the riser vocal that runs into DROP 1"),
+            ("vocal", 90.308, 101.828, "the break vocal (11.5 s)"),
+            ("vocal", 123.371, 146.759,
+             "verse B - the longest continuous vocal in the track (23.4 s)"),
+            ("vocal", 162.229, 167.663, "the riser vocal that runs into DROP 3"),
+            ("vocal", 189.205, 206.539, "outro vocal over the decay (17.3 s)"),
+        ],
+        # (lanes, t0, t1, label) - ANY of the lanes must fire in the window.
+        # Every window opens 45 ms BEFORE its annex instant. Measured, not
+        # chosen: this track's kick lane carries a signed median residual of
+        # -9.3 ms against the 1/16 grid (the 30-110 Hz superflux reads the
+        # attack early on a sub with a slow rise), and at the three slams the
+        # lane answers 12-16 ms ahead of the waveform's own half-rise. A
+        # window that opens exactly ON the instant measures the detector's
+        # bias, not whether the lane answered.
+        "required_lane_windows_any": [
+            (("kick", "wub"), 25.0187, 25.3637,
+             "verse A - the first full-kit bar"),
+            (("kick", "wub"), 68.8910, 69.2360, "DROP 1 (bar 26, pushes 13 ms)"),
+            (("kick", "wub"), 81.2200, 81.7610,
+             "DROP 1's re-entry region, bar 30 steps 8-10"),
+            (("kick", "wub"), 101.8187, 102.1637, "DROP 2"),
+            (("kick", "wub"), 167.6470, 168.0310, "DROP 3 (bar 62, drags 39 ms)"),
+            (("kick", "wub"), 179.9900, 180.5300,
+             "DROP 3's re-entry region, bar 66 steps 8-10"),
+            (("kick", "wub", "snare"), 188.9040, 189.2200,
+             "the last kit hit of the track, annex bar 69 step 12"),
+        ],
+        # THE single biggest simultaneous low-end event in the file: +35.4 dB
+        # of 20-120 Hz in 2 s out of a stuttered 2 s starve.  `pair_tol` is
+        # 150 ms and the reason is measured: the sub's 50 % crossing lands
+        # +80 to +85 ms behind the broadband transient at the big slams
+        # (68.9494 / 75.8066 / 81.2923 / 167.6923), so a 60 ms pairing window
+        # would split one impact into two.
+        # NO max_pair, and the omission is a MEASUREMENT, not an oversight.
+        # The check asserts "the biggest simultaneous low-end event in the
+        # file is a kick+wub pair at instant T".  On this track that premise
+        # is false: the biggest low-end events are the drops' sub re-entries
+        # (annex bar 30 step 9, <150 Hz -78.1 -> -4.0 dBFS) and the riddim
+        # sub is out of BOTH wub bands, so no lane contains any of them.
+        # The kick+wub pairs the ranking does put first - 81.2785 and
+        # 81.6268, ranks 1 and 4 on the 2 s scale - sit where the raw 30-110
+        # Hz zero-phase RMS reads -55 dBFS, i.e. inside the void, and are
+        # hard-gate STFT artefacts.  Asserting a rank here would certify an
+        # artefact.  The equivalent evidence lives in the annex's
+        # `sub_events` block, which is measured on the waveform.
+        # NO a cappella carrier on this track, and the reason is measured.
+        # The splice's premise is "drums and bass are absent AND the vocals
+        # stem has nothing AND the mix is loud, therefore the mix IS the
+        # voice".  Nine windows on this track satisfy it and NONE of them is a
+        # bare voice: 58.26-63.04 and 157.01-161.78 are the two noise RISERS
+        # inside the sub voids (the vocals stem is >12 dB under the mix there,
+        # which is why they are not in the phrase list at all), and the seven
+        # short ones inside DROP 3 (170.26-171.39, 175.76-176.88, 180.25-180.99,
+        # 183.96-184.76, 185.67-187.85 ...) are vocal-CHOP moments where the
+        # lead already carries the note.  Splicing the mix in would transcribe
+        # two risers as speech.  Where there IS a voice it is on the vocals
+        # stem at a dominance of 0.0 to -8.6 dB, so nothing is lost.
+        "acappella": False,
+        # Every pair is one PHRASE of the vocals-stem 150 ms dominance gate
+        # (stem within 12 dB of the mix), gaps under 0.60 s merged, phrases
+        # under 0.50 s dropped - the lane tool's own constants, replicated.
+        "speech_landmarks": [
+            (0.000, "speech_start"), (2.276, "speech_end"),
+            (12.370, "speech_start"), (13.055, "speech_end"),
+            (13.839, "speech_start"), (14.425, "speech_end"),
+            (15.084, "speech_start"), (23.995, "speech_end"),
+            (24.874, "speech_start"), (35.251, "speech_end"),
+            (36.026, "speech_start"), (40.638, "speech_end"),
+            (41.607, "speech_start"), (44.722, "speech_end"),
+            (45.439, "speech_start"), (51.447, "speech_end"),
+            (63.483, "speech_start"), (68.920, "speech_end"),
+            (79.505, "speech_start"), (81.308, "speech_end"),
+            (85.821, "speech_start"), (86.718, "speech_end"),
+            (90.308, "speech_start"), (101.828, "speech_end"),
+            (109.717, "speech_start"), (111.404, "speech_end"),
+            (123.371, "speech_start"), (146.759, "speech_end"),
+            (162.229, "speech_start"), (167.663, "speech_end"),
+            (178.248, "speech_start"), (180.042, "speech_end"),
+            (184.967, "speech_start"), (185.484, "speech_end"),
+            (189.205, "speech_start"), (206.539, "speech_end"),
+        ],
+        "drop_sections": ["drop1", "drop2", "drop3"],
+        "annex_notes": [
+            "THE TRACK IS 87.500 BPM, NOT 172-175. madmom's DBN flips octave "
+            "INSIDE the file - 0.34 s beats over 0-70 s and 120-160 s, 0.69 s "
+            "beats over 70-120 s and 160-195 s - and the batch songbrain "
+            "artifact publishes 172.27 BPM with octave_ratio 1.9239 and "
+            "grid.disputed true. The envelope comb, a 1/16-lattice resultant "
+            "on three independent onset sets, a 16-impact structural "
+            "regression and a 1464-attack drums-stem regression all return "
+            "87.500 +- 0.005. At 87.500 a sixteenth is 171.429 ms, so a 1/16 "
+            "chop clears the engine's 150 ms floor with 21 ms to spare - the "
+            "only song in this repo with that much room.",
+            "THE MASTER IS NOT TRIMMED TO ITS DOWNBEAT. 33.6 ms of digital "
+            "silence, first audible sample 0.0341 s, BAR 1 at 0.3780 s: a "
+            "343 ms (2/16) pickup. Anything that assumes downbeat0 ~ 0 (as "
+            "the Pop Off and Angst masters allow) is two sixteenths out for "
+            "the entire song. The downbeat was decided by four independent "
+            "methods - madmom's own downbeat phase (0.3831, resultant 0.938), "
+            "a 45-event crash fold, the mel novelty peaks and the drums-stem "
+            "kick pattern - and the annex publishes the rejected alternative "
+            "and why.",
+            "DROP 1 PUSHES 13 ms AND DROP 3 DRAGS 39 ms, AND THEIR INSIDES "
+            "ARE A SIXTEENTH APART. Measured on the 2 ms broadband RMS 50 % "
+            "crossing: DROP 1's slam is at 68.9360 (bar 26 - 13.4 ms), "
+            "DROP 3's at 167.7310 (bar 62 + 38.7 ms) - 52 ms of difference "
+            "between two entries that are otherwise the same music. Inside "
+            "the drops the five sub void -> re-entry pairs sit at bar 26.01 / "
+            "28.08 / 30.01 / 30.09 / 32.06 in DROP 1, all within 10 ms of "
+            "their sixteenths, and at bar 62.01 / 64.09 / 66.02 / 66.10 / "
+            "68.09 in DROP 3, dragging +31 to +68 ms. DROP 3 is a sixteenth "
+            "LATER in the bar AND behind the grid. Author every one of them "
+            "to at.t_s (L11).",
+            "DROP 1 HAS A PICKUP AND DROP 3 DOES NOT. A hit at 68.7640 s "
+            "(bar 25 step 15, -14.0 ms) puts 2 ms broadband RMS -7.2 -> -0.8 "
+            "dBFS and <150 Hz -9.9 -> -4.4 one sixteenth before the slam. At "
+            "the mirror instant in DROP 3 (167.5208) there is nothing: the "
+            "riser runs continuously at -4.5 to -7.8 dBFS with <150 Hz "
+            "decaying from -9.7 to -27. The vocal lane DOES publish an onset "
+            "at 167.520 - that is a rap syllable inside the 162.229-167.663 "
+            "phrase, not a pickup.",
+            "DROP 3 IS DROP 1 RE-CUT AND KILL B IS KILL A RE-CUT. mel-band "
+            "correlation 0.908 between the two 8-bar drop bodies and 0.985 "
+            "between the two 4-bar kill+riser blocks, against raw-sample "
+            "correlations of 0.522 and 0.722 - a re-performance, not a paste. "
+            "The MUSIC repeats; under L7c the LASERS may not. Every "
+            "difference the transcription can offer is in the annex: DROP 3 "
+            "adds a second re-entry at bar 67 (+15.0 dB of 20-120 Hz) and an "
+            "odd-sixteenth syncopation at bar 68 step 7 that DROP 1 does not "
+            "have.",
+            "THE KICK LEAVES THE '&' OF 2 AND OF 4 OPEN. Folding the "
+            "drums-stem 30-110 Hz attacks onto the 16-step bar over the three "
+            "drops gives 13/0/6/0/8/0/1/12/9/0/12/0/7/0 style histograms with "
+            "steps 0, 2, 4, 7, 8, 10, 12 loaded and steps 6 and 14 empty. The "
+            "crack lane (2-8 kHz) plays every even step plus step 7. That "
+            "step-7 sixteenth is the track's signature and the one place a "
+            "per-note chop can syncopate without inventing anything.",
+            "USE `off16`, NOT `offgrid`. At 87.500 BPM in 4/4 the 1/32 "
+            "lattice is 85.7 ms, so an onset can be up to 42.9 ms from an "
+            "authorable subdivision and OFFGRID_MS is 25.0 - here the offgrid "
+            "column IS informative, unlike Pop Off's. But the column that "
+            "prices L11 is still `off16` (more than 25 ms off the 171.4 ms "
+            "step).",
+            "TWO SECTION BOUNDARIES HAVE NO TRANSIENT TO HIT. Annex bar 45 "
+            "(123.8066, DROP 2 -> verse B) is a FILTER close: 2 s 8-16 kHz "
+            "-11.2 dB with 20-120 Hz only -3.8, the nearest broadband "
+            "transient +95.9 ms late and the mel novelty peak +0.40 s late. "
+            "Annex bar 49 (134.7780) lands on the AIR band (+0.7 ms) with a "
+            "broadband pickup 94 ms EARLY. Author both to the bar line and "
+            "let the look cross-fade; do not chase the late transient.",
+            "THE RIDDIM SUB IS NOT IN ANY LANE, AND IT IS A BAND EDGE, NOT "
+            "A BUG. FFT inside all three drops puts the sub fundamental at "
+            "37.7-40.4 Hz (Eb1 = 38.89; the intro drone is 39.0 Hz). The wub "
+            "lane looks at 90-300 Hz on the mix and 45-300 Hz on the bass "
+            "stem - both ABOVE the fundamental - so it transcribes the "
+            "growl's harmonics, not the note (207 published, 645 rejected, "
+            "60.9 % of survivors off16). The kick lane's M1 (mix 30-110 Hz) "
+            "does reach it, but M2 and M3 read the DRUMS stem where a bass "
+            "note is not, so a sub-only event gets one vote of three and is "
+            "rejected. NOT ONE of the ten sub void -> re-entry pairs inside "
+            "DROP 1 and DROP 3 appears in any lane here. The annex's "
+            "`sub_events` block is the missing lane: 82 measured events with "
+            "bar, step, residual, preceding void length and floor/peak "
+            "levels. Author the drops' aperture pumps, re-hits and voids "
+            "against THAT, and use these lanes for the kit and the top.",
+            "THE BUILD AND BREAK SUB PULSE IS NOT TEMPO-SYNCED. The measured "
+            "sub events fit a uniform pulse of 0.34358 s in build A (n=12), "
+            "0.34366 s in build B (n=14) and 0.34366 s in the break (n=15), "
+            "each with a residual RMS of 1.8-2.0 ms - a very tight fit to a "
+            "rate that is NOT the grid's eighth (0.342857 s). That is 87.30 "
+            "BPM against the drums' 87.500: 0.7 ms of slip per pulse, ~28 ms "
+            "across a 4-bar build, reset at each section line. The drums do "
+            "not do it (the crack lane's phase in the same windows is stable "
+            "at 39.5-40.7 ms). A size_follow in build A, build B or the "
+            "break must be authored to the measured pulse, not to the 1/8 "
+            "grid, or it is a whole DMX frame out by the last bar.",
+            "THE `wub` LANE IS ALSO STEM-BLIND IN DROP 2 AND DROP 3, AND THE "
+            "MUSIC IS NOT. htdemucs routes this track's riddim bass to the "
+            "`bass` stem in DROP 1 (median 150 ms level -9.9 dBFS) and to the "
+            "`other` stem in DROP 2 bars 38-43 and the whole of DROP 3 (bass "
+            "-50.1 and -58.2 dBFS; other -11.3 and -7.1). The wub lane's M2 "
+            "and M3 both read the bass stem, so its level gate rejects "
+            "everything there and the lane publishes 68 / 31 / 0 onsets in "
+            "the three drops. THE MUSIC IS EQUALLY DENSE IN ALL THREE: the "
+            "same superflux run on the RAW MIX at 90-300 Hz - no separation "
+            "in the path at all - finds 107 / 80 / 97 raw peaks (13.4 / 10.0 "
+            "/ 12.1 per bar), and the `other` stem at 45-300 Hz finds 34 / 50 "
+            "/ 75. DO NOT read drop 3's 18.25 onsets per bar as a sparser "
+            "drop: it is the same music as drop 1 (mel correlation 0.908) "
+            "with one lane missing. Price L4/L5 in DROP 2 and DROP 3 against "
+            "kick + snare + lead, and treat the `lead` lane's 69 and 48 "
+            "onsets there as carrying the bass growl. Owner: the lane tool - "
+            "the fix is a `bass_carrier` splice exactly analogous to the "
+            "existing a cappella splice, and it is NOT made here.",
+            "TWO MORE PUBLISHED LOW-BAND ONSETS ARE ARTEFACTS OF THE SAME "
+            "KIND, and they are the two the max_pair ranking puts first: "
+            "kick+wub at 81.2785 s and 81.6268 s. On the raw waveform the "
+            "30-110 Hz zero-phase 10 ms RMS reads -55 dBFS at 81.281 and the "
+            "<150 Hz reads -50.7; the actual sub re-entry is at 81.480 "
+            "(-78.1 -> -4.0 dBFS), one sixteenth later, and no lane contains "
+            "it. Both artefacts sit inside a 1.24 s engineered sub void, "
+            "which is exactly where a hard gate's step discontinuity lives. "
+            "Trust `sub_events`, not the lane, for anything below 90 Hz.",
+            "ONE PUBLISHED KICK IS WRONG, AND IT IS THE ONE THE ANNEX "
+            "CATCHES. kick 100.4756 s (agree 3/3, z 84.2) sits inside the "
+            "verified pre-DROP-2 starve, where the 30-110 Hz zero-phase "
+            "Butterworth 10 ms RMS reads -74 dBFS against -8.4 dBFS inside "
+            "DROP 1 - 66 dB down. It is the stutter edit's own hard-gate "
+            "discontinuity: a step in the waveform puts energy in every bin "
+            "of a 2048-point STFT frame, including the kick band, and all "
+            "three methods share that artefact. THE ANNEX WINS: do not "
+            "author a low-end hit at 100.4756. The quiet_window check is "
+            "left FAILING on purpose so the disagreement stays visible.",
+            "THE DRUMS STOP DEAD AT ANNEX BAR 70 (189.6351). The drums stem "
+            "falls 42.5 dB across the line and the kick, snare and crack "
+            "lanes carry ZERO attacks from there to the end of the file - "
+            "23.2 s of vocal over a decaying sub, then nothing under 150 Hz "
+            "from 195.566 s. An onset-driven look has nothing to answer in "
+            "the outro by construction, which is what makes it the right "
+            "place for the calm, sustained laser statement the dynamic-range "
+            "direction asks for.",
+        ],
+    },
     # GRiZ x Levity - Pop Off.  4 beats per bar at 142.000 BPM, so a bar is 16
     # sixteenths and a step is 105.634 ms.  Every instant below is READ from
     # docs/shows/levity_pop_off_timeline.json (the verified landmark table);
@@ -378,6 +691,292 @@ SONGS = {
             "(+14 ms). Both edits are on the grid.",
         ],
     },
+    # Levity - Postman.  4 beats per bar at 145.000 BPM, so a bar is 16
+    # sixteenths and a step is 103.448 ms.  Every instant below is READ from
+    # docs/shows/levity_postman_timeline.json (the verified landmark table);
+    # this table only says WHICH landmark is which KIND of check.
+    # BAR NUMBERING: the annex's landmark table is 1-based; grid bars here are
+    # 0-based (t = 1.036872 + bar*1.65516850), so annex bar N = lane-sheet
+    # bar N-1.
+    # THE ONE THING TO READ FIRST: this track ANTICIPATES.  Its sub returns on
+    # BEAT 4 out of the short (0.349 s) gate and on BEAT 1 out of the long
+    # (0.76-0.78 s) gate, and BOTH DROPS are beat-4 returns - drop 1 at
+    # 27.1029 (annex bar 16 beat 4, lane-sheet bar 15 step 12) and drop 2 at
+    # 108.2076 (annex bar 65 beat 4, lane-sheet bar 64 step 12).  The bar
+    # lines those anticipate are 27.5196 and 108.6229, 414 ms later.  The
+    # section boundaries below are the IMPACTS, the way Pop Off's are.
+    "postman": {
+        "tag": "postman",
+        "wav": "music/Levity - Postman.wav",
+        "timeline": "docs/shows/levity_postman_timeline.json",
+        "sheet": "docs/shows/levity_postman_lanes.md",
+        "steps_per_bar": 16,
+        "sections": [
+            ("intro",       0.0000,  14.2731),
+            ("verse",      14.2731,  27.1029),
+            ("drop1",      27.1029,  54.0013),
+            ("breakdown1", 54.0013,  67.2422),
+            ("drop1b",     67.2422,  80.4926),
+            ("breakdown2", 80.4926,  93.7300),
+            ("build",      93.7300, 106.1563),
+            ("void",      106.1563, 108.2076),
+            ("drop2",     108.2076, 133.4617),
+            ("kill",      133.4617, 134.6615),
+            ("drop2b",    134.6615, 159.9325),
+            ("outro",     159.9325, 186.4184),
+            ("tail",      186.4184, 191.3793),
+        ],
+        # (t, tolerance_s).  The tolerance is the LANDMARK's own published
+        # precision_ms, not a number chosen to make the check pass.  Every one
+        # of these is a razor edge measured on the RAW WAVEFORM (<150 Hz
+        # zero-phase Butterworth 20 ms RMS half-rise, cross-checked against
+        # the 2 ms broadband RMS), which is why they are 20-40 ms.
+        "impacts": [(14.2731, 0.040), (27.1029, 0.030), (67.2422, 0.030),
+                    (108.2076, 0.030), (134.6615, 0.040), (159.9325, 0.030),
+                    (179.7939, 0.030)],
+        # the vocal opens the track two beats BEFORE bar 1.
+        "pickups": [0.1974],
+        # nothing is force-deleted on this track: every verified gap is
+        # CHECKED (quiet_windows) rather than enforced, so the check measures
+        # the transcription instead of measuring itself.
+        "silences": [],
+        # (t0, t1, lanes-that-must-be-empty, label, lead_ms).
+        # `lead_ms` is a TRAILING allowance: the event that ENDS the gap owns
+        # its own attack.  120 ms is one measured re-entry lead on this track
+        # (the sub trails the broadband transient by +9 to +55 ms at the
+        # impacts, and the flux detector's own attack-rise sits ~19 ms ahead
+        # of the grid).  Anything found inside it is REPORTED, never hidden.
+        "quiet_windows": [
+            # THE LONGEST VERIFIED GAP IN THE FILE.  <150 Hz 20 ms RMS median
+            # -39.7 dBFS across the whole intro against -10.5 in drop 1.
+            (0.010, 14.2731, ("wub",),
+             "the track carries no sub at all before annex bar 9", 200),
+            (26.684, 27.1029, ("kick", "wub"),
+             "1-beat sub starve into DROP 1 (annex bar 16 beats 3-4)", 120),
+            (38.353, 38.6911, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 23", 120),
+            (44.973, 45.3115, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 27", 120),
+            (51.593, 51.9070, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 31", 120),
+            (53.249, 54.0013, ("kick", "wub"),
+             "the LONG gate across the bar-33 phrase line", 120),
+            (66.479, 67.2422, ("kick", "wub"),
+             "the LONG gate into DROP 1B (annex bar 41)", 120),
+            (79.719, 80.4926, ("kick", "wub"),
+             "the LONG gate into breakdown 2 (annex bar 49)", 120),
+            # 2.080 s, floor -81.5 dBFS: the deepest hole in the track.
+            (106.139, 108.2076, ("kick", "wub"),
+             "THE VOID - five beats with no sub, into DROP 2", 120),
+            (117.802, 118.1390, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 71", 120),
+            (124.422, 124.7595, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 75", 120),
+            # the sub is cut ON the bar-81 downbeat while the top plays on.
+            (133.477, 134.6615, ("kick", "wub"),
+             "the KILL BAR (annex bar 81) - 1.222 s, floor -53.0 dBFS", 120),
+            (144.282, 144.6133, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 87", 120),
+            (150.902, 151.2423, ("kick", "wub"),
+             "the 4-bar sub gate, annex bar 91", 120),
+            (172.408, 173.1729, ("kick", "wub"),
+             "the LONG gate across the bar-105 phrase line", 120),
+            (179.033, 179.7939, ("kick", "wub"),
+             "the LONG gate into the last re-entry (annex bar 109)", 120),
+            (185.653, 191.3793, ("kick", "wub"),
+             "nothing below 150 Hz survives the last hit", 0),
+        ],
+        # Nothing on this track behaves like Angst's tape-stop tick train:
+        # the deepest holes (the 2.08 s void and the 1.22 s kill) are LOW-END
+        # holes with the top playing straight through, not silences, so there
+        # is no regular pulse to check.  Empty by measurement, not omission.
+        "pulse_trains": [],
+        # (t0, t1, relaxed_dominance_db, why).  The vocal is mix-dominant
+        # nearly everywhere on this track, so exactly ONE window needs this.
+        "dominance_relax": [
+            (167.300, 169.500, -35.0,
+             "annex speech phrase 165.715-169.421 s: the outro's last long "
+             "note. Measured here, the vocals stem's 300-3500 Hz band level "
+             "holds 13-25 dB (against a p98-32 gate of 7.4 dB) and sits "
+             "+24 to +38 dB above the mix IN THAT BAND across 167.4-169.2 s, "
+             "and pyin finds 141 voiced frames with a median f0 of 336.8 Hz "
+             "over 167.4-169.6 s. What falls away is the BROADBAND 150 ms "
+             "dominance the lane's gate measures (-15 to -32 dB), because "
+             "the note is a quiet sustained tail under a loud outro groove. "
+             "The gate is structurally blind to a held note; the annex, "
+             "measured band-limited and with an f0 tracker, is not."),
+        ],
+        # (lane, t0, t1, label) - the lane MUST carry at least one onset here
+        "required_lane_windows": [
+            ("vocal", 0.189, 2.598,
+             "the vocal pickup that opens the file, two beats before bar 1"),
+            ("vocal", 3.219, 9.218, "intro phrase 2"),
+            ("vocal", 30.099, 35.039, "the hook inside DROP 1"),
+            ("vocal", 43.102, 48.640, "DROP 1 phrase 3"),
+            ("vocal", 109.584, 114.744, "the DROP 2 vocal"),
+            ("vocal", 136.046, 141.099, "DROP 2B phrase 1"),
+            ("vocal", 149.069, 161.971,
+             "the longest continuous vocal of the second half (12.9 s)"),
+            ("vocal", 185.588, 188.003, "the outro vocal over the decay"),
+        ],
+        # (lanes, t0, t1, label) - ANY of the lanes must fire in the window.
+        "required_lane_windows_any": [
+            # NOT ("kick","wub"): the first sub is a SWELL, not a transient.
+            # Its <150 Hz half-rise trails the broadband transient by +55 ms
+            # (the largest sub lag of any impact on this track) and it only
+            # rises 22.6 dB, from -43.1 to -20.5 dBFS, against 67 dB at
+            # drop 2 - so no percussive low-band onset exists to detect, and
+            # the drums stem carries no kick at all in the whole verse.  The
+            # LEAD lane answers it at 14.2919 s (+18.8 ms).
+            (("kick", "wub", "lead"), 14.2731, 14.5731,
+             "the first sub in the track (annex bar 9) - a swell, answered "
+             "by the lead lane, not by a low-band transient"),
+            (("kick", "wub"), 27.1029, 27.4029,
+             "DROP 1 - the sub returns on annex bar 16 BEAT 4"),
+            (("kick", "wub"), 67.2422, 67.5422,
+             "DROP 1B, on the annex bar-41 downbeat"),
+            (("kick", "wub"), 108.2076, 108.5076,
+             "DROP 2 - the largest band step in the file"),
+            (("kick", "wub"), 134.6615, 134.9615,
+             "the kill return (annex bar 81 beat 4)"),
+            (("kick", "wub"), 159.9325, 160.2325,
+             "the OUTRO entry (annex bar 97)"),
+            (("kick", "wub"), 179.7939, 180.0939,
+             "the last big re-entry (annex bar 109)"),
+            (("kick", "wub", "snare"), 185.3253, 185.6503,
+             "the last hit"),
+        ],
+        # THE single biggest simultaneous low-end event in the file: the annex
+        # measures a +54.4 dB <150 Hz step at DROP 2, the largest in the
+        # track, out of a five-beat void with a -81.5 dBFS floor.
+        # `pair_tol` is 130 ms and the reason is measured on the lanes
+        # themselves: over the whole file 156 kick onsets have a wub onset
+        # within 250 ms and the SIGNED MEDIAN offset is +68.2 ms (p90 148 ms).
+        # At the seven verified impacts the kick->wub offset is +20 / +61 /
+        # +84 / +90 / +93 / +105 / +119 ms.  That is not detector noise: the
+        # kick lane's attack-rise sits on the drum transient while the wub
+        # lane's sits on the sustained bass note that follows it, and the
+        # <150 Hz half-rise on the raw waveform trails the broadband
+        # transient by +9 to +55 ms at these same instants.  An 80 ms window
+        # splits DROP 2 - the loudest event in the file - into two.
+        "max_pair": {"t": 108.2076, "lanes": ("kick", "wub"), "tol": 0.030,
+                     "pair_tol": 0.130,
+                     "name": "drop 2 - the largest band step in the file"},
+        # NO a cappella carrier on this track, and the reason is measured.
+        # The splice's premise is "drums and bass are absent AND the vocals
+        # stem has nothing AND the mix is loud, therefore the mix IS the
+        # voice".  On Postman the third clause is FALSE wherever the first two
+        # hold: the only two windows that satisfy the drums/bass test are
+        # 2.461-3.175 s and 9.056-9.703 s, and across the whole intro the
+        # vocals stem sits only 3.6-3.8 dB under the mix - the voice is ON the
+        # stem, loudly.  Splicing the mix in there would transcribe the intro
+        # kit as speech.  Everywhere else the vocal's mix-relative dominance
+        # is -3.6 to -15.1 dB, so nothing is lost by leaving the splice off.
+        "acappella": False,
+        # Every pair is one PHRASE of the vocals-stem 300-3500 Hz gate
+        # (level >= p98-32 dB AND stem within 8 dB of the mix), with gaps
+        # shorter than 0.30 s treated as breaths and phrases under 0.30 s
+        # dropped.  The half-bar merge the other two songs use produces four
+        # 19-65 s "phrases" on this track, because the vocal is nearly
+        # continuous: 148 of 191 s are inside a phrase.
+        "speech_landmarks": [
+            (0.189, "speech_start"), (2.598, "speech_end"),
+            (3.219, "speech_start"), (9.218, "speech_end"),
+            (9.700, "speech_start"), (28.398, "speech_end"),
+            (30.099, "speech_start"), (35.039, "speech_end"),
+            (36.754, "speech_start"), (41.790, "speech_end"),
+            (43.102, "speech_start"), (48.640, "speech_end"),
+            (49.215, "speech_start"), (82.254, "speech_end"),
+            (82.663, "speech_start"), (88.660, "speech_end"),
+            (89.156, "speech_start"), (108.292, "speech_end"),
+            (109.584, "speech_start"), (114.744, "speech_end"),
+            (116.210, "speech_start"), (119.031, "speech_end"),
+            (119.490, "speech_start"), (121.101, "speech_end"),
+            (122.558, "speech_start"), (132.267, "speech_end"),
+            (132.592, "speech_start"), (134.673, "speech_end"),
+            (136.046, "speech_start"), (141.099, "speech_end"),
+            (142.472, "speech_start"), (147.949, "speech_end"),
+            (149.069, "speech_start"), (161.971, "speech_end"),
+            (165.715, "speech_start"), (169.421, "speech_end"),
+            (172.301, "speech_start"), (174.983, "speech_end"),
+            (178.965, "speech_start"), (181.676, "speech_end"),
+            (185.588, "speech_start"), (188.003, "speech_end"),
+        ],
+        "drop_sections": ["drop1", "drop1b", "drop2", "drop2b"],
+        "annex_notes": [
+            "THE DROPS ARE ON BEAT 4 AND THE LANES MUST SHOW IT. The annex "
+            "places DROP 1 at 27.1029 s (bar 16 beat 4, -2.9 ms) and DROP 2 "
+            "at 108.2076 s (bar 65 beat 4, -1.4 ms), each one beat (413.8 ms) "
+            "ahead of the bar line it announces. In lane-sheet numbering "
+            "(0-based bars) that is bar 15 step 12 and bar 64 step 12. Any "
+            "cue authored to a bar line at either fires 414 ms late. The "
+            "batch songbrain artifact made exactly that mistake at drop 1 "
+            "(27.5156 s).",
+            "TWO GATE FORMS, AND THEY MEAN DIFFERENT THINGS. The sub is cut "
+            "at beat 3 (+1/16) of a bar and comes back either on BEAT 4 of "
+            "the same bar (the SHORT form, 0.349 s, at annex bars 23 / 27 / "
+            "31 / 71 / 75 / 87 / 91) or on BEAT 1 of the next (the LONG "
+            "form, 0.76-0.78 s, at annex bars 33 / 41 / 49 / 83 / 97 / 105 / "
+            "109). The short form is a groove device inside a section; the "
+            "long form marks every phrase turnover. Both are visible as "
+            "holes in the kick and wub lanes, and the difference between "
+            "them is the whole rhythmic argument of the track.",
+            "THE INTRO HAS NO SUB FOR 14.3 SECONDS - but unlike Pop Off it "
+            "is FULLY ANSWERABLE through a room. <150 Hz 20 ms RMS has a "
+            "median of -39.7 dBFS over 0.00-14.27 s against -10.5 in drop 1, "
+            "so the kick and wub lanes are empty for the first 8 bars by "
+            "construction. What is NOT empty is the mid band: the intro "
+            "carries a sung melody and a light kit at 300-3500 Hz 45-48 dB, "
+            "and every candidate anchor from 1.0 s onwards confirms through "
+            "the gate-4/5 room chain with margins of +0.15 to +0.35. The "
+            "LEAD and VOCAL lanes carry the whole intro.",
+            "THE ONLY DRUM HIT IN THE VERSE IS A CLAP ON BEAT 3. Over annex "
+            "bars 9-15 the drums stem carries exactly one event per bar - "
+            "200-900 Hz +18.8 dB and 2-8 kHz +27.8 dB over a -7 dB floor - "
+            "and it lands on beat 3 (measured at beat 2.96 +- 0.01). That is "
+            "the half-time backbeat, and it is the measurement that fixed "
+            "the bar phase (see bpm.grid_evidence). Expect the snare lane to "
+            "be one-hit-per-bar in the verse and the kick lane to be empty "
+            "there.",
+            "PERCUSSION RUNS ON 8ths WITH A LOADED BEAT 4. Folding the "
+            "drums-stem band peaks onto the 16-step bar over the drops gives "
+            "kicks at steps 12 and 0 (annex beats 1 and 4 in lane-sheet "
+            "terms: lane-sheet step 0 IS annex beat 1) and claps at step 8. "
+            "Steps 4-7 and 9-10 are near-dead in the low band (-3 to -7 dB "
+            "against +36 at step 12). There is no 2-and-4 accent to hang a "
+            "look on.",
+            "USE `off16`, NOT `offgrid`. At 145.000 BPM in 4/4 the 1/32 "
+            "lattice is 51.7 ms, so no onset can be more than 25.9 ms from "
+            "some authorable subdivision and OFFGRID_MS is 25.0 - the "
+            "offgrid column is arithmetic, not a finding. The informative "
+            "column is `off16` (more than 25 ms off the 103.4 ms step).",
+            "TWO SUB RETURNS ARE GENUINELY OFF-GRID AND MUST BE AUTHORED TO "
+            "t_s: 130.0155 s (annex bar 78 beat 4 + 66 ms, 21.0 ms off the "
+            "nearest 1/16) and 156.5003 s (annex bar 94 beat 4 + 64 ms, "
+            "18.9 ms off). Every other sub edge in the track sits within "
+            "18.5 ms of a beat.",
+            "THE TRACK IS 115 BARS PLUS A FADE. The music stops on annex bar "
+            "113 (186.4184 s; 20-120 Hz per-bar mean 52.3 -> 8.2 dB) and the "
+            "last sample above 3e-4 is at 190.0572 s. Bar 116 would land at "
+            "191.3839 s, 4.6 ms past the file end.",
+            "THE VERSE HAS NO KICK LANE AT ALL. Over annex bars 9-16 the "
+            "drums stem's 30-110 Hz band sits at -21 to -7 dB against the "
+            "kick lane's level gate of 38.1 dB (stem) / 39.4 dB (mix), so "
+            "the lane is empty by 13.2 s of construction and the first sub "
+            "at 14.2731 s is answered by the LEAD lane. A kick-driven look "
+            "will find nothing before 27.5 s.",
+            "THE TWO DROPS PUT THEIR KICK IN DIFFERENT PLACES, AND THE "
+            "LANES SHOW IT. At DROP 1 the sub anticipates on annex bar 16 "
+            "beat 4 (wub 27.0919 s, -11 ms) while the KICK lands on bar 17's "
+            "downbeat (kick 27.5127 s, -7 ms, step_db +81.5) - 410 ms "
+            "apart. At DROP 2 both land on bar 65 beat 4 (kick 108.1934 s "
+            "step_db +83.8, wub 108.2979 s) and the bar-66 downbeat carries "
+            "only a crash (snare lane 108.620 s, 30.1 dB). Independently of "
+            "the drum-profile argument in the annex, that is the bar phase "
+            "confirming itself: a kick with the biggest step in the file "
+            "landing exactly on a downbeat at drop 1.",
+        ],
+    },
     # Angst.  3 beats per bar at 150.010 BPM, so a bar is 12 sixteenths and a
     # step is 100.0 ms exactly.  Every instant below is READ from
     # docs/shows/inzo_angst_timeline.json (the verified landmark table); this
@@ -569,6 +1168,293 @@ SONGS = {
             "the show file's own reading ('the verified off-beat is beat16 "
             "10 ... fold mean 3.86, second only to the downbeat') — arrived "
             "at here by onset counting, not by envelope folding.",
+        ],
+    },
+    # Excision, Subtronics - Bunker Buster VIP.  4 beats per bar at 145.000
+    # BPM, so a bar is 16 sixteenths and a step is 103.448 ms.  Every instant
+    # below is READ from docs/shows/excision_bunker_buster_timeline.json (the
+    # verified landmark table); this table only says WHICH landmark is which
+    # KIND of check.
+    # BAR NUMBERING: the annex's landmark table is 1-based; grid bars here are
+    # 0-based (t = 0.0 + bar*1.6551724), so annex bar N = lane-sheet bar N-1.
+    # THE FILE IS 48 kHz.  Every other song in this repo is 44.1; the tool
+    # resamples to SR internally and every time below was measured at 48 kHz
+    # on the original.
+    "bunker": {
+        "tag": "excision_bunker_buster",
+        "wav": "music/Excision, Subtronics - Bunker Buster VIP.wav",
+        "timeline": "docs/shows/excision_bunker_buster_timeline.json",
+        "sheet": "docs/shows/excision_bunker_buster_lanes.md",
+        "steps_per_bar": 16,
+        "sections": [
+            ("intro",         0.000,  26.483),
+            ("groove",       26.483,  38.069),
+            ("kill_bar",     38.069,  39.724),
+            ("groove_b",     39.724,  51.310),
+            ("void_bar",     51.310,  52.966),
+            ("build",        52.966,  59.586),
+            ("starve",       59.586,  61.241),
+            ("drop1",        61.241,  86.069),
+            ("drop1_ride",   86.069,  97.655),
+            ("kill_1b",      97.655, 100.966),
+            ("drop1b",      100.966, 125.793),
+            ("breakdown",   125.793, 139.034),
+            ("melodic",     139.034, 163.862),
+            ("lift2",       163.862, 165.517),
+            ("groove2",     165.517, 177.103),
+            ("kill_bar2",   177.103, 178.759),
+            ("groove2_b",   178.759, 190.345),
+            ("void_bar2",   190.345, 192.000),
+            ("build2",      192.000, 198.621),
+            ("starve2",     198.621, 200.276),
+            ("drop2",       200.276, 225.103),
+            ("drop2_ride",  225.103, 236.690),
+            ("kill_2b",     236.690, 240.000),
+            ("drop2b",      240.000, 264.828),
+            ("outro",       264.828, 278.069),
+            ("tail",        278.069, 291.310),
+        ],
+        # (t, tolerance_s).  The tolerance is the LANDMARK's own published
+        # precision_ms plus 20 ms of lane jitter, not a number chosen to make
+        # the check pass.  All of these are 50 % floor-to-plateau crossings of
+        # a zero-phase 20 Hz-16 kHz envelope measured on the raw waveform,
+        # which is why they are 30-40 ms and not the 60-100 ms a swell needs.
+        "impacts": [
+            (38.0799, 0.040), (39.7241, 0.040), (52.9657, 0.040),
+            (59.5857, 0.040), (61.2414, 0.030), (67.8620, 0.040),
+            (74.4829, 0.040), (99.3107, 0.040), (100.9781, 0.045),
+            (139.0351, 0.040), (177.1143, 0.040), (178.7586, 0.040),
+            (192.0080, 0.040), (198.6211, 0.040), (200.2758, 0.030),
+            (206.8968, 0.040), (220.1380, 0.040), (238.3453, 0.040),
+            (240.0008, 0.040),
+        ],
+        # the two measured beat-4 anticipations: the level step into the
+        # groove crosses its own midpoint one beat (0.398 s) before the bar
+        # line at bar 16 and again at its 84-bar mirror, bar 100.
+        "pickups": [24.430, 163.470],
+        # nothing is force-deleted on this track: every verified gap is
+        # CHECKED (quiet_windows) rather than enforced, so the check measures
+        # the transcription instead of measuring itself.
+        "silences": [],
+        # (t0, t1, lanes-that-must-be-empty, label, lead_ms).  `lead_ms` is a
+        # TRAILING allowance: the event that ENDS the gap owns its own attack.
+        # 200 ms is chosen from this track's own measured sub lag (+25.6 ms)
+        # plus the 150 ms it takes the 20-150 Hz envelope to decay through its
+        # own midpoint after the last kick.  Anything found inside the
+        # allowance is REPORTED, never hidden.
+        "quiet_windows": [
+            (51.460, 52.960, ("kick", "wub"),
+             "the 1-bar total sub void before the build (annex bar 32); "
+             "20-150 Hz median -52.3 dBFS", 200),
+            (60.000, 61.240, ("kick", "wub"),
+             "THE VOID BEFORE DROP 1 - 0.75 bar, 20-150 Hz median -70.9 dBFS. "
+             "The TOP keeps chopping through it (broadband bursts to -13.9 "
+             "dBFS at 60.49 s), so only the low lanes are asserted empty",
+             200),
+            (97.810, 99.300, ("kick", "wub"),
+             "the kill bar before refill 1 (annex bar 60); median -51.8 dBFS",
+             200),
+            (128.710, 139.030, ("kick", "wub"),
+             "THE DEEP BREAKDOWN - 10.33 s with 20-150 Hz continuously below "
+             "-25 dBFS (median -46.9). The longest verified low-end gap in "
+             "the file", 200),
+            (190.500, 191.990, ("kick", "wub"),
+             "the mirror of the bar-32 void (annex bar 116); median -50.9 "
+             "dBFS", 200),
+            (199.050, 200.270, ("kick", "wub"),
+             "THE VOID BEFORE DROP 2 - the mirror of the drop-1 void; median "
+             "-72.8 dBFS", 200),
+            (236.840, 238.340, ("kick", "wub"),
+             "the kill bar before refill 2 (annex bar 144); median -52.1 "
+             "dBFS", 200),
+            (267.900, 291.310, ("kick", "wub"),
+             "nothing below 150 Hz survives the outro: 23.42 s continuously "
+             "below -25 dBFS, median -79.2", 200),
+        ],
+        # (lane, t0, t1, period_ms, tol_ms, label).  Nothing on this track
+        # behaves like Angst's tape-stop tick train.  The one repeating
+        # sub-audio pattern - the in-drop gate on beat 4 of every fourth bar -
+        # is a 6.62 s period, far outside a pulse train's range.
+        "pulse_trains": [],
+        # the vocal is loud and stem-dominant in both of the two windows it
+        # exists in (dominance -1.2 dB and -0.9 dB against a -12 dB gate), so
+        # no window needs the dominance gate relaxed.
+        "dominance_relax": [],
+        # (lane, t0, t1, label) - the lane MUST carry at least one onset here
+        "required_lane_windows": [
+            ("vocal", 38.150, 39.720,
+             "THE FIRST OF THE TRACK'S TWO VOCAL SHOUTS - it fills annex bar "
+             "24 exactly and releases 4 ms before the bar-25 sub return"),
+            ("vocal", 177.185, 178.750,
+             "THE SECOND AND LAST VOCAL SHOUT, 84 bars later; mel correlation "
+             "0.968 with the first"),
+        ],
+        # (lanes, t0, t1, label) - ANY of the lanes must fire in the window.
+        # EVERY WINDOW OPENS 50 ms BEFORE ITS LANDMARK, and the reason is
+        # measured: the annex's instants are 50 % floor-to-plateau crossings
+        # of a 3 ms-smoothed envelope, while a lane onset is the START of the
+        # same attack (superflux back-searched to 60 % of the flux peak).  On
+        # this track the kick lane lands 5.6 to 29.3 ms AHEAD of the annex
+        # crossing at the six slams below (61.2223 vs 61.2414; 100.9488 vs
+        # 100.9781; 200.2576 vs 200.2758; 52.9502 vs 52.9657; 191.9826 vs
+        # 192.0080; 178.7530 vs 178.7586).  Both numbers are right - they are
+        # different points on one attack - so a window that opens ON the
+        # landmark measures the estimator, not the music.
+        "required_lane_windows_any": [
+            (("kick", "wub"), 39.674, 40.024,
+             "the sub return that ends the kill bar (+47.2 dB in 20-60 Hz)"),
+            (("kick", "wub"), 52.916, 53.266,
+             "the build's entry out of the 1-bar void (+42.0 dB 20-150 Hz)"),
+            (("kick", "wub"), 61.191, 61.541,
+             "DROP 1 - the biggest low-band step in the track, +60.4 dB"),
+            (("kick", "wub"), 100.928, 101.278, "DROP 1B"),
+            (("kick", "wub"), 178.709, 179.059,
+             "the mirror sub return (annex bar 109)"),
+            (("kick", "wub"), 191.958, 192.308, "build 2's entry"),
+            (("kick", "wub"), 200.226, 200.576,
+             "DROP 2 - +59.6 dB 20-150 Hz, exactly 84 bars after DROP 1"),
+            (("kick", "wub"), 239.951, 240.301, "DROP 2B"),
+            (("kick", "wub", "snare"), 264.700, 265.050,
+             "the last drop-class bar line (annex bar 161); everything after "
+             "it is decay"),
+        ],
+        # THE single biggest simultaneous impact in the file.  The lanes are
+        # KICK + SNARE, not kick + wub, and that is a MEASURED decision, not
+        # a convenience: htdemucs's `bass` stem is EMPTY inside every drop on
+        # this track (bass-stem 20-60 Hz is -70.0 dBFS in DROP 1 against the
+        # mix's -8.4, i.e. 62 dB down, while `other` carries -10.2 and in
+        # DROP 1B `drums` carries -25.2).  The growl is a broadband,
+        # transient-rich noise source, not a tonal bass, and the model routes
+        # it to `other`/`drums`.  The wub lane therefore publishes ZERO onsets
+        # in all four drops and cannot pair with anything there.  See
+        # annex_notes.
+        # `pair_tol` is 80 ms and the reason is measured: this track's
+        # 20-150 Hz 50 % crossing lands +25.6 ms (sd 0.3 ms over ten slams)
+        # behind the broadband transient, so a 60 ms window would be one
+        # standard production offset away from splitting one impact into two,
+        # and 120 ms (Pop Off's number) would be three times looser than this
+        # track needs.
+        # The instant is DROP 2, not DROP 1, and that too is measured: DROP 1
+        # owns the biggest LOW-BAND step (+60.4 dB) but DROP 2 owns the
+        # biggest BROADBAND step (+13.0 dB against +12.6) and the biggest 2 s
+        # kick+snare agreement in the file (126.2 dB against 122.2).
+        "max_pair": {"t": 200.2758, "lanes": ("kick", "snare"), "tol": 0.030,
+                     "pair_tol": 0.080,
+                     "name": "DROP 2 - the largest simultaneous impact in "
+                             "the file"},
+        # NO a cappella carrier on this track, and the reason is measured.
+        # The splice's premise is "drums and bass are absent AND the vocals
+        # stem has nothing AND the mix is loud, therefore the mix IS the
+        # voice".  Four windows on this track satisfy it and NONE of them
+        # contains a voice: 51.36-54.18, 96.29-100.68, 190.40-193.21 and
+        # 197.77-198.59 s are all the pre-drop SYNTH, where pyin returns a
+        # dead-stable f0 of 290-296 Hz (IQR 17.6-18.1 Hz) over a harmonic
+        # stack at 592/603/614 and 1163/1174 Hz - exact octaves, no formant
+        # motion.  Splicing the mix in there would transcribe the pre-drop
+        # synth as speech.  Where there IS a voice - 38.15-39.72 and
+        # 177.19-178.75 s - it is ON the vocals stem at -14.6 dBFS with a
+        # dominance of -1.2 dB, so nothing is lost.
+        "acappella": False,
+        # The track has exactly TWO vocal events and they are the same sample.
+        # A mel-template match of the 38.15 s shout across the whole vocals
+        # stem returns 0.994 at 38.139 s and 0.969 at 177.180 s against a p95
+        # baseline of 0.608; nothing else in the file scores above 0.67.
+        "speech_landmarks": [
+            (38.150, "speech_start"), (39.720, "speech_end"),
+            (177.185, "speech_start"), (178.750, "speech_end"),
+        ],
+        "drop_sections": ["drop1", "drop1_ride", "drop1b",
+                          "drop2", "drop2_ride", "drop2b"],
+        "annex_notes": [
+            "THE SECOND HALF OF THE TRACK IS THE FIRST HALF, 84 BARS LATER. "
+            "Bars 85-168 are a re-render of bars 1-84: mel-spectrogram "
+            "correlation at an exactly-84-bar lag (139.0344828 s) is "
+            "0.87-0.98 in 4-bar blocks against 0.02-0.85 at 83 or 85 bars, "
+            "and the RAW WAVEFORM correlation is 0.60-0.87 against 0.020 for "
+            "an unmatched block. Every lane in this sheet should show the "
+            "same figure twice, 139.0345 s apart, and a lane that does NOT "
+            "is either a real arrangement difference (the 4-bar build, bars "
+            "33-36 vs 117-120, waveform corr 0.224; and the deep breakdown "
+            "vs the outro, bars 81-84 vs 165-168, corr 0.020) or a "
+            "transcription error.",
+            "THE WUB LANE IS EMPTY IN ALL FOUR DROPS, AND THAT IS A "
+            "SEPARATION FAILURE, NOT A MUSICAL FACT. htdemucs routes this "
+            "track's growl bass to `other` (DROP 1 and DROP 2) or splits it "
+            "between `drums` and `other` (DROP 1B and DROP 2B) and leaves the "
+            "`bass` stem EMPTY: measured 20-60 Hz medians in DROP 1 are mix "
+            "-8.4 dBFS, other -10.2, drums -38.1, bass -70.0 - the bass stem "
+            "is 62 dB under the mix in the loudest low end of the track. In "
+            "the intro and the melodic section, where the bass IS tonal, the "
+            "same stem tracks the mix to within 1 dB (-29.1 against -28.1). "
+            "The growl is a broadband, transient-rich noise source, not a "
+            "tonal bass, and the model will not call it one. Because M2 and "
+            "M3 both read the bass stem, the wub lane loses its vote in the "
+            "drops and publishes ZERO onsets there while publishing 100 in "
+            "the intro and 74 in the melodic section. DO NOT read that as "
+            "'there is no wobble in the drops'. The substitutes, both "
+            "verified in this sheet: the KICK lane (drums stem + mix, "
+            "30-110 Hz) answers every drop at 2.27-6.43 onsets per bar and "
+            "the SNARE lane at 3.57-6.80, against a whole-lane mean "
+            "agreement of 2.65 and 2.43. For "
+            "the wobble RATE inside the drops use the `growl_supplement` "
+            "block in the annex, which is a single-method (M1, raw mix) "
+            "measurement published separately precisely because it is NOT "
+            "voted.",
+            "THE SUB IS +25.6 ms BEHIND THE TRANSIENT AT EVERY IMPACT. "
+            "Measured on the raw waveform with a zero-phase filter and a "
+            "centred window, the 20-150 Hz 50 % crossing lands +25.1 to "
+            "+26.1 ms after the broadband attack at annex bars "
+            "33/37/38/42/46/61/122/126/134/145 (median +25.6, sd 0.3 ms). "
+            "It is a property of the sub sound, not of the analysis - the "
+            "figure moves with the filter corner (+60.9 ms at 60 Hz, +34.7 "
+            "at 100 Hz, +16.6 at 200 Hz, +9.6 at 300 Hz) and with the "
+            "crossing fraction (+2.8 ms at 10 %, +26.9 at 75 %). DROP 1 and "
+            "DROP 2 give the same number to 0.1 ms. Expect the wub lane to "
+            "sit systematically later than the kick lane at every section "
+            "boundary, and author flashes to the KICK.",
+            "THERE ARE NO RISERS INTO THE DROPS. The only uplift ramp in the "
+            "track is 136.620-140.235 s (2-8 kHz +20.1 dB, 8-16 kHz +32.1 "
+            "dB, peak slope 15.7 dB/s) and it leads into the MELODIC RETURN, "
+            "not into a drop. Both drops are approached by SUBTRACTION: the "
+            "two bars before DROP 1 fall -27.6 dB in 8-16 kHz and the two "
+            "before DROP 2 fall -9.9 dB. The pre-drop device here is the "
+            "VOID, and the lane sheet will show it as a hole, not a ramp.",
+            "THE VOIDS ARE LOW-END VOIDS, NOT SILENCES. Across 60.000-61.241 "
+            "s the 20-150 Hz median is -70.9 dBFS while the broadband RMS "
+            "still bursts to -13.9 dBFS (60.49 s) and -15.0 (60.90 s): the "
+            "top keeps chopping all the way to the slam. A show that goes "
+            "fully dark through these bars is contradicting the music; a "
+            "show that kills only the low-driven looks is agreeing with it.",
+            "THE IN-DROP GATE CLOSES ON BEAT 4, NOT ON THE BAR LINE. One bar "
+            "in four inside every drop has its sub gated out, and the gate "
+            "shuts one beat EARLY: measured at 65.820 s (20-150 Hz -6.5 -> "
+            "-26.8 dBFS in 30 ms) against a bar line of 66.2069 s. Gated "
+            "bars, 1-based: 41/45/49, 65/69/73, 125/129/133, 149/153/157. "
+            "Author the gate to t_s.",
+            "THE GROOVES BREATHE ON TWO BARS, NOT ONE. In both grooves the "
+            "sub alternates BAR ON / BAR OFF with an 8 dB swing (annex bars "
+            "17-24 and 101-108). The 2-bar cycle is the unit a groove look "
+            "should move on - a per-bar look will read as twice the tempo "
+            "the music is playing.",
+            "THE TRACK IS FELT HALFTIME. The envelope comb's strongest peak "
+            "anywhere in the file is 72.50 BPM (0.0533) against 145.000 "
+            "(0.0370): the backbeat carries more weight than the beat, and "
+            "songbpm publishes the same reading ('can also be used half-time "
+            "at 73 BPM'). The step strings below are 1/16 of a 145 BPM bar; "
+            "the PULSE they should be read against is 72.5.",
+            "TWO EVENTS ARE GENUINELY OFF THE BAR GRID. The build's hard low "
+            "cut sits at 58.660 s, 99 ms AHEAD of the bar-36.5 half-bar "
+            "(58.7586 s), and its 84-bar mirror at 197.700 s is 93 ms ahead "
+            "of 197.7931 s. Author both to at.t_s. Everything else in the "
+            "track is inside +-18.5 ms of the grid - this master does not "
+            "drag.",
+            "THE INTRO HAS NO SUB, BUT IT IS NOT EMPTY. 20-60 Hz sits at a "
+            "median of -29.0 dBFS across bars 1-16 against -8.4 in DROP 1, "
+            "and the first bar with real low end is bar 16 (24.8276 s, "
+            "+7.3 dB). But the broadband RMS is -11.8 dBFS the whole time - "
+            "there is a 1/16 hat/arp figure from bar 3 and a mid pad "
+            "throughout. Unlike Pop Off, this file has plenty for a "
+            "microphone to lock onto in its first second.",
         ],
     },
 }

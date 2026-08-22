@@ -1,13 +1,14 @@
 {
  "schema": "timecode.gestures/1",
- "doc": "The 15 gesture macros (RL-BRIEF 4.3), as DATA. `lasers.gesture {kind: ...}` expands at load into per-step events through this table, so a choreographer can add the sixteenth macro without engine code and the validator can still dry-render every one of them against a real ZQ03251Laser. That is the direct answer to RL-diagnosis root cause 3: `beam_whip`, `triple_pop`, `scissor_arm`, `sheet_drop` and `laser_dark` were names in a dictionary that no surface rendered, and the old validator only checked the dictionary.",
+ "doc": "The 19 gesture macros (RL-BRIEF 4.3), as DATA. `lasers.gesture {kind: ...}` expands at load into per-step events through this table, so a choreographer can add the sixteenth macro without engine code and the validator can still dry-render every one of them against a real ZQ03251Laser. That is the direct answer to RL-diagnosis root cause 3: `beam_whip`, `triple_pop`, `scissor_arm`, `sheet_drop` and `laser_dark` were names in a dictionary that no surface rendered, and the old validator only checked the dictionary.",
  "grammar": {
   "reads": "the parameter names this macro accepts; anything else is a load error, because a parameter the macro ignores is a note that never lands",
   "defaults": "what those parameters are when the cue is silent",
   "impact": "true = this gesture IS an impact instant; state cues at the same instant are deferred one frame behind it",
   "ops": "the expansion. `op` is one of: set (one value) - ramp (N events from -> to over `beats`/`bars`) - ramp_return (out and back) - ladder (N discrete steps) - burst (CH1 gate at `hz` for `ms`) - dark (CH1 off for N frames) - dark_other (the OTHER unit dark) - pulse (a level stab with an [attack, hold, release] envelope) - mark (a control marker the renderer obeys and does not draw)",
   "values": "a number, \"$param\" (this macro's own parameter), \"$state.<dim>\" (the statement in force on that unit), or \"+0.4\"/\"-$span\" (relative to the statement). Nothing else: a registry that can compute is a registry nobody can audit.",
-  "units": "both | L | R, in ROOM space (0 = house left, 1 = house right). The engine converts for the mirrored right unit. A unit-addressed x or angle op is honoured as room space ONLY under `symmetry: unison` (the renderer passes a both-authored value through sym_pair_x / sym_pair_angle - mirror -> 1-x, crossed -> max/min - and only a unit-addressed STATE opts a dimension out of that); the loader refuses a per-unit x/angle op under any other symmetry (revise_ot_v22 P0-1 c)."
+  "units": "both | L | R, in ROOM space (0 = house left, 1 = house right). The engine converts for the mirrored right unit. A unit-addressed x or angle op is honoured as room space ONLY under `symmetry: unison` (the renderer passes a both-authored value through sym_pair_x / sym_pair_angle - mirror -> 1-x, crossed -> max/min - and only a unit-addressed STATE opts a dimension out of that); the loader refuses a per-unit x/angle op under any other symmetry (revise_ot_v22 P0-1 c).",
+  "y_is_room_space": "y is NOT passed through the symmetry pair rule (dmx.laser_authored._render_unit has sym_pair_x and sym_pair_angle and nothing for y), so a per-unit y op is room space under EVERY symmetry mode - the x/angle trap of revise_ot_v22 P0-1 does not exist on this dimension. The loader's refusal in show.timecode.expand_gesture is keyed on dim in (x, angle) for exactly that reason. What Y has instead is a NARROW BAND (24 bytes) and a ladder that is choppy at the slow end: L18 is the row that prices it."
  },
  "gestures": {
   "wipe_through": {
@@ -257,14 +258,16 @@
    ]
   },
   "angle_sweep": {
-   "doc": "G10 — the only phase-lockable rotation: a fan that ARRIVES vertical on the downbeat. Size must be authored for the worst deviation in the move or the fan pumps.",
+   "doc": "G10 — the only phase-lockable rotation: a fan that ARRIVES vertical on the downbeat. Size must be authored for the worst deviation in the move or the fan pumps. `steps` is the RESOLUTION of the ramp and defaults to the historic 8: the engine does not sub-interpolate a ramp row, so 8 steps of a half turn is 8 x 25.5 deg of instantaneous rotation - a visible ratchet at any duration a CALM turn wants. Price it in BYTES: CH10 0-127 is the 180 deg band, so steps >= 127/5 = 26 keeps every step at or under 5 bytes, and the floor is the engine 50 ms / 2-frame minimum event.",
    "reads": [
     "bars",
-    "to"
+    "to",
+    "steps"
    ],
    "defaults": {
     "bars": 1.0,
-    "to": 0.5
+    "to": 0.5,
+    "steps": 8
    },
    "ops": [
     {
@@ -275,7 +278,7 @@
      "bars": "$bars",
      "from": "$state.angle",
      "to": "$to",
-     "steps": 8
+     "steps": "$steps"
     }
    ]
   },
@@ -437,6 +440,90 @@
      "beats": "$beats",
      "from": "$from",
      "to": "$to",
+     "steps": "$steps"
+    }
+   ]
+  },
+  "fan_bounce": {
+   "doc": "G13 - THE PULSE (user, 2026-08-22: 'try experimenting with bouncing fans up and down quickly for pulsations/beats for edm'). The beat made visible as VERTICAL motion instead of a size stab: CH14 SNAPS to `to` on the instant and climbs back to the statement's own y over `beats`, in `steps` discrete holds. The snap is the attack - one frame, a JUMP, the same free move a yflip cut is - and the climb is the recovery, so the accent lands ON the note instead of after it. One counted event per bounce (RL-BRIEF 5.1: a sweep counts once; the climb's steps are `sweep` rows). SYMMETRY: y is the one dimension no symmetry touches. dmx.laser_authored._render_unit passes x through sym_pair_x and angle through sym_pair_angle, but writes y straight into pos_room(las, x_room, y_now) - there is no sym_pair_y - so unlike x/angle this op is ROOM SPACE under EVERY mode and may be addressed per unit (`unit: \"L\"`) with no re-mapping and no loader refusal (show.timecode.expand_gesture refuses a per-unit op only for dim in (x, angle); verified expanding under mirror, unison, opposed, crossed, canon, solo_L and solo_R). Under `canon` the delayed unit replays the whole bounce at the offset; under solo_L/solo_R the dark unit's CH14 still moves behind a dark CH1. GRAMMAR, from the MEASURED ladder (config.LASER_PATTERN_TAGS `y_step_ladder` [0.125 c, 0.25 c, 0.5 a, 1.0 s, 2.0 s] bytes/frame, `y_step_min_bytes_per_frame_smooth` 1.0, `..._usable` 0.5): the CH14 band is LASER_Y_MIN..LASER_Y_MAX = 8..32, TWENTY-FOUR bytes, so amp_bytes = |y_state - to| * 24 and the recovery covers D = ((steps-1)/steps) * beats * (60/bpm) * 40 frames. Author to: 0.5 <= amp_bytes/D <= 2.0 bytes per frame, steps - 1 <= amp_bytes (or a step moves no byte at all), and beats*(60/bpm)*40/steps >= 1 DMX frame. L18 prices exactly those three and the band. The defaults (to 0.20, beats 0.5, steps 5) are 9 bytes over an eighth: 0.84 bytes/frame at 90 BPM and 1.41 at 150, both inside the ladder, from a statement at y 0.60. Y is CHOPPY at the slow end of that ladder and smooth at the fast end, which is why the bounce is the one Y gesture the calibration licenses and a slow y drift is not. EXTENT: author it on a FLAT statement (extent_class fanlike / line / dot, angle 0, no spin). dmx.laser.extent_apply returns a flat parked shape UNTOUCHED, so CH8 holds still while CH14 moves. On a `tall` or rotated statement the size cap is y / half_span, so the shape PUMPS as it bounces - L18's extent row dry-renders it and prices the swing against L14's 0.05.",
+   "reads": [
+    "to",
+    "beats",
+    "steps",
+    "unit"
+   ],
+   "defaults": {
+    "to": 0.2,
+    "beats": 0.5,
+    "steps": 5,
+    "unit": "both"
+   },
+   "ops": [
+    {
+     "dim": "y",
+     "op": "ramp",
+     "unit": "$unit",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$to",
+     "to": "$state.y",
+     "steps": "$steps"
+    }
+   ]
+  },
+  "fan_bounce_x4": {
+   "doc": "G13b - the SUSTAINED bounce lane: `fan_bounce` four times, on four CONSECUTIVE BEATS, from one cue. Four counted events, one per beat, so a bar of pulsation costs the density laws exactly what four authored bounces cost and the author writes one line. It is FOUR BEATS, not 'a bar': at 4/4 that is the bar, at 3/4 (Angst, 150 BPM) it runs a bar and a beat - there, author three `fan_bounce` cues, or place this deliberately across the bar line. Every constraint and every L18 row of `fan_bounce` applies to each of the four (L18 splits one cue into RUNS so each bounce is priced on its own rate, not on the average across the beats of stillness between them), and `beats` - the RECOVERY length - must stay <= 1.0 or consecutive bounces overlap on CH14 and the later one wins mid-climb.",
+   "reads": [
+    "to",
+    "beats",
+    "steps",
+    "unit"
+   ],
+   "defaults": {
+    "to": 0.2,
+    "beats": 0.5,
+    "steps": 5,
+    "unit": "both"
+   },
+   "ops": [
+    {
+     "dim": "y",
+     "op": "ramp",
+     "unit": "$unit",
+     "at": 0.0,
+     "beats": "$beats",
+     "from": "$to",
+     "to": "$state.y",
+     "steps": "$steps"
+    },
+    {
+     "dim": "y",
+     "op": "ramp",
+     "unit": "$unit",
+     "at": 1.0,
+     "beats": "$beats",
+     "from": "$to",
+     "to": "$state.y",
+     "steps": "$steps"
+    },
+    {
+     "dim": "y",
+     "op": "ramp",
+     "unit": "$unit",
+     "at": 2.0,
+     "beats": "$beats",
+     "from": "$to",
+     "to": "$state.y",
+     "steps": "$steps"
+    },
+    {
+     "dim": "y",
+     "op": "ramp",
+     "unit": "$unit",
+     "at": 3.0,
+     "beats": "$beats",
+     "from": "$to",
+     "to": "$state.y",
      "steps": "$steps"
     }
    ]

@@ -1,0 +1,618 @@
+{
+ "0": {
+  "section": "pins",
+  "statement": "DARK (one bar of top-only stabs; the show cannot lock before 2.995 s)",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "1": {
+  "section": "intro",
+  "statement": "3.1209: ONE TWO_LINES TUNNEL, seg16 gradient, flow 0.18, size 0.26 at the top of the band",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "2": {
+  "section": "intro",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "3": {
+  "section": "intro",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "4": {
+  "section": "intro",
+  "statement": "REST - 2.5 bars of room-dark",
+  "ticks": "-",
+  "gestures": "the 2.5-bar rest begins",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "5": {
+  "section": "intro",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "6": {
+  "section": "intro",
+  "statement": "18.15: SEG-32, size 0.34 (a finer gradient inside the rest)",
+  "ticks": "-",
+  "gestures": "the tunnel returns",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "7": {
+  "section": "intro",
+  "statement": "held into the fill",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers sky silhouette breathing 0.06-0.16; ceiling answers the 2.4351 stab and swells every 2 bars; triangle flickers on the vocal lane",
+  "why": "The quiet the drops are measured against: ONE sustained statement, a gradient flowing through a tunnel, size breathing over BARS, and 2.5 bars of real darkness. 0.38 laser ev/bar against the drops' 10"
+ },
+ "8": {
+  "section": "intro_fill",
+  "statement": "the tunnel contracts to 0.30; the last beat is DARK (the hiding window)",
+  "ticks": "kick slot 8 -> aperture stab; snare slot 10 -> gate chop L (on the transcribed onsets)",
+  "gestures": "the 0.86 s hiding window into verse A",
+  "bed": "movers breathe; ceiling swell; triangle on the vocal",
+  "why": "One bar of drum fill closes the intro: three ticks announce that the kit exists, and the beat of darkness at the end is where the cross-family shape change hides (L8) - it also makes the verse's arrival an arrival"
+ },
+ "9": {
+  "section": "verse_a",
+  "statement": "25.0637: DASHED-LINE PLANE PAIR (geo 216), seg8 river, x 0.30/0.70, y 0.55, size 0.62 - held eight bars",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "10": {
+  "section": "verse_a",
+  "statement": "breathes 0.62 -> 0.82 over two bars",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "11": {
+  "section": "verse_a",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "STAIRS ROUND TRIP out to 0.48 and back (a whole bar, 16 holds)",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "12": {
+  "section": "verse_a",
+  "statement": "breathes 0.82 -> 0.58",
+  "ticks": "one aperture stab on the bar's loudest crack",
+  "gestures": "-",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "13": {
+  "section": "verse_a",
+  "statement": "SEG-16 (the colour event) and x 0.36",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "14": {
+  "section": "verse_a",
+  "statement": "REST - 1.25 bars of room-dark",
+  "ticks": "-",
+  "gestures": "the 1.25-bar rest",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "15": {
+  "section": "verse_a",
+  "statement": "42.15: LINE WITH ENDPOINTS on SEG-32, contracting 0.66 -> 0.50",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "16": {
+  "section": "verse_a",
+  "statement": "converges to x 0.20 and back; 46.2646 the hiding window into build A",
+  "ticks": "one aperture stab on the last crack before the sub kill",
+  "gestures": "STAIRS ROUND TRIP inward to 0.20 and back",
+  "bed": "movers crossover, one off-beat dip per bar on a 3-beat cycle; ceiling row_tide pulsing on 1 / the and-of-2; triangle heartbeat",
+  "why": "Duke Deuce over the full kit is the busiest music in the first half, and it gets the CALMEST light: one plane pair, a gradient river, size breathing over two bars at a time, two ticks in eight bars and a 1.25-bar hole. 1.25 laser ev/bar against the drops' 10 - the contrast IS the choreography"
+ },
+ "17": {
+  "section": "build_a",
+  "statement": "46.94: the PICTURE FRAME (geo 88) at the top of the band, size 0.50, x 0.30, blue - one statement for the body",
+  "ticks": "-",
+  "gestures": "ANGLE SWEEP, one half-turn per bar (rate 1.0 = the SLOW end of the smooth band)",
+  "bed": "movers build_rise stepping 0.25 -> 0.10; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "BODY (bars 17-18): the direction says a build should arrive from quiet, so its body is ONE architectural statement moving at one half-turn per bar and then a whole bar of darkness - 1.0 laser ev/bar. APPROACH (bars 19-20): the last two bars are exempt and do the accelerating - stabs on every transcribed kick, a wipe on the turnaround, then bar -1 with two real 8 Hz bursts and two white stabs into the kill"
+ },
+ "18": {
+  "section": "build_a",
+  "statement": "REST - a whole bar of room-dark",
+  "ticks": "-",
+  "gestures": "the 1-bar rest",
+  "bed": "movers build_rise stepping 0.25 -> 0.10; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "BODY (bars 17-18): the direction says a build should arrive from quiet, so its body is ONE architectural statement moving at one half-turn per bar and then a whole bar of darkness - 1.0 laser ev/bar. APPROACH (bars 19-20): the last two bars are exempt and do the accelerating - stabs on every transcribed kick, a wipe on the turnaround, then bar -1 with two real 8 Hz bursts and two white stabs into the kill"
+ },
+ "19": {
+  "section": "build_a",
+  "statement": "the frame narrows to x 0.24, size 0.46 (the APPROACH begins)",
+  "ticks": "four aperture stabs on the transcribed kicks (DOWN from the cap) + one gate chop on the crack",
+  "gestures": "WIPE-THROUGH 0.45 span on the turnaround",
+  "bed": "movers build_rise stepping 0.25 -> 0.10; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "The approach: the only place in this build the event rate is allowed to climb, and it climbs into a bar with NOTHING under 450 Hz"
+ },
+ "20": {
+  "section": "build_a",
+  "statement": "bar -1: the OCTAGON, size 0.40 -> 0.24",
+  "ticks": "five contractions on the kicks + a compass-star flicker on the crack",
+  "gestures": "2 x 8 Hz bursts (0.375 s), 2 white stabs (4 frames each)",
+  "bed": "movers build_rise stepping 0.25 -> 0.10; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "The approach: the only place in this build the event rate is allowed to climb, and it climbs into a bar with NOTHING under 450 Hz"
+ },
+ "21": {
+  "section": "kill_a",
+  "statement": "LASERS OFF - the whole bar",
+  "ticks": "-",
+  "gestures": "the room is dark",
+  "bed": "all three surfaces dark (state)",
+  "why": "Annex bar 22: <150 Hz median -55.7 dBFS, 450-2000 Hz only -1.4 dB - the only instants in the track with nothing below 450 Hz are this bar and its twin at 157.224. The music turns the room off; so does the show"
+ },
+ "22": {
+  "section": "riser_a",
+  "statement": "60.7209: FAN PAIR (edge 51) at y 0.60, cyan, size 0.55 breathing to 0.78 - the BODY, one slow move",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers ping_pong climbing then frozen; ceiling charge climbing; triangle follows the sub; the void is all three dark as STATE and a room blackout released 110 ms before the slam",
+  "why": "The body of the riser is one fan pair and one breath - 2 laser events in the bar. Everything the room has seen for 22 bars is slow, so the ramp that follows is the first acceleration of the night"
+ },
+ "23": {
+  "section": "riser_a",
+  "statement": "narrows to x 0.20, size 0.62 (the APPROACH)",
+  "ticks": "seven aperture stabs UP on the transcribed kicks + a gate chop on R",
+  "gestures": "STAIRS ROUND TRIP to x 0.42 and back",
+  "bed": "movers ping_pong climbing then frozen; ceiling charge climbing; triangle follows the sub; the void is all three dark as STATE and a room blackout released 110 ms before the slam",
+  "why": "The approach: every transcribed kick pumps the fans UP (flat shapes have no extent cap, so they grow where the build's frame contracted - the two approaches do not use the same gesture)"
+ },
+ "24": {
+  "section": "riser_a",
+  "statement": "bar -1: size 0.44, x 0.14; 68.4252 the crossed WIDE FAN scene is built behind the void",
+  "ticks": "the eight-step 16th-kick ramp",
+  "gestures": "2 x 8 Hz bursts, a white stab, then THE VOID (0.501 s) with the ceiling answering the 68.7640 pickup",
+  "bed": "movers ping_pong climbing then frozen; ceiling charge climbing; triangle follows the sub; the void is all three dark as STATE and a room blackout released 110 ms before the slam",
+  "why": "Bar -1 is the 16th-kick ramp the music itself plays: eight widening steps, two real bursts, one white stab, and then 0.5 s of nothing. The void is what makes the slam a slam"
+ },
+ "25": {
+  "section": "drop1 (r1)",
+  "statement": "scene CROSSED yellow WIDE FAN (built behind the void) -> WHITE crossed hit, 4 LIT frames at size 1.0 -> RED at +100 ms, MIRROR x 0.75, size 0.50 -> un-cross at once -> x 0.35",
+  "ticks": "hand-authored ON the transcribed sub notes: slots 1.9, 5.2, 10.5, 13.1 (aperture stabs at the note's own loudness), 14 (the first SHAPE CHOP of the show, wide_fan -> two_wide_rectangles)",
+  "gestures": "white_hit (4 fr), UN-CROSS (+270 ms, 0.40 span over 0.67 beat), 8 Hz stab on the beat-3 crack, YFLIP CUT on beat 4, BLACK STAB 3 fr on the pushed and-of-4",
+  "bed": "void = all three dark as STATE + a room blackout released 110 ms early; at the slam MOVERS 0.00 - FULLY OFF for the whole drop; ceiling WHITE POP + shockwave then rests at 0.10; triangle 0.25; hue ember",
+  "why": "The DROP TEMPLATE, bar by bar: void -> white X -> colour -> ticks on the sound -> crack stab -> the yflip word -> black. Authored to 68.9360 because that is where the slam IS - 13.4 ms before its own bar line. Rank 1's word is the un-held cross, and the movers go FULLY OFF here: the user asked for a mix and this is the drop that gets nothing but beams"
+ },
+ "26": {
+  "section": "drop1 (r1)",
+  "statement": "CARRIER A: fans wide (x 0.25) at y 0.70, aperture 0.35 - the sub pumps them to 0.97",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "L yflip on the crack - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "The ride: every sub note moves the aperture or switches the shape, every crack chops or snaps, every kick punches - on the SOUND, from the annex's own onsets"
+ },
+ "27": {
+  "section": "drop1 (r1)",
+  "statement": "THE SLABS CARRY: two_wide_rectangles (geo 208) at the cap 0.50, top of the band, x 0.36 - two whole bars of the family, the fan is the accent",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "the 0.461 s sub void -> COLOURED RE-HIT 0.46 at 75.809 - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "Change SOMETHING every 2 bars: the FAMILY becomes the carrier for two bars, so the room reads THE SLABS as an identity rather than as flicker on a fan"
+ },
+ "28": {
+  "section": "drop1 (r1)",
+  "statement": "slabs held (wipe through each other on beat 3)",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "WIPE-THROUGH 0.50 span + the black stab on the wipe's own expiry instant - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "Bar 4 is the wipe: the two-head signature at the measured travel cap"
+ },
+ "29": {
+  "section": "drop1 (r1)",
+  "statement": "YELLOW (colour event); the FAN PAIR returns x 0.42 at y 0.70",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "the 0.632 s sub void rests; then 0.688 s dark -> the 0.66 RE-HIT at 81.480 - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "The colour event per 4 bars, and the annex's two measured sub voids are authored as real darkness - the second is 1.24 s of hole and gets the drop's biggest re-entry"
+ },
+ "30": {
+  "section": "drop1 (r1)",
+  "statement": "HERO: the CROSSED X of WIDE RECTANGLES (the family's third carrier bar) at y 0.85 / 0.42, red; bed ducked to 0.08",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "8 Hz stab on the crack; the sub contracts the slabs on slot 9 - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "crossed is reserved for impacts and hero bars; the wide fan is the largest picture the fixture draws and the bed ducks under it"
+ },
+ "31": {
+  "section": "drop1 (r1)",
+  "statement": "the slabs OPEN into the WIDE FAN, the X held - the flat statement the fan bounce rides",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "FAN BOUNCE x4 - four vertical bounces on four beats - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "The fan bounce x4 puts the beat in Y - the one axis nothing else in this show uses, and the ladder says Y is smooth at the FAST end"
+ },
+ "32": {
+  "section": "drop1 (r1)",
+  "statement": "fill: MIRROR x 0.30, fans at y 0.70",
+  "ticks": "every unanswered kick/crack/sub cluster gets ONE event on the sound: a sub note moves the aperture (FIVE levels, its own loudness) or SWITCHES THE SHAPE (wide_rectangle <-> line_of_squares; over the slab carrier line_of_squares <-> fan); a crack without a sub note chops the gate 3 frames on alternating heads or SNAPS four_squares; a kick alone punches the pair >= 0.15",
+  "gestures": "STAIRS 0.08 -> 0.46; black stab on the last 8th - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00) for the whole drop; the ceiling carries the rhythm echo 0.10 -> 0.25 on a 3-beat cycle (L7d's odd cycle) and the triangle the half-time heartbeat; both duck to 0.08 under the hero X",
+  "why": "Fill bar: stairs and chops, then the black that makes the break arrive"
+ },
+ "33": {
+  "section": "break_mid",
+  "statement": "90.8923 lasers OUT for a beat; 91.50 the TWO_LINES TUNNEL returns on SEG-32, unison at centre, size 0.36",
+  "ticks": "-",
+  "gestures": "the beat of dark on the bar line",
+  "bed": "movers back to their 0.10 bed on breakdown_drift, one swell per bar; ceiling breathes; the triangle answers one syllable in five",
+  "why": "A breakdown is where the direction is easiest to obey and hardest to resist: ONE tunnel, no ticks at all, and a whole bar of darkness before the starve. 0.67 laser ev/bar"
+ },
+ "34": {
+  "section": "break_mid",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers back to their 0.10 bed on breakdown_drift, one swell per bar; ceiling breathes; the triangle answers one syllable in five",
+  "why": "A breakdown is where the direction is easiest to obey and hardest to resist: ONE tunnel, no ticks at all, and a whole bar of darkness before the starve. 0.67 laser ev/bar"
+ },
+ "35": {
+  "section": "break_mid",
+  "statement": "REST - a full bar of room-dark into the starve",
+  "ticks": "-",
+  "gestures": "the 1-bar rest",
+  "bed": "movers back to their 0.10 bed on breakdown_drift, one swell per bar; ceiling breathes; the triangle answers one syllable in five",
+  "why": "A breakdown is where the direction is easiest to obey and hardest to resist: ONE tunnel, no ticks at all, and a whole bar of darkness before the starve. 0.67 laser ev/bar"
+ },
+ "36": {
+  "section": "starve_b",
+  "statement": "99.10 a thin white-cold FAN PAIR (y 0.60, size 0.30, x 0.18); 101.44 the crossed WIDE FAN scene behind the void",
+  "ticks": "aperture stabs on the annex's measured sub re-entries 99.353 / 100.727 / 101.412 and a 4-frame WHITE flash on 101.068 - the stutter edit, answered event for event",
+  "gestures": "THE HOLE: 1.17 s of lasers off (99.541-100.712); then the three stutter stabs; then the 0.41 s void",
+  "bed": "movers/ceiling/triangle all dark as STATE through the hole and the void; room blackout released 110 ms before the slam",
+  "why": "The pre-drop starve is the deepest hole in the track and the show spends it: 1.17 s with nothing in the air, then three stabs on the annex's own measured sub re-entries (they exist in no published lane - the riddim sub is at 37.7-40.4 Hz, below every lane band), then 0.41 s of void. A build's last bars are exempt from the calm cap because THIS is what they are for"
+ },
+ "37": {
+  "section": "drop2 (r2)",
+  "statement": "scene CROSSED cyan WIDE FAN -> WHITE crossed hit 4 LIT fr -> GREEN at +100 ms with the CROSS HELD for the whole of beat 1 -> un-cross on beat 2 -> 103.2200 the carrier lands where the sub actually holds",
+  "ticks": "stabs and a chop on the transcribed cracks at slots 6, 10, 12, 14; the family announced with fan -> HOURGLASS",
+  "gestures": "white_hit, 8 Hz stab (beat 2), UN-CROSS (beat 2, one beat, 0.40), FAN BOUNCE on the sub landing, YFLIP CUT (slot 14), BLACK STAB (and-of-4)",
+  "bed": "void = all three dark; at the slam MOVERS 0.04 - a moving SILHOUETTE on prism_rake (the prism program; the mid head's prism band is inverted and re-clamped in finalize(), so a show cannot command it into a banned band); ceiling WHITE POP + beat_bloom; hue toxic",
+  "why": "Rank 2 adds vocabulary, never volume: the CROSS IS HELD for a whole beat (r1's opened at once), the carrier lands at 103.2200 because that is where the annex measured the sub actually holding, and the movers change from OFF to a 4 % prism silhouette so the two drops do not look the same in the room"
+ },
+ "38": {
+  "section": "drop2 (r2)",
+  "statement": "CARRIER A widens to x 0.28; the L/R COLOUR SPLIT starts (L cyan / R green, per 2 beats)",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "- - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": "The split flip is a rank-2 reserved word: two hues, never three, and it changes every two beats so the pair reads as two voices"
+ },
+ "39": {
+  "section": "drop2 (r2)",
+  "statement": "THE BLADES CARRY: HOURGLASS (geo 176) at the cap 0.50, top of the band, in CANON (R an eighth late) for two bars, x 0.34",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "canon opens - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": "CANON is the two-head signature and it belongs to rank 2 and up - four bars of it, measurable on the wire as a 343 ms lag"
+ },
+ "40": {
+  "section": "drop2 (r2)",
+  "statement": "hourglass held (wipe through each other on beat 3)",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "WIPE-THROUGH 0.50 + black stab; the 0.111 s sub hole gets a black stab and the dragging re-entry a contraction - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": ""
+ },
+ "41": {
+  "section": "drop2 (r2)",
+  "statement": "112.8351 the canon ends: MIRROR, FAN PAIR at y 0.85 / 0.42 with the SEG-16 GRADIENT flowing - the biggest air-band rise in the file",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "a 4-frame WHITE stab on the crash; FAN BOUNCE from y 0.85 - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": "The largest air-band rise in the whole file (+53.4 dB) gets the largest colour change the fixture has: a SEGMENT BANK, which changes the colour COUNT rather than the hue"
+ },
+ "42": {
+  "section": "drop2 (r2)",
+  "statement": "held",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "0.378 s void -> the 0.62 COLOURED RE-HIT at 115.578, then a stab on the pushing sub at 115.843 - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": "The second internal re-entry, with its own void - and the sub that pushes 78 ms early is authored to the sound, not to its sixteenth"
+ },
+ "43": {
+  "section": "drop2 (r2)",
+  "statement": "DIAMOND (geo 68) carries, cyan, x 0.40",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "8 Hz stab - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": ""
+ },
+ "44": {
+  "section": "drop2 (r2)",
+  "statement": "fill: FAN PAIR at y 0.70, green, x 0.30",
+  "ticks": "every unanswered cluster on the sound: sub -> aperture stab (EIGHT levels - rank 2 hears the bass one step finer than rank 1; DOWN from the cap while a blade carries) or a SHAPE CHOP hourglass <-> diamond (over the blade carrier: diamond <-> fan); crack -> gate chop / x punch / PLUS snap; kick alone -> x punch; R an eighth late under canon",
+  "gestures": "STAIRS 0.10 -> 0.46, black stab on the last 8th - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers hold the 0.04 prism silhouette for the whole drop; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the gradient hero",
+  "why": "Fill bar into a FILTER CLOSE on the bar line: the black stab lands on the last 8th and the verse arrives out of darkness"
+ },
+ "45": {
+  "section": "verse_b",
+  "statement": "123.73: two plain LINE PLANES (geo 12) at x 0.32/0.68, y 0.55, SEG-32 river, size 0.70",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "46": {
+  "section": "verse_b",
+  "statement": "breathes 0.70 -> 0.88 over two bars",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "47": {
+  "section": "verse_b",
+  "statement": "held",
+  "ticks": "one aperture stab on the bar's loudest crack",
+  "gestures": "STAIRS ROUND TRIP out to 0.50 and back",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "48": {
+  "section": "verse_b",
+  "statement": "contracts 0.88 -> 0.60",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "49": {
+  "section": "verse_b",
+  "statement": "134.778: the planes become 16_DOTS on SEG-16, breathing 0.66 -> 0.82",
+  "ticks": "one aperture stab",
+  "gestures": "-",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "50": {
+  "section": "verse_b",
+  "statement": "REST - TWO WHOLE BARS of room-dark",
+  "ticks": "-",
+  "gestures": "the 2-bar rest",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "51": {
+  "section": "verse_b",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "52": {
+  "section": "verse_b",
+  "statement": "142.94: two LINE planes again on SEG-8, converged to x 0.42, breathing to 0.74; 145.00 the hiding window into build B",
+  "ticks": "one aperture stab before the build",
+  "gestures": "STAIRS ROUND TRIP inward to 0.22 and back",
+  "bed": "movers line_wave with one off-beat dip per bar on a 3-beat cycle; ceiling depth_wave pulsing on the and-of-2; the triangle answers one syllable in four",
+  "why": "The longest continuous vocal in the track (23.4 s) under a closed filter, and the show answers it with two planes, three ticks in eight bars and TWO BARS of darkness. 1.25 laser ev/bar"
+ },
+ "53": {
+  "section": "build_b",
+  "statement": "145.68: the CROSSING (x_cross) at the top of the band, size 0.50, x 0.28, cyan",
+  "ticks": "-",
+  "gestures": "ANGLE SWEEP, one half-turn per bar",
+  "bed": "movers build_rise stepping down; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "Build B is build A re-cut (raw correlation 0.620) and gets the same LAW with different words: the crossing instead of the frame, a stairs ladder instead of a wipe, the compass star instead of the vault. All six shapes across the two builds are 180-degree symmetric, so neither build depends on which way up the right head is hung. Body 1.0 laser ev/bar with a whole bar of darkness; only the last two bars accelerate"
+ },
+ "54": {
+  "section": "build_b",
+  "statement": "REST - a whole bar of room-dark",
+  "ticks": "-",
+  "gestures": "the 1-bar rest",
+  "bed": "movers build_rise stepping down; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "Build B is build A re-cut (raw correlation 0.620) and gets the same LAW with different words: the crossing instead of the frame, a stairs ladder instead of a wipe, the compass star instead of the vault. All six shapes across the two builds are 180-degree symmetric, so neither build depends on which way up the right head is hung. Body 1.0 laser ev/bar with a whole bar of darkness; only the last two bars accelerate"
+ },
+ "55": {
+  "section": "build_b",
+  "statement": "narrows to x 0.20, size 0.46 (the APPROACH)",
+  "ticks": "five contractions on the transcribed kicks + a gate chop",
+  "gestures": "STAIRS 0.10 -> 0.44 (build A used a wipe here)",
+  "bed": "movers build_rise stepping down; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "Build B is build A re-cut (raw correlation 0.620) and gets the same LAW with different words: the crossing instead of the frame, a stairs ladder instead of a wipe, the compass star instead of the vault. All six shapes across the two builds are 180-degree symmetric, so neither build depends on which way up the right head is hung. Body 1.0 laser ev/bar with a whole bar of darkness; only the last two bars accelerate"
+ },
+ "56": {
+  "section": "build_b",
+  "statement": "bar -1: the FOUR-POINT STAR, 0.38 -> 0.24, x 0.14",
+  "ticks": "five contractions + an octagon flicker on the crack",
+  "gestures": "2 x 8 Hz bursts, 2 white stabs",
+  "bed": "movers build_rise stepping down; ceiling charge thinning; triangle follows the muted bass out",
+  "why": "Build B is build A re-cut (raw correlation 0.620) and gets the same LAW with different words: the crossing instead of the frame, a stairs ladder instead of a wipe, the compass star instead of the vault. All six shapes across the two builds are 180-degree symmetric, so neither build depends on which way up the right head is hung. Body 1.0 laser ev/bar with a whole bar of darkness; only the last two bars accelerate"
+ },
+ "57": {
+  "section": "kill_b",
+  "statement": "LASERS OFF - the whole bar",
+  "ticks": "-",
+  "gestures": "the room is dark",
+  "bed": "movers and ceiling dark; the triangle keeps one 0.06 ember and one heartbeat",
+  "why": "The twin of bar 22 (mel correlation 0.985 over the whole 4-bar block). The MUSIC repeats; the show does not quite - kill A was total silence, kill B keeps one ember, so the second hole reads as a quotation rather than a loop"
+ },
+ "58": {
+  "section": "riser_b",
+  "statement": "159.4637: the FINER DASHED-LINE FAN (edge 52) at y 0.60, pink, breathing 0.52 -> 0.80 - the BODY",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers pod_work climbing then frozen; ceiling charge; triangle follows the sub; the void is all three dark as STATE",
+  "why": "Riser B is riser A re-cut to the sixteenth, so the LIGHT must not be: A answered the 16th-kick ramp with widening size steps, B answers it with an eight-hold X ladder, and B alone gets the rank-3 pre-hit flash before its void"
+ },
+ "59": {
+  "section": "riser_b",
+  "statement": "narrows to x 0.18, size 0.60 (the APPROACH)",
+  "ticks": "eight aperture stabs UP on the transcribed kicks",
+  "gestures": "-",
+  "bed": "movers pod_work climbing then frozen; ceiling charge; triangle follows the sub; the void is all three dark as STATE",
+  "why": "Riser B is riser A re-cut to the sixteenth, so the LIGHT must not be: A answered the 16th-kick ramp with widening size steps, B answers it with an eight-hold X ladder, and B alone gets the rank-3 pre-hit flash before its void"
+ },
+ "60": {
+  "section": "riser_b",
+  "statement": "bar -1: 0.42 at x 0.12; 167.218 the crossed WIDE FAN scene behind the void",
+  "ticks": "a shape flicker to the finest fan + one contraction",
+  "gestures": "STAIRS 0.06 -> 0.46 across the 16th-kick ramp, 2 x 8 Hz bursts, THE PRE-HIT FLASH (2 white frames), then the 0.503 s VOID",
+  "bed": "movers pod_work climbing then frozen; ceiling charge; triangle follows the sub; the void is all three dark as STATE",
+  "why": "Riser B is riser A re-cut to the sixteenth, so the LIGHT must not be: A answered the 16th-kick ramp with widening size steps, B answers it with an eight-hold X ladder, and B alone gets the rank-3 pre-hit flash before its void"
+ },
+ "61": {
+  "section": "drop3 (r3)",
+  "statement": "scene CROSSED red WIDE FAN behind a 0.503 s void (with the PRE-HIT FLASH before it) -> WHITE crossed hit 4 LIT fr at 167.7310 (the slam DRAGS 38.7 ms) -> PINK at +100 ms with the CROSS HELD -> un-cross on beat 2 -> mirror x 0.35",
+  "ticks": "stabs on the annex's measured sub crossings 167.907 and 168.076, on the beat-2 crack and on the lead; the family announced with wide_fan -> TWO DOTTED CIRCLES",
+  "gestures": "white_hit, UN-CROSS, SOLO L (beat 2.5), 8 Hz stab + FAN BOUNCE (beat 3), SOLO R (beat 4), YFLIP CUT, BLACK STAB",
+  "bed": "void = all three dark; at the slam MOVERS 0.00 - FULLY OFF for the first four bars; ceiling WHITE POP + shockwave; hue candy",
+  "why": "Rank 3 gets everything rank 2 had plus the PRE-HIT FLASH, the SOLO ALTERNATION and a second sustained internal re-entry. And it is authored to a slam that DRAGS: DROP 3 is DROP 1 re-cut (mel correlation 0.908) and the two entries are 52 ms apart in opposite directions - the light has to know that"
+ },
+ "62": {
+  "section": "drop3 (r3)",
+  "statement": "CARRIER A: the FINER DASHED-LINE FAN pair (edge 52) at y 0.70 / 0.35, x 0.25 - the KICK is the sub here",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "- - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00); ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": "The kick is the aperture lane for the whole drop because the annex proved there is no wub lane to follow here"
+ },
+ "63": {
+  "section": "drop3 (r3)",
+  "statement": "THE RINGS CARRY: TWO DOTTED CIRCLES (dots 160) at the cap 0.50, top of the band, x 0.34, for two bars",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "the 0.460 s sub void -> the 0.48 RE-HIT at 174.776 (it drags 55 ms), then a contraction on the second crossing - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00); ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": "The family carries two bars, as in every drop - but with RINGS, which share not one shape with the SLABS or the BLADES"
+ },
+ "64": {
+  "section": "drop3 (r3)",
+  "statement": "rings held (wipe through each other on beat 3)",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "WIPE-THROUGH 0.50 + black stab - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers OFF (0.00); ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": ""
+ },
+ "65": {
+  "section": "drop3 (r3)",
+  "statement": "178.60 back to the FAN PAIR, red, x 0.40 - two sub voids straddle this bar",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "0.630 s dark -> the 0.56 RE-HIT at 179.072; then 0.687 s dark -> the 0.68 RE-HIT at 180.447 (out of 1.24 s of sub silence) - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers at the 0.04 GOBO silhouette on gobo_scatter; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": "Two measured sub voids in one bar, 0.63 s and 1.24 s: the light is out for both and comes back coloured, never white, and never as big as the slam"
+ },
+ "66": {
+  "section": "drop3 (r3)",
+  "statement": "181.50 the FINER DOTTED CIRCLE (dots 220) carries, x 0.30",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "0.357 s void -> the 0.60 RE-HIT at 181.4066 - the SECOND sustained re-entry, which DROP 1 does not have - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers at the 0.04 GOBO silhouette on gobo_scatter; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": "The second sustained re-entry is DROP 3's own - DROP 1 has no bar 67 - so the show gives it its own void and its own re-hit rather than repeating bar 65's"
+ },
+ "67": {
+  "section": "drop3 (r3)",
+  "statement": "HERO: the CROSSED X on the WIDE FAN at y 0.85 / 0.42 with the SEG-32 GRADIENT",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "FAN BOUNCE x4 across the bar; 8 Hz stab; the sub CUT at 185.349 -> 0.463 s dark -> the 0.66 re-hit at 185.773, the largest drag in the track - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers at the 0.04 GOBO silhouette on gobo_scatter; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": "The loudest bar of the loudest section: the crossed X, the finest gradient the fixture has, and the beat in Y"
+ },
+ "68": {
+  "section": "drop3 (r3)",
+  "statement": "exit: MIRROR fan pair at y 0.70, red, x 0.30",
+  "ticks": "every unanswered kick/crack cluster on the sound - DROP 3 has NO wub lane at all, so the kick owns the aperture: a kick moves the aperture (TEN levels - the finest of the three drops) or SWITCHES THE SHAPE (two_dotted_circles <-> dashed_semicircle; over the ring carrier finer_dotted_circle <-> fan); a crack chops the gate 3 frames on alternating heads, punches x, or snaps circle_with_points / snowflake",
+  "gestures": "STAIRS 0.10 -> 0.46; a 4-frame WHITE stab on the LAST KIT HIT (188.949); a BLACK STAB on the 1/32 sub cut (189.381) - plus a rest in the music's own gap every 2 bars",
+  "bed": "movers at the 0.04 GOBO silhouette on gobo_scatter; ceiling rhythm echo on the 3-beat odd cycle; triangle heartbeat; both duck to 0.08 under the hero X",
+  "why": "The exit is authored to the last three measured events of the track: the last kit hit, the 1/32 sub cut, and the bar line where the drums stop dead"
+ },
+ "69": {
+  "section": "outro",
+  "statement": "LASERS OUT on the bar line and out for 11 s",
+  "ticks": "-",
+  "gestures": "the fall",
+  "bed": "movers to a 0.06 silhouette on drift/pose sky; ceiling afterglow_embers decaying; the triangle answers one syllable in three",
+  "why": "The drums stop dead at 189.6351 and the show stops with them. One laser event in the whole section - the direction's 'off sometimes' applied to an ending"
+ },
+ "70": {
+  "section": "outro",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers/ceiling decaying; triangle on the vocal",
+  "why": "Still dark: the sub is in its staged withdrawal and there is nothing to answer"
+ },
+ "71": {
+  "section": "outro_tail",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers/ceiling breathing out; triangle on the vocal",
+  "why": "Two more bars of darkness - the longest single rest in the show outside the drops is the 11 s that spans the outro and this"
+ },
+ "72": {
+  "section": "outro_tail",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "-",
+  "why": "-"
+ },
+ "73": {
+  "section": "outro_tail",
+  "statement": "200.55: the TWO_LINES TUNNEL returns on SEG-16, size 0.24, unison at centre - the shape the show opened with",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "movers 0.04 breathing; ceiling embers; triangle on the last syllables",
+  "why": "A callback, not a reprise: the same tunnel the intro drone got, smaller and colder, in a room with no low end at all"
+ },
+ "74": {
+  "section": "outro_tail",
+  "statement": "held",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "-",
+  "why": "One picture holds to the final cut"
+ },
+ "75": {
+  "section": "tail",
+  "statement": "DARK - the show ends dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "all three surfaces out at 206.0923",
+  "why": "Everything stops at 206.0923 and so does the room. 0 laser events in the tail"
+ },
+ "76": {
+  "section": "tail",
+  "statement": "dark",
+  "ticks": "-",
+  "gestures": "-",
+  "bed": "-",
+  "why": "reverb tail to 208.926, then 3.93 s of digital silence"
+ }
+}

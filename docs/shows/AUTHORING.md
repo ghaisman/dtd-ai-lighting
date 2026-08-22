@@ -280,9 +280,13 @@ byte-identically.
 
 ## 5. The gestures
 
-All 17 live in `docs/shows/_gestures.json` as DATA — add an eighteenth there,
-no engine code (`stairs_rt`, the round-trip ladder, was the seventeenth:
-revise_angst, 2026-08-21). A parameter the macro does not `read` is a load error.
+All 19 live in `docs/shows/_gestures.json` as DATA — add a twentieth there,
+no engine code (`fan_bounce` and `fan_bounce_x4`, the Y pulse, were the
+eighteenth and nineteenth: the user's "bouncing fans" note, 2026-08-22).
+A parameter the macro does not `read` is a load error — and so is the mirror
+image, an op reading a parameter `reads` never declares. `tests/test_timecode.py`
+group 20 asserts `reads` == `defaults` == the set of `$params` the ops actually
+consume, for **every** macro in the table.
 
 **Symmetry and per-unit ops (revise_ot_v22 P0-1).** The renderer passes an
 excursion's x / angle through the statement's symmetry — mirror → R = 1−x,
@@ -295,6 +299,14 @@ per-unit x/angle op under any other symmetry. `wipe_through`, `white_hit`,
 pair; `split` is the unison-only per-unit macro. An `uncross` must start
 under MIRROR at x 0.75 (the same bytes as the held X): emit that state at
 or before the gesture instant, and restate x = 0.75 − span at its end.
+
+**Y does NOT have that trap.** `_render_unit` passes x through `sym_pair_x`
+and angle through `sym_pair_angle`, and writes y straight into
+`pos_room(las, x_room, y_now)` — there is no `sym_pair_y`. So a `unit: "L"`
+**y** op is room space under *every* symmetry mode, the loader refuses
+nothing (its check is keyed on `dim in (x, angle)`), and `fan_bounce` is
+expandable per unit everywhere. What Y has instead is a 24-byte band and a
+ladder that is choppy at the SLOW end — priced by **L18**, not by the loader.
 
 | kind | reads (defaults) | what it is |
 |---|---|---|
@@ -315,12 +327,38 @@ or before the gesture instant, and restate x = 0.75 − span at its end.
 | `canon` | offset "1/8", bars 4.0 | control marker: R replays L late |
 | `freeze` | beats 4.0 | control marker: excursions suppressed |
 | `rehit` | size 0.7, color "c1", frames 4 | **impact**: the re-hit stab |
+| `fan_bounce` | to 0.20, beats 0.5, steps 5, unit "both" | **G13 THE PULSE** (user, 2026-08-22) — the beat as VERTICAL motion instead of a size stab: CH14 SNAPS to `to` on the instant and climbs back to the statement's own y over `beats` in `steps` holds. The snap is the attack (one frame, a jump), the climb is the recovery, so the accent lands ON the note. ONE counted event. Room space per unit under every symmetry; under `canon` the delayed head replays it at the offset. Author it on a FLAT statement (`fanlike`/`line`/`dot` at angle 0, no spin) — `extent_apply` returns a parked flat shape untouched, so CH8 holds still while CH14 travels; on a `tall` or rotated statement the cap is y/half_span and the shape pumps |
+| `fan_bounce_x4` | same as `fan_bounce` | G13b — four bounces on four CONSECUTIVE BEATS from one cue (four counted events). At 4/4 that is the bar; at 3/4 it runs a bar and a beat, so author three `fan_bounce` cues there. `beats` ≤ 1.0 or consecutive bounces overlap on CH14 |
 
 ```json
 {"at": {"t_s": 202.728}, "label": "KEEPER: DROP 2B - the dragged slam",
  "track": "lasers", "action": "gesture",
  "params": {"kind": "white_hit", "frames": 4, "crossed": true, "size": 1.0}}
 ```
+
+**Sizing a bounce.** The CH14 band is `LASER_Y_MIN..LASER_Y_MAX` = 8..32 —
+**24 bytes** — so amplitude is measured in bytes, not in "y":
+
+```
+amp_bytes = |y_statement − to| × 24
+D_frames  = ((steps − 1) / steps) × beats × (60 / bpm) × 40
+```
+
+Keep **0.5 ≤ amp_bytes / D_frames ≤ 2.0** (the recal ladder: usable from 0.5,
+smooth from 1.0, measured to 2.0 and no further), **steps − 1 ≤ amp_bytes**
+(or a step renders no byte at all) and **beats × (60/bpm) × 40 / steps ≥ 1**
+DMX frame. From a statement at y 0.60 the defaults are 9 bytes over an
+eighth: 0.84 bytes/frame at 90 BPM, 1.41 at 150. Two worked settings:
+
+| want | 90 BPM 4/4 | 150 BPM 3/4 |
+|---|---|---|
+| a **pulse** of a few bytes | `to` 0.45, beats 0.125, steps 3 → 3 bytes, 1.35 b/f | `to` 0.45, beats 0.25, steps 3 → 3 bytes, 1.12 b/f |
+| the default 8th | `to` 0.20, beats 0.5, steps 5 → 9 bytes, 0.84 b/f | `to` 0.20, beats 0.5, steps 5 → 9 bytes, 1.41 b/f |
+| a hero bounce from y 0.85 | `to` 0.15, beats 0.375, steps 6 → 16 bytes, 1.92 b/f | `to` 0.15, beats 0.75, steps 6 → 16 bytes, 1.60 b/f |
+| a **full-band bounce** | `to` 0.0 from y 0.85, beats 0.5, steps 12 → 20 bytes, 1.64 b/f | `to` 0.0 from y 0.85, beats 1.0, steps 12 → 20 bytes, 1.36 b/f |
+
+L18 prices whatever you actually wrote, at the show's own tempo, and names
+the number.
 
 `white_hit`, `cross` and `rehit` are **impact** gestures: a state cue at the
 same instant is deliberately deferred one DMX frame behind them, and each
@@ -330,8 +368,9 @@ one needs a void in front of it (§6).
 
 ## 6. The laws the validator enforces
 
-`python -m show.timecode laws <file>` prints 48 rows with the number that
-decided each. Under `authority: exclusive` a failed row is an ERROR.
+`python -m show.timecode laws <file>` prints **59-60 rows** with the number
+that decided each (48 before the dynamic-range direction; measured at gate 9
+on all six shipped shows and on the integration probe). Under `authority: exclusive` a failed row is an ERROR.
 
 | law | the row, and the number it uses |
 |---|---|
@@ -354,6 +393,8 @@ decided each. Under `authority: exclusive` a failed row is an ERROR.
 | **L14** | `|authored − rendered|` size ≤ 0.05 after the extent rule |
 | **L15** | each ranked drop escalates: score ≥ 1.15 × the previous, strictly more bar-1 events, strictly more distinct primitives, a different bar-1 hash |
 | **L16** | the song's keeper instants are authored within ±10 ms |
+| **L17** | **DYNAMIC RANGE** (the user's contrast direction, 2026-08-22). Non-drop laser ev/bar against the calm cap — ≤ 1.0 in intro/speech/ambient/outro, ≤ 1.5 in a breakdown, ≤ 3.0 in a groove/verse and in a build BODY, with the **last 2 bars of every build exempt as the approach** (a build shorter than 3 bars is all approach); the **CONTRAST RATIO** drop ev/bar ÷ non-drop ev/bar, an ERROR below 1.5× and a warning below the 2.5× target; the share of non-drop time with any beam in the air (cap 95 %); the longest authored laser rest outside the drops (≥ 1 bar) with every calm section of ≥ 4 bars that carries none named; and the **movers inside every drop**, which must be `0.0` or ≤ 0.05 and are RECORDED per drop as OFF / silhouette / bed |
+| **L18** | **THE Y BOUNCE.** Every authored y excursion, split into RUNS (so `fan_bounce_x4` is priced one bounce at a time): it stays inside 0..1 of the 24-byte CH14 band (**error** — out of band is a flat spot at the rail, not a bigger bounce); it moves ≥ 1 byte end to end (**error** — an excursion that does not is `beam_whip` on a new dimension); every step moves a byte; no two steps of one run share a DMX frame; the sweep rate is inside the measured ladder (0.5–2.0 bytes/frame); and the extent cap does not pump CH8 while CH14 travels, dry-rendered on a real `ZQ03251Laser` against L14's 0.05 |
 
 Five more rows are measured on the WIRE, not here (CH1 = 235 on every lit
 frame, every event matched to a byte delta, CH1 edges/s, mover dimmer byte,
@@ -582,14 +623,28 @@ per surface, and the probe's first draft lifted the triangle by accident.
 
 ## 10. What "done" looks like
 
-The integration probe, 16 bars of Overthinker, at the end of the wave:
+A SHIPPED show, at gate 9 — this is the bar, and all six clear it:
 
 ```
-42 of 43 law rows PASS (L7b is the documented L5/L7b contradiction)
-193 expanded laser events: 0 dead, timing mean +2.0 ms, max +19.6 ms
-                           (one DMX frame is 25 ms)
-mover dimmer byte max 63/64 · ceiling above the bed in exactly 1 window,
-                              strobe-class exempt · triangle 0.25 flat
-CH1: 1 gate cycle/s, 3 edges/s, 0 frames outside {0, 235}, 0 out of band
-0 unrequested generative state changes under LOCKED_HARD
+READY: 0 failed, 1 warned  (the warn is L11 no-op restatements)
+builder re-run byte-identical; expand byte-identical
+wire: 0 DMX faults, 0 dead events, two renders IDENTICAL
+      0 gate_refused / 0 edge_refused / 0 unverified_refused / 0 travel_clamped
+CH14 inside the 8-32 band on every lit frame, 0 below the floor
+CH1 in {0, 235} · CH16 = 0 · every lit (CH4, CH5) pair bench-verified
+mover dimmer byte max 25 (the 0.10 bed) outside the drops, <= 10 inside them
+ceiling above the bed only in strobe-class windows · triangle 0.25 flat
+CONTRAST >= 2.5x (drop laser ev/bar over the non-drop rate)
+real server: exclusive, lock_state HARD, 0 gate refusals,
+             0 unrequested state changes (Angst: 1, the known drop_arc flip)
 ```
+
+**`_integration_probe.timecode.json` is NOT that bar and no longer reads as one.**
+It is a 16-bar Overthinker excerpt frozen before the 0.10 mover bed and before
+L17/L18 existed, and on today's tree it reads **NOT READY: 3 failed, 6 warned**
+— L14 extent (14 states), L17 contrast (1.10x: a 16-bar excerpt is nearly all
+drop, so the ratio is meaningless on it) and L17's mover row (it still rides the
+0.25 bed), plus L18 on one y step that moves no byte. It never arms (`_` prefix)
+and no suite asserts on it; it is a wire-mesh fixture for
+`logs/gate/wire_harness/integration_probe.py`, not a worked example of "done".
+Re-cut it from the current Overthinker before quoting it again.

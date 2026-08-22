@@ -220,6 +220,40 @@ def _flow_forward(v: float) -> int:
     return _clampi(int(round(lo + (hi - lo) * _clip01(v))), lo, hi)
 
 
+def _spin_span() -> int:
+    """The 0-63 in-band OFFSET both direction bands may reach — the ONE spin
+    rate ceiling, shared by CW and CCW.
+
+    RIG DIAGNOSTIC 2026-08-22 (logs/gate/laser_diag_report.md). The cap used
+    to be computed per band, `_speed_cap() - base`, which at the shipped
+    cap of 220 gives CW offsets 0-63 and CCW offsets 0-28. Both bands encode
+    the SAME physical rate at the same offset, so that is one rate limit
+    enforced at two different values — and since `mirror=True` flips the
+    right unit into the opposite band, a counter-rotating pair was
+    rate-symmetric only up to rotate_speed 0.4603 and the RIGHT unit
+    literally rotated slower above it. Measured on the wire: the generative
+    room's `drop_burst` (0.40 -> 0.60) put L at offset 37 and R at offset
+    28 — the right unit at 75.7% of the left's rate, for 2.1-6.3 s per song.
+    That is the "right laser lags behind" symptom, in software.
+
+    Taking the TIGHTER of the two spans fixes it structurally: it can only
+    ever LOWER a byte the old code would have written (CW loses offsets
+    29-63, CCW is untouched), so it cannot increase scanner stress, and it
+    makes L and R rate-identical at every value by construction — no cue,
+    now or later, can ask the pair to counter-rotate at two speeds."""
+    cap = _speed_cap()
+    return _clampi(min(cap - 128, cap - 192), 0, 63)
+
+
+def spin_pair_max() -> float:
+    """The largest `rotate_speed(v)` the fixture pair can actually deliver —
+    i.e. the highest v that still maps onto a reachable in-band offset.
+    Anything above this is clamped to the same byte, so a cue asking for
+    more is asking for a rate it will not get. Authors and cues should
+    write `min(spin_pair_max(), wanted)` rather than a bare literal."""
+    return _spin_span() / 63.0
+
+
 def _cap_rotate(raw: int) -> int:
     """Speed-cap CH10 without changing what the byte MEANS.
 
@@ -231,12 +265,16 @@ def _cap_rotate(raw: int) -> int:
     cap bites on the 0-63 OFFSET inside whichever band the value is already
     in; a cap below the band base leaves offset 0 — the slowest spin in that
     band, direction preserved. An angle (0-127) is not a speed and is left be.
+
+    The offset ceiling is `_spin_span()` — the SAME number in both bands, so
+    a mirrored counter-rotating pair can never be handed two different rates.
+    See there for the measurement that made it one number.
     """
     raw = _clampi(raw, 0, 255)
     if raw < 128:
         return raw
     base = 192 if raw >= 192 else 128
-    span = _clampi(_speed_cap() - base, 0, 63)
+    span = _spin_span()
     return base + min(raw - base, span)
 
 
@@ -2508,9 +2546,16 @@ class DropBurst(LaserCue):
                 else:
                     las.pattern("geo", 0.62)    # same fan — GEO, never anim
                     las.size(0.80 + 0.20 * env)
-                    # Opposing rotation (mirror flips direction): <= 0.6, the
-                    # only place the 0.30 continuous ceiling is lifted.
-                    las.rotate_speed(min(0.60, 0.40 + 0.20 * env))
+                    # Opposing rotation (mirror flips direction): the only
+                    # place the 0.30 continuous ceiling is lifted. The old
+                    # literal here was 0.60, which NO mirrored pair can
+                    # actually deliver — above spin_pair_max() the left unit
+                    # accelerates and the right one clamps, so the burst
+                    # counter-rotated at two different rates (the "right
+                    # laser lags" symptom; see _spin_span). Ask for the
+                    # fastest rate the PAIR has, so the byte and the
+                    # intention agree.
+                    las.rotate_speed(min(spin_pair_max(), 0.40 + 0.20 * env))
                     las.pos(0.5, 0.80)
                 las.wave(0.0)
                 if first_bar and hz > 0.0:

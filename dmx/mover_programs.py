@@ -4959,6 +4959,43 @@ class ScatterChase(_CatalogProgram):
                        walk="8th" if peak else "beat")
 
 
+class GoboScatter(_CatalogProgram):
+    """v1.2 DYNAMIC RANGE — the SILHOUETTE's gobo voice. `scatter_chase`'s
+    continuous per-head travel and walking binary flash, with RANK 21's
+    `_GOBO_RING` walked on top: open / dots / lines / break / star, stepped
+    every two bars and adopted PER HEAD only on a frame that head is
+    already dark (rank 21's rule — wheel travel is visible, so the wheel
+    only ever turns inside a dark frame). Written for the drop policy a
+    timecoded show applies at ~4 %: a SHAPED head, not a dim wash, and the
+    yokes never park, which `gobo_morph` on its own would do. Nothing is
+    written per channel — `set_gobo` is the only door, so MidMovingHead's
+    GOBO_MAX 127 clamp still binds and a show cannot reach a banned band.
+    Deliberately NOT in `PROGRAM_ORDER`: the auto look ring is unchanged."""
+    name, label = "gobo_scatter", "Gobo Scatter"
+    _FILLS = False                 # the walking flash is the fill
+
+    def _gesture(self, ctx, f, front, floor, now, color) -> None:
+        peak = f.look in ("peak", "impact")
+        self.g_scatter(ctx, f, front, floor, now, color,
+                       tier_want=1 if peak else 0,
+                       walk="8th" if peak else "beat")
+        seen = getattr(self, "_gobo_head", None)
+        if seen is None:
+            seen = self._gobo_head = {}
+        if self._pose_due(ctx, f, bar_every=2):
+            self._gobo_i += 1
+        ring = self._GOBO_RING
+        want = self._gobo_i % len(ring)
+        for h in list(front) + list(floor):
+            try:
+                dark = int(h.ch[h.DIMMER]) <= 0
+            except (AttributeError, IndexError, TypeError, ValueError):
+                dark = False
+            if dark:
+                seen[h.name] = want
+            h.set_gobo(ring[seen.get(h.name, 0) % len(ring)])
+
+
 class DownMatrix(_CatalogProgram):
     """v4.2 (CHOREOGRAPHY 9.3) — heads down into the crowd airspace (the
     LOW end of the calibrated window, NOT the apron wash), FAN_TIGHT
@@ -4984,7 +5021,7 @@ MOVER_PROGRAMS = {
         Drift, LineWave, Crossover, PhraseFan,
         CenterBloom, BuildRise, DropSlam, DropRide, BreakdownDrift,
         LazyBallyhoo, PodWork, BeamLadder, PingPong, Ballyhoo, PrismRake,
-        ScatterChase, DownMatrix,
+        ScatterChase, GoboScatter, DownMatrix,
     )
 }
 PROGRAM_ORDER = ["drift", "line_wave", "crossover", "phrase_fan",
