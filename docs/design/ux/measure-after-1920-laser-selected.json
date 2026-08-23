@@ -1,0 +1,523 @@
+{
+ "viewport": {
+  "w": 1920,
+  "h": 1080
+ },
+ "controls_visible": 55,
+ "control_list": [
+  {
+   "tag": "BUTTON",
+   "id": "btn-play",
+   "cls": "cb-play",
+   "txt": "\u25b6"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "clock",
+   "cls": "cb-clock",
+   "txt": "00:00.011 / 4:28 bar 0.0.06 watts_intro"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "show-title",
+   "cls": "cb-name",
+   "txt": "INZO - Overthinker"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "file-chip",
+   "cls": "cb-state armed",
+   "txt": "ARMED"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-save",
+   "cls": "cb-save",
+   "txt": "saved"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-loop",
+   "cls": "cb-btn",
+   "txt": "LOOP off"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-snap",
+   "cls": "cb-btn",
+   "txt": "snap kick hits"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-more",
+   "cls": "cb-btn cb-more",
+   "txt": "\u22ef"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "time-base",
+   "cls": "pill",
+   "txt": "MUSIC TIME"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-stems",
+   "cls": "pill",
+   "txt": "stems \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "chip",
+   "txt": "lasers: all"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "empty-tracks",
+   "cls": "foot-btn",
+   "txt": "2 empty tracks \u2014 moment, ceremony"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-tracks",
+   "cls": "foot-btn",
+   "txt": "show \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "drawer-close",
+   "cls": "",
+   "txt": "\u2715"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "mirror"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "unison"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "opposed"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "crossed"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "canon"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym",
+   "txt": "solo_L"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym",
+   "txt": "solo_R"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-unit",
+   "txt": "both"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "ld-lane-string",
+   "txt": "3---x-.........."
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-unit",
+   "txt": "both"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "tab on",
+   "txt": "CUE"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "tab",
+   "txt": "SHAPES"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "tab",
+   "txt": "BEAM"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "ctx-help",
+   "cls": "tab-icon",
+   "txt": "?"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "ctx-close",
+   "cls": "tab-icon",
+   "txt": "\u2715"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "ATMOSPHERE (the base statement): the a c"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "both units L R alt"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "yes no"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 not set \u2014 12_dots [line] 16_dots [line"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 not set \u2014 blue cyan flow_whole blocked"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 not set \u2014 angle_band colour_stab draw_"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "0.36"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "0.35"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "1"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "0"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 not set \u2014 angle_band colour_stab draw_"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 not set \u2014 mirror unison opposed crosse"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 not set \u2014 dusk ocean bloodmoon ultra m"
+  },
+  {
+   "tag": "SUMMARY",
+   "id": "",
+   "cls": "",
+   "txt": "more settings \u00b7 5 not set"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip",
+   "txt": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip",
+   "txt": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip",
+   "txt": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip",
+   "txt": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip",
+   "txt": ""
+  },
+  {
+   "tag": "SUMMARY",
+   "id": "",
+   "cls": "",
+   "txt": "where it sits"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-verdict",
+   "cls": "st-verdict warn",
+   "txt": "\u26a0 60 checks \u00b7 1 warning"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-contrast",
+   "cls": "st-contrast",
+   "txt": "contrast not measured"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-chip",
+   "cls": "st-chip warn",
+   "txt": "2.3% of cues can't fire at the start"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "status-expand",
+   "cls": "st-more",
+   "txt": "checks \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "chip-rig",
+   "cls": "st-alarm warn",
+   "txt": "Rig not listening \u2014 soundserver is down"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-keys",
+   "cls": "st-act",
+   "txt": "? for keys"
+  }
+ ],
+ "canvases_visible": 6,
+ "canvases": [
+  {
+   "id": "overview-canvas",
+   "x": 0,
+   "y": 48,
+   "w": 1535,
+   "h": 40
+  },
+  {
+   "id": "ruler-canvas",
+   "x": 132,
+   "y": 93,
+   "w": 1403,
+   "h": 26
+  },
+  {
+   "id": "wave-canvas",
+   "x": 132,
+   "y": 124,
+   "w": 1403,
+   "h": 150
+  },
+  {
+   "id": "ribbon-canvas",
+   "x": 132,
+   "y": 279,
+   "w": 1403,
+   "h": 84
+  },
+  {
+   "id": "lane-canvas",
+   "x": 132,
+   "y": 369,
+   "w": 1403,
+   "h": 423
+  },
+  {
+   "id": "(anon)",
+   "x": 132,
+   "y": 93,
+   "w": 1403,
+   "h": 699
+  }
+ ],
+ "words_total": 373,
+ "titles_visible": 115,
+ "law_rows_dom": 0,
+ "law_rows_attached": false,
+ "regions": {
+  "cmdbar": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 48,
+   "area": 92160,
+   "pct": 4.4
+  },
+  "stage": {
+   "x": 0,
+   "y": 48,
+   "w": 1920,
+   "h": 976,
+   "area": 1873920,
+   "pct": 90.4
+  },
+  "stagegrid": {
+   "x": 0,
+   "y": 48,
+   "w": 1535,
+   "h": 771,
+   "area": 1183485,
+   "pct": 57.1
+  },
+  "context": {
+   "x": 1540,
+   "y": 48,
+   "w": 380,
+   "h": 976,
+   "area": 370880,
+   "pct": 17.9
+  },
+  "drawer": {
+   "x": 0,
+   "y": 819,
+   "w": 1535,
+   "h": 200,
+   "area": 307000,
+   "pct": 14.8
+  },
+  "status": {
+   "x": 0,
+   "y": 1024,
+   "w": 1920,
+   "h": 56,
+   "area": 107520,
+   "pct": 5.2
+  },
+  "overview": {
+   "x": 0,
+   "y": 48,
+   "w": 1535,
+   "h": 40,
+   "area": 61400,
+   "pct": 3
+  },
+  "ruler": {
+   "x": 132,
+   "y": 93,
+   "w": 1403,
+   "h": 26,
+   "area": 36478,
+   "pct": 1.8
+  },
+  "wave": {
+   "x": 132,
+   "y": 124,
+   "w": 1403,
+   "h": 150,
+   "area": 210450,
+   "pct": 10.1
+  },
+  "ribbon": {
+   "x": 132,
+   "y": 279,
+   "w": 1403,
+   "h": 84,
+   "area": 117852,
+   "pct": 5.7
+  },
+  "timelinebody": {
+   "x": 0,
+   "y": 368,
+   "w": 1535,
+   "h": 424,
+   "area": 650840,
+   "pct": 31.4
+  },
+  "lanes": {
+   "x": 132,
+   "y": 369,
+   "w": 1403,
+   "h": 423,
+   "area": 593469,
+   "pct": 28.6
+  },
+  "trackfoot": {
+   "x": 0,
+   "y": 797,
+   "w": 1535,
+   "h": 22,
+   "area": 33770,
+   "pct": 1.6
+  },
+  "checks": null,
+  "modal": null,
+  "welcome": null,
+  "trackheaders": null
+ },
+ "clipped": [],
+ "clippedN": 0,
+ "overlaps": [],
+ "contrast_bad": [],
+ "contrast_badN": 0,
+ "contrast_n": 158,
+ "contrast_min": 4.5,
+ "font_sizes": {
+  "13px": 31,
+  "20px": 1,
+  "12px": 70,
+  "11px": 55,
+  "15px": 1
+ },
+ "view": {
+  "t0": 0,
+  "t1": 268
+ },
+ "dur": 268,
+ "lane_geom": {
+  "canvasW": 1403,
+  "visW": 1403,
+  "frac": 1
+ },
+ "text": " \u25b6 00:00.011 / 4:28 bar 0.0.06 watts_intro INZO - Overthinker ARMED saved LOOP off snap kick hits \u22ef MUSIC TIME stems \u25be kick snare wub wub_lfo vocal lead 2 empty tracks \u2014 moment, ceremony show \u25be LASER DETAIL lasers \u00b7 state #8 \u00b7 bar 1.16.00 \u2715 bars -1\u2013100 \u00b7 100.50 bars \u00b7 4/4 at 90.000 BPM 555 events \u00b7 5.522/bar \u00b7 759 wire rows \u00b7 128 dark \u00b7 14.9233 s gate STATEMENT 8.0 bars 6.0 bars 4.5 bars SYMMETRY mirror unison opposed crossed canon solo_L solo_R mirror @ 5.334 \u2192 unison @ 26.668 \u2192 mirror @ 47.668 \u2192 unison @ 61.001 \u2192 crossed @ 69.166 \u2192 mirror @ 69.433 \u2192 crossed @ 83.257 \u2192 mirror @ 88.004 \u2192 crossed @ 90.499 \u2192 mirror @ 90.766 \u2192 canon 1/8 @ 96.026 \u2192 mirror @ 107.257 \u2192 unison @ 112.001 \u2192 mirror @ 129.335 \u2192 crossed @ 181.168 \u2192 mirror @ 181.435 \u2192 opposed @ 186.778 \u2192 mirror @ 192.003 \u2192 crossed @ 197.921 \u2192 mirror @ 202.828 \u2192 canon 1/8 @ 204.132 \u2192 mirror @ 224.001 (22 changes \u2014 L10 wants 2\u20134 in a drop) len 1 bars \u00d7 1 grid 16 unit both write-on substitute (CH16 draw is still refused): the ring grows over two beats (v2.4: two steps, not four - the arrival is a swell, not a ladder) size level both base 0.22 \u00b7 hit 0.42 \u00b7 env [0,6,12] 2 ev 3 - - - x - . . . . . . . . . . 16/16 steps len 2 bars \u00d7 1 grid 16 unit both v2.4 CALM: the ring BREATHES over two bars - 0.42 -> 0.50 (the flat cap of a round shape) and back, one step per bar, not one per bass note size level both base 0.42 \u00b7 hit 0.5 \u00b7 env [0,12,24] 1 ev CUE SHAPES BEAM ? \u2715 Lasers \u00b7 look #8 00:05.334 bar 1.16 the sustained picture \u2014 what the two units hold until something changes it name label which units unit lit shape pattern horizontal ellipse / circle - the circle_sel target; rotation-invariant \u00b7 bench geo sweep 2026-08-21 colour color \u00b7 band centre is a GUESS (config seg_verified False); run laser_test 'segtest' flow size across x height y angle wave pair mode symmetry colour set palette more settings \u00b7 5 not set Look what the light does spin flip draw hero The pair how the two units differ canon delay where it sits cue number #8 time 00:05.334 (5.334 s) bar 1.15.996 off the nearest bar -0.6 ms off the nearest 1/16 -0.6 ms B shapes V beam E laser detail \\ hide \u26a0 60 checks \u00b7 1 warning contrast not measured 2.3% of cues can't fire at the start checks \u25be opened INZO - Overthinker \u2014 725 cues, 1386 events Rig not listening \u2014 soundserver is down ? for keys "
+}

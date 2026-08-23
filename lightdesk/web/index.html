@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>LIGHTDESK — show authoring desk</title>
+<title>LIGHTDESK</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@300;400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="./css/lightdesk.css" />
 <!-- the laser designer's own surfaces ship their own rules (6.2-6.5); they
      load AFTER the shell's so their panels own their own look -->
@@ -14,119 +14,79 @@
 </head>
 <body>
 <!--
-  LIGHTDESK front end — docs/design/LIGHTDESK.md is normative.
+  LIGHTDESK front end — docs/design/LIGHTDESK.md is normative, and
+  docs/design/UX2.md is the layout this markup implements.
   No build step, ever (2.1).  ES modules straight off disk.
-  Every numeric constant the UI draws arrives from GET /profile/fixture
-  (2.4.5, R9) — scripts/check_lightdesk.py fails the build on a literal.
+
+  UX2 3.1: ONE adaptive layout, three regions at rest.
+      command bar (48) - stage (the work) - status line (56)
+  A region appears when it has something to say: the context panel arrives
+  with a selection, the laser drawer with a laser cue that has lanes, the
+  checks sheet on G.  Everything else lives in an anchored popover or the
+  desk menu, and 5 of UX2 is the table that says where each one went.
+
   Panels marked HOST are mounted by another builder's module; when the
   module is absent the host degrades loudly and the desk still opens.
 -->
 <div id="app">
 
-  <!-- ══ TRANSPORT (4.2.1) ═══════════════════════════════════════════ -->
-  <header id="topbar">
-    <div id="brand">LIGHTDESK</div>
-    <div id="transport-bar">
-      <button id="btn-play" class="tbtn" title="play / pause (Space)">&#9654;</button>
-      <button id="btn-stop" class="tbtn" title="stop and return to start (,)">&#9632;</button>
-      <div class="clock"><span id="time-main">--:--.---</span>
-        <small id="time-total">/ --:--.-</small></div>
-      <div class="clock"><span id="time-bars">bar --.--</span>
-        <small id="time-base-note">SOUND</small></div>
+  <!-- == COMMAND BAR (UX2 4.1, 5.1) - one row, eight controls ======== -->
+  <header id="cmdbar">
+    <button id="btn-play" class="cb-play" title="Play / pause &#8212; Space">&#9654;</button>
 
-      <div class="tgroup">
-        <button id="btn-loop" title="loop the current section (R)">&#8635; LOOP</button>
-        <span class="ro" id="loop-span">off</span>
-      </div>
+    <button id="clock" class="cb-clock" title="Click to change what the small line shows">
+      <span id="time-main">--:--.---</span>
+      <span id="time-total">/ --:--</span>
+      <span id="time-bars">bar --.--</span>
+      <span id="time-base-note"></span>
+    </button>
 
-      <div class="tgroup">
-        <span class="lbl">SNAP</span>
-        <select id="snap-target" title="snap target (Q cycles)"></select>
-        <select id="snap-strength" title="snap strength">
-          <option value="strong">strong</option>
-          <option value="near" selected>near</option>
-          <option value="off">off</option>
-        </select>
-      </div>
+    <span class="cb-spring"></span>
 
-      <div class="tgroup">
-        <span class="lbl">TIME</span>
-        <button id="time-base" title="SOUND time vs WIRE time (4.2.10) — labels the ruler only">SOUND</button>
-        <span class="lbl">LAYER</span>
-        <select id="layer-focus" title="Alt+1/2/3">
-          <option value="all">ALL</option>
-          <option value="statement">STMT</option>
-          <option value="tick">TICK</option>
-          <option value="gesture">GEST</option>
-        </select>
-      </div>
+    <span class="cb-group">
+      <button id="show-title" class="cb-name" title="Open a show &#8212; Ctrl+O">no show open</button>
+      <button id="file-chip" class="cb-state" title="Publish">&#8212;</button>
+      <button id="btn-save" class="cb-save" title="Save &#8212; Ctrl+S">saved</button>
+    </span>
 
-      <div class="tgroup" id="stem-group" title="stem waveform lanes (7.4) — drawn from the cache tools/transcribe_lanes.py already built. Per-stem PLAYBACK is out of scope; the waveforms need none of it.">
-        <span class="lbl">STEMS</span>
-        <span id="stem-toggles"></span>
-      </div>
+    <span class="cb-group">
+      <button id="btn-loop" class="cb-btn" title="Loop this section &#8212; R">LOOP <b id="loop-span">off</b></button>
+      <button id="btn-snap" class="cb-btn" title="Snap &#8212; Q cycles the target">snap <b id="snap-label">&#8212;</b></button>
+    </span>
 
-      <div class="tgroup">
-        <span class="lbl" title="view only — never written to the show (4.2.10)">OFFSET</span>
-        <input id="offset-slider" type="range" step="1" title="preview offset — view only, never written to the show" />
-        <span class="ro" id="offset-val">0 ms</span>
-      </div>
-
-      <div class="tgroup">
-        <button id="btn-open" title="open a show">OPEN</button>
-        <button id="btn-save" title="save (Ctrl+S)">SAVE</button>
-        <button id="btn-diff" title="diff against the file on disk">DIFF</button>
-        <button id="btn-undo" title="undo (Ctrl+Z)">&#8630;</button>
-        <button id="btn-redo" title="redo (Ctrl+Shift+Z)">&#8631;</button>
-        <button id="btn-history" title="edit history">HIST</button>
-      </div>
-
-      <div class="tgroup">
-        <button id="file-chip" class="chip" title="DRAFT = _-prefixed and can never arm. Click to PUBLISH (2.2.1 R1)">NO SHOW</button>
-        <span id="chip-backend" class="chip">BACKEND ?</span>
-        <span id="chip-rig" class="chip" title="soundserver on 8765 — the one owner of universe 0">RIG ?</span>
-      </div>
-    </div>
+    <button id="btn-more" class="cb-btn cb-more" title="Desk menu &#8212; everything else lives here">&#8943;</button>
   </header>
 
-  <!-- ══ WORKSPACE ═══════════════════════════════════════════════════ -->
-  <main id="workspace">
+  <!-- == STAGE - the work surface, and nothing else =================== -->
+  <main id="stage">
 
-    <!-- ── BROWSER / PALETTE (5) — HOST for palette.js ─────────────── -->
-    <aside id="browser-pane" class="pane">
-      <div class="pane-title">BROWSER</div>
-      <div id="zq-note" class="host-empty">
-        <b>The ZQ03251 is a pattern-select fixture, not an ILDA projector:
-        you cannot draw geometry.</b> The authorable space is which of 85
-        bench-catalogued wheel shapes is showing (CH4 group + CH5 select),
-        its colour band, size, X/Y placement, static angle or free-running
-        spin, y-flip, per-unit addressing and one of seven symmetry modes —
-        all as automation over time, inside hard safety rules. So laser
-        design is three verbs: <b>CHOOSE</b> (browser), <b>COMPOSE</b>
-        (lane stack), <b>SEE</b> (beam space).
-      </div>
-      <!-- the shape browser and the gesture palette ship their own header,
-           search and facets; the shell provides the pane and the paragraph -->
-      <div id="browser-host" class="pane-body flush"></div>
-    </aside>
-
-    <div id="split-left" class="splitter"></div>
-
-    <!-- ── CENTRE: the timeline ────────────────────────────────────── -->
-    <section id="center">
-      <div id="overview-wrap" title="the whole song — click to locate (4.2.2)">
+    <div id="stage-grid">
+      <!-- the whole song, full width, with the section bands (UX2 4.5) -->
+      <div id="overview-wrap">
         <canvas id="overview-canvas"></canvas>
         <canvas id="overview-overlay"></canvas>
       </div>
-      <div id="ruler-wrap" title="bars, beats, subdivisions, landmarks and anchors (4.2.3)">
-        <canvas id="ruler-canvas"></canvas>
+
+      <div class="band band-ruler">
+        <div class="gutter">
+          <button id="time-base" class="pill" title="The desk sends light early so the beam lands on the beat. OUTPUT TIME labels the ruler with what the wire sees.">MUSIC TIME</button>
+        </div>
+        <div id="ruler-wrap"><canvas id="ruler-canvas"></canvas></div>
       </div>
-      <div id="wave-wrap" title="detail waveform, coloured by the bands the law measures (7.3)">
-        <canvas id="wave-canvas"></canvas>
-        <canvas id="wave-overlay"></canvas>
+
+      <div class="band band-wave">
+        <div class="gutter">
+          <button id="btn-stems" class="pill" title="Stem waveform lanes">stems &#9662;</button>
+        </div>
+        <div id="wave-wrap">
+          <canvas id="wave-canvas"></canvas>
+          <canvas id="wave-overlay"></canvas>
+        </div>
       </div>
-      <div id="ribbon-wrap" title="transcribed onsets: position = raw t, height = lvl, opacity = conf (4.2.5)">
-        <canvas id="ribbon-canvas"></canvas>
+
+      <div class="band band-onsets">
+        <div class="gutter" id="onset-legend"></div>
+        <div id="ribbon-wrap"><canvas id="ribbon-canvas"></canvas></div>
       </div>
 
       <div id="timeline-body">
@@ -139,63 +99,165 @@
         </div>
       </div>
 
-      <!-- HOST for lanes.js / curves.js (builder 4) -->
-      <div id="lanestack-wrap">
-        <div class="pane-title">LANE STACK <b id="lanestack-title">—</b></div>
-        <div id="lanestack-host" class="pane-body flush"></div>
+      <div id="track-foot">
+        <button id="empty-tracks" class="foot-btn"></button>
+        <span class="cb-spring"></span>
+        <button id="btn-tracks" class="foot-btn" title="Tracks, laser layers and mutes">show &#9662;</button>
       </div>
+    </div>
+
+    <!-- -- LASER DETAIL drawer - HOST for lanes.js / curves.js -------- -->
+    <div id="drawer-split" class="splitter row" hidden></div>
+    <section id="drawer" hidden>
+      <div id="drawer-head">
+        <b>LASER DETAIL</b>
+        <span id="lanestack-title">&#8212;</span>
+        <span class="cb-spring"></span>
+        <button id="drawer-close" title="Close the drawer &#8212; E">&#10005;</button>
+      </div>
+      <div id="lanestack-host" class="host"></div>
     </section>
 
-    <div id="split-right" class="splitter"></div>
-
-    <!-- ── RIGHT: inspector + beam space ───────────────────────────── -->
-    <aside id="right-pane">
-      <div id="inspector-pane" class="pane">
-        <div class="pane-title">INSPECTOR <b id="inspector-title">no selection</b></div>
-        <div id="inspector-host" class="pane-body"></div>
+    <!-- -- CONTEXT PANEL - arrives with the selection (UX2 3.1) ------- -->
+    <div id="ctx-split" class="splitter" hidden></div>
+    <aside id="context" hidden>
+      <div id="ctx-tabs">
+        <button class="tab" data-tab="cue">CUE</button>
+        <button class="tab" data-tab="shapes">SHAPES</button>
+        <button class="tab" data-tab="beam">BEAM</button>
+        <span class="cb-spring"></span>
+        <button id="ctx-help" class="tab-icon" title="What this fixture can and cannot do">?</button>
+        <button id="ctx-close" class="tab-icon" title="Hide the panel">&#10005;</button>
       </div>
-      <!-- HOST for beamspace.js (builder 3) -->
-      <div id="beamspace-pane" class="pane">
-        <div class="pane-title">BEAM SPACE <b>fidelity 1 &#183; exact at the playhead</b></div>
-        <!-- the HOST owns its own canvas: main.js clears every host before
-             the module mounts, so a canvas declared here would be removed
-             the moment beamspace.js arrives, and an id nothing can hold is
-             worse than no id at all -->
-        <div id="beamspace-host" class="pane-body flush"></div>
+      <div id="ctx-body">
+        <section class="ctx-pane" data-pane="cue">
+          <div id="inspector-title">nothing selected</div>
+          <div id="inspector-host" class="host"></div>
+        </section>
+        <section class="ctx-pane" data-pane="shapes">
+          <div id="browser-host" class="host"></div>
+        </section>
+        <section class="ctx-pane" data-pane="beam">
+          <div id="beamspace-host" class="host"></div>
+        </section>
+      </div>
+      <!-- UX2 7.4 rule 7: empty is a sentence, not a void.  The three ways
+           out of this panel, always written, never a void to look at. -->
+      <div id="ctx-foot">
+        <span><b>B</b> shapes</span><span><b>V</b> beam</span>
+        <span><b>E</b> laser detail</span><span><b>\</b> hide</span>
       </div>
     </aside>
+
+    <!-- -- FIRST RUN - the stage IS the welcome screen (UX2 8) -------- -->
+    <section id="welcome" hidden>
+      <h1>LIGHTDESK</h1>
+      <p class="lede">Open a timecoded show and its music, and edit them on one
+         ruler. The desk writes the same file the engine plays. It never talks
+         to the rig &#8212; soundserver does that.</p>
+      <div id="welcome-list"></div>
+      <p class="then">Then: <b>Space</b> plays &#183; <b>click a cue</b> to edit it
+         &#183; <b>?</b> shows every key</p>
+      <p id="welcome-degraded"></p>
+    </section>
+
+    <!-- -- the one sheet layer.  It takes over the stage; it is not a
+           window, it does not float, and the transport keeps running
+           behind it (UX2 3.1, 9.5 E5). ------------------------------- -->
+    <div id="modal">
+      <div id="modal-box">
+        <div id="modal-title">&#8212;</div>
+        <div id="modal-body"></div>
+        <div id="modal-actions"></div>
+      </div>
+    </div>
   </main>
 
-  <!-- ══ LAW RAIL (4.5) ══════════════════════════════════════════════ -->
-  <footer id="lawrail">
-    <div id="law-left">
-      <div id="law-chips"></div>
-      <div id="law-meters"></div>
+  <!-- == STATUS LINE - the law rail, in two rows (UX2 7.5) =========== -->
+  <footer id="status">
+    <div id="status-checks">
+      <button id="law-verdict" class="st-verdict">no show open</button>
+      <button id="law-contrast" class="st-contrast">contrast &#8212;</button>
+      <button id="law-chip" class="st-chip" hidden></button>
+      <span class="cb-spring"></span>
+      <button id="status-expand" class="st-more" title="All the checks &#8212; G">checks &#9662;</button>
     </div>
-    <div id="law-right">
-      <div id="law-head">
-        <span id="law-count">no show open</span>
-        <button id="btn-laws" title="run the laws now (G)">RUN LAWS</button>
-        <button id="btn-cuesheet" title="the cue sheet a human diffs">CUE SHEET</button>
-        <span class="ro" id="law-note"></span>
-      </div>
-      <div id="law-rows"></div>
+    <div id="status-line">
+      <span id="status-msg">Open a show to begin.</span>
+      <button id="btn-undo" class="st-act" hidden>undo</button>
+      <button id="btn-redo" class="st-act" hidden>redo</button>
+      <span id="status-cmds"></span>
+      <span class="cb-spring"></span>
+      <button id="chip-backend" class="st-alarm" hidden></button>
+      <button id="chip-rig" class="st-alarm" hidden></button>
+      <button id="btn-keys" class="st-act">? for keys</button>
     </div>
   </footer>
-
-  <div id="statusbar">
-    <span id="status-msg">LIGHTDESK ready. OPEN a show.</span>
-    <span id="status-cmds"></span>
-  </div>
 </div>
+
+<!-- == anchored popovers: set-and-forget controls (UX2 5.1) ========== -->
+<div id="pop-snap" class="popover" hidden>
+  <label class="pop-row"><span>Snap to</span><select id="snap-target"></select></label>
+  <label class="pop-row"><span>Strength</span><select id="snap-strength">
+    <option value="strong">exact</option>
+    <option value="near" selected>close</option>
+    <option value="off">off</option>
+  </select></label>
+  <p class="pop-note">Q cycles the target, Shift+Q the strength.</p>
+</div>
+
+<div id="pop-stems" class="popover" hidden>
+  <div id="stem-group"><div id="stem-toggles"></div></div>
+  <p class="pop-note">Stem lanes are drawn from the cache the transcriber
+     already built. Known separation failures are named on the chip.</p>
+</div>
+
+<div id="pop-delay" class="popover" hidden>
+  <div class="pop-row"><span>Audio delay &#8212; my speakers</span>
+    <b id="offset-val">0 ms</b></div>
+  <input id="offset-slider" type="range" step="1" />
+  <p class="pop-note">Corrects your own playback lag. Display only; never
+     written to the show.</p>
+</div>
+
+<div id="pop-tracks" class="popover" hidden>
+  <label class="pop-row"><span>Lasers</span><select id="layer-focus">
+    <option value="all">all</option>
+    <option value="statement">looks</option>
+    <option value="tick">beat hits</option>
+    <option value="gesture">moves</option>
+  </select></label>
+  <div id="track-menu"></div>
+</div>
+
+<div id="pop-menu" class="popover" hidden></div>
 
 <div id="tooltip"></div>
 
-<div id="modal">
-  <div id="modal-box">
-    <div id="modal-title">—</div>
-    <div id="modal-body"></div>
-    <div id="modal-actions"></div>
+<!-- The CHECKS surface.  lawrail.js binds to these ids at boot; the shell
+     then DETACHES this block from the document and re-attaches it inside
+     the checks sheet on G, so the resting screen carries zero law rows
+     (UX2 9.1 A10) and the rail's 172 px become one 30 px line. -->
+<div id="checks-pane">
+  <div id="checks-head">
+    <span id="law-count">no show open</span>
+    <span class="cb-spring"></span>
+    <button id="btn-laws" title="Run every check now">Check now</button>
+    <button id="btn-cuesheet" title="the cue sheet a human diffs">Cue sheet (what a human diffs)</button>
+  </div>
+  <div id="checks-tabs">
+    <button class="tab on" data-sheet="rows">ROWS</button>
+    <button class="tab" data-sheet="meters">METERS</button>
+    <button class="tab" data-sheet="header">HEADER</button>
+  </div>
+  <div id="checks-body">
+    <div id="law-rows"></div>
+    <div id="law-meters"></div>
+    <div id="law-chips"></div>
+  </div>
+  <div id="checks-foot">
+    <b>How to certify this show</b>
+    <span id="law-note"></span>
   </div>
 </div>
 

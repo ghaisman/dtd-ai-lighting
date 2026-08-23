@@ -127,6 +127,11 @@ export function mountLaneStack(el, ctx) {
   };
 
   el.classList.add("ld-lanes");
+  /* the drawer is hidden until a laser cue is selected: re-fit the bands
+     the moment it has a width, and again whenever it is resized */
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => fitBandText(el)).observe(el);
+  }
 
   function chars() {
     return state.profile.step_chars || {};
@@ -203,6 +208,7 @@ export function mountLaneStack(el, ctx) {
     html += stepTrack(clip);
     html += findingsHtml();
     el.innerHTML = html;
+    fitBandText(el);
     wire();
   }
 
@@ -215,15 +221,17 @@ export function mountLaneStack(el, ctx) {
     const span = Math.max(1e-6, clip.t1 - clip.t0);
     let h = '<div class="ld-band"><div class="ld-band-label">STATEMENT</div>'
       + '<div class="ld-band-track">';
-    (clip.statements || []).forEach((st) => {
-      const left = ((st.t_s - clip.t0) / span) * 100;
+    const sts = (clip.statements || []).slice().sort((a, b) => a.t_s - b.t_s);
+    const lefts = sts.map((q) => ((q.t_s - clip.t0) / span) * 100);
+    sts.forEach((st, k) => {
+      const left = lefts[k];
       const pv = st.preview || {};
       const drift = num(pv.size_delta, 0);
       const amber = drift > num(state.profile.extent_tol, 1);
       const dims = (st.dims || []).join(" ");
       h += '<div class="ld-seg' + (amber ? " ld-warn" : "")
         + (st.warnings && st.warnings.length ? " ld-hold" : "")
-        + '" style="left:' + left.toFixed(3) + '%" data-i="' + st.i
+        + '" style="' + slotStyle(lefts, k) + '" data-i="' + st.i
         + '" title="' + esc(st.label) + "\n" + esc(dims)
         + (amber ? "\nauthored " + pv.size_authored + " renders "
           + pv.size_rendered : "")
@@ -421,11 +429,12 @@ export function mountLaneStack(el, ctx) {
     let h = '<div class="ld-band ld-gband">'
       + '<div class="ld-band-label">GESTURES</div>'
       + '<div class="ld-band-track" data-drop="gesture">';
-    (clip.gestures || []).forEach((g) => {
-      const left = ((g.t_s - clip.t0) / span) * 100;
+    const gs = (clip.gestures || []).slice().sort((a, b) => a.t_s - b.t_s);
+    const glefts = gs.map((q) => ((q.t_s - clip.t0) / span) * 100);
+    gs.forEach((g, k) => {
       h += '<span class="ld-gest' + (g.impact ? " ld-impact" : "")
-        + (g.disabled ? " ld-refused" : "") + '" style="left:'
-        + left.toFixed(3) + '%" data-i="' + g.i + '" title="' + esc(g.label)
+        + (g.disabled ? " ld-refused" : "") + '" style="'
+        + slotStyle(glefts, k) + '" data-i="' + g.i + '" title="' + esc(g.label)
         + "\n" + esc(g.doc) + '">' + esc(g.kind) + "</span>";
     });
     h += "</div></div>";
@@ -437,13 +446,17 @@ export function mountLaneStack(el, ctx) {
     let h = '<div class="ld-band ld-sband">'
       + '<div class="ld-band-label">HAND STEPS</div>'
       + '<div class="ld-band-track">';
-    (clip.steps || []).forEach((s) => {
-      const left = ((s.t_s - clip.t0) / span) * 100;
+    const sps = (clip.steps || []).slice().sort((a, b) => a.t_s - b.t_s);
+    const slefts = sps.map((q) => ((q.t_s - clip.t0) / span) * 100);
+    sps.forEach((s, k) => {
       const dark = s.dim === "lit" && !Number(s.value);
       h += '<span class="ld-hstep' + (dark ? " ld-dark" : "")
-        + '" style="left:' + left.toFixed(3) + '%" data-i="' + s.i
-        + '" title="' + esc(s.label) + '">' + esc(s.dim)
-        + (s.onsets ? " ·" + esc(s.onsets) : "") + "</span>";
+        + '" style="' + slotStyle(slefts, k) + '" data-i="' + s.i
+        /* the dim and the onset lane are separate spans so a narrow slot
+           can drop the lane and still say WHICH DIMENSION moves (D7) */
+        + '" title="' + esc(s.label) + '"><span>' + esc(s.dim) + "</span>"
+        + (s.onsets ? "<span> ·" + esc(s.onsets) + "</span>" : "")
+        + "</span>";
     });
     h += "</div></div>";
     return h;
@@ -648,6 +661,68 @@ export function mountLaneStack(el, ctx) {
 /* ══════════════════════════════════════════════════════════════════════
    THE SHELL ADAPTER (lanestack-host owns lanes.js AND curves.js)
    ══════════════════════════════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════════════════
+   BAND ITEMS DO NOT OVERLAP — UX2 D7.
+
+   The STATEMENT, GESTURES and HAND STEPS bands place their items by
+   `left: <percent>` with no width, so an item is as wide as its own text.
+   Two events a sixteenth apart therefore printed their labels ON TOP of
+   one another, and the measured result was the wall the redesign brief
+   names: `whi..hn:midss|stairs|strobe_burst`, and a HAND STEPS row that
+   was a single unreadable smear.
+
+   An item is given exactly the room between itself and the next item.
+   `overflow: hidden` then clips instead of colliding, and `fitBandText`
+   takes the words away entirely from a slot too narrow to hold them —
+   the tick stays, and the sentence is still in the item's `title`, which
+   is where the drawer's own tooltip reads it from.
+   ══════════════════════════════════════════════════════════════════════ */
+function slotStyle(lefts, k) {
+  const left = lefts[k];
+  const next = k + 1 < lefts.length ? lefts[k + 1] : 100;
+  const w = Math.max(MIN_SLOT_PCT, next - left);
+  return "left:" + left.toFixed(3) + "%;width:" + w.toFixed(3) + "%";
+}
+const MIN_SLOT_PCT = 0.35;
+const MIN_LABEL_PX = 34;
+
+/** Post-layout, in pixels.  A slot keeps as many of its parts as fit,
+ *  dropping them from the right: `0.5 bars pattern color size` becomes
+ *  `0.5 bars` and then a bare tick, rather than a sentence printed over
+ *  its neighbour.  Whatever is dropped is still in the item's `title`.
+ *
+ *  IT IS REVERSIBLE, AND IT REFUSES TO MEASURE A HIDDEN DRAWER.  The
+ *  drawer arrives with the selection (UX2 3.1), so the first render
+ *  happens while it is still `display: none` and every width is zero — a
+ *  one-way pass would strip every label in the panel and never put one
+ *  back.  Each call restores first, then measures, and a ResizeObserver
+ *  runs it again the moment the drawer is real. */
+function fitBandText(root) {
+  if (!root || !root.clientWidth) return;
+  const items = root.querySelectorAll(".ld-seg, .ld-gest, .ld-hstep");
+  for (const n of items) {
+    if (n.dataset.text !== undefined && !n.children.length) {
+      n.textContent = n.dataset.text;
+      delete n.dataset.text;
+    }
+    for (const kid of n.children) kid.hidden = false;
+    const fits = () => n.scrollWidth <= n.clientWidth + 1;
+    if (n.clientWidth >= MIN_LABEL_PX && fits()) continue;
+    const parts = Array.from(n.children);
+    for (let k = parts.length - 1; k >= 0 && !fits(); k--) parts[k].hidden = true;
+    if (!fits() || n.clientWidth < MIN_TICK_PX) {
+      if (parts.length) {
+        for (const kid of parts) kid.hidden = true;
+      } else {
+        if (n.dataset.text === undefined) n.dataset.text = n.textContent;
+        n.textContent = "";
+      }
+    }
+  }
+}
+const MIN_TICK_PX = 12;
+const CURVE_OPEN_H = 224;
+
 /** The annex publishes its per-onset columns struct-of-arrays; the lane
  *  stack wants one object per onset. Reshaping is not computing: every
  *  value here is the annex's own, unrounded. */
@@ -676,7 +751,27 @@ export function init(host, ctx) {
   ensureLaserCss();
   const api = laserApiFrom(ctx);
   host.innerHTML = '<div class="ld-host-lanes"></div>'
+    + '<div class="ld-curve-bar"></div>'
     + '<div class="ld-host-curves"></div>';
+
+  /* CURVES ARE STILL REACHABLE.  M1 mounted curves.js on `mouseenter` of
+     its host, which worked while the lane stack was a 168 px pane with
+     room to spare underneath it.  In UX2 the stack is the LASER DETAIL
+     drawer, the host is the last child of a scrolling 200 px box, and a
+     zero-height element cannot be hovered — so the whole curve editor
+     became unreachable rather than merely hidden.  It gets a named
+     control instead: one chip that gives the host its height and mounts
+     the module, and a ResizeObserver so that ANY route to giving it room
+     mounts it too. */
+  const curveBar = host.querySelector(".ld-curve-bar");
+  const curvesEl = host.querySelector(".ld-host-curves");
+  const openCurves = document.createElement("button");
+  openCurves.className = "ld-chip";
+  openCurves.type = "button";
+  openCurves.textContent = "curve editor";
+  openCurves.title = "automation curves for size, x, y and angle, with the "
+    + "bench's own smooth corridors drawn behind them (6.5)";
+  curveBar.appendChild(openCurves);
   /* `/laser/profile`, not the shell's `/api/profile/fixture`: the step
      alphabet, the lane kinds, the symmetries and the unit names live on
      the laser profile and are absent from the fixture one (§2.4.5 serves
@@ -710,8 +805,17 @@ export function init(host, ctx) {
     onSelectCue: (i) => ctx && ctx.emit && ctx.emit("select.cue", i),
   });
 
-  const curves = mountCurvesLazy(host.querySelector(".ld-host-curves"), ctx,
-    api, () => stack.clip());
+  const curves = mountCurvesLazy(curvesEl, ctx, api, () => stack.clip());
+
+  openCurves.addEventListener("click", () => {
+    const on = !curvesEl.style.height || curvesEl.style.height === "0px";
+    curvesEl.style.height = on ? CURVE_OPEN_H + "px" : "0px";
+    curvesEl.style.overflow = "auto";
+    openCurves.className = "ld-chip" + (on ? " ld-on" : "");
+    if (on) {
+      curves.start().then(() => curvesEl.scrollIntoView({ block: "nearest" }));
+    }
+  });
 
   async function reload() {
     const v = (ctx && ctx.store && ctx.store.state.view) || {};
@@ -791,5 +895,11 @@ function mountCurvesLazy(el, ctx, api, clipFn) {
     return made;
   };
   el.addEventListener("mouseenter", start, { once: true });
+  if (typeof ResizeObserver === "function") {
+    const ro = new ResizeObserver(() => {
+      if (el.clientHeight > 0) { ro.disconnect(); start(); }
+    });
+    ro.observe(el);
+  }
   return { start, get: () => made };
 }

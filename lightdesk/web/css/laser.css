@@ -2,20 +2,27 @@
    laser.css — the laser designer's surfaces.
    docs/design/LIGHTDESK.md §2.1 (house style), §6.
 
-   The palette is the repo's, lifted from dashboard/index.html and owned by
-   css/lightdesk.css: --bg --phosphor --phosphor-dim --phosphor-bright
-   --amber --red --cyan --mono --crt. THE COLOUR LAW IS NORMATIVE and this
-   file obeys it: LASERS ARE CYAN, a warning is amber, a failing row is
-   red, everything structural is dim phosphor. There is no second theme.
+   UX2 7 rebased this sheet.  The palette is still owned by
+   css/lightdesk.css and THE COLOUR LAW IS STILL NORMATIVE: lasers are
+   cyan (--a-laser), a warning is amber (--a-mover), a refusal is red
+   (--a-fail), the playhead and a pass are phosphor (--sel).  What changed
+   is everything that was NOT carrying a meaning: structure is now a
+   neutral hairline (--line / --line-strong), surfaces are the four
+   neutral steps (--s1..--s4), and text is the three neutral inks
+   (--ink / --ink-2 / --ink-3), every one of them AA on its own ground.
+   --phosphor-dim was a 2.06:1 text colour and is never text again.
+
+   Type is the six tokens and nothing else (--t-display .. --t-meta):
+   there is no raw px font-size in this file, and nothing under 11 px.
 
    Wire it in from css/lightdesk.css with:
        @import url("laser.css");
    ══════════════════════════════════════════════════════════════════════ */
 
 .ld-clip, .ld-shapes, .ld-lanes, .ld-beam, .ld-curves, .ld-gestures {
-  font-family: var(--mono, monospace);
-  color: var(--phosphor, #2dff7f);
-  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--ink);
+  font-size: var(--t-body);
 }
 
 /* ── shared chips and verdicts ────────────────────────────────────── */
@@ -23,52 +30,59 @@
   display: inline-block;
   padding: 1px 5px;
   margin: 0 3px 2px 0;
-  border: 1px solid var(--phosphor-dim, #0d4f29);
+  border: 1px solid var(--line);
   border-radius: 2px;
   background: transparent;
-  color: var(--phosphor, #2dff7f);
-  font-family: var(--mono, monospace);
-  font-size: 10px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--t-data);
   line-height: 15px;
-  cursor: crosshair;
+  cursor: pointer;
 }
-.ld-chip.ld-on { background: var(--phosphor-dim, #0d4f29);
-                 color: var(--phosphor-bright, #b8ffd0); }
+.ld-chip.ld-on { background: var(--s3);
+                 color: var(--ink); }
 /* IDENTITY is a FACT: solid, monospace, never uncertain */
-.ld-identity { background: var(--phosphor-dim, #0d4f29);
-               color: var(--phosphor-bright, #b8ffd0); border-color: transparent; }
+.ld-identity { background: var(--s3);
+               color: var(--ink); border-color: transparent; }
 /* LOOK is a CLAIM about the light: outlined */
-.ld-look { background: transparent; border-style: dashed; opacity: 0.85; }
+.ld-look { background: transparent; border-style: dashed; opacity: 0.94; }
 /* SAFETY is a MEASUREMENT: filled, warning-coloured for `tall` */
-.ld-safety { background: rgba(45, 255, 127, 0.08); }
+.ld-safety { background: var(--s2); }
 .ld-safety.ld-warn { background: rgba(255, 184, 77, 0.16);
-                     border-color: var(--amber, #ffb84d);
-                     color: var(--amber, #ffb84d); }
-.ld-ok { color: var(--phosphor, #2dff7f); }
-.ld-warn { color: var(--amber, #ffb84d); }
-.ld-bad, .ld-refuse { color: var(--red, #ff3344); }
-.ld-note { color: var(--cyan, #5ce0ff); }
+                     border-color: var(--a-mover);
+                     color: var(--a-mover); }
+.ld-ok { color: var(--sel); }
+.ld-warn { color: var(--a-mover); }
+.ld-bad, .ld-refuse { color: var(--a-fail); }
+.ld-note { color: var(--a-laser); }
 .ld-btn {
-  border: 1px solid var(--phosphor-dim, #0d4f29);
-  background: transparent; color: var(--phosphor, #2dff7f);
-  font-family: var(--mono, monospace); font-size: 10px;
-  padding: 2px 8px; cursor: crosshair;
+  border: 1px solid var(--line);
+  background: transparent; color: var(--ink);
+  font-family: var(--mono); font-size: var(--t-data);
+  padding: 2px 8px; cursor: pointer;
 }
-.ld-btn:hover { background: var(--phosphor-dim, #0d4f29); }
+.ld-btn:hover { background: var(--s3); }
 /* the clip panel's two actions: ask the engine, and show what would be
    written. Neither of them writes anything — saving is the model layer's */
-.ld-check { border-color: var(--cyan, #5ce0ff); color: var(--cyan, #5ce0ff); }
-.ld-showemit { border-color: var(--phosphor, #2dff7f); }
+.ld-check { border-color: var(--a-laser); color: var(--a-laser); }
+.ld-showemit { border-color: var(--line-strong); }
 
 /* ── the shell's hosts (main.js mounts each module with init()) ───── */
 .ld-host-shapes, .ld-host-gestures, .ld-host-lanes, .ld-host-curves {
   display: block; min-width: 0;
 }
-.ld-host-shapes { max-height: 52%; overflow: auto; }
-.ld-host-gestures { overflow: auto; }
+/* the curve editor is opened by name from this bar, never by
+   hovering a box that has no height (UX2 5.2: nothing vanishes) */
+.ld-curve-bar { display: flex; gap: 6px; padding: 4px 0; }
+.ld-host-curves { height: 0; overflow: hidden; }
+/* M1 split this pane 52/48 between the shape browser and the gesture
+   palette and let both scroll. UX2 5.2 makes them two halves of one tab
+   behind a segmented control, so only one is ever mounted-and-visible and
+   the visible one takes the whole tab: the cap is gone, deliberately. */
+.ld-host-shapes, .ld-host-gestures { max-height: none; overflow: auto; }
 /* the desk degrades LOUDLY: a missing wire is a line on the screen */
-.ld-fallback { color: var(--amber, #ffb84d); font-size: 10px;
-               border: 1px dashed var(--amber, #ffb84d); padding: 2px 4px;
+.ld-fallback { color: var(--a-mover); font-size: var(--t-data);
+               border: 1px dashed var(--a-mover); padding: 2px 4px;
                margin-bottom: 3px; }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -76,220 +90,223 @@
    ══════════════════════════════════════════════════════════════════ */
 .ld-shapes { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .ld-shapes-head { display: flex; gap: 6px; align-items: center; }
-.ld-shapes-q { flex: 1 1 auto; background: #000;
-               border: 1px solid var(--phosphor-dim, #0d4f29);
-               color: var(--phosphor-bright, #b8ffd0);
-               font-family: var(--mono, monospace); font-size: 11px;
+.ld-shapes-q { flex: 1 1 auto; background: var(--s1);
+               border: 1px solid var(--line);
+               color: var(--ink);
+               font-family: var(--mono); font-size: var(--t-body);
                padding: 2px 6px; }
-.ld-shapes-sort { background: #000; color: var(--phosphor, #2dff7f);
-                  border: 1px solid var(--phosphor-dim, #0d4f29);
-                  font-family: var(--mono, monospace); font-size: 10px; }
-.ld-shapes-counts { opacity: 0.75; font-size: 10px; }
+.ld-shapes-sort { background: var(--s1); color: var(--ink);
+                  border: 1px solid var(--line);
+                  font-family: var(--mono); font-size: var(--t-data); }
+.ld-shapes-counts { opacity: 0.9; font-size: var(--t-data); }
 .ld-shapes-facets { display: flex; flex-wrap: wrap; gap: 8px; }
 .ld-facet-group { display: inline-flex; align-items: center; gap: 2px;
                   flex-wrap: wrap; }
-.ld-facet-group b { opacity: 0.6; font-weight: normal; margin-right: 3px; }
+.ld-facet-group b { opacity: 0.85; font-weight: normal; margin-right: 3px; }
 .ld-shapes-grid { display: flex; flex-wrap: wrap; gap: 6px; overflow: auto;
                   align-content: flex-start; }
-.ld-tile { width: 168px; border: 1px solid var(--phosphor-dim, #0d4f29);
-           padding: 4px; background: #000; cursor: crosshair; }
-.ld-tile:hover { border-color: var(--cyan, #5ce0ff); }
-.ld-tile.ld-legal { border-color: var(--phosphor, #2dff7f); }
+.ld-tile { width: 168px; border: 1px solid var(--line);
+           padding: 4px; background: var(--s1); cursor: pointer; }
+.ld-tile:hover { border-color: var(--a-laser); }
+.ld-tile.ld-legal { border-color: var(--sel); }
 .ld-tile.ld-greyed { opacity: 0.28; }
 /* A REFUSED shape is GREYED, NEVER HIDDEN: the catalogue is the truth
    about the fixture, including what it will not do. */
 .ld-tile.ld-refused { opacity: 0.45; border-style: dashed; }
 .ld-tile-glyph { display: block; margin: 0 auto; }
-.ld-tile-name { color: var(--phosphor-bright, #b8ffd0); font-size: 11px;
+.ld-tile-name { color: var(--ink); font-size: var(--t-body);
                 margin: 2px 0; word-break: break-all; }
 .ld-chips { line-height: 1.3; }
-.ld-verdict { display: block; font-size: 10px; margin-top: 2px; }
-.ld-disagree { font-size: 9px; color: var(--amber, #ffb84d); opacity: 0.9;
+.ld-verdict { display: block; font-size: var(--t-data); margin-top: 2px; }
+.ld-disagree { font-size: var(--t-meta); color: var(--a-mover); opacity: 0.96;
                margin-top: 2px; }
-.ld-refused-why { font-size: 9px; color: var(--red, #ff3344); margin-top: 2px; }
-.ld-shapes-detail { border-top: 1px solid var(--phosphor-dim, #0d4f29);
-                    padding-top: 4px; font-size: 10px; min-height: 60px; }
-.ld-detail-name { color: var(--phosphor-bright, #b8ffd0); font-size: 12px; }
-.ld-detail-name span { opacity: 0.7; font-size: 10px; }
-.ld-detail-desc { color: var(--cyan, #5ce0ff); }
-.ld-detail-src { opacity: 0.75; font-style: italic; }
-.ld-detail-row { opacity: 0.9; }
-.ld-detail-why { opacity: 0.7; }
-.ld-chopbar { border: 1px solid var(--amber, #ffb84d); padding: 3px 6px;
-              color: var(--amber, #ffb84d); font-size: 10px; }
-.ld-chop-note { opacity: 0.85; margin-left: 6px; }
+.ld-refused-why { font-size: var(--t-meta); color: var(--a-fail); margin-top: 2px; }
+.ld-shapes-detail { border-top: 1px solid var(--line);
+                    padding-top: 4px; font-size: var(--t-data); min-height: 60px; }
+.ld-detail-name { color: var(--ink); font-size: var(--t-body); }
+.ld-detail-name span { opacity: 0.88; font-size: var(--t-data); }
+.ld-detail-desc { color: var(--a-laser); }
+.ld-detail-src { opacity: 0.9; font-style: italic; }
+.ld-detail-row { opacity: 0.96; }
+.ld-detail-why { opacity: 0.88; }
+.ld-chopbar { border: 1px solid var(--a-mover); padding: 3px 6px;
+              color: var(--a-mover); font-size: var(--t-data); }
+.ld-chop-note { opacity: 0.94; margin-left: 6px; }
 .ld-chop-toggle { margin-left: 6px; background: transparent;
-                  border: 1px solid var(--amber, #ffb84d);
-                  color: var(--amber, #ffb84d);
-                  font-family: var(--mono, monospace); font-size: 10px;
-                  cursor: crosshair; }
+                  border: 1px solid var(--a-mover);
+                  color: var(--a-mover);
+                  font-family: var(--mono); font-size: var(--t-data);
+                  cursor: pointer; }
 
 /* ══════════════════════════════════════════════════════════════════
    THE GESTURE PALETTE
    ══════════════════════════════════════════════════════════════════ */
 .ld-gestures { display: flex; flex-direction: column; min-height: 0; }
-.ld-gestures-head { opacity: 0.7; font-size: 10px; margin-bottom: 3px; }
+.ld-gestures-head { opacity: 0.88; font-size: var(--t-data); margin-bottom: 3px; }
 .ld-gestures-body { display: flex; flex-wrap: wrap; gap: 6px; overflow: auto; }
-.ld-ggroup { border: 1px solid var(--phosphor-dim, #0d4f29); padding: 3px; }
-.ld-ggroup h4 { font-size: 10px; font-weight: normal; opacity: 0.6;
+.ld-ggroup { border: 1px solid var(--line); padding: 3px; }
+.ld-ggroup h4 { font-size: var(--t-data); font-weight: normal; opacity: 0.85;
                 margin: 0 0 3px 0; }
-.ld-gtile { width: 168px; border: 1px solid var(--phosphor-dim, #0d4f29);
-            padding: 4px; margin-bottom: 4px; cursor: crosshair; }
-.ld-gtile:hover { border-color: var(--cyan, #5ce0ff); }
+.ld-gtile { width: 168px; border: 1px solid var(--line);
+            padding: 4px; margin-bottom: 4px; cursor: pointer; }
+.ld-gtile:hover { border-color: var(--a-laser); }
 .ld-gtile.ld-refused { opacity: 0.45; border-style: dashed; }
 .ld-gtop { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.ld-gtop b { color: var(--phosphor-bright, #b8ffd0); }
-.ld-gmini { display: block; width: 100%; height: 64px; background: #000;
-            border: 1px solid var(--phosphor-dim, #0d4f29); }
-.ld-gdoc { font-size: 9px; opacity: 0.8; margin: 2px 0; }
+.ld-gtop b { color: var(--ink); }
+.ld-gmini { display: block; width: 100%; height: 64px; background: var(--s1);
+            border: 1px solid var(--line); }
+.ld-gdoc { font-size: var(--t-meta); opacity: 0.92; margin: 2px 0; }
 .ld-gparams { display: flex; flex-wrap: wrap; gap: 3px; }
-.ld-gparam { font-size: 9px; display: inline-flex; align-items: center;
+.ld-gparam { font-size: var(--t-meta); display: inline-flex; align-items: center;
              gap: 2px; }
-.ld-gparam input { width: 52px; background: #000;
-                   border: 1px solid var(--phosphor-dim, #0d4f29);
-                   color: var(--phosphor-bright, #b8ffd0);
-                   font-family: var(--mono, monospace); font-size: 9px; }
-.ld-gcost { font-size: 9px; color: var(--cyan, #5ce0ff); margin-top: 2px; }
-.ld-gerr { font-size: 9px; }
+.ld-gparam input { width: 52px; background: var(--s1);
+                   border: 1px solid var(--line);
+                   color: var(--ink);
+                   font-family: var(--mono); font-size: var(--t-meta); }
+.ld-gcost { font-size: var(--t-meta); color: var(--a-laser); margin-top: 2px; }
+.ld-gerr { font-size: var(--t-meta); }
 
 /* ══════════════════════════════════════════════════════════════════
    THE LANE STACK
    ══════════════════════════════════════════════════════════════════ */
 .ld-lanes { display: flex; flex-direction: column; gap: 3px; }
 .ld-lane-top { display: flex; gap: 8px; align-items: baseline;
-               border-bottom: 1px solid var(--phosphor-dim, #0d4f29); }
-.ld-lane-title { color: var(--phosphor-bright, #b8ffd0); }
-.ld-lane-meta, .ld-lane-cost { font-size: 10px; opacity: 0.75; }
-.ld-lane-empty { font-size: 10px; opacity: 0.6; padding: 6px; }
+               border-bottom: 1px solid var(--line); }
+.ld-lane-title { color: var(--ink); }
+.ld-lane-meta, .ld-lane-cost { font-size: var(--t-data); opacity: 0.9; }
+.ld-lane-empty { font-size: var(--t-data); opacity: 0.85; padding: 6px; }
 
 .ld-band { display: flex; align-items: stretch; height: 26px; }
-.ld-band-label { width: 74px; font-size: 9px; opacity: 0.6;
+.ld-band-label { width: 74px; font-size: var(--t-meta); opacity: 0.85;
                  padding-top: 6px; }
 .ld-band-track { position: relative; flex: 1 1 auto;
-                 border: 1px solid var(--phosphor-dim, #0d4f29);
-                 background: rgba(45, 255, 127, 0.03); }
+                 border: 1px solid var(--line);
+                 background: var(--s2); }
 /* a STATEMENT segment shows the dimensions it NAMES; a statement is
    CUMULATIVE, and the dimming is how that stops being a trap */
 .ld-seg { position: absolute; top: 0; bottom: 0;
-          border-left: 2px solid var(--cyan, #5ce0ff);
-          padding-left: 3px; font-size: 9px; white-space: nowrap;
-          cursor: crosshair; }
-.ld-seg.ld-warn { border-left-color: var(--amber, #ffb84d); }
+          border-left: 2px solid var(--a-laser);
+          padding-left: 3px; font-size: var(--t-meta); white-space: nowrap;
+          cursor: pointer; }
+.ld-seg.ld-warn { border-left-color: var(--a-mover); }
 .ld-seg.ld-hold { background: rgba(255, 184, 77, 0.12); }
-.ld-seg-bars { color: var(--phosphor-bright, #b8ffd0); }
-.ld-seg-dims { opacity: 0.55; margin-left: 3px; }
-.ld-seg-drift { color: var(--amber, #ffb84d); margin-left: 3px; }
-.ld-gband .ld-gest { position: absolute; top: 2px; font-size: 9px;
-                     color: var(--cyan, #5ce0ff); cursor: crosshair;
-                     border-left: 1px solid var(--cyan, #5ce0ff);
+.ld-seg-bars { color: var(--ink); }
+.ld-seg-dims { opacity: 0.82; margin-left: 3px; }
+.ld-seg-drift { color: var(--a-mover); margin-left: 3px; }
+.ld-gband .ld-gest { position: absolute; top: 2px; font-size: var(--t-meta);
+                     color: var(--a-laser); cursor: pointer;
+                     border-left: 1px solid var(--a-laser);
                      padding-left: 2px; }
-.ld-gest.ld-impact { color: var(--amber, #ffb84d);
-                     border-left-color: var(--amber, #ffb84d); }
-.ld-gest.ld-refused { color: var(--red, #ff3344); opacity: 0.6; }
-.ld-sband .ld-hstep { position: absolute; top: 2px; font-size: 9px;
-                      opacity: 0.8; border-left: 1px solid currentColor;
-                      padding-left: 2px; cursor: crosshair; }
-.ld-hstep.ld-dark { color: #777; }
+.ld-gest.ld-impact { color: var(--a-mover);
+                     border-left-color: var(--a-mover); }
+.ld-gest.ld-refused { color: var(--a-fail); opacity: 0.85; }
+.ld-sband .ld-hstep { position: absolute; top: 2px; font-size: var(--t-meta);
+                      opacity: 0.92; border-left: 1px solid currentColor;
+                      padding-left: 2px; cursor: pointer; }
+.ld-hstep.ld-dark { color: var(--ink-2); }
 
 .ld-symlane { display: flex; align-items: center; gap: 6px; }
 .ld-sym-modes { display: flex; flex-wrap: wrap; }
-.ld-sym-changes { font-size: 9px; opacity: 0.75; }
+.ld-sym-changes { font-size: var(--t-meta); opacity: 0.9; }
 
-.ld-pattern { border: 1px solid var(--phosphor-dim, #0d4f29); padding: 2px; }
+.ld-pattern { border: 1px solid var(--line); padding: 2px; }
 .ld-pattern-head { display: flex; align-items: center; flex-wrap: wrap;
                    gap: 2px; }
-.ld-pattern-label { font-size: 9px; opacity: 0.6; margin-left: 4px;
+.ld-pattern-label { font-size: var(--t-meta); opacity: 0.85; margin-left: 4px;
                     overflow: hidden; text-overflow: ellipsis;
                     white-space: nowrap; max-width: 40%; }
-.ld-vary { border-color: var(--cyan, #5ce0ff); color: var(--cyan, #5ce0ff); }
+.ld-vary { border-color: var(--a-laser); color: var(--a-laser); }
 .ld-vary-strip { display: flex; align-items: center; gap: 3px;
                  margin: 2px 0 2px 74px; }
-.ld-vary-cell { border: 1px solid var(--cyan, #5ce0ff);
-                color: var(--cyan, #5ce0ff); font-size: 9px;
+.ld-vary-cell { border: 1px solid var(--a-laser);
+                color: var(--a-laser); font-size: var(--t-meta);
                 padding: 0 4px; }
-.ld-vary-note { font-size: 9px; opacity: 0.75; }
+.ld-vary-note { font-size: var(--t-meta); opacity: 0.9; }
 
 .ld-lane { display: flex; flex-direction: column; margin: 1px 0; }
 .ld-lane-head { display: flex; align-items: center; gap: 4px; }
-.ld-lane-name { width: 70px; color: var(--phosphor-bright, #b8ffd0);
-                font-size: 10px; }
-.ld-lane-kind { opacity: 0.6; }
+.ld-lane-name { width: 70px; color: var(--ink);
+                font-size: var(--t-data); }
+.ld-lane-kind { opacity: 0.85; }
 .ld-unit { min-width: 34px; text-align: center; }
-.ld-lane-keys { font-size: 9px; opacity: 0.7; }
-.ld-lane-events { font-size: 9px; opacity: 0.6; margin-left: auto; }
+.ld-lane-keys { font-size: var(--t-meta); opacity: 0.88; }
+.ld-lane-events { font-size: var(--t-meta); opacity: 0.85; margin-left: auto; }
 .ld-lane-body { display: flex; align-items: center; gap: 4px;
                 margin-left: 70px; }
 .ld-cells { display: flex; flex-wrap: nowrap; }
 /* THE CHARACTER IS ALWAYS DRAWN IN THE CELL, so the grammar is learnable
    rather than memorised. */
-.ld-cell { width: 14px; height: 18px; line-height: 18px; text-align: center;
-           border: 1px solid rgba(13, 79, 41, 0.6); font-size: 10px;
-           color: #4a6b58; cursor: crosshair; user-select: none; }
-.ld-cell-bar { border-left-color: var(--phosphor, #2dff7f); }
-.ld-cell-beat { border-left-color: rgba(45, 255, 127, 0.5); }
-.ld-cell-on { color: var(--cyan, #5ce0ff);
+/* the line box is the CONTENT box: `height` counts the 1 px border under
+   the global border-box rule, so an 18 px line inside a 16 px content box
+   overflowed every one of the 64 cells in a bar */
+.ld-cell { width: 14px; height: 18px; line-height: 16px; text-align: center;
+           border: 1px solid var(--line); font-size: var(--t-data);
+           color: var(--ink-3); cursor: pointer; user-select: none; }
+.ld-cell-bar { border-left-color: var(--line-strong); }
+.ld-cell-beat { border-left-color: var(--line-strong); }
+.ld-cell-on { color: var(--a-laser);
               background: rgba(92, 224, 255, 0.10); }
-.ld-cell-sustain { color: var(--phosphor-bright, #b8ffd0);
-                   background: rgba(45, 255, 127, 0.10); }
-.ld-cell-base { color: var(--amber, #ffb84d); }
-.ld-cell-burst { color: var(--red, #ff3344);
+.ld-cell-sustain { color: var(--ink);
+                   background: var(--s3); }
+.ld-cell-base { color: var(--a-mover); }
+.ld-cell-burst { color: var(--a-fail);
                  background: rgba(255, 51, 68, 0.12); }
 /* the STRING and the GRID are one value, edited from either side */
-.ld-lane-string { flex: 1 1 auto; min-width: 120px; background: #000;
-                  border: 1px solid var(--phosphor-dim, #0d4f29);
-                  color: var(--phosphor-bright, #b8ffd0);
-                  font-family: var(--mono, monospace); font-size: 10px;
+.ld-lane-string { flex: 1 1 auto; min-width: 120px; background: var(--s1);
+                  border: 1px solid var(--line);
+                  color: var(--ink);
+                  font-family: var(--mono); font-size: var(--t-data);
                   letter-spacing: 1px; padding: 1px 4px; }
-.ld-lane-string.ld-bad { border-color: var(--red, #ff3344); }
-.ld-lane-window { font-size: 9px; opacity: 0.6; }
+.ld-lane-string.ld-bad { border-color: var(--a-fail); }
+.ld-lane-window { font-size: var(--t-meta); opacity: 0.85; }
 
 /* ONSET MODE: the cells stop being evenly spaced. Each is one transcribed
    onset at its REAL time, with the cycle index under it. */
 .ld-onsets { position: relative; height: 26px; flex: 1 1 auto;
-             border: 1px solid var(--phosphor-dim, #0d4f29); }
+             border: 1px solid var(--line); }
 .ld-onset { position: absolute; top: 0; width: 12px; margin-left: -6px;
-            text-align: center; font-size: 10px; color: #4a6b58;
-            cursor: crosshair; }
+            text-align: center; font-size: var(--t-data); color: var(--ink-3);
+            cursor: pointer; }
 .ld-onset b { display: block; line-height: 13px; }
-.ld-onset i { display: block; font-style: normal; font-size: 8px;
-              opacity: 0.6; }
-.ld-onset-on { color: var(--lane-ink, #2dff7f); }
+.ld-onset i { display: block; font-style: normal; font-size: var(--t-meta);
+              opacity: 0.85; }
+.ld-onset-on { color: var(--lane-ink, var(--sel)); }
 /* an onset more than a frame off EVERY authorable subdivision must be
    authored to `t_s` — it gets its own colour so it cannot be missed */
-.ld-onset-offgrid b { color: var(--red, #ff3344); }
-.ld-onset-low b { opacity: 0.55; }
-.ld-onset-none { font-size: 9px; opacity: 0.6; padding-left: 4px; }
+.ld-onset-offgrid b { color: var(--a-fail); }
+.ld-onset-low b { opacity: 0.82; }
+.ld-onset-none { font-size: var(--t-meta); opacity: 0.85; padding-left: 4px; }
 
 .ld-findings { display: flex; flex-direction: column; gap: 1px;
-               font-size: 10px; }
+               font-size: var(--t-data); }
 .ld-finding { border-left: 2px solid currentColor; padding-left: 4px; }
 .ld-fix { margin-left: 6px; background: transparent;
           border: 1px solid currentColor; color: inherit;
-          font-family: var(--mono, monospace); font-size: 9px;
-          cursor: crosshair; }
+          font-family: var(--mono); font-size: var(--t-meta);
+          cursor: pointer; }
 
 /* ══════════════════════════════════════════════════════════════════
    THE BEAM-SPACE CANVAS
    ══════════════════════════════════════════════════════════════════ */
 .ld-beam { display: flex; flex-direction: column; gap: 2px; }
 .ld-beam-head { display: flex; gap: 8px; align-items: baseline;
-                font-size: 10px; }
-.ld-beam-title { color: var(--phosphor-bright, #b8ffd0); }
-.ld-beam-fidelity { color: var(--cyan, #5ce0ff); opacity: 0.85; }
-.ld-beam-sym { opacity: 0.8; }
-.ld-beam-lead { margin-left: auto; opacity: 0.7; }
+                font-size: var(--t-data); }
+.ld-beam-title { color: var(--ink); }
+.ld-beam-fidelity { color: var(--a-laser); opacity: 0.94; }
+.ld-beam-sym { opacity: 0.92; }
+.ld-beam-lead { margin-left: auto; opacity: 0.88; }
 .ld-beam-canvas { width: 100%; height: 260px; display: block;
-                  border: 1px solid var(--phosphor-dim, #0d4f29);
-                  background: #000; }
+                  border: 1px solid var(--line);
+                  background: var(--s1); }
 .ld-beam-bytes { display: flex; flex-direction: column; gap: 1px; }
 .ld-byterow { display: flex; align-items: center; gap: 1px; }
-.ld-byteunit { width: 12px; font-size: 9px; opacity: 0.7; }
-.ld-byte { width: 24px; text-align: center; font-size: 9px;
-           border: 1px solid rgba(13, 79, 41, 0.5); color: #6f8f7e; }
-.ld-byte-changed { color: var(--phosphor-bright, #b8ffd0);
-                   background: rgba(45, 255, 127, 0.14); }
-.ld-byte-pinned { border-color: var(--amber, #ffb84d); }
-.ld-beam-refusals { font-size: 10px; border: 1px solid currentColor;
+.ld-byteunit { width: 12px; font-size: var(--t-meta); opacity: 0.88; }
+.ld-byte { width: 24px; text-align: center; font-size: var(--t-meta);
+           border: 1px solid var(--line); color: var(--ink-2); }
+.ld-byte-changed { color: var(--ink);
+                   background: var(--s3); }
+.ld-byte-pinned { border-color: var(--a-mover); }
+.ld-beam-refusals { font-size: var(--t-data); border: 1px solid currentColor;
                     padding: 1px 4px; }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -297,31 +314,31 @@
    ══════════════════════════════════════════════════════════════════ */
 .ld-curves { display: flex; flex-direction: column; gap: 2px; }
 .ld-curve-head { display: flex; gap: 8px; align-items: center;
-                 font-size: 10px; }
-.ld-curve-lane { background: #000; color: var(--phosphor, #2dff7f);
-                 border: 1px solid var(--phosphor-dim, #0d4f29);
-                 font-family: var(--mono, monospace); font-size: 10px; }
-.ld-curve-corridor { font-size: 10px; }
-.ld-curve-cost { margin-left: auto; color: var(--cyan, #5ce0ff);
-                 font-size: 10px; }
+                 font-size: var(--t-data); }
+.ld-curve-lane { background: var(--s1); color: var(--ink);
+                 border: 1px solid var(--line);
+                 font-family: var(--mono); font-size: var(--t-data); }
+.ld-curve-corridor { font-size: var(--t-data); }
+.ld-curve-cost { margin-left: auto; color: var(--a-laser);
+                 font-size: var(--t-data); }
 .ld-curve-canvas { width: 100%; height: 130px; display: block;
-                   border: 1px solid var(--phosphor-dim, #0d4f29);
-                   background: #000; cursor: crosshair; }
-.ld-curve-plan { font-size: 10px; opacity: 0.9; }
+                   border: 1px solid var(--line);
+                   background: var(--s1); cursor: pointer; }
+.ld-curve-plan { font-size: var(--t-data); opacity: 0.96; }
 .ld-commit { margin-left: 6px; background: transparent;
-             border: 1px solid var(--phosphor, #2dff7f);
-             color: var(--phosphor, #2dff7f);
-             font-family: var(--mono, monospace); font-size: 9px;
-             cursor: crosshair; }
+             border: 1px solid var(--line-strong);
+             color: var(--ink);
+             font-family: var(--mono); font-size: var(--t-meta);
+             cursor: pointer; }
 
 /* ══════════════════════════════════════════════════════════════════
    THE CLIP PANEL
    ══════════════════════════════════════════════════════════════════ */
 .ld-clip { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 .ld-clip-head { display: flex; align-items: center; gap: 8px; }
-.ld-clip-name { color: var(--phosphor-bright, #b8ffd0); }
-.ld-clip-where { font-size: 10px; opacity: 0.75; }
-.ld-clip-verdict { margin-left: auto; font-size: 10px; }
+.ld-clip-name { color: var(--ink); }
+.ld-clip-where { font-size: var(--t-data); opacity: 0.9; }
+.ld-clip-verdict { margin-left: auto; font-size: var(--t-data); }
 .ld-clip-body { display: flex; gap: 6px; min-height: 0; }
 .ld-clip-left { flex: 1 1 60%; display: flex; flex-direction: column;
                 gap: 4px; min-width: 0; }
@@ -330,9 +347,686 @@
 .ld-clip-lanes, .ld-clip-curves, .ld-clip-beam, .ld-clip-palette {
   min-width: 0;
 }
-.ld-clip-browser { border: 1px solid var(--cyan, #5ce0ff); padding: 4px;
+.ld-clip-browser { border: 1px solid var(--a-laser); padding: 4px;
                    max-height: 46vh; overflow: auto; }
-.ld-clip-emit { border: 1px solid var(--phosphor-dim, #0d4f29);
-                background: #000; color: var(--phosphor-bright, #b8ffd0);
-                font-size: 10px; max-height: 30vh; overflow: auto;
+.ld-clip-emit { border: 1px solid var(--line);
+                background: var(--s1); color: var(--ink);
+                font-size: var(--t-data); max-height: 30vh; overflow: auto;
                 padding: 4px; white-space: pre; }
+
+/* ══════════════════════════════════════════════════════════════════
+   UX2 — THE CONTEXT PANEL'S OWN SURFACES
+   The inspector, the beam tab and the checks sheet moved into the
+   context panel and the status line (UX2 §5.2), and they grew their own
+   rows.  UX2 §7.3 sets the shape: a 32 px field row, an 88 px label
+   column, right-aligned, and no text under 11 px anywhere.
+   ══════════════════════════════════════════════════════════════════ */
+.ld-ins { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ld-ins-meta {
+  font-size: var(--t-data); color: var(--ink-2); font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.ld-ins-help { font-size: var(--t-data); color: var(--ink-2); line-height: 1.5; }
+.ld-ins-warn {
+  font-size: var(--t-data); color: var(--a-mover); line-height: 1.5;
+  border-left: 2px solid var(--a-mover); padding-left: 8px;
+}
+
+.ld-field {
+  display: grid; grid-template-columns: 88px minmax(0, 1fr);
+  gap: 4px 12px; align-items: center; min-height: 32px; min-width: 0;
+}
+/* the label column is a <label> holding the plain NAME and, under it, the
+   engine's own KEY -- two facts, two lines, never one run-together word */
+.ld-field > label {
+  display: flex; flex-direction: column; align-items: flex-end;
+  text-align: right; min-width: 0; line-height: 1.3;
+}
+.ld-field-name {
+  font-size: var(--t-data); color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.ld-field.ld-req .ld-field-name { color: var(--ink); }
+.ld-field-ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ld-field-ctl input, .ld-field-ctl select { flex: 1 1 auto; min-width: 0; }
+.ld-field-key {
+  font-size: var(--t-meta); color: var(--ink-3); font-family: var(--mono);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.ld-field-note {
+  grid-column: 2; font-size: var(--t-data); color: var(--ink-2); line-height: 1.5;
+}
+.ld-field-bad .ld-field-name { color: var(--a-fail); }
+.ld-field-bad input, .ld-field-bad select { border-color: var(--a-fail); }
+
+.ld-kv {
+  display: flex; justify-content: space-between; gap: 12px;
+  font-size: var(--t-data); padding: 2px 0; min-width: 0;
+}
+.ld-k { color: var(--ink-2); white-space: nowrap; }
+.ld-v {
+  color: var(--ink); font-family: var(--mono); font-variant-numeric: tabular-nums;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.ld-dim { color: var(--ink-2); }
+.ld-off { color: var(--ink-3); }
+.ld-spring { flex: 1 1 auto; min-width: 4px; }
+.ld-empty { font-size: var(--t-body); color: var(--ink-2); padding: 12px 0; line-height: 1.5; }
+
+/* the engine's own sentences.  Never paraphrased, never parsed, never
+   shrunk below reading size (UX2 §7.2, F9). */
+.ld-verbatim {
+  font-family: var(--mono); font-size: var(--t-data); color: var(--ink-2);
+  line-height: 1.5; overflow-wrap: anywhere; min-width: 0;
+}
+.ld-refusal {
+  border-left: 2px solid var(--a-fail); padding: 4px 8px;
+  color: var(--a-fail); font-size: var(--t-data); min-width: 0;
+}
+.ld-refusal-why {
+  display: block; color: var(--ink-2); font-family: var(--mono);
+  font-size: var(--t-data); overflow-wrap: anywhere; margin-top: 4px;
+}
+
+/* the disclosure sections: "symmetry", "advanced" (UX2 §4.2) */
+.ld-more {
+  border: none; background: transparent; color: var(--ink-2);
+  font-family: var(--sans); font-size: var(--t-body);
+  padding: 4px 0; cursor: pointer; text-align: left; width: 100%;
+}
+.ld-more:hover { color: var(--ink); }
+.ld-more-group { display: flex; flex-direction: column; gap: 4px; padding-left: 8px; }
+.ld-more-keys { font-size: var(--t-meta); color: var(--ink-3); font-family: var(--mono); }
+.ld-help {
+  border: none; background: transparent; color: var(--ink-2);
+  font-size: var(--t-data); cursor: pointer; padding: 0 4px;
+}
+
+/* the header chips the beam tab and the checks sheet carry */
+.ld-headchip {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--line); border-radius: 3px;
+  padding: 2px 8px; font-size: var(--t-meta); color: var(--ink-2);
+  background: var(--s2); white-space: nowrap;
+}
+.ld-headchip-top { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+
+.ld-beam-more { margin-left: auto; }
+.ld-beam-say { font-size: var(--t-data); color: var(--ink-2); padding: 8px 12px; line-height: 1.5; }
+
+.ld-ctx-open {
+  border: 1px solid var(--line); border-radius: 3px; background: var(--s3);
+  color: var(--ink); font-size: var(--t-body); padding: 4px 12px; cursor: pointer;
+}
+
+/* the checks sheet's own rows */
+.ld-lawcount { font-size: var(--t-body); color: var(--ink); }
+.ld-lawgroup {
+  font-size: var(--t-meta); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-3); padding: 12px 8px 4px; border-bottom: 1px solid var(--line);
+}
+.ld-cmd {
+  font-family: var(--mono); font-size: var(--t-data); color: var(--a-mover);
+  overflow-wrap: anywhere; min-width: 0;
+}
+.ld-cmdrow { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; min-width: 0; }
+
+/* the anchored popovers a hosted module opens inside the panel */
+.ld-pop-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ld-pop-note { font-size: var(--t-data); color: var(--ink-2); line-height: 1.5; }
+
+.ld-shapes-filters { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.ld-seg-btn {
+  border: none; background: transparent; color: inherit;
+  font-family: inherit; font-size: var(--t-meta); padding: 0 4px;
+  cursor: pointer; text-align: left; min-width: 0;
+}
+.ld-seg-btn:hover { color: var(--ink); }
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE CHROME THE LASER SURFACES CARRY THEMSELVES — UX2 §3.1.
+
+   Two things live here and nowhere else.
+
+   1. THE ANCHORED POPOVER.  UX2 allows exactly one kind of transient
+      surface: anchored to the control that opened it, dismissed by Esc or
+      an outside click, and used only for a control you set and forget —
+      the Beam view's preview-detail note, the shape browser's `?`, a
+      status chip's explanation.  It is never used for anything you edit.
+
+   2. THE FALLBACK CONTEXT PANEL.  When the shell publishes `#context`
+      (it does) the laser surfaces mount into it and none of these rules
+      apply.  They exist so a bench page that mounts one panel alone, or a
+      markup that has moved on, still gets a panel with a readable ground
+      instead of unstyled text on the body (2.4.3 — degrading loudly beats
+      not starting).
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── the anchored popover ─────────────────────────────────────────── */
+.ld-pop {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  max-width: 380px;
+  padding: 12px;
+  background: var(--s3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  color: var(--ink);
+}
+.ld-pop-title {
+  font-size: var(--t-meta);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin-bottom: 8px;
+}
+.ld-pop .ld-btn { margin-top: 4px; align-self: flex-start; }
+
+/* ── the Beam tab when the selection is not a laser cue ───────────
+   inspector.js disables it rather than hiding it: a tab that has nothing
+   to say says so, and its tooltip says why (§3.1's table). */
+#ctx-tabs .tab[disabled],
+.ld-ctx-tab[disabled] {
+  color: var(--ink-3);
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* ── the fallback context panel ───────────────────────────────────── */
+.ld-ctx {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  width: var(--ctx-w, 380px);
+  background: var(--s2);
+  border-left: 1px solid var(--line);
+  font-family: var(--sans);
+  color: var(--ink);
+}
+.ld-ctx-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 16px 8px;
+  min-width: 0;
+}
+.ld-ctx-sub-title {
+  font-size: var(--t-head);
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ld-ctx-sub-meta {
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink-2);
+  min-width: 0;
+}
+.ld-ctx-close {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--ink-2);
+  font-size: var(--t-body);
+  cursor: pointer;
+  padding: 4px;
+}
+.ld-ctx-close:hover { color: var(--ink); }
+.ld-ctx-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ld-ctx-tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--t-meta);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 8px;
+  cursor: pointer;
+}
+.ld-ctx-tab:hover { color: var(--ink); }
+.ld-ctx-tab.ld-on {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+.ld-ctx-bodies { flex: 1 1 auto; min-height: 0; display: flex; }
+.ld-ctx-body {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px;
+}
+.ld-ctx-body.ld-on { display: block; }
+
+/* UX2 §1.6 -- this string is what pushed 22% of the timeline off screen.
+   It wraps, it scrolls inside its own box, and it never sizes a column. */
+.ld-sym-changes {
+  min-width: 0; max-height: 60px; overflow: auto;
+  overflow-wrap: anywhere; line-height: 1.5;
+}
+.ld-lanes, .ld-lane, .ld-lane-body, .ld-band, .ld-band-track,
+.ld-symlane, .ld-pattern { min-width: 0; }
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE THREE PANELS, MEASURED ON SCREEN — UX2 §7.2, §7.3.
+
+   Everything below was written after driving the desk in headless Chrome
+   and looking at it: a label column that ran the plain name and the engine
+   key together into one word ("what changesdim"), a checks row laid out
+   for three cells that now has two, and a beam canvas that stopped 300 px
+   short of the bottom of its own panel.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* ── the Cue tab's field rows (§7.3: 32 px row, label column right) ── */
+.ld-field {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.ld-field > label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  text-align: right;
+  min-width: 0;
+}
+.ld-field-name {
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  color: var(--ink-2);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.ld-req > label .ld-field-name { color: var(--ink); }
+/* the engine's own key, under our word: it is what the show file says, so
+   it is never hidden, and it is never mistaken for the label either */
+.ld-field-key {
+  font-family: var(--mono);
+  font-size: var(--t-meta);
+  color: var(--ink-3);
+  letter-spacing: 0;
+}
+.ld-field-note {
+  grid-column: 2;
+  font-size: var(--t-meta);
+  color: var(--ink-3);
+  line-height: 1.4;
+  margin-top: -2px;
+}
+.ld-ins-meta {
+  display: block;
+  margin-top: 2px;
+  margin-left: 0;
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink-2);
+}
+.ld-more > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--ink-2);
+  font-size: var(--t-body);
+}
+.ld-more-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 4px;
+  flex-direction: row;
+}
+.ld-more-group b { font-size: var(--t-meta); letter-spacing: 0.04em;
+                   text-transform: uppercase; color: var(--ink-2); }
+.ld-more-group i { font-style: normal; font-size: var(--t-meta);
+                   color: var(--ink-3); }
+.ld-more-keys { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* ── the checks sheet's rows ──────────────────────────────────────── */
+.ld-lawgroup { border-bottom: 1px solid var(--line); }
+.ld-lawgroup > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.ld-lawgroup > summary::-webkit-details-marker { display: none; }
+.ld-lawgroup > summary::before { content: "\25b8"; color: var(--ink-3); }
+.ld-lawgroup[open] > summary::before { content: "\25be"; }
+.ld-lawgroup > summary b {
+  font-family: var(--sans);
+  font-size: var(--t-head);
+  font-weight: 600;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.ld-lawgroup > summary i {
+  font-style: normal;
+  font-size: var(--t-body);
+  color: var(--ink-2);
+}
+.ld-lawcount {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink-3);
+}
+.ld-lawcount.warn { color: var(--a-mover); }
+.ld-lawcount.bad { color: var(--a-fail); }
+
+.law-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 8px 8px 28px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  min-width: 0;
+}
+.law-row:hover { background: var(--s2); }
+.law-row .lmark {
+  font-family: var(--mono);
+  font-size: var(--t-meta);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  text-align: left;
+}
+.law-row .lname {
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  color: var(--ink);
+  text-transform: none;
+}
+/* the law id survives as a small grey tag AFTER the plain name (§6) */
+.law-row .lid {
+  font-family: var(--mono);
+  font-size: var(--t-meta);
+  color: var(--ink-3);
+  margin-left: 8px;
+  letter-spacing: 0;
+}
+/* free text the UI never parses (4.5.1) */
+.law-row .ldetail {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink-2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.law-row.fail { background: rgba(255, 51, 68, 0.07); }
+.law-row.fail .lmark, .law-row.fail .lname { color: var(--a-fail); }
+.law-row.warned .lmark, .law-row.warned .lname { color: var(--a-mover); }
+.law-row.known { opacity: 0.8; }
+.law-row.selected { outline: 1px solid var(--ink); }
+
+/* ── the beam view fills its panel ────────────────────────────────── */
+.ld-beam-head { padding: 8px 12px; gap: 12px; }
+.ld-beam-more {
+  margin-left: 0;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  color: var(--ink-2);
+  font-size: var(--t-body);
+  cursor: pointer;
+}
+.ld-beam-more:hover { color: var(--ink); }
+.ld-beam-canvas { height: 42vh; min-height: 240px; }
+.ld-beam-lead {
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink-3);
+  padding: 0 12px 8px;
+  line-height: 1.5;
+}
+.ld-beam-refusals { margin: 0 12px 12px; padding: 8px; }
+
+/* ── the shapes tab ───────────────────────────────────────────────── */
+.ld-shapes-counts {
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink-2);
+  padding: 4px 0 8px;
+}
+.ld-shapes-filters > summary {
+  cursor: pointer;
+  padding: 4px 0 8px;
+  color: var(--ink-2);
+  font-size: var(--t-body);
+}
+
+/* UX2 §4.5 / D7 — a label is drawn only inside the block that owns it.
+   The lane-stack segments are absolutely positioned at their own bar, so
+   without this each one's text runs across its neighbours and the row
+   becomes the smear the redesign exists to remove. */
+/* a band item is one line inside the room it was given: with a width
+   set (lanes.js slots them so they cannot overlap), anything that
+   wraps drops out of the band's height instead */
+.ld-seg, .ld-gest, .ld-hstep {
+  overflow: hidden; text-overflow: clip; white-space: nowrap;
+}
+.ld-seg { padding-right: 2px; }
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE ENGINE'S OWN SENTENCES ARE NEVER TRANSFORMED — F9.
+
+   Measured on screen: every law row's `detail` and every group's served
+   `why` rendered in CAPITALS, because a `text-transform: uppercase` on an
+   ancestor inherits straight through them.  A capitalised sentence is not
+   the sentence the engine wrote, so the checks surface turns the transform
+   off explicitly everywhere a served string lands.
+   ══════════════════════════════════════════════════════════════════════ */
+.ld-lawgroup,
+.ld-lawgroup > summary,
+.ld-lawgroup > summary b,
+.ld-lawgroup > summary i,
+.ld-lawcount,
+.law-row,
+.law-row .lname,
+.law-row .lid,
+.law-row .ldetail,
+.ld-verbatim,
+.ld-empty,
+.ld-headchip,
+.ld-headchip .ld-verbatim,
+.ld-pop-note,
+.ld-cmd,
+.ld-field-note,
+.ld-refusal-why {
+  text-transform: none;
+}
+
+/* ── the read-only rows keep their key column ─────────────────────── */
+.ld-kv {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.ld-k {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--t-data);
+  color: var(--ink-2);
+}
+.ld-v {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: var(--t-data);
+  color: var(--ink);
+}
+
+/* ── the SHAPES tab's own switcher (`.ld-seg` is the lane stack's) ─── */
+.ld-tabseg {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.ld-tabseg-btn {
+  flex: 1 1 auto;
+  padding: 6px 12px;
+  background: var(--s1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  cursor: pointer;
+}
+.ld-tabseg-btn:hover { color: var(--ink); }
+.ld-tabseg-btn.ld-on {
+  background: var(--s3);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+/* ── the beam canvas fills the panel it is given (B9: no void) ────────
+   Measured: 942 px of panel, 454 px of canvas, and 340 px of nothing
+   underneath.  flex-basis 0 is what stops the classic canvas feedback
+   loop — the box is sized by the panel, never by the bitmap inside it. */
+.ld-beam-canvas { flex: 1 1 0; height: auto; min-height: 220px; }
+
+/* nothing is wrong: say it, do not colour it (UX2 7.4 rule 1) */
+.ld-beam-refusals.ld-quiet {
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+/* A lane band is a time axis: it clips to itself.  Without this the
+   absolutely-placed segments at the end of the window extend the row's
+   scroll width and the whole drawer overflows sideways (UX2 §9.3 C3). */
+.ld-band-track, .ld-onsets { overflow: hidden; }
+.ld-band-label { flex: none; }
+.ld-lane-name, .ld-unit { flex: none; }
+.ld-host-lanes, .ld-host-curves, .ld-host-shapes, .ld-host-gestures { min-width: 0; }
+/* a name wraps rather than truncating: the pattern a cue names is the one
+   thing in the row a person has to be able to read (UX2 §9.3 C3) */
+.ld-pattern-label {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere; overflow: visible;
+}
+
+/* ── the CHECKS sheet's HEADER tab: five cards, not five chips ────────
+   `.ld-headchip` began life as an inline chip; in UX2 it carries a plain
+   sentence, the engine's own detail verbatim underneath, and the reason
+   the number matters — so it is a card, and a card does not nowrap. */
+.ld-headchip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  white-space: normal;
+  min-width: 0;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  font-size: var(--t-body);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--s2);
+}
+.ld-headchip.ok { border-left-color: var(--line-strong); }
+.ld-headchip.warn { border-left-color: var(--a-mover); }
+.ld-headchip.bad { border-left-color: var(--a-fail); }
+.ld-headchip.dead { border-left-color: var(--line); opacity: 0.8; }
+.ld-headchip-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.ld-headchip-top b {
+  font-family: var(--sans);
+  font-size: var(--t-head);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ld-headchip-top .ld-k { font-size: var(--t-meta); color: var(--ink-3); }
+.ld-headchip .ld-verbatim,
+.ld-headchip .ld-pop-note { display: block; min-width: 0; }
+.ld-headchip .ld-cmd { align-self: flex-start; }
+
+/* ── the shape grid fills the tab, two tiles wide at any panel width ──
+   Measured at 1440x900: a 168 px fixed tile in a 308 px column is one
+   tile per row, and the grid stopped where its content did, leaving a
+   340 x 380 void underneath. The tile is now fluid and the grid is the
+   part of the tab that grows. */
+/* the flex chain, host to grid, so the grid is the part that scrolls and
+   the tab has no dead space under it:
+       #browser-host > .ld-host-shapes > .ld-shapes > .ld-shapes-grid   */
+#browser-host { display: flex; flex-direction: column; overflow: hidden; }
+.ld-host-shapes, .ld-host-gestures {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+}
+.ld-host-shapes[hidden], .ld-host-gestures[hidden] { display: none; }
+.ld-tabseg { flex: 0 0 auto; }
+.ld-shapes { flex: 1 1 auto; min-height: 0; }
+.ld-shapes-grid { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.ld-tile {
+  width: auto;
+  flex: 1 1 132px;
+  min-width: 132px;
+  max-width: 100%;
+  min-height: 0;
+}
+.ld-shapes-detail { min-height: 0; }
+.ld-shapes-detail:empty { display: none; border-top: 0; padding-top: 0; }
+.ld-gestures { flex: 1 1 auto; min-height: 0; }
+.ld-gestures-body { overflow: auto; min-height: 0; }
+
+/* ── the moves half of the SHAPES tab ─────────────────────────────── */
+.ld-gestures-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 8px;
+  font-size: var(--t-body);
+  color: var(--ink-2);
+}
+.ld-gestures-head .ld-help { margin-left: auto; }
+.ld-ggroup h4 {
+  font-family: var(--sans);
+  font-size: var(--t-meta);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 12px 0 4px;
+}
+.ld-help {
+  flex: 0 0 auto;
+  width: 24px; height: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--s1);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  cursor: pointer;
+}
+.ld-help:hover { color: var(--ink); border-color: var(--line-strong); }

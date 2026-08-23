@@ -48,13 +48,32 @@
    cap, no band, no byte and no threshold.
    ══════════════════════════════════════════════════════════════════════ */
 
-import { laserApiFrom, ensureLaserCss } from "./laserapi.js";
+import { laserApiFrom, ensureLaserCss, contextPanel, popover, closePopover }
+  from "./laserapi.js";
 import { shapeGeometry, drawShape, strokeWidthFor, roomToCanvas, roomScale }
   from "./shapes.js";
 
+/* UX2 7.1 - the four accents keep their one meaning each; everything
+   structural in this canvas is neutral ink, because --phosphor-dim was a
+   2.06:1 text colour and is never text again. The values are READ from the
+   stylesheet, so the canvas and the panels around it cannot drift apart. */
+function cssVar(name, fallback) {
+  try {
+    const v = getComputedStyle(document.documentElement)
+      .getPropertyValue(name).trim();
+    return v || fallback;
+  } catch (e) { return fallback; }
+}
 const CSS = {
-  laser: "#5ce0ff", amber: "#ffb84d", red: "#ff3344",
-  phosphor: "#2dff7f", dim: "#0d4f29", bright: "#b8ffd0", bg: "#000",
+  laser: cssVar("--a-laser", "#5ce0ff"),
+  amber: cssVar("--a-mover", "#ffb84d"),
+  red: cssVar("--a-fail", "#ff3344"),
+  phosphor: cssVar("--sel", "#2dff7f"),
+  dim: cssVar("--line", "#2b312e"),
+  bright: cssVar("--ink", "#e6ebe8"),
+  ink2: cssVar("--ink-2", "#9fa9a4"),
+  ink3: cssVar("--ink-3", "#6d7671"),
+  bg: cssVar("--s1", "#121514"),
 };
 
 /** Colour names the fixture actually has -> something to paint with. The
@@ -64,6 +83,7 @@ const INK = {
   cyan: "#5ce0ff", yellow: "#ffe14d", green: "#2dff7f",
 };
 
+const MS_PER_S = 1000;
 const num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
 const clamp01 = (v) => Math.min(1, Math.max(0, num(v, 0)));
 
@@ -185,27 +205,30 @@ export function drawBeamScene(g, rect, frames, o) {
   g.setLineDash([]);
 
   if (labels) {
-    g.font = "10px 'JetBrains Mono', monospace";
-    g.fillStyle = "rgba(160,160,160,0.75)";
+    /* UX2 6 - the three bands say what they are in the words a lighting
+       person uses. The CHANNEL NUMBERS stay, because they are the fact;
+       what changed is the sentence around them. */
+    g.font = "11px 'JetBrains Mono', monospace";
+    g.fillStyle = CSS.ink2;
     g.textAlign = "left";
     g.textBaseline = "top";
-    g.fillText("not authorable — CH14 " + (band[1] + 1) + ".." + (range - 1),
-      rect.x + 4, rect.y + 3);
-    g.fillStyle = "rgba(255,51,68,0.9)";
+    g.fillText("you can't author here — CH14 " + (band[1] + 1) + "–"
+      + (range - 1), rect.x + 6, rect.y + 4);
+    g.fillStyle = CSS.red;
     g.textBaseline = "bottom";
     g.fillText("THE MARKED FLOOR — no light below CH14 " + band[0],
-      rect.x + 4, rect.y + rect.h - 3);
-    g.fillStyle = "rgba(45,255,127,0.55)";
+      rect.x + 6, rect.y + rect.h - 4);
+    g.fillStyle = CSS.ink2;
     g.textBaseline = "top";
-    g.fillText("THE BAND — CH14 " + band[0] + ".." + band[1] + " · "
-      + (band[1] - band[0] + 1) + " values of " + range,
-      rect.x + 4, ceilY + 3);
+    g.fillText("the usable Y band — CH14 " + band[0] + "–" + band[1]
+      + ", " + (band[1] - band[0] + 1) + " of " + range + " steps",
+      rect.x + 6, ceilY + 4);
     g.textAlign = "left";
-    g.fillStyle = "rgba(160,160,160,0.6)";
+    g.fillStyle = CSS.ink3;
     g.textBaseline = "bottom";
-    g.fillText("house left", rect.x + 4, ceilY - 4);
+    g.fillText("house left", rect.x + 6, ceilY - 5);
     g.textAlign = "right";
-    g.fillText("house right", rect.x + rect.w - 4, ceilY - 4);
+    g.fillText("house right", rect.x + rect.w - 6, ceilY - 5);
   }
 
   const inner = { x: rect.x, y: ceilY, w: rect.w, h: floorY - ceilY };
@@ -340,28 +363,63 @@ export function mountBeamSpace(el, opts) {
     refusals: null, wireTime: false,
   };
 
+  /* UX2 D6: the pane's chrome already carries the title, so the module
+     does not print it a second time.  What is left in the header is the
+     only thing that changes: where the playhead is, and how the pair is
+     paired.  Everything set-and-forget lives behind the one ⋯ button. */
   el.classList.add("ld-beam");
   el.innerHTML = ""
     + '<div class="ld-beam-head">'
-    + '  <span class="ld-beam-title">BEAM SPACE</span>'
-    + '  <span class="ld-beam-fidelity" title="An exact answer to a '
-    + 'different question: the schedule picture at this instant, straight '
-    + 'from LaserSchedule.state_at() + preview_extent(). It is not an '
-    + 'approximation of the render.">FIDELITY 1 · schedule + preview_extent'
-    + '</span>'
     + '  <span class="ld-beam-sym"></span>'
-    + '  <span class="ld-beam-lead"></span>'
+    + '  <span class="ld-spring"></span>'
+    + '  <button class="ld-beam-more" title="Beam view options">⋯</button>'
     + '</div>'
     + '<canvas class="ld-beam-canvas"></canvas>'
-    + '<div class="ld-beam-bytes"></div>'
-    + '<div class="ld-beam-refusals ld-ok">refusals 0 · the shipping bar is '
-    + 'zero on every counter</div>';
+    + '<div class="ld-beam-say"></div>'
+    + '<div class="ld-beam-lead"></div>'
+    + '<div class="ld-beam-bytes" hidden></div>'
+    + '<div class="ld-beam-refusals ld-ok">Nothing refused.</div>';
 
   const canvas = el.querySelector(".ld-beam-canvas");
   const bytesEl = el.querySelector(".ld-beam-bytes");
   const symEl = el.querySelector(".ld-beam-sym");
   const leadEl = el.querySelector(".ld-beam-lead");
+  const sayEl = el.querySelector(".ld-beam-say");
   const refEl = el.querySelector(".ld-beam-refusals");
+  const moreEl = el.querySelector(".ld-beam-more");
+  moreEl.addEventListener("click", () => openMore(moreEl));
+
+  /** §5.2 — `fidelity 1 · schedule + preview_extent` was permanent chrome
+   *  nobody could decode. It is a set-and-forget fact about the picture,
+   *  so it lives in the ⋯ menu with the byte table and the honest note
+   *  about what this view is and is not. */
+  function openMore(anchor) {
+    const box = document.createElement("div");
+    box.className = "ld-pop-body";
+    const detail = document.createElement("div");
+    detail.className = "ld-kv";
+    detail.innerHTML = '<span class="ld-k">Preview detail</span>'
+      + '<span class="ld-v">exact at the playhead (1 of 3)</span>';
+    box.appendChild(detail);
+    const note = document.createElement("div");
+    note.className = "ld-pop-note";
+    note.textContent = "An exact answer to a different question: the "
+      + "schedule picture at this instant, built from the engine's own "
+      + "schedule with the extent rule applied. It is not an approximation "
+      + "of the render.";
+    box.appendChild(note);
+    const btn = document.createElement("button");
+    btn.className = "ld-btn";
+    btn.textContent = bytesEl.hidden ? "show the raw channel values"
+      : "hide the raw channel values";
+    btn.addEventListener("click", () => {
+      bytesEl.hidden = !bytesEl.hidden;
+      closePopover();
+      draw();
+    });
+    box.appendChild(btn);
+    popover(anchor, box, "Beam view");
+  }
   const g = canvas.getContext("2d");
   let raf = 0;
 
@@ -394,19 +452,43 @@ export function mountBeamSpace(el, opts) {
       palettes: state.palettes, trail: trailFrames(i),
     });
     paintBytes(i, frames);
+    /* UX2 §6: `symmetry mirror` reads as jargon; the word we own is "pair",
+       and the MODE is the engine's own token, kept verbatim. */
     symEl.textContent = state.pack.ok
-      ? "symmetry " + state.pack.symmetry(i)
-        + (state.canon ? "  ·  R −" + Math.round(state.canon * 1000) + " ms"
-          : "")
-      : "no passage loaded";
+      ? "pair · " + (state.pack.symmetry(i) || "—")
+        + (state.canon ? "   R is " + Math.round(state.canon * MS_PER_S)
+          + " ms behind" : "")
+      : "nothing loaded for this passage";
+    /* §7.4 rule 7 — empty is a sentence, not a void. */
+    sayEl.textContent = litSentence(frames);
+    const anyLit = Boolean((frames.L && frames.L.lit) || (frames.R && frames.R.lit));
+    sayEl.className = "ld-beam-say" + (anyLit ? "" : " ld-dim");
     const lead = num(state.profile.schedule_lead_s, 0);
-    leadEl.textContent = "SOUND " + state.t.toFixed(3) + " s  ·  WIRE "
-      + (state.t - lead).toFixed(3) + " s (lead " + Math.round(lead * 1000)
-      + " ms, shown — never written)";
+    leadEl.textContent = "music " + state.t.toFixed(3) + " s  ·  light leaves "
+      + Math.round(lead * MS_PER_S) + " ms earlier  ·  shown here only, "
+      + "never written to the show";
+  }
+
+  /** What the pair is drawing, in one sentence a lighting person reads. */
+  function litSentence(frames) {
+    if (!state.pack.ok) return "no passage loaded — play, or select a laser cue";
+    const parts = [];
+    for (const u of ["L", "R"]) {
+      const f = frames[u];
+      if (!f) continue;
+      if (!f.lit) { parts.push(u + " dark"); continue; }
+      parts.push(u + " " + (f.pattern || "?") + " in " + (f.color || "?")
+        + (f.overCap ? " — larger than the safe cap, drawn at the cap" : ""));
+    }
+    if (!parts.length) return "nothing lit at this instant";
+    if (parts.every((p) => p.indexOf(" dark") > 0)) {
+      return "nothing lit at " + state.t.toFixed(3) + " s — the room is dark here";
+    }
+    return parts.join("   ·   ");
   }
 
   function paintBytes(i, frames) {
-    if (!state.pack.ok) { bytesEl.innerHTML = ""; return; }
+    if (bytesEl.hidden || !state.pack.ok) { bytesEl.innerHTML = ""; return; }
     const names = state.profile.channel_names
       || (o.channelNames || []);
     const pins = state.profile.pins || {};
@@ -465,12 +547,14 @@ export function mountBeamSpace(el, opts) {
         (k) => k !== "frames" && k !== "excursion_frames" && counters[k]);
       const reasons = Object.keys((r && r.reasons) || {});
       if (!bad.length && !reasons.length) {
-        refEl.className = "ld-beam-refusals ld-ok";
-        refEl.textContent = "refusals 0 · the shipping bar is zero on every "
-          + "counter";
+        /* 7.4 rule 1: state is a word, not a colour. Nothing is wrong, so
+           nothing is highlighted; only a refusal is coloured. */
+        refEl.className = "ld-beam-refusals ld-quiet";
+        refEl.textContent = "Nothing refused in this passage.";
       } else {
         refEl.className = "ld-beam-refusals ld-bad";
-        refEl.textContent = "REFUSED — "
+        /* the reasons are the engine's own words, printed verbatim (F9) */
+        refEl.textContent = "The rig refused part of this passage — "
           + bad.map((k) => k + " " + counters[k]).join(" · ")
           + (reasons.length ? "  ·  " + reasons.join(" · ") : "");
       }
@@ -613,11 +697,25 @@ export function init(host, ctx) {
     }
   }
 
-  if (ctx && ctx.songT !== undefined) panel.follow(() => ctx.songT);
+  /* §3.1 — "a region appears when it has something to say". The beam view
+     is one of three tabs in the contextual panel, so it is on screen only
+     when a laser cue is selected; here we also stop the animation loop
+     whenever the tab is not the one showing, because a panel nobody can
+     see should not be asking the clock for the time sixty times a second. */
+  const desk = contextPanel();
+  const live = () => desk.isOpen() && desk.current() === "beam";
+  function follow() {
+    if (live()) panel.follow(() => (ctx && ctx.songT) || 0);
+    else { panel.stop(); }
+  }
+  desk.onShow(follow);
   if (ctx && ctx.on) {
     ctx.on("project", reload);
     ctx.on("view", reload);
+    ctx.on("selection", follow);
+    ctx.on("transport", follow);
   }
+  if (ctx && ctx.songT !== undefined) panel.follow(() => ctx.songT);
   reload();
   return panel;
 }

@@ -8,7 +8,9 @@ already exists — every cap, byte, law row and refusal on screen is a call into
 `show/timecode.py`, `dmx/*` and `logs/gate/wire_harness/wire_drive.py`.
 
 The build contract is `docs/design/LIGHTDESK.md`. This file is the operating
-manual for what M1 actually shipped, verified by running it.
+manual for what shipped, verified by running it. The interface is the UX2
+redesign specified in `docs/design/UX2.md` and verified on screen in
+`logs/gate/lightdesk_ux2.json`.
 
 ---
 
@@ -39,94 +41,171 @@ compromise: different port, no audio input device, and **LIGHTDESK never opens
 an Art-Net socket** — not behind a flag, not behind a confirmation. Design on
 8766, watch the room on 8765.
 
-**Then**: click **OPEN**, pick `docs/shows/inzo_overthinker.timecode.json`. The
-WAV named in the show header is fetched and decoded by the browser; a 4½-minute
-mix takes a few seconds. Press **Space**.
+**Then**: the first screen lists the shows by artist and title — click
+*INZO - Overthinker*. The WAV named in the show header is fetched and decoded
+by the browser; a 4½-minute mix takes a few seconds. Press **Space**, click a
+cue to edit it, press **?** for every key.
 
 ---
 
 ## 2. The screen
 
+**Three regions at rest** — a command bar, the stage, a status line. Every
+other surface appears when it has something to say and leaves when it does
+not. `docs/design/UX2.md` is the specification; this is what shipped.
+
 ```
-TRANSPORT   ▶ ‖ ■   clock · bar.beat16 · LOOP · SNAP · SOUND|WIRE · LAYER
-            OPEN SAVE DIFF ↶ ↷ HIST   [ARMED/DRAFT chip] [BACKEND] [RIG]
-─────────────┬──────────────────────────────────────────┬──────────────
- BROWSER     │ OVERVIEW    whole song, click to locate  │ INSPECTOR
-  85 shapes  │ RULER       bars, beats, 1/16, landmarks │  typed per
-  19 gestures│ WAVEFORM    3-band colour                │  (track, action)
-             │ ONSET RIBBONS  kick snare wub vocal lead │ ──────────────
-             │ TRACKS + LANES  9 tracks, the cue lanes  │ BEAM SPACE
-             │ LANE STACK  step grid ↔ step string      │  fidelity 1
-─────────────┴──────────────────────────────────────────┴──────────────
- LAW RAIL   60 rows live on a 250 ms debounce · chips · click a row
- STATUS
++- COMMAND BAR  48 px -------------------------------------------------------+
+| >  00:00.011 / 4:28  bar 0.0.06     INZO - Overthinker  ARMED  saved       |
+|                                     LOOP off   snap kick hits          ... |
++- STAGE  90.4 % of the window ----------------------------------------------+
+| overview - the whole song, the section bands, drag the view window         |
+| MUSIC TIME | ruler - bars, 1/16 ticks at close zoom, anchors               |
+| stems      | waveform - 3-band colour, 150 px                              |
+| kick..lead | onset lanes - six, labelled in the gutter                     |
+| LOOK    10 |                                                               |
+| MOVERS  93 | cue lanes - 628 px, the whole song on screen                  |
+| LASERS 493 |                                                               |
+| lasers: all|                                                               |
+| CEILING 75 |                                                               |
+| ...        |                                                               |
+| 2 empty tracks - moment, ceremony                              show v      |
++- STATUS LINE  56 px -------------------------------------------------------+
+| 60 checks . 1 warning   contrast ...   2.3 % of cues cannot fire  checks v |
+| opened INZO - Overthinker - 725 cues, 1386 events    undo     ? for keys   |
++---------------------------------------------------------------------------+
 ```
 
-* **BROWSER** — all 85 bench-catalogued wheel shapes with their glyphs, both
-  taxonomies (safety `tall 62 / line 11 / fanlike 11 / dot 1`; chop family
-  `fanlike 73 / line 11 / dot 1`), and the 19 gesture macros. Open it from a
-  pattern cell and it becomes the **chop filter** — from `fan` it offers
-  **71 legal targets**, 12 cross-family, 1 refused.
-* **LANE STACK** — the step sequencer. The grid and the step string are one
-  value, editable from either side. Findings from the server are drawn on the
-  lane they belong to.
-* **BEAM SPACE** — both laser units in room space at the playhead, exact: the
-  Y band, the hatched marked floor, the authored-vs-rendered outline when a
-  `tall` shape is being shrunk, and the live CH1–CH16 byte strip. It reads
-  `SOUND t · WIRE t−0.075` — the schedule lead, applied **in the view only**,
-  never written to the file.
-* **LAW RAIL** — all 60 law rows, re-run ~250 ms after every edit. This is the
-  engine's own `check_laws()`, not a copy.
+**Select something and the context panel arrives** on the right (380 px):
+`CUE` types itself from the backend’s `track_actions`, `SHAPES` is the
+85-shape browser and the 19 moves, `BEAM` is both laser units in room space at
+the playhead. Select a **laser** cue that has lanes and the **LASER DETAIL**
+drawer arrives along the bottom of the stage (200 px) with the step grid, the
+step string and the symmetry lanes.
+
+The stage never drops below **57 %** of the window, even with the panel *and*
+the drawer open; at rest it is **90.4 %** (1920×1080) and **89.8 %**
+(1440×900). Nothing floats: the show switcher, the checks sheet, the
+keyboard sheet and `Ctrl+K` **take over the stage** and hand it back on `Esc`.
+
+**The first screen** is the welcome stage — the wordmark, one sentence
+about what the desk is, the six ARMED shows by artist and title (drafts behind
+one disclosure that says why), and the three things you need next: *Space
+plays · click a cue to edit it · ? shows every key*.
 
 ---
 
-## 3. Keyboard map (verified in the browser)
+## 3. Where everything lives
+
+Nothing was cut in the UX2 redesign: about 25 top-bar controls and five
+permanent panels became 19 controls and three regions. This is the map. Every
+row is one or two clicks from the resting screen, and most have a key as well.
+
+| what you want | where it is | key |
+|---|---|---|
+| play / pause | the play button, first in the command bar | `Space` |
+| stop, back to the start | the desk menu | `,` |
+| the clock, bars, output time | the clock is a button: it cycles what the small line says | — |
+| open a show | click the show title | `Ctrl+O` |
+| save | click the save chip (`saved` / `3 unsaved`) | `Ctrl+S` |
+| publish (drop the `_`, arm it) | click the `ARMED` / `DRAFT` chip | — |
+| undo / redo | the status line writes the last action and is the button | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| loop the section | `LOOP` in the command bar | `R` |
+| snap target and strength | click `snap` — the popover holds both | `Q`, `Shift+Q` |
+| MUSIC TIME / OUTPUT TIME | the pill in the ruler’s own gutter | `T` |
+| stem lanes | `stems` in the waveform’s gutter | — |
+| laser layer filter (looks / beat hits / moves) | the `lasers: ...` chip on the LASERS track header; click cycles | `Alt+1/2/3` |
+| mute / solo a track | hover a track header, or the `show` menu at the foot of the stage | `M` / `Y`, `Alt+M` / `Alt+Y` |
+| the tracks with no cues | the `2 empty tracks - ...` row at the foot of the stage | — |
+| the 85 shapes and the 19 moves | context panel, `SHAPES` tab | `B` |
+| what the fixture can and cannot do (ZQ03251) | `?` in the panel’s tab row, and the desk menu | — |
+| the beam view | context panel, `BEAM` tab | `V` |
+| preview detail (was *fidelity 1*) | desk menu, *Preview detail...* | — |
+| the step grid, the step string, the curves | the LASER DETAIL drawer | `E` |
+| all 60 checks, grouped, failures already open | the checks sheet | `G` |
+| the check meters and the header chips | checks sheet, `METERS` / `HEADER` | `G` then the tab |
+| run the checks now | checks sheet, *Check now* | `G` |
+| the cue sheet | checks sheet, or the desk menu | — |
+| how to certify this show (the commands) | the checks sheet footer, with copy buttons | `G` |
+| audio delay for your own speakers | desk menu, *Audio delay...* | — |
+| compare with the saved file | desk menu, *Compare with saved file* | — |
+| history | desk menu, *History...* | — |
+| connections (backend, rig) | desk menu, *Connections*; a broken one also shouts in the status line | — |
+| anything at all, by name | the command palette — menu items, shows and check rows | `Ctrl+K` |
+| the keyboard map | `? for keys` in the status line | `?` |
+| hide the panel and the drawer, keep the selection | — | `\` |
+
+---
+
+## 4. Keyboard map (verified in the browser)
 
 | key | action |
 |---|---|
 | `Space` | play / pause |
-| `Home` / `End` | go to start / end |
-| `,` | skip to start |
-| `←` / `→` | nudge the playhead |
-| `Alt`+`←`/`→` | nudge SELECTED cues ±1 subdivision |
-| `Shift`+`←`/`→` | nudge selection ±1 DMX frame (25 ms) |
-| `↑` / `↓` | previous / next cue (selects it) |
-| `[` / `]` | previous / next onset in the focused lane |
+| `,` | stop and go back to the start |
+| `Home` / `End` | jump to the start / the end |
+| `R` | loop the section under the playhead |
+| `<-` / `->` | step by the snap subdivision |
+| `up` / `down` | previous / next cue on the focused track |
+| `[` / `]` | previous / next transcribed hit |
 | `Ctrl`+`[` / `]` | previous / next section boundary |
-| `Q` | cycle the snap target (defaults to `ONSET:kick`) |
-| `S` | snap selection to the playhead |
-| `L` | label the selected cue |
-| `R` | loop the current section |
-| `1`–`0` | drop the palette entry in that slot at the playhead |
-| `M` / `Alt`+`M` | mute focused track / unmute all (session only, never saved) |
-| `Y` / `Alt`+`Y` | solo focused track / clear solos |
-| `Ctrl`+`D` | duplicate selection at +1 bar |
-| `Ctrl`+`C` / `V` / `X` | copy / paste at playhead / cut |
-| `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z` | undo / redo |
-| `Ctrl`+`S` / `Ctrl`+`Shift`+`S` | save / save as |
-| `Ctrl`+`A` | select all in the focused track |
 | `F` | fit the whole song |
-| `Z` | zoom to selection |
-| `Ctrl`+wheel / `Shift`+wheel | zoom at pointer / scroll |
-| `Alt`+`1`/`2`/`3` | focus STATEMENT / TICK / GESTURE layer |
-| `W` | toggle the WIRE rows |
-| `G` | run the laws now and focus the rail |
+| `Z` | zoom to the selection |
+| `Ctrl`+wheel / `Shift`+wheel | zoom at the pointer / scroll through time |
+| click | select a cue |
+| `Ctrl`+`A` | select everything on the focused track |
+| `Esc` | close what is open, then clear the selection |
+| `Ctrl`+`Z` / `Ctrl`+`Shift`+`Z` | undo / redo |
+| `Ctrl`+`C` / `Ctrl`+`X` / `Ctrl`+`V` | copy / cut / paste at the playhead |
+| `Ctrl`+`D` | duplicate the selection |
+| `Delete` | delete the selection |
+| `Shift`+`<-`/`->` | nudge the selection by one output frame |
+| `Alt`+`<-`/`->` | nudge the selection by one subdivision |
+| `S` | snap the selection to the playhead |
+| `L` | label the selected cue |
+| `Enter` (in a field) | commit the value you just typed |
 | `Tab` / `Shift`+`Tab` | next / previous inspector field |
-| `Esc` | cancel drag / clear selection |
+| `1`-`0` | drop the palette entry in that slot at the playhead |
+| `Q` / `Shift`+`Q` | cycle the snap target / the snap strength |
+| `T` | MUSIC TIME / OUTPUT TIME |
+| `O` | onset lanes on / off |
+| `B` | the shapes panel |
+| `V` | the beam view |
+| `E` | the LASER DETAIL drawer |
+| `\` | hide the panel and the drawer, keep the selection |
+| `W` | the output (WIRE) rows |
+| `M` / `Alt`+`M` | mute the focused track / unmute everything (session only) |
+| `Y` / `Alt`+`Y` | solo the focused track / clear solos (session only) |
+| `Alt`+`1`/`2`/`3` | lasers: looks / beat hits / moves |
+| `G` | the checks sheet, and run them now |
+| `Ctrl`+`K` | go to anything — menus, shows, check rows |
+| `Ctrl`+`O` / `Ctrl`+`S` / `Ctrl`+`Shift`+`S` | open / save / save as |
+| `Ctrl`+`Shift`+`P` | run precompute |
+| `?` | the keyboard sheet |
 | **`Ctrl`+`.`** | **PANIC — stop transport, clear any rig park, blank the preview** |
+
+Every M1 binding is unchanged. UX2 added only keys that were unbound.
 
 ---
 
-## 4. What M1 does
+## 5. What M1 does
 
 Measured on this tree, in a real browser, on
 `docs/shows/inzo_overthinker.timecode.json` (725 source cues → 1386 expanded
 events → 1400 dispatched):
 
-* **Opens the six shipped shows** and draws them: overview, ruler, 3-band
-  waveform, five onset ribbons, nine track headers with their cue counts
-  (`lasers 493 · movers 93 · ceiling 75 · triangle 46 · look 10 · accent 5 ·
-  room 3`), and the cue lanes.
+* **Opens the six shipped shows** and draws them: overview with the section
+  bands, ruler, 3-band waveform, six onset lanes, seven track headers with
+  their cue counts (`lasers 493 · movers 93 · ceiling 75 · triangle 46 ·
+  look 10 · accent 5 · room 3`; the two tracks with no cues fold into one
+  row), and the cue lanes.
+* **Shows the whole song.** After `F`, 100 % of the fitted song is inside the
+  visible column at both 1920×1080 and 1440×900 — M1 drew 22 % of it past
+  the right edge, where it could be neither seen nor clicked.
+* **Types the inspector.** Selecting a cue renders its parameters from
+  `track_actions[track].actions[action]`: every (track, action) pair present in
+  `inzo_overthinker` renders 2–13 typed fields and no error. M1 rendered one
+  red sentence for every cue on every show.
 * **Plays** the WAV on the Web Audio device clock at **0.999× realtime**, with
   the beam space repainting from the engine's own schedule at the playhead.
 * **Edits** through one typed, invertible, journalled operation set
@@ -151,7 +230,7 @@ events → 1400 dispatched):
 
 ---
 
-## 5. What M1 does NOT do yet
+## 6. What M1 does NOT do yet
 
 * **No room view and no full render.** Movers, the ceiling rows and the
   triangle are drawn as *cues on a timeline*, never as light. `W` turns the
@@ -174,7 +253,7 @@ events → 1400 dispatched):
 
 ---
 
-## 6. Known rough edges
+## 7. Known rough edges
 
 1. **The gesture palette and the shape browser can be pushed but not driven.**
    Picking a shape or dropping a gesture emits an event the shell logs; it does
@@ -187,21 +266,33 @@ events → 1400 dispatched):
 3. **A cold boot with no show open logs one `404` in the browser console.**
    That is `/api/project` answering "no project is open". Harmless; the BACKEND
    chip no longer miscounts it as a missing route.
-4. **The BEAM SPACE pane shows its title twice** — once from the shell's pane
-   chrome and once from the module's own header.
-5. **The OPEN dialog labels each show by its full path**, not by its key.
+4. *(fixed in UX2)* the beam pane's duplicated title is gone — the tab is the
+   title.
+5. *(fixed in UX2)* the show list leads with artist and title; the path is a
+   tooltip, and drafts sort behind one disclosure that says why they can never
+   arm.
 6. **Saving writes `docs/shows/<song>.lightdesk.json`** — the editor's sidecar
    (view state, uids, notes). It is advisory in full and is dropped and
    reported if the show's sha moves under it.
 7. **`M`/`Y` mute and solo are session-only.** They die with the tab and are
    refused if anything tries to persist them; a muted track that silently
    shipped is a bug class this repo has already paid for.
-8. **Law-rail latency grows with edit rate** — 0.3 s on a clean open, 1.2–2.1 s
+8. **The context panel can end in blank space.** A cue with few parameters
+   (`lasers.gesture`, `lasers.arm`) leaves the lower part of the 380 px panel
+   empty — up to about 360×500 px. The panel's foot still names the three
+   ways out (`B` shapes, `V` beam, `E` laser detail, `\` hide), so it is quiet
+   rather than broken, but it is the one UX2 pixel-budget rule the build
+   misses.
+9. **`contrast not measured`** in the status line is honest, not broken: this
+   show's `check_laws()` run publishes no `meters` block, and the desk will not
+   read a number out of a sentence to fill the slot. Click it and it names the
+   lines contrast would be measured against.
+10. **Law-rail latency grows with edit rate** — 0.3 s on a clean open, 1.2–2.1 s
    while editing, on a 725-cue show. It is debounced, not incremental.
 
 ---
 
-## 7. Verification
+## 8. Verification
 
 ```
 .venv\Scripts\python.exe tests\test_lightdesk_io.py         # the document
@@ -213,8 +304,16 @@ events → 1400 dispatched):
 .venv\Scripts\python.exe scripts\check_lightdesk.py         # the front end
 ```
 
-All seven are green, as are the 13 pre-existing suites and
-`scripts\check_dashboard.py`.
+All seven are green after the UX2 rebuild — `check_lightdesk.py` reports
+**23 files, 248 passed, 0 failed** — as are `scripts\check_dashboard.py`
+(51 passed) and the pre-existing suites. `python -m show.timecode validate`
+exits 0 and `laws` reports `READY: 0 failed, 1 warned` on
+`inzo_overthinker`, and open → save with no edit is byte-identical on all
+six shipped shows.
+
+The UX2 evidence — before/after screenshots at both window sizes, the
+close-ups, and the raw measurement JSON — is in `docs/design/ux/`, and the
+acceptance record is `logs/gate/lightdesk_ux2.json`.
 
 **One caveat on render parity, and it is an engine-side one, not the desk's.**
 `lightdesk/engine/render.py` is byte-identical to a plain

@@ -36,12 +36,17 @@ DASH = ROOT / "dashboard" / "index.html"
 
 # ── ids that exist for structure or for another builder's module ──────
 # Every other id in the markup must be reached by a script in web/js.
+#
+# The list is the UX2 shell (docs/design/UX2.md 4.1): three regions at rest
+# -- command bar, stage, status line -- plus the two that arrive with a
+# selection and the checks surface that is DETACHED until G opens it.
 ALLOW_UNREFERENCED_IDS = {
     # layout containers -- styled, never scripted
-    "app", "topbar", "brand", "transport-bar", "workspace", "center",
-    "browser-pane", "right-pane", "inspector-pane", "beamspace-pane",
-    "lawrail", "law-left", "law-right", "law-head", "statusbar",
-    "modal-box", "lanestack-wrap", "lane-stack", "zq-note",
+    "app", "cmdbar", "stage", "stage-grid", "track-foot",
+    "status", "status-checks", "status-line",
+    "ctx-tabs", "ctx-body", "ctx-foot", "drawer-head",
+    "checks-head", "checks-tabs", "checks-body", "checks-foot",
+    "stem-group", "modal-box", "lane-stack",
     # hosts and widgets owned by another builder's module (mounted by main.js
     # through their HOST element, which IS referenced)
     "lanestack-title",
@@ -318,19 +323,36 @@ def group1_markup(f: Findings, html_txt: str) -> Parser:
     return p
 
 
+COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+
+
+def strip_comments(src: str) -> str:
+    """Blank comments, preserving newlines.
+
+    group2 scans for `$("id")` in the SOURCE, not in the code, because the
+    id is inside a string and `strip_js` would blank it.  A doc comment
+    that quotes the idiom -- `getElementById("literal")` in a module's own
+    header explaining why it does NOT do that -- is prose, not a reach for
+    an element, and reporting it as a ghost id is a false positive that
+    teaches people to ignore the check.
+    """
+    return COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), src)
+
+
 def group2_wiring(f: Findings, p: Parser, js: dict) -> None:
     f.start("2 element wiring")
     have = set(p.ids)
     wanted: set = set()
     quoted: set = set()
-    for src in js.values():
+    for raw in js.values():
+        src = strip_comments(raw)
         wanted |= set(re.findall(r'getElementById\("([^"]+)"\)', src))
         wanted |= set(re.findall(r'\$\("([A-Za-z0-9_-]+)"\)', src))
         wanted |= set(re.findall(r'querySelectorAll?\("#([A-Za-z0-9_-]+)', src))
         # an id reached through one declared indirection (the HOSTS table,
         # the splitter table) still counts as reached: what must never
         # happen is an id NOTHING in web/js so much as names.
-        quoted |= set(re.findall(r'"([A-Za-z][A-Za-z0-9_-]*)"', src))
+        quoted |= set(re.findall(r'"([A-Za-z][A-Za-z0-9_-]*)"', raw))
     ghosts = sorted(wanted - have)
     f.check(not ghosts, "the script reaches for ids the markup does not have: %s" % ghosts)
     # every id in the markup is referenced, or declared as structure

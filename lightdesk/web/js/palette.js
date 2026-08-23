@@ -43,21 +43,50 @@
    Nothing in this file computes a cap, a family, a floor or a byte (R9).
    ══════════════════════════════════════════════════════════════════════ */
 
-import { laserApiFrom, ensureLaserCss } from "./laserapi.js";
+import { laserApiFrom, ensureLaserCss, contextPanel, popover, closePopover }
+  from "./laserapi.js";
 import { drawTile } from "./shapes.js";
 import { MiniBeam } from "./beamspace.js";
 
+/* two glyphs this file writes often enough to name: the separator the
+   whole desk uses between facts, and the dash that introduces a reason. */
+/** Read a colour from the stylesheet, so the tiles and the panels around
+ *  them cannot drift apart (UX2 7.1). */
+function cssVar(name, fallback) {
+  try {
+    const v = getComputedStyle(document.documentElement)
+      .getPropertyValue(name).trim();
+    return v || fallback;
+  } catch (e) { return fallback; }
+}
+
+const D = "·";
+const M = "—";
 const num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
 const esc = (s) => String(s === undefined || s === null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   .replace(/"/g, "&quot;");
 
+/* UX2 6 - our labels are plain; the VALUES stay the catalogue's own
+   words, because those are what the show file and the bench say. */
 const FACETS = [
   { key: "family", label: "family" },
-  { key: "group", label: "group" },
-  { key: "extent_class", label: "safety class" },
-  { key: "chop_family", label: "chop family" },
+  { key: "group", label: "wheel group" },
+  { key: "extent_class", label: "shape height",
+    why: "how far the shape reaches down the Y band" },
+  { key: "chop_family", label: "safe to chop between",
+    why: "swapping inside a family never flashes" },
 ];
+
+/** The one thing a designer must understand about this fixture (6.1).
+ *  M1 printed it permanently, 9 px, truncated mid-word; UX2 puts it
+ *  behind the `?` in this tab's header. */
+const ZQ_NOTE = "This fixture picks from a catalogue of wheel shapes - it "
+  + "is not a drawing projector. You choose WHICH shape is showing, its "
+  + "colour, size, position, angle or spin, y-flip, which unit it goes to "
+  + "and how the pair is paired. You cannot draw geometry. So laser design "
+  + "here is three verbs: CHOOSE a shape, COMPOSE it over time in LASER "
+  + "DETAIL, and SEE it in the Beam view.";
 
 /* ══════════════════════════════════════════════════════════════════════
    1. THE SHAPE BROWSER
@@ -82,18 +111,18 @@ export function mountShapeBrowser(el, ctx) {
   el.classList.add("ld-shapes");
   el.innerHTML = ""
     + '<div class="ld-shapes-head">'
-    + '  <input class="ld-shapes-q" type="search" placeholder="search name '
-    + 'and desc — \'dash\' finds the fans, the line, the circles and the '
-    + 'ellipse">'
-    + '  <select class="ld-shapes-sort">'
-    + '    <option value="wheel">wheel order (group, sel byte)</option>'
+    + '  <input class="ld-shapes-q" type="search" placeholder="search shapes">'
+    + '  <select class="ld-shapes-sort" title="wheel order is CH4 group, then CH5 byte">'
+    + '    <option value="wheel">wheel order</option>'
     + '    <option value="name">name</option>'
     + '    <option value="family">visual family</option>'
-    + '    <option value="unused">unused in earlier drops</option>'
+    + '    <option value="unused">not used in an earlier drop</option>'
     + "  </select>"
-    + '  <span class="ld-shapes-counts"></span>'
+    + '  <button class="ld-help" title="what this fixture can and cannot do">?</button>'
     + "</div>"
-    + '<div class="ld-shapes-facets"></div>'
+    + '<div class="ld-shapes-counts"></div>'
+    + '<details class="ld-shapes-filters"><summary>filters</summary>'
+    + '<div class="ld-shapes-facets"></div></details>'
     + '<div class="ld-chopbar" hidden></div>'
     + '<div class="ld-shapes-grid"></div>'
     + '<div class="ld-shapes-detail"></div>';
@@ -105,6 +134,20 @@ export function mountShapeBrowser(el, ctx) {
   const chopEl = el.querySelector(".ld-chopbar");
   const gridEl = el.querySelector(".ld-shapes-grid");
   const detailEl = el.querySelector(".ld-shapes-detail");
+  /* D6 — exactly one `?`. The shell puts one in the tab strip, which is
+     where UX2 §5.2 asks for it; ours is the fallback for a page that has
+     no tab strip, and it steps aside the moment the shell's exists. */
+  const helpEl = el.querySelector(".ld-help");
+  if (document.getElementById("ctx-help")) helpEl.hidden = true;
+  helpEl.addEventListener("click", () => {
+    const box = document.createElement("div");
+    box.className = "ld-pop-body";
+    const t = document.createElement("p");
+    t.className = "ld-pop-note";
+    t.textContent = ZQ_NOTE;
+    box.appendChild(t);
+    popover(helpEl, box, "What this fixture is");
+  });
 
   qEl.addEventListener("input", () => { state.q = qEl.value.trim().toLowerCase(); render(); });
   sortEl.addEventListener("change", () => { state.sort = sortEl.value; render(); });
@@ -122,7 +165,8 @@ export function mountShapeBrowser(el, ctx) {
   function renderFacets() {
     let html = "";
     FACETS.forEach((f) => {
-      html += '<span class="ld-facet-group"><b>' + f.label + "</b>";
+      html += '<span class="ld-facet-group"><b title="' + esc(f.why || "")
+        + '">' + f.label + "</b>";
       facetValues(f.key).forEach(([v, n]) => {
         const on = state.facets[f.key] === v;
         html += '<button class="ld-chip ld-facet' + (on ? " ld-on" : "")
@@ -132,24 +176,24 @@ export function mountShapeBrowser(el, ctx) {
       html += "</span>";
     });
     const vOn = state.facets.verified;
-    html += '<span class="ld-facet-group"><b>verification</b>'
+    html += '<span class="ld-facet-group"><b>on this rig</b>'
       + '<button class="ld-chip ld-facet' + (vOn === "yes" ? " ld-on" : "")
-      + '" data-k="verified" data-v="yes">authorable</button>'
+      + '" data-k="verified" data-v="yes">usable</button>'
       + '<button class="ld-chip ld-facet' + (vOn === "no" ? " ld-on" : "")
-      + '" data-k="verified" data-v="no">refused</button></span>';
+      + '" data-k="verified" data-v="no">blocked</button></span>';
     const dOn = state.facets.desc_user;
-    html += '<span class="ld-facet-group"><b>desc source</b>'
+    html += '<span class="ld-facet-group"><b>where the description came from</b>'
       + '<button class="ld-chip ld-facet' + (dOn === "yes" ? " ld-on" : "")
-      + '" data-k="desc_user" data-v="yes">user-observed</button>'
+      + '" data-k="desc_user" data-v="yes">seen on the bench</button>'
       + '<button class="ld-chip ld-facet' + (dOn === "no" ? " ld-on" : "")
       + '" data-k="desc_user" data-v="no">inferred</button></span>';
     html += '<span class="ld-facet-group"><b>this show</b>'
       + '<button class="ld-chip ld-facet'
       + (state.facets.used === "yes" ? " ld-on" : "")
-      + '" data-k="used" data-v="yes">used</button>'
+      + '" data-k="used" data-v="yes">in this show</button>'
       + '<button class="ld-chip ld-facet'
       + (state.facets.used === "unused" ? " ld-on" : "")
-      + '" data-k="used" data-v="unused">unused in earlier drops</button>'
+      + '" data-k="used" data-v="unused">not used in an earlier drop</button>'
       + "</span>";
     facetEl.innerHTML = html;
     facetEl.querySelectorAll(".ld-facet").forEach((b) => {
@@ -207,11 +251,11 @@ export function mountShapeBrowser(el, ctx) {
   function render() {
     renderFacets();
     const rows = sorted(state.rows.filter(pass));
+    /* D6 - the taxonomy counts are already on the filter chips; printing
+       them again here is the duplication UX2 measured. */
     const c = state.counts || {};
-    countsEl.textContent = (c.shapes || 0) + " shapes · " + (c.verified || 0)
-      + " authorable · " + (c.refused || 0) + " refused   |   safety "
-      + fmtCounts(c.safety_class) + "   chop " + fmtCounts(c.chop_family)
-      + "   ·   showing " + rows.length;
+    countsEl.textContent = "showing " + rows.length + " of " + (c.shapes || 0)
+      + " shapes · " + (c.refused || 0) + " blocked on this rig";
     gridEl.innerHTML = rows.map(tileHtml).join("");
     gridEl.querySelectorAll(".ld-tile").forEach((tEl) => {
       const row = state.rows.find((r) => r.name === tEl.dataset.name);
@@ -241,17 +285,20 @@ export function mountShapeBrowser(el, ctx) {
     if (verdict === "legal") cls.push("ld-legal");
     const cap = state.caps[r.name];
     const safety = r.extent_class === "tall"
-      ? ("tall · cap " + (cap === undefined ? "…" : cap.toFixed(2))
-        + " @ y " + state.chopY.toFixed(2))
-      : (r.extent_class + " · no cap (flat)");
+      ? ("tall " + D + " biggest safe size "
+        + (cap === undefined ? "…" : cap.toFixed(2))
+        + " at height " + state.chopY.toFixed(2))
+      : (r.extent_class + " " + D + " flat, no size cap");
     let verdictHtml = "";
     if (verdict === "legal") {
-      verdictHtml = '<span class="ld-verdict ld-ok">✓ legal chop from '
+      verdictHtml = '<span class="ld-verdict ld-ok">✓ safe to swap from '
         + esc(state.chopFrom) + "</span>";
     } else if (verdict === "cross") {
-      verdictHtml = '<span class="ld-verdict ld-bad">✗ CROSS-FAMILY</span>';
+      verdictHtml = '<span class="ld-verdict ld-bad">✗ changes family '
+        + M + " it will flash</span>";
     } else if (verdict === "self") {
-      verdictHtml = '<span class="ld-verdict">— the carrier itself</span>';
+      verdictHtml = '<span class="ld-verdict">' + M
+        + " the shape already showing</span>";
     }
     return '<div class="' + cls.join(" ") + '" data-name="' + esc(r.name)
       + '" title="' + esc(r.desc) + '">'
@@ -260,8 +307,8 @@ export function mountShapeBrowser(el, ctx) {
       + '<div class="ld-chips">'
       + '<span class="ld-chip ld-identity">' + esc(r.group) + " "
       + r.sel_byte + "</span>"
-      + '<span class="ld-chip ld-look">' + (r.photo ? "photo"
-        : ("desc: " + (r.desc_user ? esc(r.desc_source) : "inferred")))
+      + '<span class="ld-chip ld-look">' + (r.photo ? "photographed"
+        : (r.desc_user ? "seen on the bench" : "inferred"))
       + "</span>"
       + '<span class="ld-chip ld-safety'
       + (r.extent_class === "tall" ? " ld-warn" : "") + '">'
@@ -272,8 +319,8 @@ export function mountShapeBrowser(el, ctx) {
         ? '<div class="ld-disagree" title="' + esc(r.disagree.join(" · "))
           + '">glyph vs bench: ' + esc(r.disagree[0]) + "</div>" : "")
       + (r.verified ? ""
-        : '<div class="ld-refused-why">REFUSED — ' + esc(r.reason)
-          + " · unauthorable</div>")
+        : '<div class="ld-refused-why">blocked on this rig ' + M + " "
+          + esc(r.reason) + "</div>")
       + "</div>";
   }
 
@@ -287,11 +334,15 @@ export function mountShapeBrowser(el, ctx) {
     cv.style.height = h + "px";
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
+    /* UX2 7.1 - the glyph is a laser, so it is cyan; the frame and the
+       badge are neutral hairlines, because --phosphor-dim was a 2.06:1
+       colour and a glyph drawn in it could not be seen at all. */
     drawTile(g, row, { x: 0, y: 0, w, h }, {
-      color: row.verified ? "#5ce0ff" : "#555",
+      color: row.verified ? cssVar("--a-laser", "#5ce0ff")
+                          : cssVar("--ink-3", "#6d7671"),
       lineWidth: 1.4, dotRadius: 1.6, pad: 11,
-      frameStroke: row.verified ? "#0d4f29" : "#333",
-      badgeColor: "#0d4f29",
+      frameStroke: cssVar(row.verified ? "--line-strong" : "--line", "#3d453f"),
+      badgeColor: cssVar("--ink-3", "#6d7671"),
     });
   }
 
@@ -305,19 +356,21 @@ export function mountShapeBrowser(el, ctx) {
       + '<div class="ld-detail-desc">' + esc(r.desc) + "</div>"
       + '<div class="ld-detail-src">'
       + (r.desc_user
-        ? "desc written after looking at the rig (" + esc(r.desc_source)
-          + ") — SOLID frame"
-        : "desc INFERRED from the shape's name; nobody has confirmed this "
-          + "is what the fixture draws — DASHED frame")
+        ? "written after looking at the rig (" + esc(r.desc_source)
+          + ") " + M + " solid frame"
+        : "inferred from the shape's name; nobody has confirmed this is "
+          + "what the fixture draws " + M + " dashed frame")
       + "</div>"
-      + '<div class="ld-detail-row">safety class <b>' + esc(r.extent_class)
+      + '<div class="ld-detail-row">shape height <b>' + esc(r.extent_class)
       + "</b>"
       + (r.extent_class === "tall" && cap !== undefined
-        ? " · cap " + cap.toFixed(3) + " at y " + state.chopY.toFixed(2)
-          + " (a tall shape lowered SHRINKS)" : " · no cap (flat at angle 0)")
+        ? " " + D + " biggest safe size " + cap.toFixed(3) + " at height "
+          + state.chopY.toFixed(2) + " (a tall shape, lowered, shrinks)"
+        : " " + D + " flat at angle 0, so there is no size cap")
       + "</div>"
-      + '<div class="ld-detail-row">chop family <b>' + esc(r.chop_family)
-      + "</b> — what may change in the light</div>"
+      + '<div class="ld-detail-row">safe to chop between <b>'
+      + esc(r.chop_family)
+      + "</b> " + M + " swapping inside this family never flashes</div>"
       + (r.extent_class_reason
         ? '<div class="ld-detail-why">' + esc(r.extent_class_reason)
           + "</div>" : "")
@@ -325,14 +378,15 @@ export function mountShapeBrowser(el, ctx) {
         ? '<div class="ld-detail-why ld-warn">' + esc(r.disagree.join(" · "))
           + "</div>" : "")
       + '<div class="ld-detail-row">' + (r.mapped
-        ? "recipe " + esc(JSON.stringify(r.recipe))
-        : "NO RECIPE — drawn as a dashed placeholder, never as a guess")
+        ? "drawn from " + esc(JSON.stringify(r.recipe))
+        : "no drawing recipe " + M + " shown as a dashed placeholder, "
+          + "never as a guess")
       + "</div>"
-      + '<div class="ld-detail-row">' + (r.photo
+      + '<div class="ld-detail-row ld-dim">' + (r.photo
         ? "photo " + esc(r.photo)
-        : "photo slot empty: logs/bench/shapes/" + esc(r.group) + "_"
-          + r.sel_byte + ".jpg — one bench evening converts this browser "
-          + "from inference to evidence")
+        : "no bench photo yet: logs/bench/shapes/" + esc(r.group) + "_"
+          + r.sel_byte + ".jpg " + M + " one bench evening turns this "
+          + "browser from inference into evidence")
       + "</div>";
   }
 
@@ -349,16 +403,16 @@ export function mountShapeBrowser(el, ctx) {
     chopEl.hidden = false;
     const legal = state.chopLegal ? state.chopLegal.size : 0;
     chopEl.innerHTML = ""
-      + "<b>chops legal from <code>" + esc(state.chopFrom) + "</code> — "
-      + legal + " targets</b> "
-      + '<span class="ld-chop-note">cross-family: hide the change inside a '
-      + "≥ 1 beat dark window, or stay in the <code>"
-      + esc(state.chopFamily || "") + "</code> family. "
-      + "<code>fan → star</code> is NOT that error — tall folds to fanlike."
-      + "</span>"
+      + "<b>" + legal + " shapes are safe to swap to from <code>"
+      + esc(state.chopFrom) + "</code></b> "
+      + '<span class="ld-chop-note">changing family mid-beam flashes: '
+      + "either hide the change inside a dark window of a beat or more, or "
+      + "stay in the <code>" + esc(state.chopFamily || "") + "</code> "
+      + "family. <code>fan → star</code> is not that mistake "
+      + M + " a tall shape folds into fan-like.</span>"
       + '<button class="ld-chop-toggle">'
-      + (state.showCross ? "hide" : "show") + " cross-family ("
-      + (state.chopCross || 0) + ")</button>";
+      + (state.showCross ? "hide" : "show") + " the "
+      + (state.chopCross || 0) + " that change family</button>";
     chopEl.querySelector(".ld-chop-toggle").addEventListener("click", () => {
       state.showCross = !state.showCross;
       renderChopBar();
@@ -429,10 +483,25 @@ export function mountGesturePalette(el, ctx) {
   const state = { rows: [], params: {}, cost: {}, open: "" };
 
   el.classList.add("ld-gestures");
-  el.innerHTML = '<div class="ld-gestures-head">GESTURES — generated from '
-    + "docs/shows/_gestures.json; a twentieth macro appears with no app "
-    + 'change</div><div class="ld-gestures-body"></div>';
+  el.innerHTML = '<div class="ld-gestures-head">'
+    + "<span>named figures the engine expands for you</span>"
+    + '<button class="ld-help" title="where these come from">?</button>'
+    + '</div><div class="ld-gestures-body"></div>';
   const body = el.querySelector(".ld-gestures-body");
+  const helpEl = el.querySelector(".ld-help");
+  helpEl.addEventListener("click", () => {
+    const box = document.createElement("div");
+    box.className = "ld-pop-body";
+    const t = document.createElement("p");
+    t.className = "ld-pop-note";
+    t.textContent = "Every move here is generated from the engine's own "
+      + "macro file, and the little animation beside it is that macro "
+      + "expanded against the picture in force at the playhead " + M
+      + " never an artist's impression. A twentieth macro appears here "
+      + "with no change to this app.";
+    box.appendChild(t);
+    popover(helpEl, box, "Where the moves come from");
+  });
   const minis = new Map();
 
   function paramsFor(row) {
@@ -458,19 +527,20 @@ export function mountGesturePalette(el, ctx) {
       + (row.disabled ? "false" : "true") + '">'
       + '<div class="ld-gtop"><b>' + esc(row.kind) + "</b>"
       + '<span class="ld-chip ld-identity">' + esc(row.group) + "</span>"
-      + (row.impact ? '<span class="ld-chip ld-warn">IMPACT — needs a void'
-        + " in front</span>" : "")
+      + (row.impact ? '<span class="ld-chip ld-warn">needs a gap in '
+        + "front</span>" : "")
       + "</div>"
       + '<canvas class="ld-gmini" width="152" height="64"></canvas>'
       + '<div class="ld-gdoc">' + esc(row.doc_first) + "</div>"
       + '<div class="ld-gparams">' + fields + "</div>"
       + (cost ? '<div class="ld-gcost">' + cost.n_events + " event"
-        + (cost.n_events === 1 ? "" : "s") + " · " + cost.n_rows
-        + " wire rows · " + (cost.span_s || 0).toFixed(2) + " s"
-        + (cost.strobe_cost_s ? " · " + cost.strobe_cost_s.toFixed(2)
+        + (cost.n_events === 1 ? "" : "s") + " " + D + " " + cost.n_rows
+        + " output rows " + D + " " + (cost.span_s || 0).toFixed(2) + " s"
+        + (cost.strobe_cost_s ? " " + D + " " + cost.strobe_cost_s.toFixed(2)
           + " s of the strobe budget" : "")
-        + (cost.needs_void ? " · REQUIRES A VOID" : "") + "</div>" : "")
-      + (row.disabled ? '<div class="ld-refused-why">DISABLED — '
+        + (cost.needs_void ? " " + D + " needs a gap in front" : "")
+        + "</div>" : "")
+      + (row.disabled ? '<div class="ld-refused-why">blocked ' + M + " "
         + esc(row.disabled_reason) + "</div>" : "")
       + "</div>";
   }
@@ -545,10 +615,11 @@ export function mountGesturePalette(el, ctx) {
         t.appendChild(c);
       }
       c.textContent = got.n_events + " event" + (got.n_events === 1 ? "" : "s")
-        + " · " + got.n_rows + " wire rows · " + (got.span_s || 0).toFixed(2)
-        + " s" + (got.strobe_cost_s ? " · " + got.strobe_cost_s.toFixed(2)
+        + " " + D + " " + got.n_rows + " output rows " + D + " "
+        + (got.span_s || 0).toFixed(2) + " s"
+        + (got.strobe_cost_s ? " " + D + " " + got.strobe_cost_s.toFixed(2)
           + " s of the strobe budget" : "")
-        + (got.needs_void ? " · REQUIRES A VOID IN FRONT (L8)" : "");
+        + (got.needs_void ? " " + D + " needs a gap in front" : "");
     }
     const m = minis.get(kind);
     if (m && ctx.baseFrame) m.play(got.events, ctx.baseFrame());
@@ -575,11 +646,116 @@ export function mountGesturePalette(el, ctx) {
    on, emit, …}. This adapts that to the two panels above and is the only
    place either of them knows the shell exists.
    ══════════════════════════════════════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════════════════
+   AUTHORING — M1's open issue OI-3 closed.
+
+   In M1 both palettes emitted an event (`laser.shape`, `laser.gesture`)
+   and NOTHING CONSUMED IT: the browser was a catalogue with a click that
+   did nothing, which is exactly the seam UX2 §5.2 needs closed when it
+   makes SHAPES a tab of the panel that shows the selection.  A pick now
+   AUTHORS, and it authors the only way this desk is allowed to
+   (R14/R15): one typed operation through `store.applyEdit`, verified by
+   the backend, refused in the loader's own words with the document
+   untouched.  The events are still emitted, so nothing that listened
+   before has lost anything.
+   ══════════════════════════════════════════════════════════════════════ */
+
+/** The keys a (track, action) pair accepts — `track_actions[t].actions[a]`
+ *  with `required`/`optional`, the shape §1.7 got wrong. */
+function paramKeys(store, track, action) {
+  const t = (store.state.actions || {})[track];
+  if (!t) return [];
+  const a = (t.actions || t)[action];
+  if (!a) return [];
+  return (a.required || a.req || []).concat(a.optional || a.opt || []);
+}
+
+function say(ctx, msg, kind) {
+  if (ctx && ctx.emit) ctx.emit("status", { msg: msg, kind: kind || "" });
+}
+
+/** Choosing a shape sets it on the cue you have selected. */
+async function authorShape(ctx, row) {
+  const store = ctx && ctx.store;
+  if (!store || !store.state.project) {
+    say(ctx, "open a show before choosing a shape", "warn");
+    return;
+  }
+  const c = store.index.cueByI.get(store.state.focus);
+  if (!c) {
+    say(ctx, "select a cue on the timeline first, then choose a shape for it",
+        "warn");
+    return;
+  }
+  const keys = paramKeys(store, c.track, c.action);
+  let op = null;
+  if (keys.indexOf("pattern") >= 0) {
+    op = { op: "cue.set_param",
+           args: { i: c.i, key: "pattern", value: row.name } };
+  } else if ((c.params || {}).dim === "pattern" && keys.indexOf("value") >= 0) {
+    /* a step whose lane IS the shape lane: the shape is its value */
+    op = { op: "cue.set_param",
+           args: { i: c.i, key: "value", value: row.name } };
+  }
+  if (!op) {
+    say(ctx, c.track + "." + c.action + " has no shape to set " + M
+        + " select a laser look, pattern or move, or a step on the pattern "
+        + "lane", "warn");
+    return;
+  }
+  const r = await store.applyEdit(op, "shape " + row.name + " on cue #" + c.i);
+  /* F9 — the engine's own sentence, unparsed */
+  if (!r.ok) say(ctx, "REFUSED: " + r.why, "bad");
+  else say(ctx, "cue #" + c.i + " now shows " + row.name);
+}
+
+/** Dropping a move writes a `lasers.gesture` cue at the playhead. */
+async function authorGesture(ctx, kind, params, cost) {
+  const store = ctx && ctx.store;
+  if (!store || !store.state.project) {
+    say(ctx, "open a show before dropping a move", "warn");
+    return;
+  }
+  const t = (ctx && ctx.songT) || 0;
+  const at = store.snapInstant ? store.snapInstant(t) : { t_s: t };
+  const p = Object.assign({}, params || {});
+  delete p.kind;
+  const cue = { at: at, track: "lasers", action: "gesture",
+                params: Object.assign({ kind: kind }, p), label: kind };
+  const r = await store.applyEdit({ op: "cue.add", args: { cue: cue } },
+    "drop " + kind + " at " + t.toFixed(3) + " s");
+  if (!r.ok) { say(ctx, "REFUSED: " + r.why, "bad"); return; }
+  const n = cost && cost.n_events;
+  say(ctx, "dropped " + kind + " at " + t.toFixed(3) + " s"
+      + (n ? " " + M + " " + n + " event" + (n === 1 ? "" : "s") : ""));
+}
+
 export function init(host, ctx) {
   ensureLaserCss();
   const api = laserApiFrom(ctx);
-  host.innerHTML = '<div class="ld-host-shapes"></div>'
-    + '<div class="ld-host-gestures"></div>';
+  /* D7 — M1 stacked the 85-tile browser and the 19-tile move palette in
+     one 236 px column, so the palette's header landed on top of the
+     browser's chips. UX2 §5.2 makes them two halves of one tab with a
+     segmented control, so only one is on screen at a time. */
+  host.innerHTML = '<div class="ld-tabseg">'
+    + '<button class="ld-tabseg-btn ld-on" data-seg="shapes">shapes</button>'
+    + '<button class="ld-tabseg-btn" data-seg="gestures">moves</button>'
+    + "</div>"
+    + '<div class="ld-host-shapes"></div>'
+    + '<div class="ld-host-gestures" hidden></div>';
+  const segShapes = host.querySelector(".ld-host-shapes");
+  const segMoves = host.querySelector(".ld-host-gestures");
+  host.querySelectorAll(".ld-tabseg-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      const wantShapes = b.dataset.seg === "shapes";
+      segShapes.hidden = !wantShapes;
+      segMoves.hidden = wantShapes;
+      host.querySelectorAll(".ld-tabseg-btn").forEach((o) => {
+        o.classList.toggle("ld-on", o === b);
+      });
+    });
+  });
   if (api.standalone) {
     const w = document.createElement("div");
     w.className = "ld-fallback";
@@ -600,6 +776,7 @@ export function init(host, ctx) {
     profile: {},
     onPick: (row, mode, verdict) => {
       if (ctx && ctx.emit) ctx.emit("laser.shape", { row, mode, verdict });
+      authorShape(ctx, row);
     },
   };
   const gestureOpts = {
@@ -610,6 +787,7 @@ export function init(host, ctx) {
     baseFrame: () => (window.LIGHTDESK && window.LIGHTDESK.laserFrame) || null,
     onDrop: (kind, params, cost) => {
       if (ctx && ctx.emit) ctx.emit("laser.gesture", { kind, params, cost });
+      authorGesture(ctx, kind, params, cost);
     },
   };
 

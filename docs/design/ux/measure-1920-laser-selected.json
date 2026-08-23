@@ -1,0 +1,876 @@
+{
+ "viewport": {
+  "w": 1920,
+  "h": 1080
+ },
+ "controls_visible": 91,
+ "controls_by_key": {
+  "btn-play": 1,
+  "btn-stop": 1,
+  "btn-loop": 1,
+  "snap-target": 1,
+  "snap-strength": 1,
+  "time-base": 1,
+  "layer-focus": 1,
+  "chip": 4,
+  "offset-slider": 1,
+  "btn-open": 1,
+  "btn-save": 1,
+  "btn-diff": 1,
+  "btn-undo": 1,
+  "btn-redo": 1,
+  "btn-history": 1,
+  "file-chip": 1,
+  "ld-shapes-q": 1,
+  "ld-shapes-sort": 1,
+  "ld-chip ld-facet": 25,
+  "INPUT": 3,
+  "fold": 9,
+  "mini": 9,
+  "mini solo": 9,
+  "ld-chip ld-sym ld-on": 5,
+  "ld-chip ld-sym": 2,
+  "ld-chip ld-unit": 3,
+  "ld-lane-string": 3,
+  "btn-laws": 1,
+  "btn-cuesheet": 1
+ },
+ "control_list": [
+  {
+   "tag": "BUTTON",
+   "id": "btn-play",
+   "txt": "\u25b6",
+   "title": "play / pause (Space)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-stop",
+   "txt": "\u25a0",
+   "title": "stop and return to start (,)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-loop",
+   "txt": "\u21bb LOOP",
+   "title": "loop the current section (R)"
+  },
+  {
+   "tag": "SELECT",
+   "id": "snap-target",
+   "txt": "ONSET:kickONSET:snareONSET:wub",
+   "title": "snap target (Q cycles)"
+  },
+  {
+   "tag": "SELECT",
+   "id": "snap-strength",
+   "txt": "strong\n          near\n        ",
+   "title": "snap strength"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "time-base",
+   "txt": "SOUND",
+   "title": "SOUND time vs WIRE time (4.2.10) \u2014 labels the ruler only"
+  },
+  {
+   "tag": "SELECT",
+   "id": "layer-focus",
+   "txt": "ALL\n          STMT\n          T",
+   "title": "Alt+1/2/3"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "drums",
+   "title": "stem waveform lane"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "bass",
+   "title": "stem waveform lane"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "vocals",
+   "title": "stem waveform lane"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "other",
+   "title": "stem waveform lane"
+  },
+  {
+   "tag": "INPUT",
+   "id": "offset-slider",
+   "txt": "",
+   "title": "preview offset \u2014 view only, never written to the show"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-open",
+   "txt": "OPEN",
+   "title": "open a show"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-save",
+   "txt": "SAVE",
+   "title": "save (Ctrl+S)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-diff",
+   "txt": "DIFF",
+   "title": "diff against the file on disk"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-undo",
+   "txt": "\u21b6",
+   "title": "undo (Ctrl+Z)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-redo",
+   "txt": "\u21b7",
+   "title": "redo (Ctrl+Shift+Z)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-history",
+   "txt": "HIST",
+   "title": "edit history"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "file-chip",
+   "txt": "ARMED inzo_overthinker.timecod",
+   "title": "published. Saving re-runs expand and precompute automaticall"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "txt": "wheel order (group, sel byte) ",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "ARC 9",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "BAR 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "CROSS 5",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "DOTROW 9",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "FAN 10",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "POLY 18",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "RADIAL 9",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "RING 13",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "SPECIAL 1",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "dots 22",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "edge 21",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "geo 42",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "dot 1",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "fanlike 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "line 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "tall 62",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "dot 1",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "fanlike 73",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "line 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "authorable",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "refused",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "user-observed",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "inferred",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "used",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "unused in earlier drops",
+   "title": ""
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "mirror",
+   "title": "reads as ONE object twice the width \u2014 the default"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "unison",
+   "title": "both heads do the same thing in room space; the ONLY symmetr"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "opposed",
+   "title": "the pair pulls apart"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "crossed",
+   "title": "reads as VOLUME \u2014 the only depth cue two heads have. Impacts"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "canon",
+   "title": "R replays L an offset later; the lag is measured, correct an"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "solo_L",
+   "title": "R stands down"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "solo_R",
+   "title": "L stands down"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "both",
+   "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UN"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "both",
+   "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UN"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "both",
+   "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UN"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-laws",
+   "txt": "RUN LAWS",
+   "title": "run the laws now (G)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-cuesheet",
+   "txt": "CUE SHEET",
+   "title": "the cue sheet a human diffs"
+  }
+ ],
+ "canvases_visible": 13,
+ "canvases": [
+  {
+   "id": "ld-tile-glyph",
+   "x": 43,
+   "y": 804,
+   "w": 96,
+   "h": 72
+  },
+  {
+   "id": "ld-tile-glyph",
+   "x": 43,
+   "y": 978,
+   "w": 96,
+   "h": 72
+  },
+  {
+   "id": "ld-gmini",
+   "x": 16,
+   "y": 710,
+   "w": 158,
+   "h": 64
+  },
+  {
+   "id": "ld-gmini",
+   "x": 16,
+   "y": 893,
+   "w": 158,
+   "h": 64
+  },
+  {
+   "id": "overview-canvas",
+   "x": 249,
+   "y": 73,
+   "w": 1625,
+   "h": 45
+  },
+  {
+   "id": "overview-overlay",
+   "x": 249,
+   "y": 73,
+   "w": 1625,
+   "h": 45
+  },
+  {
+   "id": "ruler-canvas",
+   "x": 457,
+   "y": 119,
+   "w": 1625,
+   "h": 33
+  },
+  {
+   "id": "wave-canvas",
+   "x": 457,
+   "y": 153,
+   "w": 1625,
+   "h": 107
+  },
+  {
+   "id": "wave-overlay",
+   "x": 457,
+   "y": 153,
+   "w": 1625,
+   "h": 107
+  },
+  {
+   "id": "ribbon-canvas",
+   "x": 457,
+   "y": 261,
+   "w": 1625,
+   "h": 77
+  },
+  {
+   "id": "lane-canvas",
+   "x": 457,
+   "y": 339,
+   "w": 1417,
+   "h": 370
+  },
+  {
+   "id": "lane-overlay",
+   "x": 457,
+   "y": 339,
+   "w": 1417,
+   "h": 370
+  },
+  {
+   "id": "ld-beam-canvas",
+   "x": 1567,
+   "y": 654,
+   "w": 346,
+   "h": 229
+  }
+ ],
+ "regions": {
+  "topbar": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 66,
+   "area": 126720,
+   "pct": 6.1
+  },
+  "browser": {
+   "x": 6,
+   "y": 72,
+   "w": 236,
+   "h": 806,
+   "area": 190216,
+   "pct": 9.2
+  },
+  "center": {
+   "x": 248,
+   "y": 72,
+   "w": 1312,
+   "h": 806,
+   "area": 1057472,
+   "pct": 51
+  },
+  "right": {
+   "x": 1566,
+   "y": 72,
+   "w": 348,
+   "h": 806,
+   "area": 280488,
+   "pct": 13.5
+  },
+  "lawrail": {
+   "x": 6,
+   "y": 884,
+   "w": 1908,
+   "h": 172,
+   "area": 328176,
+   "pct": 15.8
+  },
+  "statusbar": {
+   "x": 0,
+   "y": 1060,
+   "w": 1920,
+   "h": 20,
+   "area": 38400,
+   "pct": 1.9
+  },
+  "overview": {
+   "x": 248,
+   "y": 72,
+   "w": 1627,
+   "h": 46,
+   "area": 74824,
+   "pct": 3.6
+  },
+  "ruler": {
+   "x": 456,
+   "y": 118,
+   "w": 1627,
+   "h": 34,
+   "area": 55305,
+   "pct": 2.7
+  },
+  "wave": {
+   "x": 456,
+   "y": 152,
+   "w": 1627,
+   "h": 108,
+   "area": 175674,
+   "pct": 8.5
+  },
+  "ribbon": {
+   "x": 456,
+   "y": 260,
+   "w": 1627,
+   "h": 78,
+   "area": 126876,
+   "pct": 6.1
+  },
+  "timelinebody": {
+   "x": 248,
+   "y": 338,
+   "w": 1627,
+   "h": 372,
+   "area": 605099,
+   "pct": 29.2
+  },
+  "lanestack": {
+   "x": 248,
+   "y": 710,
+   "w": 1627,
+   "h": 168,
+   "area": 273270,
+   "pct": 13.2
+  }
+ },
+ "panes": [
+  {
+   "id": "topbar",
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 66,
+   "area": 126720,
+   "pct": 6.1
+  },
+  {
+   "id": "browser-pane",
+   "x": 6,
+   "y": 72,
+   "w": 236,
+   "h": 806,
+   "area": 190216,
+   "pct": 9.2
+  },
+  {
+   "id": "center",
+   "x": 248,
+   "y": 72,
+   "w": 1312,
+   "h": 806,
+   "area": 1057472,
+   "pct": 51
+  },
+  {
+   "id": "timeline-body",
+   "x": 248,
+   "y": 338,
+   "w": 1627,
+   "h": 372,
+   "area": 605099,
+   "pct": 29.2
+  },
+  {
+   "id": "lanestack-wrap",
+   "x": 248,
+   "y": 710,
+   "w": 1627,
+   "h": 168,
+   "area": 273270,
+   "pct": 13.2
+  },
+  {
+   "id": "right-pane",
+   "x": 1566,
+   "y": 72,
+   "w": 348,
+   "h": 806,
+   "area": 280488,
+   "pct": 13.5
+  },
+  {
+   "id": "inspector-pane",
+   "x": 1566,
+   "y": 72,
+   "w": 348,
+   "h": 500,
+   "area": 174000,
+   "pct": 8.4
+  },
+  {
+   "id": "beamspace-pane",
+   "x": 1566,
+   "y": 578,
+   "w": 348,
+   "h": 300,
+   "area": 104400,
+   "pct": 5
+  },
+  {
+   "id": "lawrail",
+   "x": 6,
+   "y": 884,
+   "w": 1908,
+   "h": 172,
+   "area": 328176,
+   "pct": 15.8
+  },
+  {
+   "id": "statusbar",
+   "x": 0,
+   "y": 1060,
+   "w": 1920,
+   "h": 20,
+   "area": 38400,
+   "pct": 1.9
+  }
+ ],
+ "words_total": 1315,
+ "law_rows": 68,
+ "law_chips": 5,
+ "law_meters": 5,
+ "track_headers": 9,
+ "sample_text": " LIGHTDESK \u25b6 \u25a0 01:47.402 / 4:28 bar 40.4.40 drop \u00b7 drop1b \u21bb LOOP off SNAP TIME SOUND LAYER STEMS drums bass vocals other OFFSET 11 ms OPEN SAVE DIFF \u21b6 \u21b7 HIST ARMED inzo_overthinker.timecode.json BACKEND OK RIG OFF BROWSER The ZQ03251 is a pattern-select fixture, not an ILDA projector: you cannot draw geometry. The authorable space is which of 85 bench-catalogued wheel shapes is showing (CH4 group + CH5 select), its colour band, size, X/Y placement, static angle or free-running spin, y-flip, per-unit addressing and one of seven symmetry modes \u2014 all as automation over time, inside hard safety rules. So laser design is three verbs: CHOOSE (browser), COMPOSE (lane stack), SEE (beam space). 85 shapes \u00b7 84 authorable \u00b7 1 refused | safety dot 1 \u00b7 fanlike 11 \u00b7 line 11 \u00b7 tall 62 chop dot 1 \u00b7 fanlike 73 \u00b7 line 11 \u00b7 showing 85 family ARC 9 BAR 11 CROSS 5 DOTROW 9 FAN 10 POLY 18 RADIAL 9 RING 13 SPECIAL 1 group dots 22 edge 21 geo 42 safety class dot 1 fanlike 11 line 11 tall 62 chop family dot 1 fanlike 73 line 11 verification authorable refused desc source user-observed inferred this show used unused in earlier drops GESTURES \u2014 generated from docs/shows/_gestures.json; a twentieth macro appears with no app change X cross X IMPACT \u2014 needs a void in front G8a - the pair jumps to crossed (L 0.75 / R 0.25 in room space, derived by the `crossed` symmetry from ONE `both` x op at 0.75). frames split X G1b - UNISON ONLY: the one picture divides, L slides +span and R slides -span from the statement's x (room space). beats span X LANE STACK \u2014 bars -1\u2013100 \u00b7 100.50 bars \u00b7 4/4 at 90.000 BPM 555 events \u00b7 5.522/bar \u00b7 759 wire rows \u00b7 128 dark \u00b7 14.9233 s gate STATEMENT 8.0 bars lit pattern color size x y angle wave flow symmetry palette 0.5 bars lit pattern color size x y wave flow symmetry palette 4.0 bars size 1.5 bars color 1.9 bars size color 1.1 bars lit pattern color size x y wave symmetry 82.6 bars angle 1.0 bars pattern 0.5 bars color pattern size y 0.5 bars pattern \u03940.12 0.5 bars pattern \u03940.12 1.4 bars pattern \u03940.12 0.1 bars lit pattern color size x y symmetry 2.9 bars color 0.1 bars lit pattern color size x y wave flow symmetry palette 0.2 bars color symmetry x size 0.7 bars x 1.2 bars size x y 1.8 bars pattern x size y 0.5 bars color pattern x y size 0.7 bars pattern size y 1.8 bars lit pattern symmetry x size y color 0.9 bars symmetry x size y 0.1 bars lit pattern color size x y symmetry palette 1.2 bars color pattern size symmetry x \u03940.17 0.8 bars x 1.5 bars symmetry canon_offset x size color 0.6 bars lit pattern x color y size 0.9 bars color x 1.2 bars x 0.8 bars lit pattern symmetry x size y color flow 1.0 bars x size 6.0 bars symmetry x y color flow size 0.5 bars lit pattern color size x y wave flow symmetry palette 2.3 bars size color flow symmetry x 1.2 bars lit pattern size y wave color flow 2.0 bars lit pattern color size x y wave flow symmetry 2.0 bars pattern y 3.9 bars color pattern x y 1.1 bars lit pattern size x y color symmetry 1.0 bars pattern size y 1.0 bars color pattern \u03940.12 0.9 bars color pattern \u03940.12 1.1 bars lit pattern color size x y symmetry 0.8 bars x 0.8 bars color x 0.4 bars x 0.5 bars pattern size y 0.5 bars size color 0.1 bars lit pattern color size x y wave flow symmetry palette 0.5 bars color symmetry x size 0.6 bars x 0.9 bars x size y color 2.0 bars symmetry pattern spin size x y 2.2 bars symmetry pattern spin size x y color 1.8 bars lit pattern symmetry x size y color 0.1 bars lit pattern color size x y wave flow symmetry palette 0.5 bars color pattern size symmetry x \u03940.17 0.0 bars x 0.5 bars symmetry canon_offset x 23.8 bars color 2.1 bars pattern size color x y 1.6 bars lit pattern x color y size 0.3 bars pattern color flow size y x 1.6 bars pattern size y x 1.4 bars pattern x size y 1.0 bars symmetry color flow size x y 3.0 bars size 4.0 bars lit pattern color size x y wave flow symmetry palette 4.0 bars lit 4.5 bars lit pattern color flow size x wave SYMMETRY mirror unison opposed crossed canon solo_L"
+}

@@ -1,0 +1,776 @@
+{
+ "viewport": {
+  "w": 1920,
+  "h": 1080
+ },
+ "controls_visible": 75,
+ "controls_by_key": {
+  "btn-play": 1,
+  "btn-stop": 1,
+  "btn-loop": 1,
+  "snap-target": 1,
+  "snap-strength": 1,
+  "time-base": 1,
+  "layer-focus": 1,
+  "offset-slider": 1,
+  "btn-open": 1,
+  "btn-save": 1,
+  "btn-diff": 1,
+  "btn-undo": 1,
+  "btn-redo": 1,
+  "btn-history": 1,
+  "file-chip": 1,
+  "ld-shapes-q": 1,
+  "ld-shapes-sort": 1,
+  "ld-chip ld-facet": 25,
+  "INPUT": 3,
+  "fold": 9,
+  "mini": 9,
+  "mini solo": 9,
+  "btn-laws": 1,
+  "btn-cuesheet": 1,
+  "BUTTON": 1
+ },
+ "control_list": [
+  {
+   "tag": "BUTTON",
+   "id": "btn-play",
+   "txt": "\u25b6",
+   "title": "play / pause (Space)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-stop",
+   "txt": "\u25a0",
+   "title": "stop and return to start (,)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-loop",
+   "txt": "\u21bb LOOP",
+   "title": "loop the current section (R)"
+  },
+  {
+   "tag": "SELECT",
+   "id": "snap-target",
+   "txt": "ONSET:kickONSET:snareONSET:wub",
+   "title": "snap target (Q cycles)"
+  },
+  {
+   "tag": "SELECT",
+   "id": "snap-strength",
+   "txt": "strong\n          near\n        ",
+   "title": "snap strength"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "time-base",
+   "txt": "SOUND",
+   "title": "SOUND time vs WIRE time (4.2.10) \u2014 labels the ruler only"
+  },
+  {
+   "tag": "SELECT",
+   "id": "layer-focus",
+   "txt": "ALL\n          STMT\n          T",
+   "title": "Alt+1/2/3"
+  },
+  {
+   "tag": "INPUT",
+   "id": "offset-slider",
+   "txt": "",
+   "title": "preview offset \u2014 view only, never written to the show"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-open",
+   "txt": "OPEN",
+   "title": "open a show"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-save",
+   "txt": "SAVE",
+   "title": "save (Ctrl+S)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-diff",
+   "txt": "DIFF",
+   "title": "diff against the file on disk"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-undo",
+   "txt": "\u21b6",
+   "title": "undo (Ctrl+Z)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-redo",
+   "txt": "\u21b7",
+   "title": "redo (Ctrl+Shift+Z)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-history",
+   "txt": "HIST",
+   "title": "edit history"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "file-chip",
+   "txt": "NO SHOW",
+   "title": "DRAFT = _-prefixed and can never arm. Click to PUBLISH (2.2."
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "txt": "wheel order (group, sel byte) ",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "ARC 9",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "BAR 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "CROSS 5",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "DOTROW 9",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "FAN 10",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "POLY 18",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "RADIAL 9",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "RING 13",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "SPECIAL 1",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "dots 22",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "edge 21",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "geo 42",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "dot 1",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "fanlike 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "line 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "tall 62",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "dot 1",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "fanlike 73",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "line 11",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "authorable",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "refused",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "user-observed",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "inferred",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "used",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "unused in earlier drops",
+   "title": ""
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "txt": "",
+   "title": ""
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "\u25be",
+   "title": "fold"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "M",
+   "title": "mute \u2014 view state only, dies with the session (R13)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "Y",
+   "title": "solo \u2014 the same question wire_gate.py --loo asks"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-laws",
+   "txt": "RUN LAWS",
+   "title": "run the laws now (G)"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-cuesheet",
+   "txt": "CUE SHEET",
+   "title": "the cue sheet a human diffs"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "txt": "CANCEL",
+   "title": ""
+  }
+ ],
+ "canvases_visible": 13,
+ "canvases": [
+  {
+   "id": "ld-tile-glyph",
+   "x": 43,
+   "y": 774,
+   "w": 96,
+   "h": 72
+  },
+  {
+   "id": "ld-tile-glyph",
+   "x": 43,
+   "y": 948,
+   "w": 96,
+   "h": 72
+  },
+  {
+   "id": "ld-gmini",
+   "x": 16,
+   "y": 696,
+   "w": 158,
+   "h": 64
+  },
+  {
+   "id": "ld-gmini",
+   "x": 16,
+   "y": 879,
+   "w": 158,
+   "h": 64
+  },
+  {
+   "id": "overview-canvas",
+   "x": 249,
+   "y": 43,
+   "w": 1310,
+   "h": 45
+  },
+  {
+   "id": "overview-overlay",
+   "x": 249,
+   "y": 43,
+   "w": 1310,
+   "h": 45
+  },
+  {
+   "id": "ruler-canvas",
+   "x": 457,
+   "y": 89,
+   "w": 1310,
+   "h": 33
+  },
+  {
+   "id": "wave-canvas",
+   "x": 457,
+   "y": 123,
+   "w": 1310,
+   "h": 107
+  },
+  {
+   "id": "wave-overlay",
+   "x": 457,
+   "y": 123,
+   "w": 1310,
+   "h": 107
+  },
+  {
+   "id": "ribbon-canvas",
+   "x": 457,
+   "y": 231,
+   "w": 1310,
+   "h": 77
+  },
+  {
+   "id": "lane-canvas",
+   "x": 457,
+   "y": 309,
+   "w": 1102,
+   "h": 400
+  },
+  {
+   "id": "lane-overlay",
+   "x": 457,
+   "y": 309,
+   "w": 1102,
+   "h": 400
+  },
+  {
+   "id": "ld-beam-canvas",
+   "x": 1567,
+   "y": 654,
+   "w": 346,
+   "h": 229
+  }
+ ],
+ "regions": {
+  "topbar": {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 36,
+   "area": 69120,
+   "pct": 3.3
+  },
+  "browser": {
+   "x": 6,
+   "y": 42,
+   "w": 236,
+   "h": 836,
+   "area": 197296,
+   "pct": 9.5
+  },
+  "center": {
+   "x": 248,
+   "y": 42,
+   "w": 1312,
+   "h": 836,
+   "area": 1096832,
+   "pct": 52.9
+  },
+  "right": {
+   "x": 1566,
+   "y": 42,
+   "w": 348,
+   "h": 836,
+   "area": 290928,
+   "pct": 14
+  },
+  "lawrail": {
+   "x": 6,
+   "y": 884,
+   "w": 1908,
+   "h": 172,
+   "area": 328176,
+   "pct": 15.8
+  },
+  "statusbar": {
+   "x": 0,
+   "y": 1060,
+   "w": 1920,
+   "h": 20,
+   "area": 38400,
+   "pct": 1.9
+  },
+  "overview": {
+   "x": 248,
+   "y": 42,
+   "w": 1312,
+   "h": 46,
+   "area": 60352,
+   "pct": 2.9
+  },
+  "ruler": {
+   "x": 456,
+   "y": 88,
+   "w": 1312,
+   "h": 34,
+   "area": 44608,
+   "pct": 2.2
+  },
+  "wave": {
+   "x": 456,
+   "y": 122,
+   "w": 1312,
+   "h": 108,
+   "area": 141696,
+   "pct": 6.8
+  },
+  "ribbon": {
+   "x": 456,
+   "y": 230,
+   "w": 1312,
+   "h": 78,
+   "area": 102336,
+   "pct": 4.9
+  },
+  "timelinebody": {
+   "x": 248,
+   "y": 308,
+   "w": 1312,
+   "h": 402,
+   "area": 527424,
+   "pct": 25.4
+  },
+  "lanestack": {
+   "x": 248,
+   "y": 710,
+   "w": 1312,
+   "h": 168,
+   "area": 220416,
+   "pct": 10.6
+  }
+ },
+ "panes": [
+  {
+   "id": "topbar",
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 36,
+   "area": 69120,
+   "pct": 3.3
+  },
+  {
+   "id": "browser-pane",
+   "x": 6,
+   "y": 42,
+   "w": 236,
+   "h": 836,
+   "area": 197296,
+   "pct": 9.5
+  },
+  {
+   "id": "center",
+   "x": 248,
+   "y": 42,
+   "w": 1312,
+   "h": 836,
+   "area": 1096832,
+   "pct": 52.9
+  },
+  {
+   "id": "timeline-body",
+   "x": 248,
+   "y": 308,
+   "w": 1312,
+   "h": 402,
+   "area": 527424,
+   "pct": 25.4
+  },
+  {
+   "id": "lanestack-wrap",
+   "x": 248,
+   "y": 710,
+   "w": 1312,
+   "h": 168,
+   "area": 220416,
+   "pct": 10.6
+  },
+  {
+   "id": "right-pane",
+   "x": 1566,
+   "y": 42,
+   "w": 348,
+   "h": 836,
+   "area": 290928,
+   "pct": 14
+  },
+  {
+   "id": "inspector-pane",
+   "x": 1566,
+   "y": 42,
+   "w": 348,
+   "h": 530,
+   "area": 184440,
+   "pct": 8.9
+  },
+  {
+   "id": "beamspace-pane",
+   "x": 1566,
+   "y": 578,
+   "w": 348,
+   "h": 300,
+   "area": 104400,
+   "pct": 5
+  },
+  {
+   "id": "lawrail",
+   "x": 6,
+   "y": 884,
+   "w": 1908,
+   "h": 172,
+   "area": 328176,
+   "pct": 15.8
+  },
+  {
+   "id": "statusbar",
+   "x": 0,
+   "y": 1060,
+   "w": 1920,
+   "h": 20,
+   "area": 38400,
+   "pct": 1.9
+  }
+ ],
+ "words_total": 330,
+ "law_rows": 0,
+ "law_chips": 1,
+ "law_meters": 0,
+ "track_headers": 9,
+ "sample_text": " LIGHTDESK \u25b6 \u25a0 00:00.000 / 0:00 no grid SOUND \u21bb LOOP off SNAP TIME SOUND LAYER OFFSET 0 ms OPEN SAVE DIFF \u21b6 \u21b7 HIST NO SHOW BACKEND OK RIG OFF BROWSER The ZQ03251 is a pattern-select fixture, not an ILDA projector: you cannot draw geometry. The authorable space is which of 85 bench-catalogued wheel shapes is showing (CH4 group + CH5 select), its colour band, size, X/Y placement, static angle or free-running spin, y-flip, per-unit addressing and one of seven symmetry modes \u2014 all as automation over time, inside hard safety rules. So laser design is three verbs: CHOOSE (browser), COMPOSE (lane stack), SEE (beam space). 85 shapes \u00b7 84 authorable \u00b7 1 refused | safety dot 1 \u00b7 fanlike 11 \u00b7 line 11 \u00b7 tall 62 chop dot 1 \u00b7 fanlike 73 \u00b7 line 11 \u00b7 showing 85 family ARC 9 BAR 11 CROSS 5 DOTROW 9 FAN 10 POLY 18 RADIAL 9 RING 13 SPECIAL 1 group dots 22 edge 21 geo 42 safety class dot 1 fanlike 11 line 11 tall 62 chop family dot 1 fanlike 73 line 11 verification authorable refused desc source user-observed inferred this show used unused in earlier drops GESTURES \u2014 generated from docs/shows/_gestures.json; a twentieth macro appears with no app change X cross X IMPACT \u2014 needs a void in front G8a - the pair jumps to crossed (L 0.75 / R 0.25 in room space, derived by the `crossed` symmetry from ONE `both` x op at 0.75). frames split X G1b - UNISON ONLY: the one picture divides, L slides +span and R slides -span from the statement's x (room space). beats span stairs X LANE STACK \u2014 INSPECTOR no selection no show open. OPEN a show, or drop a WAV on the window to start the import gates (7.1). BEAM SPACE fidelity 1 \u00b7 exact at the playhead BEAM SPACE FIDELITY 1 \u00b7 schedule + preview_extent no passage loaded SOUND 0.000 s \u00b7 WIRE -0.075 s (lead 75 ms, shown \u2014 never written) REFUSED \u2014 load 1 \u00b7 no project open and no `song` given STATUS ? no show open RUN LAWS CUE SHEET LIGHTDESK ready. OPEN a show. "
+}

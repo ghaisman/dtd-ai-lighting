@@ -149,11 +149,19 @@ export function mountCurves(el, ctx) {
   function draw() {
     const r = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(r.width * dpr)) {
+    /* HEIGHT COUNTS TOO.  The backing store was resized only when the
+       WIDTH changed, so a canvas that grew from zero height to its real
+       height inside a panel that had just been opened kept a zero-row
+       backing store and drew nothing at all — which is what an editor
+       that lives in the LASER DETAIL drawer does every single time it is
+       opened. */
+    if (canvas.width !== Math.round(r.width * dpr)
+        || canvas.height !== Math.round(r.height * dpr)) {
       canvas.width = Math.round(r.width * dpr);
       canvas.height = Math.round(r.height * dpr);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    if (!r.width || !r.height) return;
     const W = r.width, H = r.height;
     g.clearRect(0, 0, W, H);
     g.fillStyle = "#000";
@@ -329,6 +337,15 @@ export function mountCurves(el, ctx) {
     } catch (e) {
       state.capPoints = null;
     }
+  }
+
+  /* Draw the moment there is anything to draw on: the grid, the corridor
+     and the two default breakpoints are the invitation to edit, and M1
+     drew none of them because nothing called draw() at mount. */
+  draw();
+  refreshPlan();
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => draw()).observe(canvas);
   }
 
   return {

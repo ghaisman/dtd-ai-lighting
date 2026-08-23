@@ -1,0 +1,427 @@
+{
+ "viewport": {
+  "w": 1440,
+  "h": 900
+ },
+ "controls_visible": 39,
+ "control_list": [
+  {
+   "tag": "BUTTON",
+   "id": "btn-play",
+   "cls": "cb-play",
+   "txt": "\u25b6"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "clock",
+   "cls": "cb-clock",
+   "txt": "00:00.011 / 4:28 bar 0.0.06 watts_intro"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "show-title",
+   "cls": "cb-name",
+   "txt": "INZO - Overthinker"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "file-chip",
+   "cls": "cb-state armed",
+   "txt": "ARMED"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-save",
+   "cls": "cb-save",
+   "txt": "saved"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-loop",
+   "cls": "cb-btn",
+   "txt": "LOOP off"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-snap",
+   "cls": "cb-btn",
+   "txt": "snap kick hits"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-more",
+   "cls": "cb-btn cb-more",
+   "txt": "\u22ef"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "time-base",
+   "cls": "pill",
+   "txt": "MUSIC TIME"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-stems",
+   "cls": "pill",
+   "txt": "stems \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "chip",
+   "txt": "lasers: all"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "empty-tracks",
+   "cls": "foot-btn",
+   "txt": "2 empty tracks \u2014 moment, ceremony"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-tracks",
+   "cls": "foot-btn",
+   "txt": "show \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "drawer-close",
+   "cls": "",
+   "txt": "\u2715"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "mirror"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "unison"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "opposed"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "crossed"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym ld-on",
+   "txt": "canon"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym",
+   "txt": "solo_L"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-sym",
+   "txt": "solo_R"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "ld-chip ld-unit",
+   "txt": "both"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "ld-lane-string",
+   "txt": "3---x-.........."
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "tab on",
+   "txt": "CUE"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "tab",
+   "txt": "SHAPES"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "tab",
+   "txt": "BEAM"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "ctx-help",
+   "cls": "tab-icon",
+   "txt": "?"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "ctx-close",
+   "cls": "tab-icon",
+   "txt": "\u2715"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "gesture: SPLIT - the one ring divides: L"
+  },
+  {
+   "tag": "SELECT",
+   "id": "",
+   "cls": "",
+   "txt": "\u2014 choose \u2014 angle_sweep black_stab canon "
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "1"
+  },
+  {
+   "tag": "INPUT",
+   "id": "",
+   "cls": "",
+   "txt": "0.45"
+  },
+  {
+   "tag": "SUMMARY",
+   "id": "",
+   "cls": "",
+   "txt": "where it sits"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-verdict",
+   "cls": "st-verdict warn",
+   "txt": "\u26a0 60 checks \u00b7 1 warning"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-contrast",
+   "cls": "st-contrast",
+   "txt": "contrast not measured"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-chip",
+   "cls": "st-chip warn",
+   "txt": "2.3% of cues can't fire at the start"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "status-expand",
+   "cls": "st-more",
+   "txt": "checks \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "chip-rig",
+   "cls": "st-alarm warn",
+   "txt": "Rig not listening \u2014 soundserver is down"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-keys",
+   "cls": "st-act",
+   "txt": "? for keys"
+  }
+ ],
+ "canvases_visible": 6,
+ "canvases": [
+  {
+   "id": "overview-canvas",
+   "x": 0,
+   "y": 44,
+   "w": 1095,
+   "h": 32
+  },
+  {
+   "id": "ruler-canvas",
+   "x": 120,
+   "y": 81,
+   "w": 975,
+   "h": 24
+  },
+  {
+   "id": "wave-canvas",
+   "x": 120,
+   "y": 110,
+   "w": 975,
+   "h": 120
+  },
+  {
+   "id": "ribbon-canvas",
+   "x": 120,
+   "y": 235,
+   "w": 975,
+   "h": 84
+  },
+  {
+   "id": "lane-canvas",
+   "x": 120,
+   "y": 325,
+   "w": 975,
+   "h": 295
+  },
+  {
+   "id": "(anon)",
+   "x": 120,
+   "y": 81,
+   "w": 975,
+   "h": 539
+  }
+ ],
+ "words_total": 325,
+ "titles_visible": 109,
+ "law_rows_dom": 0,
+ "law_rows_attached": false,
+ "regions": {
+  "cmdbar": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 44,
+   "area": 63360,
+   "pct": 4.9
+  },
+  "stage": {
+   "x": 0,
+   "y": 44,
+   "w": 1440,
+   "h": 808,
+   "area": 1163520,
+   "pct": 89.8
+  },
+  "stagegrid": {
+   "x": 0,
+   "y": 44,
+   "w": 1095,
+   "h": 603,
+   "area": 660285,
+   "pct": 50.9
+  },
+  "context": {
+   "x": 1100,
+   "y": 44,
+   "w": 340,
+   "h": 808,
+   "area": 274720,
+   "pct": 21.2
+  },
+  "drawer": {
+   "x": 0,
+   "y": 647,
+   "w": 1095,
+   "h": 200,
+   "area": 219000,
+   "pct": 16.9
+  },
+  "status": {
+   "x": 0,
+   "y": 852,
+   "w": 1440,
+   "h": 48,
+   "area": 69120,
+   "pct": 5.3
+  },
+  "overview": {
+   "x": 0,
+   "y": 44,
+   "w": 1095,
+   "h": 32,
+   "area": 35040,
+   "pct": 2.7
+  },
+  "ruler": {
+   "x": 120,
+   "y": 81,
+   "w": 975,
+   "h": 24,
+   "area": 23400,
+   "pct": 1.8
+  },
+  "wave": {
+   "x": 120,
+   "y": 110,
+   "w": 975,
+   "h": 120,
+   "area": 117000,
+   "pct": 9
+  },
+  "ribbon": {
+   "x": 120,
+   "y": 235,
+   "w": 975,
+   "h": 84,
+   "area": 81900,
+   "pct": 6.3
+  },
+  "timelinebody": {
+   "x": 0,
+   "y": 324,
+   "w": 1095,
+   "h": 296,
+   "area": 324120,
+   "pct": 25
+  },
+  "lanes": {
+   "x": 120,
+   "y": 325,
+   "w": 975,
+   "h": 295,
+   "area": 287625,
+   "pct": 22.2
+  },
+  "trackfoot": {
+   "x": 0,
+   "y": 625,
+   "w": 1095,
+   "h": 22,
+   "area": 24090,
+   "pct": 1.9
+  },
+  "checks": null,
+  "modal": null,
+  "welcome": null,
+  "trackheaders": null
+ },
+ "clipped": [],
+ "clippedN": 0,
+ "overlaps": [],
+ "contrast_bad": [],
+ "contrast_badN": 0,
+ "contrast_n": 127,
+ "contrast_min": 4.5,
+ "font_sizes": {
+  "13px": 21,
+  "20px": 1,
+  "12px": 64,
+  "11px": 40,
+  "15px": 1
+ },
+ "view": {
+  "t0": 0,
+  "t1": 268
+ },
+ "dur": 268,
+ "lane_geom": {
+  "canvasW": 975,
+  "visW": 975,
+  "frac": 1
+ },
+ "text": " \u25b6 00:00.011 / 4:28 bar 0.0.06 watts_intro INZO - Overthinker ARMED saved LOOP off snap kick hits \u22ef MUSIC TIME stems \u25be kick snare wub wub_lfo vocal lead 2 empty tracks \u2014 moment, ceremony show \u25be LASER DETAIL lasers \u00b7 gesture #31 \u00b7 bar 15.8.00 \u2715 bars -1\u2013100 \u00b7 100.50 bars \u00b7 4/4 at 90.000 BPM 555 events \u00b7 5.522/bar \u00b7 759 wire rows \u00b7 128 dark \u00b7 14.9233 s gate STATEMENT 8.0 bars 6.0 bars SYMMETRY mirror unison opposed crossed canon solo_L solo_R mirror @ 5.334 \u2192 unison @ 26.668 \u2192 mirror @ 47.668 \u2192 unison @ 61.001 \u2192 crossed @ 69.166 \u2192 mirror @ 69.433 \u2192 crossed @ 83.257 \u2192 mirror @ 88.004 \u2192 crossed @ 90.499 \u2192 mirror @ 90.766 \u2192 canon 1/8 @ 96.026 \u2192 mirror @ 107.257 \u2192 unison @ 112.001 \u2192 mirror @ 129.335 \u2192 crossed @ 181.168 \u2192 mirror @ 181.435 \u2192 opposed @ 186.778 \u2192 mirror @ 192.003 \u2192 crossed @ 197.921 \u2192 mirror @ 202.828 \u2192 canon 1/8 @ 204.132 \u2192 mirror @ 224.001 (22 changes \u2014 L10 wants 2\u20134 in a drop) len 1 bars \u00d7 1 grid 16 unit both write-on substitute (CH16 draw is still refused): the ring grows over two beats (v2.4: two steps, not four - the arrival is a swell, not a ladder) size level both base 0.22 \u00b7 hit 0.42 \u00b7 env [0,6,12] 2 ev 3 - - - x - . . . . . . . . . . 16/16 steps CUE SHAPES BEAM ? \u2715 Lasers \u00b7 move #31 00:41.335 bar 15.8 a named move from the catalogue, expanded by the engine name label G1b - UNISON ONLY: the one picture divides, L slides +span and R slides -span from the statement's x (room space). Under any other symmetry the engine re-maps a unit-addressed x by the pair rule and the loader refuses the cue (revise_ot_v22 P0-1 c). move kind beats span where it sits cue number #31 time 00:41.335 (41.334633 s) bar 15.8.000 off the nearest bar 1333.3 ms off the nearest 1/16 -0.0 ms on the grid yes written as {\"bar\":15,\"beat16\":8} a bar snap writes {bar, beat16}; a beat hit or a free placement writes {t_s} verbatim. B shapes V beam E laser detail \\ hide \u26a0 60 checks \u00b7 1 warning contrast not measured 2.3% of cues can't fire at the start checks \u25be opened INZO - Overthinker \u2014 725 cues, 1386 events Rig not listening \u2014 soundserver is down ? for keys "
+}

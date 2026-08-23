@@ -372,6 +372,22 @@ export function selectedCues() {
 let _busy = false;
 export function busy() { return _busy; }
 
+/**
+ * The undo stack is the SERVER's, and only a full project fetch carries
+ * it.  An edit reply does not, so without this the save chip ("3 unsaved")
+ * and the status line's undo button -- which UX2 5.1 makes the only undo
+ * affordance on the screen -- kept showing whatever was true when the show
+ * was opened: after the first edit the desk still said "saved" and no undo
+ * button ever appeared.
+ */
+async function refreshHistory() {
+  if (!state.project) return;
+  try {
+    const h = await api.history();
+    if (h && state.project) state.project.undo = h;
+  } catch (e) { /* the chip keeps its last known value */ }
+}
+
 export async function applyEdit(ops, label) {
   if (!state.project) return { ok: false, why: "no show open" };
   _busy = true;
@@ -392,6 +408,8 @@ export async function applyEdit(ops, label) {
         rebuildIndex();
       } catch (e) { /* the document is still the server's */ }
     }
+    if (r && r.dirty !== undefined) state.project.dirty = r.dirty;
+    await refreshHistory();
     emit("project");
     emit("edited", { ops, result: r });
     scheduleLaws();
@@ -418,6 +436,7 @@ async function _timeTravel(fn, what) {
       return;
     }
     await adopt(r, true);
+    await refreshHistory();
     emit("project");
     emit("status", { msg: what + ": " + (r.label || r.op || "(unnamed)") });
     scheduleLaws();
@@ -430,6 +449,8 @@ export async function save(opts) {
   try {
     const r = await api.save(opts || {});
     await adopt(r, false);
+    if (r && r.dirty !== undefined) state.project.dirty = r.dirty;
+    await refreshHistory();
     emit("project");
     emit("status", { msg: "saved " + (r.path || "")
       + (r.draft ? "  (DRAFT — load_registry() skips it, so it can never arm)" : "") });

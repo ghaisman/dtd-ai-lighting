@@ -1,0 +1,2982 @@
+[
+ {
+  "id": "btn-play",
+  "title": "play / pause (Space)"
+ },
+ {
+  "id": "btn-stop",
+  "title": "stop and return to start (,)"
+ },
+ {
+  "id": "btn-loop",
+  "title": "loop the current section (R)"
+ },
+ {
+  "id": "snap-target",
+  "title": "snap target (Q cycles)"
+ },
+ {
+  "id": "snap-strength",
+  "title": "snap strength"
+ },
+ {
+  "id": "time-base",
+  "title": "SOUND time vs WIRE time (4.2.10) \u2014 labels the ruler only"
+ },
+ {
+  "id": "layer-focus",
+  "title": "Alt+1/2/3"
+ },
+ {
+  "id": "stem-group",
+  "title": "stem waveform lanes (7.4) \u2014 drawn from the cache tools/transcribe_lanes.py already built. Per-stem PLAYBACK is out of sc"
+ },
+ {
+  "id": "chip",
+  "title": "stem waveform lane"
+ },
+ {
+  "id": "chip",
+  "title": "stem waveform lane"
+ },
+ {
+  "id": "chip",
+  "title": "stem waveform lane"
+ },
+ {
+  "id": "chip",
+  "title": "stem waveform lane"
+ },
+ {
+  "id": "lbl",
+  "title": "view only \u2014 never written to the show (4.2.10)"
+ },
+ {
+  "id": "offset-slider",
+  "title": "preview offset \u2014 view only, never written to the show"
+ },
+ {
+  "id": "btn-open",
+  "title": "open a show"
+ },
+ {
+  "id": "btn-save",
+  "title": "save (Ctrl+S)"
+ },
+ {
+  "id": "btn-diff",
+  "title": "diff against the file on disk"
+ },
+ {
+  "id": "btn-undo",
+  "title": "undo (Ctrl+Z)"
+ },
+ {
+  "id": "btn-redo",
+  "title": "redo (Ctrl+Shift+Z)"
+ },
+ {
+  "id": "btn-history",
+  "title": "edit history"
+ },
+ {
+  "id": "file-chip",
+  "title": "published. Saving re-runs expand and precompute automatically (R2)."
+ },
+ {
+  "id": "chip-backend",
+  "title": "every route this shell uses answered"
+ },
+ {
+  "id": "chip-rig",
+  "title": "soundserver is not running. LIGHTDESK never opens an Art-Net socket (0.2), so there is no fallback and there must not be"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family fanlike"
+ },
+ {
+  "id": "ld-tile",
+  "title": "four points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn flat, classed tall \u2014 the cap still charges its height at every rotation \u00b7 drawn as a dot row, chop family fanlike"
+ },
+ {
+  "id": "ld-tile",
+  "title": "row/field of ~8 points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family line"
+ },
+ {
+  "id": "ld-tile",
+  "title": "~12 points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family line"
+ },
+ {
+  "id": "ld-tile",
+  "title": "the one dot field the v1 cues used (dots 51) (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "~16 points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family line"
+ },
+ {
+  "id": "ld-tile",
+  "title": "~20 points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family line"
+ },
+ {
+  "id": "ld-tile",
+  "title": "~24 points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family line"
+ },
+ {
+  "id": "ld-tile",
+  "title": "~28 points (inferred)"
+ },
+ {
+  "id": "ld-disagree",
+  "title": "drawn as a dot row, chop family line"
+ },
+ {
+  "id": "ld-tile",
+  "title": "three points at a triangle's corners (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "triangle outline drawn in dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "triangle outline in finer dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "four points at a square's corners (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "square outline in dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two circles drawn in dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "quarter circle in dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "half circle in dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle in dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle in finer dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "five corner points (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "six corner points (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "eight corner points (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "line with a bright point at each end (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "beam fan - practically the same look as dashed_line_fan (same family as the field-verified fan, byte 51)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two short beams/dashes side by side at the same height (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "beam fan: a spread of beams that reads as a row of dashes from the side"
+ },
+ {
+  "id": "ld-tile",
+  "title": "the field-verified edge fan, the drop/groove carrier (byte 51) (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "beam fan, more beams (finer spacing) than dashed_line_fan (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "beam fan, finer still (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "beam fan, the finest spacing (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two beam fans (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "triangle outline with bright dots at the corners (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "square outline with bright corner dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "pentagon with bright corner dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "hexagon with bright corner dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "octagon with bright corner dots (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle with bright points on it (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle made of dashes (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle of fewer, longer dashes (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "half circle of dashes (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "quarter circle of dashes (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "half-circle arc with bright end points (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "quarter-circle arc with bright end points (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "cone/circle - resolves to circle_sel (the user's ellipse at geo 0) (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "horizontal ellipse / circle - the circle_sel target; rotation-invariant"
+ },
+ {
+  "id": "ld-tile",
+  "title": "byte 7, the line the v1/v2 generative cues used; identity on the wheel unconfirmed (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "ellipse outline made of dashes (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "single straight horizontal line - the user-verified LINE (byte 12)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle with a wavy outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "spiral from centre outward (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle with sawtooth teeth (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle with a jagged/spiky outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "flower: petals around a centre (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "heart outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "triangle outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "square outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "diamond (square on a corner) outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "pentagon outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "octagon outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "pinwheel: curved blades radiating from the centre (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "rectangle with a second rectangle inside - a frame/border (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "four-point star (compass star) (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "five-point star outline (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "arch - an upside-down U (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two arches side by side (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "like 'line' but shorter (about half the width) (inferred)"
+ },
+ {
+  "id": "ld-tile ld-refused",
+  "title": "retired carrier, not authorable (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "six-armed snowflake (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle with radial hand(s), like a clock face (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "small triangles arranged in a ring (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "the RB2 wide fan carrier (geo 158) (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "three straight blades from the centre, propeller-like (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "one leg of an arch / a quarter curve (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "OUTLINE of a plus/cross shape (a drawn + with width)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "hourglass: two triangles tip to tip (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "2x2 grid of squares (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "horizontal row of small squares (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "one wide, flat rectangle (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two wide rectangles STACKED vertically"
+ },
+ {
+  "id": "ld-tile",
+  "title": "circle broken into 4 arc segments with gaps"
+ },
+ {
+  "id": "ld-tile",
+  "title": "horizontal dashed line (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two parallel horizontal lines (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "V shape (two lines meeting at the bottom) (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "X: two crossing diagonal lines (inferred)"
+ },
+ {
+  "id": "ld-tile",
+  "title": "two intersecting thin lines forming a +"
+ },
+ {
+  "id": "overview-wrap",
+  "title": "the whole song \u2014 click to locate (4.2.2)"
+ },
+ {
+  "id": "ruler-wrap",
+  "title": "bars, beats, subdivisions, landmarks and anchors (4.2.3)"
+ },
+ {
+  "id": "wave-wrap",
+  "title": "detail waveform, coloured by the bands the law measures (7.3)"
+ },
+ {
+  "id": "ribbon-wrap",
+  "title": "transcribed onsets: position = raw t, height = lvl, opacity = conf (4.2.5)"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "why",
+  "title": "L1 forbids ceremony.drop under exclusive authority"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "fold",
+  "title": "fold"
+ },
+ {
+  "id": "mini",
+  "title": "mute \u2014 view state only, dies with the session (R13)"
+ },
+ {
+  "id": "mini solo",
+  "title": "solo \u2014 the same question wire_gate.py --loo asks"
+ },
+ {
+  "id": "ld-seg",
+  "title": "ATMOSPHERE (the base statement): the a cappella is dark; the pad + sub enter (5.334) and TWO thin RINGS (the user's elli"
+ },
+ {
+  "id": "ld-seg",
+  "title": "ARRIVAL by colour + size + CONVERGENCE: the two speech rings land on centre (the tunnel's ramp ends here, so x 0.50 unis"
+ },
+ {
+  "id": "ld-seg",
+  "title": "the ring has grown: statement size 0.42 holds what the write-on drew\nsize"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement (inside the rest): cyan for the back half of the phrase\ncolor"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: blue, the ring thicker (size 0.48)\nsize color"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: FAN PAIR, mirror, CYAN - the drums enter at bar 18 (pattern change inside the dark beat)\nlit pattern color si"
+ },
+ {
+  "id": "ld-seg ld-hold",
+  "title": "P1-1: the RIGHT unit draws every asymmetric shape UPRIGHT - explicit room angle 0 on R (CH10 0; mirror's complement woul"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: the fans become DASHED-LINE FANS (edge 40 - the same beam-fan family, a same-class swap in the light: the ben"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: BLUE (desaturating toward the white of bar 25); the fans close into OCTAGONS (geo 76) at the flat cap 0.50, a"
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "statement: PENTAGON (geo 72) - five sides\npattern\nauthored 0.45 renders 0.3333333333333333"
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "statement: SQUARE (geo 60) - four sides (no rotation anywhere in the build: every polygon is flat-angled and capped at 0"
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "statement: TRIANGLE (geo 56) - three sides, the last polygon before the line\npattern\nauthored 0.45 renders 0.33333333333"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement (inside the rest): the SHEET (line, unison, BLUE) at y 0.60 (flat: down from the polygons' top) - ONE plane, a"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: colour desaturates one step (cyan) on the way to the white stabs\ncolor"
+ },
+ {
+  "id": "ld-seg",
+  "title": "DROP 1 scene, built BEHIND the void: CROSSED fan pair (x 0.25 -> L 0.75 / R 0.25, a real X), pink, size 0.62 (the CH4/CH"
+ },
+ {
+  "id": "ld-seg",
+  "title": "+100 ms: COLOUR SNAP - RED arrives (the approach was cyan/blue/white; the slam is an accent, the red is the colour); the"
+ },
+ {
+  "id": "ld-seg",
+  "title": "the un-cross lands: MIRROR x 0.35 (matches the ramp's end, no jump)\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: CARRIER A - the fans wide (x 0.25) at y 0.70 (v2.3: the flat carrier leaves the top) at the ride aperture 0.3"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bars 3-4 (on the kick): CARRIER B - the SAW WHEELS (geo 28) take over for two bars at the flat cap 0.50, back "
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 5: COLOUR EVENT - PINK; back to the FAN PAIR (flat, full stabs) narrowed to x 0.42 (position every 2 bars)"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 5 beat 3: the SAW WHEELS again (geo 28) as the carrier into the hero bar, at the cap 0.50 at the top (same"
+ },
+ {
+  "id": "ld-seg",
+  "title": "HERO BARS 31-32 (inside the dark): the CROSSED X on the WIDE FAN (geo 158 - the drop's pattern swap), red, at the hero h"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 8 (fill): MIRROR x 0.30, the ride aperture 0.35 at y 0.70 - the X opens for the fill (still the wide fan)\n"
+ },
+ {
+  "id": "ld-seg",
+  "title": "DROP 1B scene behind the void: CROSSED WIDE FAN (geo 158), red, size 0.66 - the white hit lands on the flat fan (safe at"
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "+100 ms: colour snap - PINK (1B is drop 1 turned inside out) and the ELLIPSE BLOOM: two RINGS (the user's circle, geo 0)"
+ },
+ {
+  "id": "ld-seg",
+  "title": "bar 35 beat 1: the un-cross lands - MIRROR x 0.35 (the ramp's end, no jump)\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bars 36-39: CANON for 4 bars (r2 word) - R answers L an 8th late on every tick; the rings widen to x 0.28 (the"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 4 (inside the 99.3 gap): the FAN PAIR (edge 51), still canon, x 0.28, down at y 0.70 at the ride aperture "
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 5: COLOUR EVENT - RED, and the pair narrows to x 0.40 (position every 2 bars)\ncolor x"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 6: the bass roll - the pair narrows further to x 0.44 (the room tightens with the roll)\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "HERO bars 40-41 (inside the dark): CARRIER B - the SHEET (line, geo 12) MIRRORED at two x positions (0.35/0.65 = two pla"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 8: the planes converge to x 0.42/0.58, size 0.56 (position, not height: Y is 25 steps)\nx size"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: the tail bar - one plane at centre (unison), pink, small, low (y 0.60), the gradient stops\nsymmetry x y color"
+ },
+ {
+  "id": "ld-seg",
+  "title": "KEEPER (shape): 128.001 - after 13 s of laser silence one cyan line arrives, thin (0.21) and low; the palette turns to W"
+ },
+ {
+  "id": "ld-seg",
+  "title": "the arrival has drawn in: statement size 0.40 holds it - and the KEEPER's cyan line now becomes a PAIR OF PLANES (symmet"
+ },
+ {
+  "id": "ld-seg",
+  "title": "ATMOSPHERE under Watts: a SPIRAL (geo 20) - the overthinking spiral - now a PAIR (mirror x 0.42) wearing the SEG-16 GRAD"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: the music returns (138.664) - FAN PAIR mirror, cyan, small; the breakdown's SEG-16 gradient stops here with t"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: the fans become SQUIGGLY CIRCLES (geo 16) for two bars at the top of the band (a tall shape) - a same-class s"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement (inside the rest): blue FAN PAIR again, narrower: x 0.32, back down at y 0.60\ncolor pattern x y"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: build 2 opens on a WIDE FAN (geo 158) - not build 1's fan pair - blue, x 0.25 (the swap hides in the dark bea"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: PICTURE FRAME (geo 88) at the flat cap 0.50, top of the band (a tall shape; the wide fan sat at y 0.60) - the"
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "statement: CYAN; DOUBLE ARCH (geo 108) - two arches side by side, the arch family\ncolor pattern\nauthored 0.45 renders 0."
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "statement: blue; a single ARCH (geo 100) - the geometry tightens to one arch before the pair\ncolor pattern\nauthored 0.45"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement (inside the rest): the FAN PAIR (edge 51), mirror, x 0.25, flat, blue, 0.55, down at y 0.60 (the full stabs re"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: the pair converges - x 0.33 (bar -3: 0.25 -> 0.35 over the bar, the brief's convergence)\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: colour desaturates - CYAN; x 0.38\ncolor x"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: x 0.44 - nearly vertical, the pair is one narrow V\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "bar 67 approach: the V collapses into TWO LINES (geo 220, two stacked planes - a shape with height, so 0.50, the flat ca"
+ },
+ {
+  "id": "ld-seg",
+  "title": "KEEPER 179.850: the beams NARROW for the last spoken line (size 0.24, blue) - the emotional pivot\nsize color"
+ },
+ {
+  "id": "ld-seg",
+  "title": "DROP 2 scene, built BEHIND the dark window: CROSSED fans (held through beat 1), PINK, size 0.70, palette venom\nlit patte"
+ },
+ {
+  "id": "ld-seg",
+  "title": "+100 ms: colour snap - GREEN arrives (the build was blue/cyan/white: this is the arrival of a NEW colour); the X becomes"
+ },
+ {
+  "id": "ld-seg",
+  "title": "beat 3: the un-cross lands - MIRROR x 0.35 (the ramp's end)\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 2: CARRIER A on the first bass note - fans wide (x 0.25) down at y 0.70 at the ride aperture 0.35 (the cap"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bars 70-71: CARRIER C - the SCISSOR on the TRI-BLADE PROPELLER (geo 160; a spinning propeller reads as rotatio"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bars 5-6: COLOUR EVENT - PINK; MIRROR, spin off, CARRIER B = the STAR (geo 96, the family as the carrier for t"
+ },
+ {
+  "id": "ld-seg",
+  "title": "HERO bars 74-75 (inside the dark): the CROSSED X on the WIDE FAN (geo 158), green, at the hero height 0.85 at the ride a"
+ },
+ {
+  "id": "ld-seg",
+  "title": "DROP 2B scene, built behind the void: CROSSED WIDE FAN (geo 158), yellow, size 0.80 - the white hit lands on the flat fa"
+ },
+ {
+  "id": "ld-seg ld-warn",
+  "title": "+100 ms: colour snap - RED (the callback to drop 1's arrival) and the ELLIPSE BLOOM: two rings (geo 0) crossed at the fl"
+ },
+ {
+  "id": "ld-seg",
+  "title": "the un-cross lands on the and-of-3: MIRROR x 0.35 (the ramp's end); the canon statement follows on the snare\nx"
+ },
+ {
+  "id": "ld-seg",
+  "title": "beat 3 (on the second syncopated snare): CANON from here (r4: R replays L an 8th late), x 0.35\nsymmetry canon_offset x"
+ },
+ {
+  "id": "ld-seg ld-hold",
+  "title": "split on the kick (slot 10.8): L yellow against R red\ncolor\nL6: this statement holds 23.8 bars (cap 8 in a drop) \u2014 write"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bars 2-3 (on the pushed snare): CANON holds; the rings become SEGMENTED CIRCLES (geo 212, the user's 4-arc rin"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 4 (inside the dark, the music's own gap): the FINER DASHED-LINE FAN (edge 52 - the beam-fan family, flat: "
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bar 5 (after the rest): CARRIER A' callback - the FANS (edge 51) at the ride aperture 0.35, y 0.70, with the S"
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement bars 6-7 (P1-4): the gradient fans become the FLOWER (geo 48) at the flat cap 0.50, at the TOP of the band - t"
+ },
+ {
+  "id": "ld-seg",
+  "title": "HERO bars 82-83 (on the kick after the rest): the flower opens back into the gradient FANS at x 0.22, the hero height 0."
+ },
+ {
+  "id": "ld-seg",
+  "title": "statement: the EXIT - mirror, RED, size 0.50, low (y 0.60: the fans come down with the music), the gradient stops (the f"
+ },
+ {
+  "id": "ld-seg",
+  "title": "bar 85 (226.662): the outro speech begins over the tail - the beams narrow to 0.24\nsize"
+ },
+ {
+  "id": "ld-seg",
+  "title": "bar 88 (234.662): TWO LIQUID CLOCKS (geo 140 - a circle with a hand: TIME, the overthinker's night; wave 0.12) arrive un"
+ },
+ {
+  "id": "ld-seg",
+  "title": "v2.4 THE REST: 245.328 - the monologue ends and the room goes DARK for FOUR BARS. The tail used to be 94 % lit wall to w"
+ },
+ {
+  "id": "ld-seg",
+  "title": "bar 96: the swell begins (255.6 -> 264.0, +21 dB) and the room comes back as a PLANE. The three circles of the show (rin"
+ },
+ {
+  "id": "ld-chip ld-sym ld-on",
+  "title": "reads as ONE object twice the width \u2014 the default"
+ },
+ {
+  "id": "ld-chip ld-sym ld-on",
+  "title": "both heads do the same thing in room space; the ONLY symmetry under which a per-unit x / angle op is room space"
+ },
+ {
+  "id": "ld-chip ld-sym ld-on",
+  "title": "the pair pulls apart"
+ },
+ {
+  "id": "ld-chip ld-sym ld-on",
+  "title": "reads as VOLUME \u2014 the only depth cue two heads have. Impacts and hero bars only"
+ },
+ {
+  "id": "ld-chip ld-sym ld-on",
+  "title": "R replays L an offset later; the lag is measured, correct and surprising"
+ },
+ {
+  "id": "ld-chip ld-sym",
+  "title": "R stands down"
+ },
+ {
+  "id": "ld-chip ld-sym",
+  "title": "L stands down"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-chip ld-unit",
+  "title": "per-unit L/R. A per-unit x or angle op is ROOM SPACE ONLY UNDER unison \u2014 the renderer re-maps it by the pair rule otherw"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: SPLIT - the one ring divides: L slides to 0.95, R to 0.05 in a beat (0.45 span; the measured cap is 0.6/beat) a"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: cyan stab (4 frames) on the 'and' the sub leans on - the one colour event of the groove\nG6 \u2014 the whole pair cha"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: WIPE - the pair travels THROUGH each other at the measured 0.6 span on beat 2 (the bass is silent there): one b"
+ },
+ {
+  "id": "ld-gest",
+  "title": "APPROACH bar 24: FAN BOUNCE x4 - the plane snaps DOWN to y 0.10 on every beat and climbs back to 0.60 over an eighth (12"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar -1: 16th burst 1 (6 Hz, 0.5 s) on the snare run - it STROBES\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, bui"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar -1: 16th burst 2 (6 Hz, 0.5 s)\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat 3, "
+ },
+ {
+  "id": "ld-gest ld-impact",
+  "title": "IMPACT DROP 1 (69.333): WHITE crossed hit, 4 LIT frames, size 1.0 (L/R x 95/32 on the wire)\nG7 - impact only, once per d"
+ },
+ {
+  "id": "ld-gest",
+  "title": "r1: the cross is NOT held - UN-CROSS from +270 ms over 0.67 beat (0.40 span = 0.6 span/beat): L 0.75 -> 0.35 while R 0.2"
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 2 (the kick at slot 5.15): STAIRS - the pair walks in 0.06 -> 0.46 (51 bytes, mirror converge-scan) over 1.5 beats\n"
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 3 - THE SNARE: 8 Hz gate stab for 375 ms (3 cycles) on the held fans\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare r"
+ },
+ {
+  "id": "ld-gest",
+  "title": "and-of-4: BLACK STAB, 3 frames (the measured gate floor), on the snare\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4',"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 4: WIPE-THROUGH - the saw wheels travel through each other at the measured 0.6 span (one both-ramp: L to hou"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 4 beat 4: black stab hides the wipe's snap back to the statement\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', t"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 6: the hero bar's one snare gets the 8 Hz stab\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar"
+ },
+ {
+  "id": "ld-gest",
+  "title": "FREEZE: the vocal break inside drop 1 (86.29) - hold the shape, no tick, no gesture, for 0.8 s\nThe speech break inside a"
+ },
+ {
+  "id": "ld-gest",
+  "title": "fill bar 33: STAIRS 0.06 -> 0.46 over beats 1-2.5 under the snare fill (mirror converge scan)\nG3 \u2014 eight X steps across "
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE fill bar 33 beat 1 (r1): FAN BOUNCE - the wide fan SNAPS DOWN to y 0.20 and climbs back to 0.70 over an eight"
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE fill bar 33 beat 2 (r1): FAN BOUNCE - the wide fan SNAPS DOWN to y 0.20 and climbs back to 0.70 over an eight"
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE fill bar 33 beat 3 (r1): FAN BOUNCE - the wide fan SNAPS DOWN to y 0.20 and climbs back to 0.70 over an eight"
+ },
+ {
+  "id": "ld-gest",
+  "title": "REST drop1 bar 32: L solo - R out for half a beat (in the music's gap)\nG11 \u2014 one unit dark. An accent, or the stereo pan"
+ },
+ {
+  "id": "ld-gest ld-impact",
+  "title": "IMPACT DROP 1B (90.668): WHITE crossed hit, 4 LIT frames, size 1.0 on the wide fan; the X HOLDS through the whole bar\nG7"
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 3 - THE SNARE: 8 Hz gate stab, 375 ms, on the X\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, d"
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 4 word (r2): a RED colour stab (4 frames) on the kick - the X is not disturbed by geometry\nG6 \u2014 the whole pair chan"
+ },
+ {
+  "id": "ld-gest",
+  "title": "and-of-4: BLACK STAB (3 frames) on the kick at slot 13.3\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th "
+ },
+ {
+  "id": "ld-gest",
+  "title": "the pickup snare (34.15.97): UN-CROSS - the X opens into a parallel pair of rings over one beat (0.40 span; L 0.75 -> 0."
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 35: black stab on the kick at 12.05\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-entry"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 4: WIPE-THROUGH on the pushed kick (slot 10.6) - L and R travel through each other at the measured 0.6 span "
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 4: black stab on the snare hides the wipe's snap back\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 5: 8 Hz stab on the snare under the split\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, "
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 7: STAIRS - the two planes scan 0.15 -> 0.75 over 2 beats (converge and cross; 0.6 span)\nG3 \u2014 eight X steps "
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE (r2): FAN BOUNCE on the downbeat kick of the last hero bar - the two PLANES snap DOWN from y 0.85 to 0.35 as "
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 8: 8 Hz stab on the snare\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat "
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 8: 2-frame black stab on the last 8th before the exit\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: WIPE - the squiggly circles travel through each other at the measured 0.6 span (replaces the flyover)\nG1 - L an"
+ },
+ {
+  "id": "ld-gest",
+  "title": "black stab (3 frames) hides the wipe's snap back\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: cyan stab (4 frames) - the return's one colour event\nG6 \u2014 the whole pair changes hue on an instant. Downbeats, "
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: STAIRS - the pair walks in 0.06 -> 0.66 over 2 beats (0.6 span)\nG3 \u2014 eight X steps across at most a bar. The ho"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: WIPE-THROUGH into bar 61 at the measured 0.6 span (the hole after the roll is filled by the two heads crossing)"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 60: black stab hides the wipe's snap back\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: the frame BLINKS on the 16th after beat 3 (3-frame black stab) - off the beat grid so the approach is not a met"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: cyan stab (4 frames) on the and-of-4 - the colour arrives half a beat before the arches\nG6 \u2014 the whole pair cha"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: R SOLO - L dark half a beat (the pair becomes one arch) ...\nG11 \u2014 one unit dark. An accent, or the stereo pan o"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: ... then L SOLO on the 16th after beat 4 - R dark half a beat (the other arch); the stereo alternation replaces"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: cyan stab (4 frames) on the 16th after beat 2 under the arch\nG6 \u2014 the whole pair changes hue on an instant. Dow"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: the arch BLINKS on the 16th before beat 4 (3-frame black stab) - no bar of the approach holds still for more th"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture: STAIRS - the pair steps in 0.08 -> 0.68 over 2 beats (mirror converge scan, 0.6 span = 76 bytes)\nG3 \u2014 eight X s"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar -1: 16th burst 1 (6 Hz, 0.5 s) - it STROBES\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop b"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar -1: 16th burst 2 (6 Hz, 0.5 s)\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat 3, "
+ },
+ {
+  "id": "ld-gest ld-impact",
+  "title": "IMPACT DROP 2 (181.335, the biggest slam): WHITE crossed hit, 4 LIT frames, size 1.0\nG7 - impact only, once per drop. Wh"
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 2: UN-CROSS over one beat (0.40 span; mirror at t0, one both-ramp: L 0.75 -> 0.35 while R 0.25 -> 0.65, no bounce, "
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 3 word (r3): L SOLO on the first wub of the pair (R dark half a beat) - bar 68 has no snare, so the stab is an alte"
+ },
+ {
+  "id": "ld-gest",
+  "title": "... R SOLO on the wub at 10.8 (L dark half a beat)\nG11 \u2014 one unit dark. An accent, or the stereo pan of a synth. Per-uni"
+ },
+ {
+  "id": "ld-gest",
+  "title": "and-of-4: BLACK STAB (3 frames) on the wub\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-en"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 2: WIPE-THROUGH at the measured 0.6 span on the wub - the fans travel through each other, L to house right, "
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 2: black stab (3 frames) on the kick at 13.2 hides the wipe's snap back\nG5 \u2014 the beam out for 2-3 frames. The 'and o"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 3: 8 Hz stab on the snare under the scissor\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 3: R SOLO on the wub at 5.53 (L dark a third of a beat) under the scissor\nG11 \u2014 one unit dark. An accent, or the ste"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 4: WIPE-THROUGH - the spinning propellers travel through each other (0.5 span; L to house right, R to house "
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 4 beat 4: black stab hides the wipe's snap back\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th befor"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 4: PINK stab (4 frames) on the pushed snare (slot 14.65)\nG6 \u2014 the whole pair changes hue on an instant. Downbeats, s"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 5: STAIRS - the stars scan 0.06 -> 0.66 over 2 beats (0.6 span)\nG3 \u2014 eight X steps across at most a bar. The"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 6: GREEN stab (4 frames, both heads) on the pushed snare at 15 - the r3 two-colour ride answers two split bars with "
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 7: hero-bar snare stab, 8 Hz\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 be"
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE (r3, 1 of 2): FAN BOUNCE on the snare at slot 11.12 - the CROSSED X on the wide fan snaps from y 0.85 to 0.35"
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE (r3, 2 of 2): FAN BOUNCE on the snare at slot 13.75 - the CROSSED X on the wide fan snaps from y 0.85 to 0.35"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 7: black stab on the last kick before the break\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th befor"
+ },
+ {
+  "id": "ld-gest",
+  "title": "FREEZE: the vocal break inside drop 2 (200.477) - the diagnosis's dead laser_dark becomes a real freeze, 0.82 s; the sna"
+ },
+ {
+  "id": "ld-gest ld-impact",
+  "title": "KEEPER 202.728: DROP 2B - the DRAGGED slam, 65 ms behind bar 76, WHITE crossed hit ON THE SOUND\nG7 - impact only, once p"
+ },
+ {
+  "id": "ld-gest",
+  "title": "beat 2 (on the syncopated snare 4.59): UN-CROSS over one beat (0.40; mirror at t0, one both-ramp - L 0.75 -> 0.35, R 0.2"
+ },
+ {
+  "id": "ld-gest",
+  "title": "tick: kick x + snare x (slot 4.6) - the FIRST 8 Hz stab, on the syncopated snare\nG4 \u2014 T3 at 6-8 Hz over the held shape. "
+ },
+ {
+  "id": "ld-gest",
+  "title": "tick: kick x + snare x (slot 8.8) - the SECOND 8 Hz stab\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -"
+ },
+ {
+  "id": "ld-gest",
+  "title": "tick: YELLOW stab (4 frames) under the second gate stab\nG6 \u2014 the whole pair changes hue on an instant. Downbeats, sectio"
+ },
+ {
+  "id": "ld-gest",
+  "title": "and-of-4: BLACK STAB (3 frames) on the ghost kick\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before "
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 2: 8 Hz stab on the syncopated snare (slot 5.5)\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build ba"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 2: black stab on the kick at 14.03\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-entry,"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 2: YELLOW stab on the wub at 7.03 (both heads, 4 frames)\nG6 \u2014 the whole pair changes hue on an instant. Downbeats, s"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 3: L SOLO on the snare at 6.46 (R dark a third of a beat)\nG11 \u2014 one unit dark. An accent, or the stereo pan of a syn"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 4: WIPE-THROUGH on the snare (slot 7.4) - the pair travels through each other at the measured 0.6 span (L ri"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 4: black stab on the snare hides the snap back\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 4: 8 Hz stab on the snare at 13.85 into bar 80\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, dro"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 5: 8 Hz stab on the bar-80 double snare\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, dr"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 6: REVERSE STAIRS - the gradient fans walk OUT 0.68 -> 0.08 over 2 beats (the counter-move to bar 8's walk i"
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 6: 8 Hz stab on the snare\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat "
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE (r4, 1 of 2): FAN BOUNCE on beat 1 of the last full bar of the last drop - the gradient fans snap from y 0.85"
+ },
+ {
+  "id": "ld-gest",
+  "title": "RIDE PULSE (r4, 3 of 2): FAN BOUNCE on beat 3 of the last full bar of the last drop - the gradient fans snap from y 0.85"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 7: black stab on the pushed snare\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before a re-entry, "
+ },
+ {
+  "id": "ld-gest",
+  "title": "gesture bar 8 (on the wub at 1.40): STAIRS - the gradient fans scan 0.08 -> 0.68 over 2 beats (0.6 span)\nG3 \u2014 eight X st"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 8: black stab on the last 8th before the exit\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the last 8th before "
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 8: 8 Hz stab on the snare at 11.19\nG4 \u2014 T3 at 6-8 Hz over the held shape. Snare rolls, build bar -1, drop bar 1 beat"
+ },
+ {
+  "id": "ld-gest",
+  "title": "bar 8: YELLOW stab (4 frames) on the wub at 4.22, over the gradient\nG6 \u2014 the whole pair changes hue on an instant. Downb"
+ },
+ {
+  "id": "ld-gest",
+  "title": "r4 FOUR-STAB EXIT 1/4: 3-frame cut on the snare (bar 84 slot 0.8)\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the "
+ },
+ {
+  "id": "ld-gest",
+  "title": "r4 FOUR-STAB EXIT 2/4: 3-frame cut on the wub (bar 84 slot 3.1)\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the la"
+ },
+ {
+  "id": "ld-gest",
+  "title": "r4 FOUR-STAB EXIT 3/4: 3-frame cut on the snare (bar 84 slot 5.1)\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the "
+ },
+ {
+  "id": "ld-gest",
+  "title": "r4 FOUR-STAB EXIT 4/4: 3-frame cut on the kick (bar 84 slot 8.1)\nG5 \u2014 the beam out for 2-3 frames. The 'and of 4', the l"
+ },
+ {
+  "id": "ld-gest",
+  "title": "exit: BLACK STAB (3 frames) on the last 8th of the last drop (226.33) after the held ladder; bar 85's statement narrows "
+ },
+ {
+  "id": "ld-hstep",
+  "title": "CALM MOTION (P0-1), the whole intro in ONE event: the rings swell 0.36 -> 0.50 (the flat cap) across the entire first li"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "the rings REST through the middle sentences (12.16 -> 21.33, both real pauses): lasers dark > 50 % of the speech; they b"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "v2.4 THE REST: the room goes DARK for TWO BARS under the middle of the monologue (the direction licenses a 2+ bar rest a"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "dark beat: one laser-dark beat per phrase (hides the split's snap back)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "dark beat + the hiding window for the bar-18 pattern change (ring -> fans, a cross-class change)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "the DRUM ENTRY (48.03): ONE aperture stab on the first kick of the roll - the whole roll used to be seven"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "gesture: YFLIP CUT - the dashed fans flip for a beat on beat 3 (CH12, verified clean; x belongs to the bass here, Y does"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "v2.4 THE REST: the beams go OUT on the last polygon and stay out for 1.13 BARS - the snare roll builds over an empty roo"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 23: the roll's first crack chops the gate on L alone (two events for a bar that used to carry 28)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 23: the roll's last crack chops the gate on R alone (two events for a bar that used to carry 28)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar -1: white stab (4 frames) under burst 1"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar -1: the last aperture step down"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar -1: white stab (4 frames) under burst 2"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar -1: aperture to 0.30 - the room is as small as it gets"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "THE VOID: lasers out for beats 3-4, ending AT the impact (the white hit's own lit 1.0 re-lights; a 10 ms early end leake"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "beat 4 word (T6): YFLIP CUT - the fans flip on the kick and hold the flip to the black stab (CH12, bench-verified clean;"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r1): the first SHAPE CHOP of the show - fan -> SAW WHEEL (geo 28) on the wub at slot 10.1 for a 16th (T7, bench-v"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 26 slot 3.80: wub -> aperture stab 0.92 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at sl"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 26 slot 5.15: wub -> aperture stab 0.86 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at sl"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 26 slot 6.30: kick -> aperture stab 0.86 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at s"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 26 slot 13.90: wub -> aperture stab 0.92 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at s"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 26 slot 16.00: snare -> aperture stab 0.80 (bar 1 of DROP 1: the bass owns the aperture from beat 2 (the wub at"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "gesture bar 2: L FLIPS on the snare (yflip cut, one beat) - the two-head alternation the brief asks of T6; the flyover i"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "gesture bar 2: ... R FLIPS on the pickup snare into bar 3 (L is back by then)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "HIDING WINDOW: beams out 680 ms (the CH4/CH5 change hides here, >= 1 beat dark)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 27 slot 4: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 27 slot 5: kick+wub -> aperture stab 0.92 (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 27 slot 6: snare+wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 27 slot 10: snare -> x punch 0.25 -> 0.43 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 27 slot 12: kick+snare -> POLYGON SNAP fan -> triangle_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 4: kick+snare+wub -> aperture stab 0.30 (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 6: wub -> aperture stab 0.26 (bass lvl 0.89)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 8: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 9: kick+wub -> aperture stab 0.34 (bass lvl 0.58)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 10: snare+wub -> SHAPE CHOP saw_wheel -> spiky_circle for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 11: snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 12: kick+snare -> x punch 0.36 -> 0.18 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 14: snare+wub -> aperture stab 0.26 (bass lvl 0.98)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 28 slot 16: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 1: wub -> aperture stab 0.34 (bass lvl 0.47)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 4: kick+snare+wub -> SHAPE CHOP saw_wheel -> fan for 167 ms (bass lvl 0.74)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 6: kick+wub -> aperture stab 0.26 (bass lvl 0.81)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 7: snare+wub -> aperture stab 0.26 (bass lvl 0.91)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 9: kick+wub -> SHAPE CHOP saw_wheel -> spiky_circle for 165 ms (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 10: snare+wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 11: kick+wub -> aperture stab 0.34 (bass lvl 0.54)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 13: kick+snare -> x punch 0.36 -> 0.18 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 14: kick+snare+wub -> SHAPE CHOP saw_wheel -> fan for 167 ms (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 29 slot 15: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 0: kick+snare+wub -> aperture stab 0.34 (bass lvl 0.44)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 1: wub -> aperture stab 0.92 (bass lvl 0.68)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 4: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 5: wub -> SHAPE CHOP fan -> saw_wheel for 167 ms (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 6: wub -> aperture stab 0.97 (bass lvl 0.99)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 8: kick+snare+wub -> aperture stab 0.38 (bass lvl 0.30)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 9: wub -> aperture stab 0.38 (bass lvl 0.35)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 10: snare+wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 12: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 13: wub -> aperture stab 0.38 (bass lvl 0.35)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 30 slot 14: snare+wub -> SHAPE CHOP saw_wheel -> fan for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 5: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 7: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 8: wub -> SHAPE CHOP wide_fan -> spiky_circle for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 9: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 11: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 13: wub -> SHAPE CHOP wide_fan -> fan for 167 ms (bass lvl 0.62)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 14: kick+snare+wub -> aperture stab 0.92 (bass lvl 0.79)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 31 slot 15: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 32 slot 0: kick+snare+wub -> SHAPE CHOP wide_fan -> spiky_circle for 167 ms (bass lvl 0.84)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1 bar 32 slot 4: kick+snare+wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1-fill bar 32 slot 11: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1-fill bar 32 slot 15: kick+wub -> SHAPE CHOP wide_fan -> saw_wheel for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1-fill bar 33 slot 7: snare -> POLYGON SNAP wide_fan -> triangle_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1-fill bar 33 slot 11: kick+snare -> POLYGON SNAP wide_fan -> triangle_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1-fill bar 33 slot 12: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "VOID before 1B: beams out for beat 4 (the black on the last 8th IS the void), ending AT the slam (the white hit re-light"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 0.68: kick -> aperture stab 0.32 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape c"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 3.17: wub -> aperture stab 0.37 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape ca"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 4.06: kick -> aperture stab 0.28 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape c"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 5.54: snare -> aperture stab 0.32 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape "
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 6.83: kick -> aperture stab 0.42 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape c"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 8.67: kick -> aperture stab 0.32 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape c"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 9.49: kick -> aperture stab 0.44 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape c"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick bar 34 slot 10.81: kick -> aperture stab 0.37 (the rings PUMP on the kicks - DOWN from the cap 0.50 (a round shape "
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r2): the family announced - SHAPE CHOP ellipse -> X CROSS (geo 232) on the kick at 14.17 for a 16th (every bar 1 "
+ },
+ {
+  "id": "ld-hstep",
+  "title": "gesture bar 3 (r2 word): SHAPE HOLD - the rings become X CROSSES (geo 232) for two beats on the snare, R an 8th late und"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "HIDING WINDOW: beams out 680 ms (the CH4/CH5 change hides here, >= 1 beat dark)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "HIDING WINDOW: beams out 680 ms (the CH4/CH5 change hides here, >= 1 beat dark)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 1: kick -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 3: wub -> aperture stab 0.26 (bass lvl 0.86)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 4: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 5: kick+wub -> SHAPE CHOP ellipse -> x_cross for 167 ms (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 7: kick+wub -> aperture stab 0.26 (bass lvl 0.97)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 8: kick+snare+wub -> SHAPE CHOP ellipse -> v_shape for 167 ms (bass lvl 0.33)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 9: kick alone -> x punch 0.35 -> 0.17 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 13: snare -> x punch 0.35 -> 0.17 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 35 slot 15: kick+snare -> POLYGON SNAP ellipse -> square_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 0: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 3: wub -> aperture stab 0.26 (bass lvl 0.98)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 4: snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 9: wub -> aperture stab 0.26 (bass lvl 0.89)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 10: wub -> aperture stab 0.26 (bass lvl 0.90)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 11: kick+snare+wub -> aperture stab 0.26 (bass lvl 0.98)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 12: kick+snare+wub -> aperture stab 0.30 (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 36 slot 16: kick+snare -> x punch 0.28 -> 0.06 (28 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 3: wub -> SHAPE CHOP ellipse -> x_cross for 167 ms (bass lvl 0.93)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 9: snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 9: snare+wub -> aperture stab 0.92 (bass lvl 0.77)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 10: snare+wub -> SHAPE CHOP fan -> v_shape for 167 ms (bass lvl 0.93)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 11: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 12: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 13: kick+snare+wub -> aperture stab 0.74 (bass lvl 0.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 37 slot 16: kick+snare -> x punch 0.28 -> 0.46 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 1: kick+wub -> SHAPE CHOP fan -> x_cross for 167 ms (bass lvl 0.49)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 4: kick+snare -> POLYGON SNAP fan -> square_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 5: wub -> aperture stab 0.92 (bass lvl 0.66)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 9: wub -> SHAPE CHOP fan -> v_shape for 167 ms (bass lvl 0.64)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 12: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 13: snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 15: kick+snare -> x punch 0.40 -> 0.22 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 38 slot 16: kick+snare+wub -> aperture stab 0.74 (bass lvl 0.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 4: kick+snare+wub -> SHAPE CHOP fan -> x_cross for 167 ms (bass lvl 0.84)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 5: wub -> aperture stab 0.97 (bass lvl 0.93)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 7: wub -> SHAPE CHOP fan -> v_shape for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 8: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.35)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 9: wub -> aperture stab 0.97 (bass lvl 0.88)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 10: wub -> aperture stab 0.97 (bass lvl 0.98)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 11: wub -> aperture stab 0.97 (bass lvl 0.99)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 11: snare+wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 13: wub -> SHAPE CHOP fan -> x_cross for 167 ms (bass lvl 0.92)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 39 slot 15: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 5: wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 0.57)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 6: kick+wub -> aperture stab 0.97 (bass lvl 0.85)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 9: kick -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 9: wub -> SHAPE CHOP line -> dashed_line for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 11: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 12: kick+snare+wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 0.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 13: wub -> aperture stab 0.97 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 40 slot 15: wub -> SHAPE CHOP line -> dashed_line for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 1: kick+wub -> aperture stab 0.86 (bass lvl 0.57)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 4: snare+wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 5: snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 7: snare+wub -> aperture stab 0.97 (bass lvl 0.96)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 9: snare -> x punch 0.42 -> 0.20 (28 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 11: kick+snare+wub -> SHAPE CHOP line -> dashed_line for 151 ms (bass lvl 0.98)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 12: kick+snare+wub -> aperture stab 0.86 (bass lvl 0.57)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop1b bar 41 slot 13: snare+wub -> SHAPE CHOP line -> line_with_endpoints for 167 ms (bass lvl 0.80)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "EXIT: the music cuts (114.665) - lasers cut to black ON the downbeat and stay out 13.3 s (the silence the arrival needs)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "the arrival is a write-on: size 0.21 -> 0.40 over two beats (CH16 draw is still refused, so the aperture draws it). v2.5"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "CALM MOTION (P0-1), the whole breakdown in ONE event (L4 caps a breakdown at 1.00 laser/bar and the section already carr"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "breath: the beams OUT on the sentence pause at 134.86 (the real pause) - 700 ms, the dark window that hides the line -> "
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "handover: the beams out for the last word (138.0 -> 138.70, the 138.39 pause) - hides the change to fans"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "v2.4 THE REST: the groove keeps playing and the beams go OUT for 1.75 BARS (the direction's 2-bar rest read at this sect"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "dark beat before the build (hides the change to the wide fan)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "gesture: the frame FLIPS for a beat from the 16th before beat 2 (yflip cut; the lead and the bass are sparse in bar 61 -"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "v2.4 THE REST: the arch goes out and the room stays dark for 1.25 BARS - the whole of bar 64 (the snare roll builds on n"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar -1: white stab (4 frames) under burst 1"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar -1: white stab (4 frames) under burst 2"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "r3 PRE-HIT FLASH: 2 frames of white just before the laser void"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "the laser void: beams out from 180.585 to 181.335 (> 1 beat), ending AT the slam (the white hit's lit 1.0 re-lights it; "
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub 9 (slot 0.9) under the X"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 5.5)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 6.8)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub 7 (slot 8.2) - on L alone"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 10.8) - on R alone"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "beat 4 word (T6): YFLIP CUT on the wub - the picture flips to the black stab (CH12 verified; v2.1's x-jump substitute is"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub 7 (slot 12.2) with the flip"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r3): SHAPE CHOP fan -> STAR (geo 96) on the wub at 9.4 - the drop's family announced in bar 1"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 14.1) under the black"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r3): the pickup wub into bar 2 (slot 15.96) - SHAPE CHOP fan -> FOUR-POINT STAR (the family's second star) for a "
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "HIDING WINDOW: beams out 680 ms (the CH4/CH5 change hides here, >= 1 beat dark)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 75: the last bass note before the vocal break (200.069) - aperture stab on the hero X, so the freeze starts on a hit"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 69 slot 2: wub -> aperture stab 0.98 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 69 slot 5: wub -> SHAPE CHOP fan -> star for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 69 slot 7: kick+wub -> aperture stab 0.98 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 69 slot 12: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 69 slot 16: kick+snare+wub -> aperture stab 0.80 (bass lvl 0.32)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 1: kick alone -> x punch 0.30 -> 0.12 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 4: kick+snare+wub -> aperture stab 0.31 (bass lvl 0.68)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 7: wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 9: wub -> aperture stab 0.28 (bass lvl 0.92)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 11: wub -> SHAPE CHOP tri_blade_propeller -> pinwheel for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 12: kick+snare+wub -> aperture stab 0.37 (bass lvl 0.33)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 14: wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 70 slot 16: kick+snare+wub -> aperture stab 0.37 (bass lvl 0.27)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 4: kick+snare+wub -> SHAPE CHOP tri_blade_propeller -> pinwheel for 167 ms (bass lvl 0.70)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 6: wub -> aperture stab 0.28 (bass lvl 0.83)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 7: wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 9: kick -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 9: wub -> aperture stab 0.28 (bass lvl 0.88)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 11: snare+wub -> aperture stab 0.31 (bass lvl 0.79)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 11: kick+wub -> aperture stab 0.31 (bass lvl 0.72)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 13: kick+snare+wub -> SHAPE CHOP tri_blade_propeller -> snowflake for 167 ms (bass lvl 0.48)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 71 slot 14: kick alone -> x punch 0.30 -> 0.12 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 0: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 1: kick+wub -> aperture stab 0.33 (bass lvl 0.65)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 5: wub -> SHAPE CHOP star -> tri_blade_propeller for 167 ms (bass lvl 0.75)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 8: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 9: kick+wub -> aperture stab 0.40 (bass lvl 0.36)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 10: wub -> SHAPE CHOP star -> fan for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 12: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 13: kick+snare+wub -> aperture stab 0.40 (bass lvl 0.33)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 14: wub -> SHAPE CHOP star -> four_point_star for 162 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 15: kick+snare+wub -> aperture stab 0.33 (bass lvl 0.72)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 72 slot 15: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 0: kick+snare+wub -> SHAPE CHOP star -> tri_blade_propeller for 167 ms (bass lvl 0.82)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 1: kick+snare -> x punch 0.22 -> 0.44 (28 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 3: kick+snare+wub -> aperture stab 0.27 (bass lvl 0.88)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 4: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 5: wub -> SHAPE CHOP star -> fan for 167 ms (bass lvl 0.95)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 7: wub -> aperture stab 0.27 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 8: kick+snare+wub -> SHAPE CHOP star -> four_point_star for 167 ms (bass lvl 0.31)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 9: wub -> aperture stab 0.27 (bass lvl 0.97)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 11: snare -> POLYGON SNAP star -> pentagon_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 12: kick+snare -> x punch 0.22 -> 0.07 (19 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 73 slot 13: snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 74 slot 6: wub -> aperture stab 0.98 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 74 slot 6: wub -> aperture stab 0.98 (bass lvl 0.89)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 74 slot 12: snare+wub -> SHAPE CHOP wide_fan -> star for 167 ms (bass lvl 0.25)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2 bar 74 slot 15: snare -> x punch 0.25 -> 0.45 (25 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2-fill bar 75 slot 8: snare -> POLYGON SNAP wide_fan -> pentagon_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2-fill bar 75 slot 9: snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2-fill bar 75 slot 11: kick+snare -> POLYGON SNAP wide_fan -> pentagon_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2-fill bar 75 slot 11: snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2-fill bar 75 slot 12: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "VOID before 2B: the beams hold their breath (202.20 -> 202.728, 2 sixteenths+), ending AT the dragged slam (the white hi"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r4): HEXAGON SNAP (hexagon_with_vertices) under the first burst - the strobe strobes a polygon"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 6.1) - the rings contract (down from the cap)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: kick 7 (slot 6.5) - a chop on L (x is the un-cross's)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 7.5)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r4): OCTAGON SNAP (octagon_with_vertices) under the second burst - the second strobe strobes the other polygon"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 10.3)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 11.7)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "beat 4 word (T6, on the snare 13.05): YFLIP CUT - the picture flips until the ghost kick's black stab flips it back (v2."
+ },
+ {
+  "id": "ld-hstep",
+  "title": "bar 1 (r4): SHAPE CHOP ellipse -> SEGMENTED CIRCLE (the user's 4-arc ring, geo 212) on the first wub - the circle family"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick: wub x (slot 15.3)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "gesture bar 3 (r4): SHAPE HOLD - the circles open into the FAN PAIR for two beats on the snare, under canon (the inverse"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "HIDING WINDOW: beams out 700 ms (the CH4/CH5 change hides here, >= 1 beat dark)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "REST bar 80: both heads out 345 ms in the music's own gap (214.72-215.42, bar 80 beats 2-3)"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "REST bar 82: both heads out 345 ms in the music's own gap (6.0 -> 10.2)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "exit ladder 1/4: the aperture steps down to 0.44 and HOLDS to the next step (235 ms)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "exit ladder 2/4: the aperture steps down to 0.40 and HOLDS to the next step (470 ms)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "exit ladder 3/4: the aperture steps down to 0.32 and HOLDS to the next step (418 ms)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "exit ladder 4/4: the aperture steps down to 0.28 and HOLDS to the next step (1170 ms) - through the black stab to the ba"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 1: kick+snare+wub -> aperture stab 0.43 (bass lvl 0.22)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 2: kick alone -> x punch 0.30 -> 0.12 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 5: wub -> SHAPE CHOP segmented_circle -> fan for 167 ms (bass lvl 0.85)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 8: kick alone -> x punch 0.30 -> 0.12 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 8: wub -> SHAPE CHOP segmented_circle -> squiggly_circle for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 10: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 10: kick+wub -> aperture stab 0.39 (bass lvl 0.37)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 77 slot 15: snare -> x punch 0.30 -> 0.08 (28 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 1: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 2: kick+snare+wub -> aperture stab 0.45 (bass lvl 0.06)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 5: wub -> aperture stab 0.26 (bass lvl 0.96)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 11: kick+snare -> gate chop R (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 12: wub -> aperture stab 0.29 (bass lvl 0.82)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 13: wub -> aperture stab 0.26 (bass lvl 0.94)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 78 slot 14: wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 79 slot 3: snare -> x punch 0.34 -> 0.19 (19 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 79 slot 6: wub -> SHAPE CHOP finer_dashed_line_fan -> segmented_circle for 167 ms (bass lvl 0.91)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 79 slot 13: snare+wub -> aperture stab 0.96 (bass lvl 0.81)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 79 slot 14: kick+snare -> x punch 0.34 -> 0.14 (25 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 79 slot 15: kick+snare+wub -> SHAPE CHOP finer_dashed_line_fan -> squiggly_circle for 167 ms (bass lvl 0"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 80 slot 0: kick+snare -> x punch 0.34 -> 0.18 (20 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 80 slot 3: kick+snare+wub -> SHAPE CHOP finer_dashed_line_fan -> dashed_elipse for 167 ms (bass lvl 0.33"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 80 slot 4: kick+snare -> x punch 0.34 -> 0.16 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 80 slot 6: wub -> aperture stab 0.99 (bass lvl 0.91)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 80 slot 13: kick+snare+wub -> aperture stab 0.99 (bass lvl 0.92)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 80 slot 14: wub -> aperture stab 0.93 (bass lvl 0.74)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 2: snare -> POLYGON SNAP flower -> hexagon_with_vertices for 167 ms (the crack)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 4: kick+snare -> gate chop L (3 frames)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 5: kick+snare+wub -> SHAPE CHOP flower -> segmented_circle for 167 ms (bass lvl 0.33)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 11: wub -> SHAPE CHOP flower -> dashed_elipse for 167 ms (bass lvl 0.94)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 12: wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 14: kick+snare+wub -> SHAPE CHOP flower -> fan for 167 ms (bass lvl 0.30)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 15: wub -> aperture stab 0.29 (bass lvl 0.88)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 81 slot 16: wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 0: wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 1: snare+wub -> aperture stab 0.26 (bass lvl 0.97)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 2: kick alone -> x punch 0.30 -> 0.12 (23 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 3: wub -> SHAPE CHOP flower -> fan for 167 ms (bass lvl 0.93)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 5: wub -> aperture stab 0.26 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 10: kick+snare+wub -> aperture stab 0.99 (bass lvl 0.94)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 11: wub -> aperture stab 0.90 (bass lvl 0.59)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 12: wub -> aperture stab 0.99 (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 82 slot 13: wub -> SHAPE CHOP fan -> squiggly_circle for 167 ms (bass lvl 0.90)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 83 slot 3: snare+wub -> aperture stab 0.83 (bass lvl 0.34)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 83 slot 6: wub -> SHAPE CHOP fan -> dashed_elipse for 167 ms (bass lvl 1.00)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 83 slot 7: kick+snare+wub -> aperture stab 0.71 (bass lvl 0.09)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 83 slot 13: snare -> x punch 0.22 -> 0.44 (28 bytes)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "tick drop2b bar 83 slot 14: snare+wub -> aperture stab 0.99 (bass lvl 0.99)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "the last two kicks under the voice (226.99)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "... and 227.46"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "KEEPER 227.950: the music falls away under the voice - the lasers fall with it (dark until bar 88)"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "CALM MOTION (P0-1) and the 242.16 swell, ONE event (L4 leaves a 6.5-bar speech section three laser events and the 227.95"
+ },
+ {
+  "id": "ld-hstep",
+  "title": "CALM MOTION (P0-1) and THE CREST, ONE event (L4 caps an ambient section at 0.50 laser/bar - 8.5 bars, four events, and t"
+ },
+ {
+  "id": "ld-hstep ld-dark",
+  "title": "the end: lasers out at bar 100 (266.66) - the show ENDS DARK"
+ },
+ {
+  "id": "ld-beam-fidelity",
+  "title": "An exact answer to a different question: the schedule picture at this instant, straight from LaserSchedule.state_at() + "
+ },
+ {
+  "id": "ld-byte ld-byte-changed",
+  "title": "CH1"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH2"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH3"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH4"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH5"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH6"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH7"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH8"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH9"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH10"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH11"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH12"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH13"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH14"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH15"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH16"
+ },
+ {
+  "id": "ld-byte ld-byte-changed",
+  "title": "CH1"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH2"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH3"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH4"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH5"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH6"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH7"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH8"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH9"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH10"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH11"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH12"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH13"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH14"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH15"
+ },
+ {
+  "id": "ld-byte",
+  "title": "CH16"
+ },
+ {
+  "id": "chip ok",
+  "title": "with confirm_n 1 the hard lock cannot arm before 5.335 s, so 17 of 725 authored cues (2.3 %) never fire on a fresh play\n"
+ },
+ {
+  "id": "chip ok",
+  "title": "content key '59a38abe993e55fa' (db)\n\na WAV absent from songbrain/db.npz is not poorly recognised, it is ABSENT, and not "
+ },
+ {
+  "id": "chip ok",
+  "title": "12 anchors from C:\\Users\\gmhai\\Downloads\\files\\music\\INZO - Overthinker.wav\n\na stale .anchors.npz means the show never r"
+ },
+ {
+  "id": "chip ok",
+  "title": "inzo_overthinker_timeline.json: kick 226, lead 375, snare 280, vocal 327, wub 364, wub_lfo 18\n\nthe transcription annex a"
+ },
+ {
+  "id": "chip ok",
+  "title": "logs/gate/wire_metrics.json is 0.8 day(s) old\n\nthe last logs/gate/wire_metrics.json, with its date \u2014 the app's own previ"
+ },
+ {
+  "id": "btn-laws",
+  "title": "run the laws now (G)"
+ },
+ {
+  "id": "btn-cuesheet",
+  "title": "the cue sheet a human diffs"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row warned",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ },
+ {
+  "id": "law-row",
+  "title": "click to select the events this row names"
+ }
+]

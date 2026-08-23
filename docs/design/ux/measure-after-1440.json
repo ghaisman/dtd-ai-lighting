@@ -1,0 +1,292 @@
+{
+ "viewport": {
+  "w": 1440,
+  "h": 900
+ },
+ "controls_visible": 19,
+ "control_list": [
+  {
+   "tag": "BUTTON",
+   "id": "btn-play",
+   "cls": "cb-play",
+   "txt": "\u25b6"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "clock",
+   "cls": "cb-clock",
+   "txt": "00:00.011 / 4:28 bar 0.0.06 watts_intro"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "show-title",
+   "cls": "cb-name",
+   "txt": "INZO - Overthinker"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "file-chip",
+   "cls": "cb-state armed",
+   "txt": "ARMED"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-save",
+   "cls": "cb-save",
+   "txt": "saved"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-loop",
+   "cls": "cb-btn",
+   "txt": "LOOP off"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-snap",
+   "cls": "cb-btn",
+   "txt": "snap kick hits"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-more",
+   "cls": "cb-btn cb-more",
+   "txt": "\u22ef"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "time-base",
+   "cls": "pill",
+   "txt": "MUSIC TIME"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-stems",
+   "cls": "pill",
+   "txt": "stems \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "",
+   "cls": "chip",
+   "txt": "lasers: all"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "empty-tracks",
+   "cls": "foot-btn",
+   "txt": "2 empty tracks \u2014 moment, ceremony"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-tracks",
+   "cls": "foot-btn",
+   "txt": "show \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-verdict",
+   "cls": "st-verdict warn",
+   "txt": "\u26a0 60 checks \u00b7 1 warning"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-contrast",
+   "cls": "st-contrast",
+   "txt": "contrast not measured"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "law-chip",
+   "cls": "st-chip warn",
+   "txt": "2.3% of cues can't fire at the start"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "status-expand",
+   "cls": "st-more",
+   "txt": "checks \u25be"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "chip-rig",
+   "cls": "st-alarm warn",
+   "txt": "Rig not listening \u2014 soundserver is down"
+  },
+  {
+   "tag": "BUTTON",
+   "id": "btn-keys",
+   "cls": "st-act",
+   "txt": "? for keys"
+  }
+ ],
+ "canvases_visible": 6,
+ "canvases": [
+  {
+   "id": "overview-canvas",
+   "x": 0,
+   "y": 44,
+   "w": 1440,
+   "h": 32
+  },
+  {
+   "id": "ruler-canvas",
+   "x": 120,
+   "y": 81,
+   "w": 1320,
+   "h": 24
+  },
+  {
+   "id": "wave-canvas",
+   "x": 120,
+   "y": 110,
+   "w": 1320,
+   "h": 120
+  },
+  {
+   "id": "ribbon-canvas",
+   "x": 120,
+   "y": 235,
+   "w": 1320,
+   "h": 84
+  },
+  {
+   "id": "lane-canvas",
+   "x": 120,
+   "y": 325,
+   "w": 1320,
+   "h": 500
+  },
+  {
+   "id": "(anon)",
+   "x": 120,
+   "y": 81,
+   "w": 1320,
+   "h": 744
+  }
+ ],
+ "words_total": 60,
+ "titles_visible": 31,
+ "law_rows_dom": 0,
+ "law_rows_attached": false,
+ "regions": {
+  "cmdbar": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 44,
+   "area": 63360,
+   "pct": 4.9
+  },
+  "stage": {
+   "x": 0,
+   "y": 44,
+   "w": 1440,
+   "h": 808,
+   "area": 1163520,
+   "pct": 89.8
+  },
+  "stagegrid": {
+   "x": 0,
+   "y": 44,
+   "w": 1440,
+   "h": 808,
+   "area": 1163520,
+   "pct": 89.8
+  },
+  "context": null,
+  "drawer": null,
+  "status": {
+   "x": 0,
+   "y": 852,
+   "w": 1440,
+   "h": 48,
+   "area": 69120,
+   "pct": 5.3
+  },
+  "overview": {
+   "x": 0,
+   "y": 44,
+   "w": 1440,
+   "h": 32,
+   "area": 46080,
+   "pct": 3.6
+  },
+  "ruler": {
+   "x": 120,
+   "y": 81,
+   "w": 1320,
+   "h": 24,
+   "area": 31680,
+   "pct": 2.4
+  },
+  "wave": {
+   "x": 120,
+   "y": 110,
+   "w": 1320,
+   "h": 120,
+   "area": 158400,
+   "pct": 12.2
+  },
+  "ribbon": {
+   "x": 120,
+   "y": 235,
+   "w": 1320,
+   "h": 84,
+   "area": 110880,
+   "pct": 8.6
+  },
+  "timelinebody": {
+   "x": 0,
+   "y": 324,
+   "w": 1440,
+   "h": 501,
+   "area": 721440,
+   "pct": 55.7
+  },
+  "lanes": {
+   "x": 120,
+   "y": 325,
+   "w": 1320,
+   "h": 500,
+   "area": 660000,
+   "pct": 50.9
+  },
+  "trackfoot": {
+   "x": 0,
+   "y": 830,
+   "w": 1440,
+   "h": 22,
+   "area": 31680,
+   "pct": 2.4
+  },
+  "checks": null,
+  "modal": null,
+  "welcome": null,
+  "trackheaders": null
+ },
+ "clipped": [],
+ "clippedN": 0,
+ "overlaps": [],
+ "contrast_bad": [],
+ "contrast_badN": 0,
+ "contrast_n": 45,
+ "contrast_min": 4.5,
+ "font_sizes": {
+  "13px": 11,
+  "20px": 1,
+  "12px": 16,
+  "11px": 17
+ },
+ "view": {
+  "t0": 0,
+  "t1": 268
+ },
+ "dur": 268,
+ "lane_geom": {
+  "canvasW": 1320,
+  "visW": 1320,
+  "frac": 1
+ },
+ "text": " \u25b6 00:00.011 / 4:28 bar 0.0.06 watts_intro INZO - Overthinker ARMED saved LOOP off snap kick hits \u22ef MUSIC TIME stems \u25be kick snare wub wub_lfo vocal lead 2 empty tracks \u2014 moment, ceremony show \u25be \u26a0 60 checks \u00b7 1 warning contrast not measured 2.3% of cues can't fire at the start checks \u25be opened INZO - Overthinker \u2014 725 cues, 1386 events Rig not listening \u2014 soundserver is down ? for keys "
+}
