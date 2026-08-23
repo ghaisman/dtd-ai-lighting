@@ -1,0 +1,338 @@
+/* ══════════════════════════════════════════════════════════════════════
+   laser.css — the laser designer's surfaces.
+   docs/design/LIGHTDESK.md §2.1 (house style), §6.
+
+   The palette is the repo's, lifted from dashboard/index.html and owned by
+   css/lightdesk.css: --bg --phosphor --phosphor-dim --phosphor-bright
+   --amber --red --cyan --mono --crt. THE COLOUR LAW IS NORMATIVE and this
+   file obeys it: LASERS ARE CYAN, a warning is amber, a failing row is
+   red, everything structural is dim phosphor. There is no second theme.
+
+   Wire it in from css/lightdesk.css with:
+       @import url("laser.css");
+   ══════════════════════════════════════════════════════════════════════ */
+
+.ld-clip, .ld-shapes, .ld-lanes, .ld-beam, .ld-curves, .ld-gestures {
+  font-family: var(--mono, monospace);
+  color: var(--phosphor, #2dff7f);
+  font-size: 11px;
+}
+
+/* ── shared chips and verdicts ────────────────────────────────────── */
+.ld-chip {
+  display: inline-block;
+  padding: 1px 5px;
+  margin: 0 3px 2px 0;
+  border: 1px solid var(--phosphor-dim, #0d4f29);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--phosphor, #2dff7f);
+  font-family: var(--mono, monospace);
+  font-size: 10px;
+  line-height: 15px;
+  cursor: crosshair;
+}
+.ld-chip.ld-on { background: var(--phosphor-dim, #0d4f29);
+                 color: var(--phosphor-bright, #b8ffd0); }
+/* IDENTITY is a FACT: solid, monospace, never uncertain */
+.ld-identity { background: var(--phosphor-dim, #0d4f29);
+               color: var(--phosphor-bright, #b8ffd0); border-color: transparent; }
+/* LOOK is a CLAIM about the light: outlined */
+.ld-look { background: transparent; border-style: dashed; opacity: 0.85; }
+/* SAFETY is a MEASUREMENT: filled, warning-coloured for `tall` */
+.ld-safety { background: rgba(45, 255, 127, 0.08); }
+.ld-safety.ld-warn { background: rgba(255, 184, 77, 0.16);
+                     border-color: var(--amber, #ffb84d);
+                     color: var(--amber, #ffb84d); }
+.ld-ok { color: var(--phosphor, #2dff7f); }
+.ld-warn { color: var(--amber, #ffb84d); }
+.ld-bad, .ld-refuse { color: var(--red, #ff3344); }
+.ld-note { color: var(--cyan, #5ce0ff); }
+.ld-btn {
+  border: 1px solid var(--phosphor-dim, #0d4f29);
+  background: transparent; color: var(--phosphor, #2dff7f);
+  font-family: var(--mono, monospace); font-size: 10px;
+  padding: 2px 8px; cursor: crosshair;
+}
+.ld-btn:hover { background: var(--phosphor-dim, #0d4f29); }
+/* the clip panel's two actions: ask the engine, and show what would be
+   written. Neither of them writes anything — saving is the model layer's */
+.ld-check { border-color: var(--cyan, #5ce0ff); color: var(--cyan, #5ce0ff); }
+.ld-showemit { border-color: var(--phosphor, #2dff7f); }
+
+/* ── the shell's hosts (main.js mounts each module with init()) ───── */
+.ld-host-shapes, .ld-host-gestures, .ld-host-lanes, .ld-host-curves {
+  display: block; min-width: 0;
+}
+.ld-host-shapes { max-height: 52%; overflow: auto; }
+.ld-host-gestures { overflow: auto; }
+/* the desk degrades LOUDLY: a missing wire is a line on the screen */
+.ld-fallback { color: var(--amber, #ffb84d); font-size: 10px;
+               border: 1px dashed var(--amber, #ffb84d); padding: 2px 4px;
+               margin-bottom: 3px; }
+
+/* ══════════════════════════════════════════════════════════════════
+   THE SHAPE BROWSER
+   ══════════════════════════════════════════════════════════════════ */
+.ld-shapes { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.ld-shapes-head { display: flex; gap: 6px; align-items: center; }
+.ld-shapes-q { flex: 1 1 auto; background: #000;
+               border: 1px solid var(--phosphor-dim, #0d4f29);
+               color: var(--phosphor-bright, #b8ffd0);
+               font-family: var(--mono, monospace); font-size: 11px;
+               padding: 2px 6px; }
+.ld-shapes-sort { background: #000; color: var(--phosphor, #2dff7f);
+                  border: 1px solid var(--phosphor-dim, #0d4f29);
+                  font-family: var(--mono, monospace); font-size: 10px; }
+.ld-shapes-counts { opacity: 0.75; font-size: 10px; }
+.ld-shapes-facets { display: flex; flex-wrap: wrap; gap: 8px; }
+.ld-facet-group { display: inline-flex; align-items: center; gap: 2px;
+                  flex-wrap: wrap; }
+.ld-facet-group b { opacity: 0.6; font-weight: normal; margin-right: 3px; }
+.ld-shapes-grid { display: flex; flex-wrap: wrap; gap: 6px; overflow: auto;
+                  align-content: flex-start; }
+.ld-tile { width: 168px; border: 1px solid var(--phosphor-dim, #0d4f29);
+           padding: 4px; background: #000; cursor: crosshair; }
+.ld-tile:hover { border-color: var(--cyan, #5ce0ff); }
+.ld-tile.ld-legal { border-color: var(--phosphor, #2dff7f); }
+.ld-tile.ld-greyed { opacity: 0.28; }
+/* A REFUSED shape is GREYED, NEVER HIDDEN: the catalogue is the truth
+   about the fixture, including what it will not do. */
+.ld-tile.ld-refused { opacity: 0.45; border-style: dashed; }
+.ld-tile-glyph { display: block; margin: 0 auto; }
+.ld-tile-name { color: var(--phosphor-bright, #b8ffd0); font-size: 11px;
+                margin: 2px 0; word-break: break-all; }
+.ld-chips { line-height: 1.3; }
+.ld-verdict { display: block; font-size: 10px; margin-top: 2px; }
+.ld-disagree { font-size: 9px; color: var(--amber, #ffb84d); opacity: 0.9;
+               margin-top: 2px; }
+.ld-refused-why { font-size: 9px; color: var(--red, #ff3344); margin-top: 2px; }
+.ld-shapes-detail { border-top: 1px solid var(--phosphor-dim, #0d4f29);
+                    padding-top: 4px; font-size: 10px; min-height: 60px; }
+.ld-detail-name { color: var(--phosphor-bright, #b8ffd0); font-size: 12px; }
+.ld-detail-name span { opacity: 0.7; font-size: 10px; }
+.ld-detail-desc { color: var(--cyan, #5ce0ff); }
+.ld-detail-src { opacity: 0.75; font-style: italic; }
+.ld-detail-row { opacity: 0.9; }
+.ld-detail-why { opacity: 0.7; }
+.ld-chopbar { border: 1px solid var(--amber, #ffb84d); padding: 3px 6px;
+              color: var(--amber, #ffb84d); font-size: 10px; }
+.ld-chop-note { opacity: 0.85; margin-left: 6px; }
+.ld-chop-toggle { margin-left: 6px; background: transparent;
+                  border: 1px solid var(--amber, #ffb84d);
+                  color: var(--amber, #ffb84d);
+                  font-family: var(--mono, monospace); font-size: 10px;
+                  cursor: crosshair; }
+
+/* ══════════════════════════════════════════════════════════════════
+   THE GESTURE PALETTE
+   ══════════════════════════════════════════════════════════════════ */
+.ld-gestures { display: flex; flex-direction: column; min-height: 0; }
+.ld-gestures-head { opacity: 0.7; font-size: 10px; margin-bottom: 3px; }
+.ld-gestures-body { display: flex; flex-wrap: wrap; gap: 6px; overflow: auto; }
+.ld-ggroup { border: 1px solid var(--phosphor-dim, #0d4f29); padding: 3px; }
+.ld-ggroup h4 { font-size: 10px; font-weight: normal; opacity: 0.6;
+                margin: 0 0 3px 0; }
+.ld-gtile { width: 168px; border: 1px solid var(--phosphor-dim, #0d4f29);
+            padding: 4px; margin-bottom: 4px; cursor: crosshair; }
+.ld-gtile:hover { border-color: var(--cyan, #5ce0ff); }
+.ld-gtile.ld-refused { opacity: 0.45; border-style: dashed; }
+.ld-gtop { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ld-gtop b { color: var(--phosphor-bright, #b8ffd0); }
+.ld-gmini { display: block; width: 100%; height: 64px; background: #000;
+            border: 1px solid var(--phosphor-dim, #0d4f29); }
+.ld-gdoc { font-size: 9px; opacity: 0.8; margin: 2px 0; }
+.ld-gparams { display: flex; flex-wrap: wrap; gap: 3px; }
+.ld-gparam { font-size: 9px; display: inline-flex; align-items: center;
+             gap: 2px; }
+.ld-gparam input { width: 52px; background: #000;
+                   border: 1px solid var(--phosphor-dim, #0d4f29);
+                   color: var(--phosphor-bright, #b8ffd0);
+                   font-family: var(--mono, monospace); font-size: 9px; }
+.ld-gcost { font-size: 9px; color: var(--cyan, #5ce0ff); margin-top: 2px; }
+.ld-gerr { font-size: 9px; }
+
+/* ══════════════════════════════════════════════════════════════════
+   THE LANE STACK
+   ══════════════════════════════════════════════════════════════════ */
+.ld-lanes { display: flex; flex-direction: column; gap: 3px; }
+.ld-lane-top { display: flex; gap: 8px; align-items: baseline;
+               border-bottom: 1px solid var(--phosphor-dim, #0d4f29); }
+.ld-lane-title { color: var(--phosphor-bright, #b8ffd0); }
+.ld-lane-meta, .ld-lane-cost { font-size: 10px; opacity: 0.75; }
+.ld-lane-empty { font-size: 10px; opacity: 0.6; padding: 6px; }
+
+.ld-band { display: flex; align-items: stretch; height: 26px; }
+.ld-band-label { width: 74px; font-size: 9px; opacity: 0.6;
+                 padding-top: 6px; }
+.ld-band-track { position: relative; flex: 1 1 auto;
+                 border: 1px solid var(--phosphor-dim, #0d4f29);
+                 background: rgba(45, 255, 127, 0.03); }
+/* a STATEMENT segment shows the dimensions it NAMES; a statement is
+   CUMULATIVE, and the dimming is how that stops being a trap */
+.ld-seg { position: absolute; top: 0; bottom: 0;
+          border-left: 2px solid var(--cyan, #5ce0ff);
+          padding-left: 3px; font-size: 9px; white-space: nowrap;
+          cursor: crosshair; }
+.ld-seg.ld-warn { border-left-color: var(--amber, #ffb84d); }
+.ld-seg.ld-hold { background: rgba(255, 184, 77, 0.12); }
+.ld-seg-bars { color: var(--phosphor-bright, #b8ffd0); }
+.ld-seg-dims { opacity: 0.55; margin-left: 3px; }
+.ld-seg-drift { color: var(--amber, #ffb84d); margin-left: 3px; }
+.ld-gband .ld-gest { position: absolute; top: 2px; font-size: 9px;
+                     color: var(--cyan, #5ce0ff); cursor: crosshair;
+                     border-left: 1px solid var(--cyan, #5ce0ff);
+                     padding-left: 2px; }
+.ld-gest.ld-impact { color: var(--amber, #ffb84d);
+                     border-left-color: var(--amber, #ffb84d); }
+.ld-gest.ld-refused { color: var(--red, #ff3344); opacity: 0.6; }
+.ld-sband .ld-hstep { position: absolute; top: 2px; font-size: 9px;
+                      opacity: 0.8; border-left: 1px solid currentColor;
+                      padding-left: 2px; cursor: crosshair; }
+.ld-hstep.ld-dark { color: #777; }
+
+.ld-symlane { display: flex; align-items: center; gap: 6px; }
+.ld-sym-modes { display: flex; flex-wrap: wrap; }
+.ld-sym-changes { font-size: 9px; opacity: 0.75; }
+
+.ld-pattern { border: 1px solid var(--phosphor-dim, #0d4f29); padding: 2px; }
+.ld-pattern-head { display: flex; align-items: center; flex-wrap: wrap;
+                   gap: 2px; }
+.ld-pattern-label { font-size: 9px; opacity: 0.6; margin-left: 4px;
+                    overflow: hidden; text-overflow: ellipsis;
+                    white-space: nowrap; max-width: 40%; }
+.ld-vary { border-color: var(--cyan, #5ce0ff); color: var(--cyan, #5ce0ff); }
+.ld-vary-strip { display: flex; align-items: center; gap: 3px;
+                 margin: 2px 0 2px 74px; }
+.ld-vary-cell { border: 1px solid var(--cyan, #5ce0ff);
+                color: var(--cyan, #5ce0ff); font-size: 9px;
+                padding: 0 4px; }
+.ld-vary-note { font-size: 9px; opacity: 0.75; }
+
+.ld-lane { display: flex; flex-direction: column; margin: 1px 0; }
+.ld-lane-head { display: flex; align-items: center; gap: 4px; }
+.ld-lane-name { width: 70px; color: var(--phosphor-bright, #b8ffd0);
+                font-size: 10px; }
+.ld-lane-kind { opacity: 0.6; }
+.ld-unit { min-width: 34px; text-align: center; }
+.ld-lane-keys { font-size: 9px; opacity: 0.7; }
+.ld-lane-events { font-size: 9px; opacity: 0.6; margin-left: auto; }
+.ld-lane-body { display: flex; align-items: center; gap: 4px;
+                margin-left: 70px; }
+.ld-cells { display: flex; flex-wrap: nowrap; }
+/* THE CHARACTER IS ALWAYS DRAWN IN THE CELL, so the grammar is learnable
+   rather than memorised. */
+.ld-cell { width: 14px; height: 18px; line-height: 18px; text-align: center;
+           border: 1px solid rgba(13, 79, 41, 0.6); font-size: 10px;
+           color: #4a6b58; cursor: crosshair; user-select: none; }
+.ld-cell-bar { border-left-color: var(--phosphor, #2dff7f); }
+.ld-cell-beat { border-left-color: rgba(45, 255, 127, 0.5); }
+.ld-cell-on { color: var(--cyan, #5ce0ff);
+              background: rgba(92, 224, 255, 0.10); }
+.ld-cell-sustain { color: var(--phosphor-bright, #b8ffd0);
+                   background: rgba(45, 255, 127, 0.10); }
+.ld-cell-base { color: var(--amber, #ffb84d); }
+.ld-cell-burst { color: var(--red, #ff3344);
+                 background: rgba(255, 51, 68, 0.12); }
+/* the STRING and the GRID are one value, edited from either side */
+.ld-lane-string { flex: 1 1 auto; min-width: 120px; background: #000;
+                  border: 1px solid var(--phosphor-dim, #0d4f29);
+                  color: var(--phosphor-bright, #b8ffd0);
+                  font-family: var(--mono, monospace); font-size: 10px;
+                  letter-spacing: 1px; padding: 1px 4px; }
+.ld-lane-string.ld-bad { border-color: var(--red, #ff3344); }
+.ld-lane-window { font-size: 9px; opacity: 0.6; }
+
+/* ONSET MODE: the cells stop being evenly spaced. Each is one transcribed
+   onset at its REAL time, with the cycle index under it. */
+.ld-onsets { position: relative; height: 26px; flex: 1 1 auto;
+             border: 1px solid var(--phosphor-dim, #0d4f29); }
+.ld-onset { position: absolute; top: 0; width: 12px; margin-left: -6px;
+            text-align: center; font-size: 10px; color: #4a6b58;
+            cursor: crosshair; }
+.ld-onset b { display: block; line-height: 13px; }
+.ld-onset i { display: block; font-style: normal; font-size: 8px;
+              opacity: 0.6; }
+.ld-onset-on { color: var(--lane-ink, #2dff7f); }
+/* an onset more than a frame off EVERY authorable subdivision must be
+   authored to `t_s` — it gets its own colour so it cannot be missed */
+.ld-onset-offgrid b { color: var(--red, #ff3344); }
+.ld-onset-low b { opacity: 0.55; }
+.ld-onset-none { font-size: 9px; opacity: 0.6; padding-left: 4px; }
+
+.ld-findings { display: flex; flex-direction: column; gap: 1px;
+               font-size: 10px; }
+.ld-finding { border-left: 2px solid currentColor; padding-left: 4px; }
+.ld-fix { margin-left: 6px; background: transparent;
+          border: 1px solid currentColor; color: inherit;
+          font-family: var(--mono, monospace); font-size: 9px;
+          cursor: crosshair; }
+
+/* ══════════════════════════════════════════════════════════════════
+   THE BEAM-SPACE CANVAS
+   ══════════════════════════════════════════════════════════════════ */
+.ld-beam { display: flex; flex-direction: column; gap: 2px; }
+.ld-beam-head { display: flex; gap: 8px; align-items: baseline;
+                font-size: 10px; }
+.ld-beam-title { color: var(--phosphor-bright, #b8ffd0); }
+.ld-beam-fidelity { color: var(--cyan, #5ce0ff); opacity: 0.85; }
+.ld-beam-sym { opacity: 0.8; }
+.ld-beam-lead { margin-left: auto; opacity: 0.7; }
+.ld-beam-canvas { width: 100%; height: 260px; display: block;
+                  border: 1px solid var(--phosphor-dim, #0d4f29);
+                  background: #000; }
+.ld-beam-bytes { display: flex; flex-direction: column; gap: 1px; }
+.ld-byterow { display: flex; align-items: center; gap: 1px; }
+.ld-byteunit { width: 12px; font-size: 9px; opacity: 0.7; }
+.ld-byte { width: 24px; text-align: center; font-size: 9px;
+           border: 1px solid rgba(13, 79, 41, 0.5); color: #6f8f7e; }
+.ld-byte-changed { color: var(--phosphor-bright, #b8ffd0);
+                   background: rgba(45, 255, 127, 0.14); }
+.ld-byte-pinned { border-color: var(--amber, #ffb84d); }
+.ld-beam-refusals { font-size: 10px; border: 1px solid currentColor;
+                    padding: 1px 4px; }
+
+/* ══════════════════════════════════════════════════════════════════
+   THE CURVE VIEW
+   ══════════════════════════════════════════════════════════════════ */
+.ld-curves { display: flex; flex-direction: column; gap: 2px; }
+.ld-curve-head { display: flex; gap: 8px; align-items: center;
+                 font-size: 10px; }
+.ld-curve-lane { background: #000; color: var(--phosphor, #2dff7f);
+                 border: 1px solid var(--phosphor-dim, #0d4f29);
+                 font-family: var(--mono, monospace); font-size: 10px; }
+.ld-curve-corridor { font-size: 10px; }
+.ld-curve-cost { margin-left: auto; color: var(--cyan, #5ce0ff);
+                 font-size: 10px; }
+.ld-curve-canvas { width: 100%; height: 130px; display: block;
+                   border: 1px solid var(--phosphor-dim, #0d4f29);
+                   background: #000; cursor: crosshair; }
+.ld-curve-plan { font-size: 10px; opacity: 0.9; }
+.ld-commit { margin-left: 6px; background: transparent;
+             border: 1px solid var(--phosphor, #2dff7f);
+             color: var(--phosphor, #2dff7f);
+             font-family: var(--mono, monospace); font-size: 9px;
+             cursor: crosshair; }
+
+/* ══════════════════════════════════════════════════════════════════
+   THE CLIP PANEL
+   ══════════════════════════════════════════════════════════════════ */
+.ld-clip { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.ld-clip-head { display: flex; align-items: center; gap: 8px; }
+.ld-clip-name { color: var(--phosphor-bright, #b8ffd0); }
+.ld-clip-where { font-size: 10px; opacity: 0.75; }
+.ld-clip-verdict { margin-left: auto; font-size: 10px; }
+.ld-clip-body { display: flex; gap: 6px; min-height: 0; }
+.ld-clip-left { flex: 1 1 60%; display: flex; flex-direction: column;
+                gap: 4px; min-width: 0; }
+.ld-clip-right { flex: 1 1 40%; display: flex; flex-direction: column;
+                 gap: 4px; min-width: 0; }
+.ld-clip-lanes, .ld-clip-curves, .ld-clip-beam, .ld-clip-palette {
+  min-width: 0;
+}
+.ld-clip-browser { border: 1px solid var(--cyan, #5ce0ff); padding: 4px;
+                   max-height: 46vh; overflow: auto; }
+.ld-clip-emit { border: 1px solid var(--phosphor-dim, #0d4f29);
+                background: #000; color: var(--phosphor-bright, #b8ffd0);
+                font-size: 10px; max-height: 30vh; overflow: auto;
+                padding: 4px; white-space: pre; }

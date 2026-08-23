@@ -1,0 +1,58 @@
+{
+ "schema": "lightdesk/1",
+ "show_file": "inzo_overthinker.timecode.json",
+ "show_sha": "af6b8c0c7bd4feda1d3d690db1d4a878363efa52376a5214ca759093aee834df",
+ "generated": "2026-08-22T20:08:30",
+ "view": {
+  "track_order": [
+   "look",
+   "movers",
+   "lasers",
+   "ceiling",
+   "triangle",
+   "moment",
+   "ceremony",
+   "room",
+   "accent"
+  ],
+  "folds": {
+   "look": false,
+   "movers": false,
+   "lasers": false,
+   "ceiling": false,
+   "triangle": false,
+   "moment": false,
+   "ceremony": false,
+   "room": false,
+   "accent": false
+  },
+  "lane_height": {
+   "look": 26,
+   "movers": 26,
+   "lasers": 26,
+   "ceiling": 26,
+   "triangle": 26,
+   "moment": 26,
+   "ceremony": 26,
+   "room": 26,
+   "accent": 26
+  },
+  "zoom": {
+   "t0": 0,
+   "t1": 268
+  },
+  "snap": "ONSET:kick",
+  "snap_strength": "near",
+  "layer_focus": "ALL",
+  "stems_shown": [],
+  "wire_rows": false,
+  "preview_offset_ms": 11
+ },
+ "uids": {},
+ "groups": [],
+ "notes": {},
+ "presets": {},
+ "favourites": {},
+ "recent": {},
+ "recipes": []
+}

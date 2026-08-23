@@ -1,0 +1,1076 @@
+{
+  "schema": "laserpreview/1",
+  "_doc": [
+    "A STYLISED APPROXIMATION of each CH5 select, drawn from the bench",
+    "table's `desc`. It is NOT a picture of the fixture's output. 77 of",
+    "the 85 descs were themselves inferred from the shape's name; only 8",
+    "were written by someone looking at the wall. Every consumer must",
+    "render the APPROX badge and the desc_source. Replace an entry with a",
+    "photograph (logs/bench/shapes/<group>_<sel>.jpg) the moment one",
+    "exists — that is the whole point of this file being data.",
+    "",
+    "PRECEDENCE: this file draws the GLYPH and nothing else. The safety",
+    "class (`extent_class`), the chop family (`extent_family()`), the",
+    "bytes and the verified state all come from dmx/laser_bench.json and",
+    "config; where `flat` here disagrees with the safety class there,",
+    "THE BENCH TABLE WINS and the browser marks the disagreement — a",
+    "bench to-do surfaced, never a bug papered over. `flat` is a DRAWING",
+    "hint (draw on the baseline with no height), not a safety class.",
+    "",
+    "THE DRAWING SPACE: a unit box, x in [-1,+1], y in [-1,+1], centre",
+    "(0,0). Flat shapes sit on the baseline y = 0 with zero drawn height",
+    "— that is the physical claim the fanlike / line / dot classes make.",
+    "",
+    "NINE GENERATORS, one call per shape, each an array whose head is the",
+    "generator name. A trailing object is optional per-shape options.",
+    "  fan(n, spread, dash)            {clusters, gap}",
+    "  bar(len, style, rows)           style: solid | endpoints | frame |",
+    "                                  [dashed,n] | [squares,n] | [rect,h]",
+    "  dotrow(n, spread)",
+    "  ring(rx, ry, mod, style)        mod: none | [wave,k,a] | [saw,k,a]",
+    "                                  | [spike,k,a];  style: solid |",
+    "                                  [dashed,n] | [dotted,n] |",
+    "                                  [segmented,k,gap] | [points,n]",
+    "                                  {rings, inner}",
+    "  arc(rx, ry, a0, a1, style, legs)   {copies, scale, dx}",
+    "  poly(n, r, phase, style)        style: outline | vertices |",
+    "                                  dots_only | [dotted,n]",
+    "  radial(n, kind, r)              kind: petal | blade | arm | hand |",
+    "                                  [ring_of, <shape>]",
+    "                                  {phase, branches, kite, straight}",
+    "  spiral(turns, r)",
+    "  special(name)                   heart | picture_frame |",
+    "                                  four_squares | hourglass | plus |",
+    "                                  thin_plus | v_shape",
+    "",
+    "VISUAL FAMILY is for BROWSING only (FAN 10 / BAR 11 / DOTROW 9 /",
+    "RING 13 / ARC 9 / POLY 18 / RADIAL 9 / CROSS 5 / SPECIAL 1). It is a",
+    "third taxonomy and it is allowed to disagree with the other two."
+  ],
+  "shapes": {
+    "two_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        2,
+        0.9
+      ],
+      "flat": true
+    },
+    "four_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        4,
+        0.9
+      ],
+      "flat": true
+    },
+    "8_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        8,
+        0.9
+      ],
+      "flat": true
+    },
+    "12_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        12,
+        0.9
+      ],
+      "flat": true
+    },
+    "dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        16,
+        0.9
+      ],
+      "flat": true,
+      "note": "the v1 dot field"
+    },
+    "16_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        16,
+        0.9
+      ],
+      "flat": true
+    },
+    "20_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        20,
+        0.9
+      ],
+      "flat": true
+    },
+    "24_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        24,
+        0.9
+      ],
+      "flat": true
+    },
+    "28_dots": {
+      "family": "DOTROW",
+      "recipe": [
+        "dotrow",
+        28,
+        0.9
+      ],
+      "flat": true
+    },
+    "triangle_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        3,
+        0.85,
+        0,
+        "dots_only"
+      ],
+      "flat": false
+    },
+    "dotted_triangle": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        3,
+        0.85,
+        0,
+        [
+          "dotted",
+          12
+        ]
+      ],
+      "flat": false
+    },
+    "finer_dotted_triangle": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        3,
+        0.85,
+        0,
+        [
+          "dotted",
+          24
+        ]
+      ],
+      "flat": false
+    },
+    "square_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        4,
+        0.85,
+        0,
+        "dots_only"
+      ],
+      "flat": false
+    },
+    "dotted_square": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        4,
+        0.85,
+        0,
+        [
+          "dotted",
+          16
+        ]
+      ],
+      "flat": false
+    },
+    "two_dotted_circles": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "dotted",
+          16
+        ],
+        {
+          "rings": 2,
+          "inner": 0.55
+        }
+      ],
+      "flat": false,
+      "note": "two concentric dotted circles"
+    },
+    "dotted_quarter_circle": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        90,
+        180,
+        [
+          "dotted",
+          5
+        ],
+        false
+      ],
+      "flat": false
+    },
+    "dotted_semicircle": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        0,
+        180,
+        [
+          "dotted",
+          9
+        ],
+        false
+      ],
+      "flat": false
+    },
+    "dotted_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "dotted",
+          16
+        ]
+      ],
+      "flat": false
+    },
+    "finer_dotted_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "dotted",
+          32
+        ]
+      ],
+      "flat": false
+    },
+    "pentagon_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        5,
+        0.85,
+        0,
+        "dots_only"
+      ],
+      "flat": false
+    },
+    "hexagon_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        6,
+        0.85,
+        0,
+        "dots_only"
+      ],
+      "flat": false
+    },
+    "octagon_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        8,
+        0.85,
+        0,
+        "dots_only"
+      ],
+      "flat": false
+    },
+    "line_with_endpoints": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        "endpoints",
+        1
+      ],
+      "flat": true
+    },
+    "fan_with_fill": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        10,
+        0.85,
+        3
+      ],
+      "flat": true,
+      "confidence": "user 2026-08-21",
+      "note": "user: practically the same look as dashed_line_fan"
+    },
+    "two_dashes_on_the_same_level": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        2,
+        0.45,
+        1
+      ],
+      "flat": true
+    },
+    "dashed_line_fan": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        8,
+        0.85,
+        3
+      ],
+      "flat": true,
+      "confidence": "user 2026-08-21",
+      "note": "user: a spread of beams that reads as a row of dashes from the side"
+    },
+    "fan": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        10,
+        0.85,
+        1
+      ],
+      "flat": true,
+      "note": "the field-verified drop/groove carrier"
+    },
+    "finer_dashed_line_fan": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        12,
+        0.85,
+        3
+      ],
+      "flat": true
+    },
+    "even_finer_dashed_line_fan": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        16,
+        0.85,
+        3
+      ],
+      "flat": true
+    },
+    "finest_dashed_line_fan": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        24,
+        0.85,
+        3
+      ],
+      "flat": true
+    },
+    "two_dashed_line_fans": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        6,
+        0.85,
+        3,
+        {
+          "clusters": 2,
+          "gap": 0.85
+        }
+      ],
+      "flat": true,
+      "note": "two clusters"
+    },
+    "triangle_with_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        3,
+        0.85,
+        0,
+        "vertices"
+      ],
+      "flat": false
+    },
+    "square_with_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        4,
+        0.85,
+        0,
+        "vertices"
+      ],
+      "flat": false
+    },
+    "pentagon_with_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        5,
+        0.85,
+        0,
+        "vertices"
+      ],
+      "flat": false
+    },
+    "hexagon_with_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        6,
+        0.85,
+        0,
+        "vertices"
+      ],
+      "flat": false
+    },
+    "octagon_with_vertices": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        8,
+        0.85,
+        0,
+        "vertices"
+      ],
+      "flat": false
+    },
+    "circle_with_points": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "points",
+          8
+        ]
+      ],
+      "flat": false
+    },
+    "dashed_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "dashed",
+          16
+        ]
+      ],
+      "flat": false
+    },
+    "coarse_dashed_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "dashed",
+          8
+        ]
+      ],
+      "flat": false
+    },
+    "dashed_semicircle": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        0,
+        180,
+        [
+          "dashed",
+          9
+        ],
+        false
+      ],
+      "flat": false
+    },
+    "dashed_quarter_circle": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        90,
+        180,
+        [
+          "dashed",
+          5
+        ],
+        false
+      ],
+      "flat": false
+    },
+    "semicircle_with_endpoints": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        0,
+        180,
+        "endpoints",
+        false
+      ],
+      "flat": false
+    },
+    "quarter_circle_with_endpoints": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        90,
+        180,
+        "endpoints",
+        false
+      ],
+      "flat": false
+    },
+    "ellipse": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        "solid"
+      ],
+      "flat": false,
+      "confidence": "user 2026-08-21",
+      "note": "user-verified; horizontal ellipse; rotation-invariant"
+    },
+    "line_legacy": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        "solid",
+        1
+      ],
+      "flat": true,
+      "note": "identity on the wheel unconfirmed (byte 7)"
+    },
+    "dashed_elipse": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "dashed",
+          16
+        ]
+      ],
+      "flat": false,
+      "note": "the typo is the real bench key; keep it"
+    },
+    "line": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        "solid",
+        1
+      ],
+      "flat": true,
+      "confidence": "user 2026-08-21",
+      "note": "user-verified"
+    },
+    "squiggly_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        [
+          "wave",
+          8,
+          0.1
+        ],
+        "solid"
+      ],
+      "flat": false
+    },
+    "spiral": {
+      "family": "RADIAL",
+      "recipe": [
+        "spiral",
+        2.5,
+        1.0
+      ],
+      "flat": false,
+      "note": "archimedean, centre out"
+    },
+    "saw_wheel": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        [
+          "saw",
+          16,
+          0.16
+        ],
+        "solid"
+      ],
+      "flat": false
+    },
+    "spiky_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        [
+          "spike",
+          12,
+          0.2
+        ],
+        "solid"
+      ],
+      "flat": false
+    },
+    "flower": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        6,
+        "petal",
+        0.85
+      ],
+      "flat": false,
+      "note": "6 petals"
+    },
+    "heart": {
+      "family": "SPECIAL",
+      "recipe": [
+        "special",
+        "heart"
+      ],
+      "flat": false
+    },
+    "triangle": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        3,
+        0.85,
+        0,
+        "outline"
+      ],
+      "flat": false
+    },
+    "square": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        4,
+        0.85,
+        0,
+        "outline"
+      ],
+      "flat": false
+    },
+    "diamond": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        4,
+        0.85,
+        45,
+        "outline"
+      ],
+      "flat": false
+    },
+    "cone": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        "solid"
+      ],
+      "flat": false,
+      "note": "resolves to circle_sel; unlocked in config"
+    },
+    "pentagon": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        5,
+        0.85,
+        0,
+        "outline"
+      ],
+      "flat": false
+    },
+    "octagon": {
+      "family": "POLY",
+      "recipe": [
+        "poly",
+        8,
+        0.85,
+        0,
+        "outline"
+      ],
+      "flat": false
+    },
+    "pinwheel": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        6,
+        "blade",
+        0.85
+      ],
+      "flat": false,
+      "note": "6 curved blades"
+    },
+    "picture_frame": {
+      "family": "BAR",
+      "recipe": [
+        "special",
+        "picture_frame"
+      ],
+      "flat": false,
+      "note": "nested rectangles"
+    },
+    "four_point_star": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        4,
+        "arm",
+        0.85,
+        {
+          "kite": true
+        }
+      ],
+      "flat": false,
+      "note": "compass star"
+    },
+    "star": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        5,
+        "arm",
+        0.85
+      ],
+      "flat": false,
+      "note": "5-point outline"
+    },
+    "arch": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        0,
+        180,
+        "solid",
+        true
+      ],
+      "flat": false
+    },
+    "double_arch": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        0,
+        180,
+        "solid",
+        true,
+        {
+          "copies": 2,
+          "scale": 0.5,
+          "dx": 0.5
+        }
+      ],
+      "flat": false
+    },
+    "short_line": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        0.5,
+        "solid",
+        1
+      ],
+      "flat": true
+    },
+    "pose127": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        10,
+        0.85,
+        1
+      ],
+      "flat": true,
+      "note": "REFUSED: retired carrier, not authorable — greyed, never hidden"
+    },
+    "snowflake": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        6,
+        "arm",
+        0.85,
+        {
+          "branches": true
+        }
+      ],
+      "flat": false,
+      "note": "6 arms with side-branches"
+    },
+    "clock": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        2,
+        "hand",
+        0.85
+      ],
+      "flat": false,
+      "note": "ring + 2 hands"
+    },
+    "ring_of_triangles": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        8,
+        [
+          "ring_of",
+          "triangle"
+        ],
+        0.85
+      ],
+      "flat": false,
+      "note": "8 small triangles in a ring"
+    },
+    "wide_fan": {
+      "family": "FAN",
+      "recipe": [
+        "fan",
+        12,
+        1.0,
+        1
+      ],
+      "flat": true,
+      "note": "the RB2 wide carrier"
+    },
+    "tri_blade_propeller": {
+      "family": "RADIAL",
+      "recipe": [
+        "radial",
+        3,
+        "blade",
+        0.85,
+        {
+          "straight": true
+        }
+      ],
+      "flat": false,
+      "note": "3 straight blades"
+    },
+    "half_arch": {
+      "family": "ARC",
+      "recipe": [
+        "arc",
+        1.0,
+        0.7,
+        90,
+        180,
+        "solid",
+        true
+      ],
+      "flat": false
+    },
+    "plus": {
+      "family": "CROSS",
+      "recipe": [
+        "special",
+        "plus"
+      ],
+      "flat": false,
+      "confidence": "user 2026-08-21",
+      "note": "user: an OUTLINE plus, a drawn + with width"
+    },
+    "hourglass": {
+      "family": "CROSS",
+      "recipe": [
+        "special",
+        "hourglass"
+      ],
+      "flat": false,
+      "note": "two triangles tip to tip"
+    },
+    "four_squares": {
+      "family": "BAR",
+      "recipe": [
+        "special",
+        "four_squares"
+      ],
+      "flat": false,
+      "note": "a 2x2 grid"
+    },
+    "line_of_squares": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        [
+          "squares",
+          7
+        ],
+        1
+      ],
+      "flat": false
+    },
+    "wide_rectangle": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        [
+          "rect",
+          0.14
+        ],
+        1
+      ],
+      "flat": false
+    },
+    "two_wide_rectangles": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        [
+          "rect",
+          0.12
+        ],
+        2
+      ],
+      "flat": false,
+      "confidence": "user 2026-08-21",
+      "note": "user: stacked vertically"
+    },
+    "segmented_circle": {
+      "family": "RING",
+      "recipe": [
+        "ring",
+        1.0,
+        0.55,
+        "none",
+        [
+          "segmented",
+          4,
+          0.18
+        ]
+      ],
+      "flat": false,
+      "confidence": "user 2026-08-21",
+      "note": "user: 4 arcs with gaps"
+    },
+    "dashed_line": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        [
+          "dashed",
+          9
+        ],
+        1
+      ],
+      "flat": true
+    },
+    "two_lines": {
+      "family": "BAR",
+      "recipe": [
+        "bar",
+        1.0,
+        "solid",
+        2
+      ],
+      "flat": false,
+      "note": "the 'plane' the dynamic-range direction names"
+    },
+    "v_shape": {
+      "family": "CROSS",
+      "recipe": [
+        "special",
+        "v_shape"
+      ],
+      "flat": false,
+      "note": "two lines meeting at the bottom"
+    },
+    "x_cross": {
+      "family": "CROSS",
+      "recipe": [
+        "radial",
+        4,
+        "arm",
+        0.85,
+        {
+          "phase": 45
+        }
+      ],
+      "flat": false,
+      "note": "two diagonals"
+    },
+    "thin_plus": {
+      "family": "CROSS",
+      "recipe": [
+        "radial",
+        4,
+        "arm",
+        0.85
+      ],
+      "flat": false,
+      "confidence": "user 2026-08-21",
+      "note": "user: two intersecting thin lines"
+    }
+  }
+}

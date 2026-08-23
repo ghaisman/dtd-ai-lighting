@@ -1,0 +1,639 @@
+/* ══════════════════════════════════════════════════════════════════════
+   beamspace.js — THE LIVE CLIP PREVIEW.
+   docs/design/LIGHTDESK.md §6.3 · RD-laser-designer.md §6.
+
+   A 2D BEAM-SPACE VIEW, NOT A 3D ROOM. The fixture's output is a plane; a
+   3D render would be the same lie as a photographic glyph and would hide
+   the one thing that matters — where the light is relative to the floor
+   the user marked.
+
+   What is on the canvas, and why each thing is there:
+
+     THE Y BAND IS A SHADED REGION.  The vertical axis is the WHOLE CH14
+     range, so the authorable strip is visibly 25 values out of 128, all in
+     the bottom quarter. Below the floor is red hatch labelled *the marked
+     floor*; above the ceiling is grey. That is what stops a designer
+     authoring an invisible flyover.
+
+     BOTH UNITS IN ONE ROOM SPACE, x = 0 house left, with a centre line.
+     `laser_r` carries mirror=True and the bytes in the frame pack were
+     written by the real mirrored fixture object, so the picture is the
+     room's, not the author's. Getting this wrong is the class of bug that
+     cost gate 7.
+
+     THE EXTENT CAP IS DRAWN AS THE SHRINK.  Two outlines per unit: the
+     AUTHORED size (thin, dashed) and the RENDERED size (solid) — both
+     computed by `dmx.laser.preview_extent()` on the server, one per DMX
+     frame. More than the profile's tolerance apart they turn amber with
+     the delta. During an angle sweep the authored outline holds still and
+     the rendered one pumps: that is L14, animated at authoring time
+     instead of measured at gate time.
+
+     BRIGHTNESS IS HONEST.  CH1 is binary. No opacity ramps, no dimmer:
+     stroke width ∝ 1/size (shapes.js), white brightest, segment banks as
+     N coloured arcs along the path. `alpha` appears exactly once, on the
+     GHOST TRAILS, and says so.
+
+     THE BYTE STRIP.  Two rows of 16 cells, CH1…CH16 per unit, the actual
+     bytes at the playhead, changed bytes highlighted since the previous
+     frame, pinned and banned channels marked. This is the wire-reading
+     discipline that found every real defect in this project, moved from
+     gate time to authoring time.
+
+     THE REFUSAL BANNER.  `preview_state()`'s refusals and the engine
+     counters that would increment. Zero on all of them is the shipping
+     bar, so the banner is green and empty on a finished passage.
+
+   Every number drawn here arrived from Python (R9). This file computes no
+   cap, no band, no byte and no threshold.
+   ══════════════════════════════════════════════════════════════════════ */
+
+import { laserApiFrom, ensureLaserCss } from "./laserapi.js";
+import { shapeGeometry, drawShape, strokeWidthFor, roomToCanvas, roomScale }
+  from "./shapes.js";
+
+const CSS = {
+  laser: "#5ce0ff", amber: "#ffb84d", red: "#ff3344",
+  phosphor: "#2dff7f", dim: "#0d4f29", bright: "#b8ffd0", bg: "#000",
+};
+
+/** Colour names the fixture actually has -> something to paint with. The
+ *  bytes are the fixture's; these are only ink. */
+const INK = {
+  white: "#ffffff", red: "#ff3344", blue: "#3a6bff", pink: "#ff6ad5",
+  cyan: "#5ce0ff", yellow: "#ffe14d", green: "#2dff7f",
+};
+
+const num = (v, d) => (typeof v === "number" && isFinite(v) ? v : d);
+const clamp01 = (v) => Math.min(1, Math.max(0, num(v, 0)));
+
+function inkFor(name, palettes) {
+  let n = String(name || "white");
+  if (palettes && palettes[n]) n = String(palettes[n]);
+  if (INK[n]) return INK[n];
+  return CSS.laser;                       // a segment bank, or an unknown
+}
+
+function segCount(name) {
+  const m = /^seg(\d+)$/.exec(String(name || ""));
+  return m ? Math.max(1, parseInt(m[1], 10)) : 1;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   The frame pack (POST /laser/frames) — struct of arrays, one entry per
+   DMX frame. `at(i)` unpacks one unit's frame into a plain object.
+   ══════════════════════════════════════════════════════════════════════ */
+export class FramePack {
+  constructor(payload) {
+    this.p = payload || null;
+  }
+  get ok() { return Boolean(this.p && this.p.n); }
+  get n() { return this.ok ? this.p.n : 0; }
+  /** SOUND time -> frame index (the view's ONE lead line lives in the
+   *  caller: the pack is indexed in the same time the file is authored in). */
+  index(t) {
+    if (!this.ok) return -1;
+    const i = Math.round((num(t, 0) - this.p.t0) / this.p.frame_s);
+    return Math.min(this.p.n - 1, Math.max(0, i));
+  }
+  time(i) { return this.ok ? this.p.t[Math.min(this.p.n - 1, Math.max(0, i))] : 0; }
+  symmetry(i) {
+    if (!this.ok) return "";
+    return this.p.names[this.p.symmetry[Math.min(this.p.n - 1, Math.max(0, i))]] || "";
+  }
+  at(unit, i) {
+    if (!this.ok) return null;
+    const c = this.p.units[unit];
+    if (!c) return null;
+    const k = Math.min(this.p.n - 1, Math.max(0, i));
+    return {
+      lit: Boolean(c.lit[k]),
+      pattern: this.p.names[c.pattern[k]] || "",
+      color: this.p.names[c.color[k]] || "",
+      size: c.size[k], sizeRendered: c.size_rendered[k],
+      y: c.y[k], yRendered: c.y_rendered[k],
+      x: c.x[k], angle: c.angle[k], spin: c.spin[k], yflip: c.yflip[k],
+      cap: c.cap[k], tall: Boolean(c.tall[k]),
+      overCap: Boolean(c.over_cap[k]),
+      bytes: c.bytes[k],
+    };
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   The canvas painter — also used by the gesture palette's mini preview
+   ══════════════════════════════════════════════════════════════════════ */
+/**
+ * @param {CanvasRenderingContext2D} g
+ * @param {object} rect   {x,y,w,h} the whole beam canvas in px
+ * @param {object} o      {profile, shapes, palettes, trails, canonLagS,
+ *                         labels:boolean}
+ * @param {object} frames {L, R} unpacked unit frames (FramePack.at)
+ * @param {Array}  trail  optional [[Lframe,Rframe], …] older frames
+ */
+export function drawBeamScene(g, rect, frames, o) {
+  const prof = (o && o.profile) || {};
+  // NO NUMERIC FALLBACKS. The band, the CH14 range and the extent
+  // tolerance are the fixture profile's, and a profile that has not
+  // arrived yet means the canvas has nothing honest to draw (R9) — better
+  // an empty box that says so than a picture drawn from a guess.
+  const band = prof.y_band || [prof.laser_y_min, prof.laser_y_max];
+  const range = prof.ch14_range;
+  const tol = prof.extent_tol;
+  const labels = !(o && o.labels === false);
+  if (!range || band[0] === undefined || band[1] === undefined) {
+    g.save();
+    g.fillStyle = CSS.bg;
+    g.fillRect(rect.x, rect.y, rect.w, rect.h);
+    g.fillStyle = CSS.amber;
+    g.font = "11px 'JetBrains Mono', monospace";
+    g.fillText("no fixture profile — GET /laser/profile has not answered",
+      rect.x + 6, rect.y + 16);
+    g.restore();
+    return;
+  }
+  const yOf = (byte) => rect.y + rect.h * (1 - clamp01(byte / range));
+  const floorY = yOf(band[0]);
+  const ceilY = yOf(band[1]);
+
+  g.save();
+  g.clearRect(rect.x, rect.y, rect.w, rect.h);
+  g.fillStyle = CSS.bg;
+  g.fillRect(rect.x, rect.y, rect.w, rect.h);
+
+  /* above the band: not authorable */
+  g.fillStyle = "rgba(140,140,140,0.10)";
+  g.fillRect(rect.x, rect.y, rect.w, ceilY - rect.y);
+  /* below the band: THE MARKED FLOOR, red hatch */
+  hatch(g, { x: rect.x, y: floorY, w: rect.w, h: rect.y + rect.h - floorY },
+    "rgba(255,51,68,0.55)");
+  /* the band itself is the only clear area */
+  g.strokeStyle = "rgba(45,255,127,0.35)";
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(rect.x, floorY + 0.5); g.lineTo(rect.x + rect.w, floorY + 0.5);
+  g.moveTo(rect.x, ceilY + 0.5); g.lineTo(rect.x + rect.w, ceilY + 0.5);
+  g.stroke();
+
+  /* centre line, house left / house right */
+  g.strokeStyle = "rgba(45,255,127,0.18)";
+  g.setLineDash([2, 5]);
+  g.beginPath();
+  g.moveTo(rect.x + rect.w / 2, rect.y);
+  g.lineTo(rect.x + rect.w / 2, rect.y + rect.h);
+  g.stroke();
+  g.setLineDash([]);
+
+  if (labels) {
+    g.font = "10px 'JetBrains Mono', monospace";
+    g.fillStyle = "rgba(160,160,160,0.75)";
+    g.textAlign = "left";
+    g.textBaseline = "top";
+    g.fillText("not authorable — CH14 " + (band[1] + 1) + ".." + (range - 1),
+      rect.x + 4, rect.y + 3);
+    g.fillStyle = "rgba(255,51,68,0.9)";
+    g.textBaseline = "bottom";
+    g.fillText("THE MARKED FLOOR — no light below CH14 " + band[0],
+      rect.x + 4, rect.y + rect.h - 3);
+    g.fillStyle = "rgba(45,255,127,0.55)";
+    g.textBaseline = "top";
+    g.fillText("THE BAND — CH14 " + band[0] + ".." + band[1] + " · "
+      + (band[1] - band[0] + 1) + " values of " + range,
+      rect.x + 4, ceilY + 3);
+    g.textAlign = "left";
+    g.fillStyle = "rgba(160,160,160,0.6)";
+    g.textBaseline = "bottom";
+    g.fillText("house left", rect.x + 4, ceilY - 4);
+    g.textAlign = "right";
+    g.fillText("house right", rect.x + rect.w - 4, ceilY - 4);
+  }
+
+  const inner = { x: rect.x, y: ceilY, w: rect.w, h: floorY - ceilY };
+
+  /* ghost trails first, so the live frame paints over them. `alpha` is
+     used HERE and nowhere else: it is the age of a past frame, never a
+     brightness (CH1 is binary). */
+  const trail = (o && o.trail) || [];
+  for (let k = 0; k < trail.length; k++) {
+    const age = (k + 1) / (trail.length + 1);
+    for (const u of ["L", "R"]) {
+      paintUnit(g, inner, trail[k][u], u, o, { ghost: age });
+    }
+  }
+  for (const u of ["L", "R"]) {
+    paintUnit(g, inner, frames && frames[u], u, o, { tol });
+  }
+  g.restore();
+}
+
+function hatch(g, r, color) {
+  if (r.h <= 0) return;
+  g.save();
+  g.beginPath();
+  g.rect(r.x, r.y, r.w, r.h);
+  g.clip();
+  g.fillStyle = "rgba(255,51,68,0.10)";
+  g.fillRect(r.x, r.y, r.w, r.h);
+  g.strokeStyle = color;
+  g.lineWidth = 1;
+  const step = 9;
+  g.beginPath();
+  for (let x = r.x - r.h; x < r.x + r.w + r.h; x += step) {
+    g.moveTo(x, r.y + r.h);
+    g.lineTo(x + r.h, r.y);
+  }
+  g.stroke();
+  g.restore();
+}
+
+function paintUnit(g, rect, f, unit, o, mode) {
+  if (!f) return;
+  const prof = (o && o.profile) || {};
+  const shapes = (o && o.shapes) || {};
+  const row = shapes[f.pattern] || null;
+  const geom = shapeGeometry(row && row.recipe, row && row.flat);
+  const [cx, cy] = roomToCanvas(rect, f.x, f.y);
+  const scale = roomScale(rect, num(o && o.sizeFrac, 0.28));
+  const ink = inkFor(f.color, o && o.palettes);
+  // the amber threshold IS L14's tolerance, served: with no profile there
+  // is no threshold, and nothing is flagged rather than everything
+  const tol = (mode && mode.tol !== undefined) ? mode.tol : prof.extent_tol;
+  const ghost = mode && mode.ghost;
+
+  if (!f.lit) {
+    if (!ghost) {
+      g.save();
+      g.strokeStyle = "rgba(120,120,120,0.35)";
+      g.setLineDash([1, 4]);
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(cx, cy, scale * Math.max(0.12, f.size), 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+    return;
+  }
+
+  const drift = Math.abs(f.size - f.sizeRendered);
+  const amber = (tol !== undefined && tol !== null) && drift > tol;
+
+  /* the RENDERED outline — solid, and the one the room gets */
+  drawShape(g, geom, {
+    cx, cy, scale, size: f.sizeRendered, angle: f.angle, yflip: f.yflip > 0,
+    color: amber ? CSS.amber : ink,
+    segments: segCount(f.color),
+    lineWidth: strokeWidthFor(f.sizeRendered, ghost ? 1 : 1.6),
+    dotRadius: Math.max(1, strokeWidthFor(f.sizeRendered, 1.6)),
+    alpha: ghost ? (1 - ghost) * 0.35 : undefined,
+  });
+  if (ghost) return;
+
+  /* the AUTHORED outline — thin, dashed, so the shrink is a picture */
+  if (drift > 1e-4) {
+    g.save();
+    g.setLineDash([3, 3]);
+    drawShape(g, geom, {
+      cx, cy, scale, size: f.size, angle: f.angle, yflip: f.yflip > 0,
+      color: amber ? CSS.amber : "rgba(180,180,180,0.55)",
+      lineWidth: 1, dotRadius: 1,
+    });
+    g.restore();
+  }
+
+  /* the cap, when this shape has one: a tall shape hangs below its centre
+     at every rotation, so its cap is the ring it may not exceed */
+  if (f.tall) {
+    g.save();
+    g.strokeStyle = "rgba(255,184,77,0.25)";
+    g.setLineDash([1, 5]);
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(cx, cy, scale * f.cap, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
+
+  g.save();
+  g.font = "9px 'JetBrains Mono', monospace";
+  g.fillStyle = amber ? CSS.amber : "rgba(140,200,180,0.75)";
+  g.textAlign = unit === "L" ? "left" : "right";
+  g.textBaseline = "top";
+  const tag = unit + " " + f.pattern
+    + (amber ? "  " + f.size.toFixed(2) + "→" + f.sizeRendered.toFixed(2)
+      + " Δ" + drift.toFixed(2) : "");
+  g.fillText(tag, unit === "L" ? rect.x + 4 : rect.x + rect.w - 4,
+    rect.y + (unit === "L" ? 14 : 26));
+  g.restore();
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   The mounted panel: canvas + byte strip + refusal banner
+   ══════════════════════════════════════════════════════════════════════ */
+export function mountBeamSpace(el, opts) {
+  const o = opts || {};
+  const state = {
+    profile: o.profile || {},
+    shapes: o.shapes || {},
+    palettes: o.palettes || {},
+    pack: new FramePack(null),
+    t: 0, trailN: 6, canon: 0, sym: "",
+    refusals: null, wireTime: false,
+  };
+
+  el.classList.add("ld-beam");
+  el.innerHTML = ""
+    + '<div class="ld-beam-head">'
+    + '  <span class="ld-beam-title">BEAM SPACE</span>'
+    + '  <span class="ld-beam-fidelity" title="An exact answer to a '
+    + 'different question: the schedule picture at this instant, straight '
+    + 'from LaserSchedule.state_at() + preview_extent(). It is not an '
+    + 'approximation of the render.">FIDELITY 1 · schedule + preview_extent'
+    + '</span>'
+    + '  <span class="ld-beam-sym"></span>'
+    + '  <span class="ld-beam-lead"></span>'
+    + '</div>'
+    + '<canvas class="ld-beam-canvas"></canvas>'
+    + '<div class="ld-beam-bytes"></div>'
+    + '<div class="ld-beam-refusals ld-ok">refusals 0 · the shipping bar is '
+    + 'zero on every counter</div>';
+
+  const canvas = el.querySelector(".ld-beam-canvas");
+  const bytesEl = el.querySelector(".ld-beam-bytes");
+  const symEl = el.querySelector(".ld-beam-sym");
+  const leadEl = el.querySelector(".ld-beam-lead");
+  const refEl = el.querySelector(".ld-beam-refusals");
+  const g = canvas.getContext("2d");
+  let raf = 0;
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  function trailFrames(i) {
+    const out = [];
+    for (let k = state.trailN; k > 0; k--) {
+      const j = i - k;
+      if (j < 0) continue;
+      out.push({ L: state.pack.at("L", j), R: state.pack.at("R", j) });
+    }
+    return out;
+  }
+
+  function draw() {
+    const r = canvas.getBoundingClientRect();
+    const rect = { x: 0, y: 0, w: r.width, h: r.height };
+    const i = state.pack.index(state.t);
+    const frames = { L: state.pack.at("L", i), R: state.pack.at("R", i) };
+    drawBeamScene(g, rect, frames, {
+      profile: state.profile, shapes: state.shapes,
+      palettes: state.palettes, trail: trailFrames(i),
+    });
+    paintBytes(i, frames);
+    symEl.textContent = state.pack.ok
+      ? "symmetry " + state.pack.symmetry(i)
+        + (state.canon ? "  ·  R −" + Math.round(state.canon * 1000) + " ms"
+          : "")
+      : "no passage loaded";
+    const lead = num(state.profile.schedule_lead_s, 0);
+    leadEl.textContent = "SOUND " + state.t.toFixed(3) + " s  ·  WIRE "
+      + (state.t - lead).toFixed(3) + " s (lead " + Math.round(lead * 1000)
+      + " ms, shown — never written)";
+  }
+
+  function paintBytes(i, frames) {
+    if (!state.pack.ok) { bytesEl.innerHTML = ""; return; }
+    const names = state.profile.channel_names
+      || (o.channelNames || []);
+    const pins = state.profile.pins || {};
+    const prev = { L: state.pack.at("L", i - 1), R: state.pack.at("R", i - 1) };
+    let html = "";
+    for (const u of ["L", "R"]) {
+      const f = frames[u], p = prev[u];
+      if (!f) continue;
+      html += '<div class="ld-byterow"><span class="ld-byteunit">' + u
+        + "</span>";
+      f.bytes.forEach((b, k) => {
+        const changed = p && p.bytes[k] !== b;
+        const pin = pins[String(k)];
+        html += '<span class="ld-byte' + (changed ? " ld-byte-changed" : "")
+          + (pin ? " ld-byte-pinned" : "") + '" title="'
+          + (names[k] || ("CH" + (k + 1)))
+          + (pin ? " · " + pin : "") + '">' + b + "</span>";
+      });
+      html += "</div>";
+    }
+    bytesEl.innerHTML = html;
+  }
+
+  const api = {
+    setProfile(p) { state.profile = p || {}; draw(); },
+    setShapes(rows) {
+      const map = {};
+      (rows || []).forEach((r) => { map[r.name] = r; });
+      state.shapes = map;
+      draw();
+    },
+    setPalettes(p) { state.palettes = p || {}; draw(); },
+    setPack(payload) {
+      state.pack = new FramePack(payload);
+      state.canon = 0;
+      draw();
+    },
+    setCanonLag(s) { state.canon = num(s, 0); draw(); },
+    setTrails(n) { state.trailN = Math.max(0, num(n, 0)); draw(); },
+    seek(t) { state.t = num(t, 0); draw(); },
+    /** Drive from the transport: pass the SOUND time each rAF. The lead is
+     *  applied per surface in the VIEW, in one line, and nowhere else. */
+    follow(getT) {
+      cancelAnimationFrame(raf);
+      const tick = () => {
+        api.seek(getT());
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    },
+    stop() { cancelAnimationFrame(raf); raf = 0; },
+    setRefusals(r) {
+      state.refusals = r || null;
+      const counters = (r && r.counters) || {};
+      const bad = Object.keys(counters).filter(
+        (k) => k !== "frames" && k !== "excursion_frames" && counters[k]);
+      const reasons = Object.keys((r && r.reasons) || {});
+      if (!bad.length && !reasons.length) {
+        refEl.className = "ld-beam-refusals ld-ok";
+        refEl.textContent = "refusals 0 · the shipping bar is zero on every "
+          + "counter";
+      } else {
+        refEl.className = "ld-beam-refusals ld-bad";
+        refEl.textContent = "REFUSED — "
+          + bad.map((k) => k + " " + counters[k]).join(" · ")
+          + (reasons.length ? "  ·  " + reasons.join(" · ") : "");
+      }
+    },
+    resize,
+    destroy() { api.stop(); el.innerHTML = ""; },
+  };
+
+  window.addEventListener("resize", resize);
+  requestAnimationFrame(resize);
+  return api;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   MiniBeam — the gesture palette's engine-generated preview
+   ══════════════════════════════════════════════════════════════════════ */
+/**
+ * Animates an `expand_gesture()` result over a base statement. THE PALETTE
+ * PREVIEW IS NEVER AN ARTIST'S IMPRESSION OF A MACRO: the events it plays
+ * came out of the engine's own expander for the statement in force.
+ */
+export class MiniBeam {
+  constructor(canvas, profile, shapes) {
+    this.canvas = canvas;
+    this.g = canvas.getContext("2d");
+    this.profile = profile || {};
+    this.shapes = shapes || {};
+    this.raf = 0;
+  }
+
+  /** @param {Array} events  `/gesture/expand`'s `events`
+   *  @param {object} base   the statement in force (a unit frame) */
+  play(events, base) {
+    this.stop();
+    const evs = (events || []).slice().sort((a, b) => a.t_s - b.t_s);
+    if (!evs.length || !base) return;
+    const t0 = evs[0].t_s;
+    const t1 = Math.max(t0 + 0.4,
+      Math.max.apply(null, evs.map((e) => e.t_s + (e.dur_s || 0))));
+    const started = performance.now();
+    const step = () => {
+      const f = ((performance.now() - started) / 1000) % (t1 - t0);
+      const t = t0 + f;
+      const frame = applyEvents(base, evs, t);
+      const r = this.canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (this.canvas.width !== Math.round(r.width * dpr)) {
+        this.canvas.width = Math.round(r.width * dpr);
+        this.canvas.height = Math.round(r.height * dpr);
+        this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      drawBeamScene(this.g, { x: 0, y: 0, w: r.width, h: r.height },
+        { L: frame.L, R: frame.R },
+        { profile: this.profile, shapes: this.shapes, labels: false });
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+
+  stop() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+}
+
+/** Fold the expander's own rows onto a base frame at time t. This moves
+ *  values the ENGINE produced; it invents none of its own. */
+function applyEvents(base, evs, t) {
+  const out = { L: Object.assign({}, base), R: Object.assign({}, base) };
+  for (const e of evs) {
+    if (e.t_s > t + 1e-6) break;
+    if (e.control) continue;
+    const live = t < e.t_s + Math.max(e.dur_s || 0, 1e-6);
+    if (!live) continue;
+    const units = (e.unit === "both" || e.unit === "alt")
+      ? ["L", "R"] : [e.unit];
+    for (const u of units) {
+      const f = out[u];
+      if (!f) continue;
+      if (e.dim === "gate") { f.lit = false; continue; }
+      if (e.dim === "lit") { f.lit = Boolean(Number(e.value)); continue; }
+      if (e.dim === "color" || e.dim === "pattern") {
+        f[e.dim] = String(e.value);
+        continue;
+      }
+      const v = Number(e.value);
+      if (!isFinite(v)) continue;
+      if (e.dim === "size") { f.size = v; f.sizeRendered = v; }
+      else if (e.dim === "x") f.x = v;
+      else if (e.dim === "y") { f.y = v; f.yRendered = v; }
+      else if (e.dim === "angle") f.angle = v;
+      else if (e.dim === "yflip") f.yflip = v;
+    }
+  }
+  return out;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   THE SHELL ADAPTER — beamspace-host.
+
+   The pack is fetched for the VISIBLE WINDOW and the canvas is driven off
+   the transport's SOUND time. The 75 ms schedule lead is applied in the
+   VIEW, in the one line inside `mountBeamSpace`, and nowhere else: the
+   file never carries it and there is no control to compensate for it
+   (§4.2.10).
+   ══════════════════════════════════════════════════════════════════════ */
+export function init(host, ctx) {
+  ensureLaserCss();
+  const api = laserApiFrom(ctx);
+  const panel = mountBeamSpace(host, {});
+  /* THE PROFILE THIS CANVAS DRAWS FROM IS `GET /laser/profile`, NOT THE
+     SHELL'S `GET /api/profile/fixture`. They are two different objects that
+     share a word: the fixture profile carries `laser.y_band` as a BLOCK and
+     no `ch14_range` at all, while `drawBeamScene` needs `ch14_range`,
+     `laser_y_min/max` and `extent_tol` at the top level — handed the wrong
+     one it draws its honest "no fixture profile" box forever, which is
+     exactly what it did. Fetched once, here, and pushed into the panel. */
+  const laserProfile = api.profile().then((pf) => {
+    panel.setProfile(pf || {});
+    return pf || {};
+  }).catch(() => ({}));
+
+  async function reload() {
+    const v = (ctx && ctx.store && ctx.store.state.view) || {};
+    const body = (v.t1 > v.t0) ? { t0: v.t0, t1: v.t1 } : { whole: true };
+    try {
+      panel.setProfile(await laserProfile);
+      const cat = await api.shapes();
+      panel.setShapes(cat.shapes || []);
+      const pack = await api.frames(body);
+      panel.setPack(pack);
+      panel.setRefusals(await api.refusals());
+      // the palette animates its macros against the statement in force
+      window.LIGHTDESK = Object.assign(window.LIGHTDESK || {}, {
+        laserFrame: framePeek(pack, v.t0 || pack.t0),
+      });
+    } catch (e) {
+      panel.setRefusals({ counters: { load: 1 },
+        reasons: { [String(e.message || e)]: 1 } });
+    }
+  }
+
+  if (ctx && ctx.songT !== undefined) panel.follow(() => ctx.songT);
+  if (ctx && ctx.on) {
+    ctx.on("project", reload);
+    ctx.on("view", reload);
+  }
+  reload();
+  return panel;
+}
+
+/** One unpacked L frame, for the palette's mini animations. */
+function framePeek(pack, t) {
+  if (!pack || !pack.n) return null;
+  const i = Math.min(pack.n - 1, Math.max(0,
+    Math.round((t - pack.t0) / pack.frame_s)));
+  const c = pack.units.L;
+  return {
+    lit: Boolean(c.lit[i]), pattern: pack.names[c.pattern[i]],
+    color: pack.names[c.color[i]], size: c.size[i],
+    sizeRendered: c.size_rendered[i], y: c.y[i], yRendered: c.y_rendered[i],
+    x: c.x[i], angle: c.angle[i], spin: c.spin[i], yflip: c.yflip[i],
+    cap: c.cap[i], tall: Boolean(c.tall[i]),
+    overCap: Boolean(c.over_cap[i]), bytes: c.bytes[i],
+  };
+}

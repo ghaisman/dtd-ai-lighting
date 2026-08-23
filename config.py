@@ -1971,3 +1971,10 @@ TIMECODE_KEEPER_TOL_S = 0.010     # L16: the six keeper instants, +-10 ms
 # transcribed onsets in the window.
 TIMECODE_LANES = ("kick", "snare", "wub", "wub_lfo", "vocal", "lead")
 TIMECODE_LANE_QUANTIZE = 32    # default onset quantisation (1/32 grid)
+
+# -- LIGHTDESK, the show authoring desk (docs/design/LIGHTDESK.md 2.2) --
+# Its own process on its own port, beside soundserver's DASHBOARD_PORT.
+# It never opens an Art-Net socket (LIGHTDESK.md 0.2 / R7): soundserver
+# stays the one owner of universe 0.
+LIGHTDESK_HOST = "127.0.0.1"
+LIGHTDESK_PORT = 8766

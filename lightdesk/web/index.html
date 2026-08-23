@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LIGHTDESK — show authoring desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=JetBrains+Mono:wght@300;400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="./css/lightdesk.css" />
+<!-- the laser designer's own surfaces ship their own rules (6.2-6.5); they
+     load AFTER the shell's so their panels own their own look -->
+<link rel="stylesheet" href="./css/laser.css" />
+</head>
+<body>
+<!--
+  LIGHTDESK front end — docs/design/LIGHTDESK.md is normative.
+  No build step, ever (2.1).  ES modules straight off disk.
+  Every numeric constant the UI draws arrives from GET /profile/fixture
+  (2.4.5, R9) — scripts/check_lightdesk.py fails the build on a literal.
+  Panels marked HOST are mounted by another builder's module; when the
+  module is absent the host degrades loudly and the desk still opens.
+-->
+<div id="app">
+
+  <!-- ══ TRANSPORT (4.2.1) ═══════════════════════════════════════════ -->
+  <header id="topbar">
+    <div id="brand">LIGHTDESK</div>
+    <div id="transport-bar">
+      <button id="btn-play" class="tbtn" title="play / pause (Space)">&#9654;</button>
+      <button id="btn-stop" class="tbtn" title="stop and return to start (,)">&#9632;</button>
+      <div class="clock"><span id="time-main">--:--.---</span>
+        <small id="time-total">/ --:--.-</small></div>
+      <div class="clock"><span id="time-bars">bar --.--</span>
+        <small id="time-base-note">SOUND</small></div>
+
+      <div class="tgroup">
+        <button id="btn-loop" title="loop the current section (R)">&#8635; LOOP</button>
+        <span class="ro" id="loop-span">off</span>
+      </div>
+
+      <div class="tgroup">
+        <span class="lbl">SNAP</span>
+        <select id="snap-target" title="snap target (Q cycles)"></select>
+        <select id="snap-strength" title="snap strength">
+          <option value="strong">strong</option>
+          <option value="near" selected>near</option>
+          <option value="off">off</option>
+        </select>
+      </div>
+
+      <div class="tgroup">
+        <span class="lbl">TIME</span>
+        <button id="time-base" title="SOUND time vs WIRE time (4.2.10) — labels the ruler only">SOUND</button>
+        <span class="lbl">LAYER</span>
+        <select id="layer-focus" title="Alt+1/2/3">
+          <option value="all">ALL</option>
+          <option value="statement">STMT</option>
+          <option value="tick">TICK</option>
+          <option value="gesture">GEST</option>
+        </select>
+      </div>
+
+      <div class="tgroup" id="stem-group" title="stem waveform lanes (7.4) — drawn from the cache tools/transcribe_lanes.py already built. Per-stem PLAYBACK is out of scope; the waveforms need none of it.">
+        <span class="lbl">STEMS</span>
+        <span id="stem-toggles"></span>
+      </div>
+
+      <div class="tgroup">
+        <span class="lbl" title="view only — never written to the show (4.2.10)">OFFSET</span>
+        <input id="offset-slider" type="range" step="1" title="preview offset — view only, never written to the show" />
+        <span class="ro" id="offset-val">0 ms</span>
+      </div>
+
+      <div class="tgroup">
+        <button id="btn-open" title="open a show">OPEN</button>
+        <button id="btn-save" title="save (Ctrl+S)">SAVE</button>
+        <button id="btn-diff" title="diff against the file on disk">DIFF</button>
+        <button id="btn-undo" title="undo (Ctrl+Z)">&#8630;</button>
+        <button id="btn-redo" title="redo (Ctrl+Shift+Z)">&#8631;</button>
+        <button id="btn-history" title="edit history">HIST</button>
+      </div>
+
+      <div class="tgroup">
+        <button id="file-chip" class="chip" title="DRAFT = _-prefixed and can never arm. Click to PUBLISH (2.2.1 R1)">NO SHOW</button>
+        <span id="chip-backend" class="chip">BACKEND ?</span>
+        <span id="chip-rig" class="chip" title="soundserver on 8765 — the one owner of universe 0">RIG ?</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ══ WORKSPACE ═══════════════════════════════════════════════════ -->
+  <main id="workspace">
+
+    <!-- ── BROWSER / PALETTE (5) — HOST for palette.js ─────────────── -->
+    <aside id="browser-pane" class="pane">
+      <div class="pane-title">BROWSER</div>
+      <div id="zq-note" class="host-empty">
+        <b>The ZQ03251 is a pattern-select fixture, not an ILDA projector:
+        you cannot draw geometry.</b> The authorable space is which of 85
+        bench-catalogued wheel shapes is showing (CH4 group + CH5 select),
+        its colour band, size, X/Y placement, static angle or free-running
+        spin, y-flip, per-unit addressing and one of seven symmetry modes —
+        all as automation over time, inside hard safety rules. So laser
+        design is three verbs: <b>CHOOSE</b> (browser), <b>COMPOSE</b>
+        (lane stack), <b>SEE</b> (beam space).
+      </div>
+      <!-- the shape browser and the gesture palette ship their own header,
+           search and facets; the shell provides the pane and the paragraph -->
+      <div id="browser-host" class="pane-body flush"></div>
+    </aside>
+
+    <div id="split-left" class="splitter"></div>
+
+    <!-- ── CENTRE: the timeline ────────────────────────────────────── -->
+    <section id="center">
+      <div id="overview-wrap" title="the whole song — click to locate (4.2.2)">
+        <canvas id="overview-canvas"></canvas>
+        <canvas id="overview-overlay"></canvas>
+      </div>
+      <div id="ruler-wrap" title="bars, beats, subdivisions, landmarks and anchors (4.2.3)">
+        <canvas id="ruler-canvas"></canvas>
+      </div>
+      <div id="wave-wrap" title="detail waveform, coloured by the bands the law measures (7.3)">
+        <canvas id="wave-canvas"></canvas>
+        <canvas id="wave-overlay"></canvas>
+      </div>
+      <div id="ribbon-wrap" title="transcribed onsets: position = raw t, height = lvl, opacity = conf (4.2.5)">
+        <canvas id="ribbon-canvas"></canvas>
+      </div>
+
+      <div id="timeline-body">
+        <div id="tl-spacer">
+          <div id="track-headers"></div>
+          <div id="lane-stack">
+            <canvas id="lane-canvas"></canvas>
+            <canvas id="lane-overlay"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- HOST for lanes.js / curves.js (builder 4) -->
+      <div id="lanestack-wrap">
+        <div class="pane-title">LANE STACK <b id="lanestack-title">—</b></div>
+        <div id="lanestack-host" class="pane-body flush"></div>
+      </div>
+    </section>
+
+    <div id="split-right" class="splitter"></div>
+
+    <!-- ── RIGHT: inspector + beam space ───────────────────────────── -->
+    <aside id="right-pane">
+      <div id="inspector-pane" class="pane">
+        <div class="pane-title">INSPECTOR <b id="inspector-title">no selection</b></div>
+        <div id="inspector-host" class="pane-body"></div>
+      </div>
+      <!-- HOST for beamspace.js (builder 3) -->
+      <div id="beamspace-pane" class="pane">
+        <div class="pane-title">BEAM SPACE <b>fidelity 1 &#183; exact at the playhead</b></div>
+        <!-- the HOST owns its own canvas: main.js clears every host before
+             the module mounts, so a canvas declared here would be removed
+             the moment beamspace.js arrives, and an id nothing can hold is
+             worse than no id at all -->
+        <div id="beamspace-host" class="pane-body flush"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ══ LAW RAIL (4.5) ══════════════════════════════════════════════ -->
+  <footer id="lawrail">
+    <div id="law-left">
+      <div id="law-chips"></div>
+      <div id="law-meters"></div>
+    </div>
+    <div id="law-right">
+      <div id="law-head">
+        <span id="law-count">no show open</span>
+        <button id="btn-laws" title="run the laws now (G)">RUN LAWS</button>
+        <button id="btn-cuesheet" title="the cue sheet a human diffs">CUE SHEET</button>
+        <span class="ro" id="law-note"></span>
+      </div>
+      <div id="law-rows"></div>
+    </div>
+  </footer>
+
+  <div id="statusbar">
+    <span id="status-msg">LIGHTDESK ready. OPEN a show.</span>
+    <span id="status-cmds"></span>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<div id="modal">
+  <div id="modal-box">
+    <div id="modal-title">—</div>
+    <div id="modal-body"></div>
+    <div id="modal-actions"></div>
+  </div>
+</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
