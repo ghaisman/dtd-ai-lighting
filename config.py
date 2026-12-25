@@ -95,6 +95,13 @@ FFT_CHUNK = 4096                 # FFT window — 4096 → 10.77 Hz/bin so low
 FFT_BANDS = 16                   # WLED V2 protocol expects exactly 16
 TARGET_FPS = 50                  # UDP packets/sec sent to WLED
 
+# ── Listening engine ─────────────────────────────────────────────────
+# "new" = listen/ (beats and bars from a trained live model, song tracking that
+#         follows skips and pitch, hits with strength, balanced bands).
+# "old" = the engine in this file's remaining audio settings and songbrain/songlock.
+# Beats and songs fall back to the old engine by themselves if listen/ can't run.
+LISTEN_ENGINE = "new"
+
 # ── Audio source selection ───────────────────────────────────────────
 # "system" = WASAPI loopback on this machine's default output (default —
 #            you hear your own music and the LEDs react to it).

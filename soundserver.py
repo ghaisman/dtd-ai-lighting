@@ -575,8 +575,14 @@ class AudioAnalyzer(threading.Thread):
     AudioState into SharedState. Maintains AGC and BPM smoothing.
     """
 
-    def __init__(self, in_queue: "queue.Queue[np.ndarray]", shared: SharedState) -> None:
+    def __init__(self, in_queue: "queue.Queue[np.ndarray]", shared: SharedState,
+                 listener=None) -> None:
         super().__init__(daemon=True, name="AudioAnalyzer")
+        self._listener = listener      # listen.service.Listener: the new engine
+        self._bridge = None
+        if listener is not None:
+            from listen.bridge import Bridge
+            self._bridge = Bridge(listener, cfg.HOP_SIZE / cfg.SAMPLE_RATE)
         self.in_queue = in_queue
         self.shared = shared
         self._stop = threading.Event()
@@ -654,7 +660,7 @@ class AudioAnalyzer(threading.Thread):
         self._beatnet = None
         try:
             from pathlib import Path as _Path
-            if _Path(cfg.NN_MODEL_PATH).exists():
+            if listener is None and _Path(cfg.NN_MODEL_PATH).exists():
                 from beatnet.infer import RealTimeBeatNet
                 self._beatnet = RealTimeBeatNet(
                     cfg.NN_MODEL_PATH,
@@ -773,8 +779,14 @@ class AudioAnalyzer(threading.Thread):
         log.info("AudioAnalyzer thread started.")
         while not self._stop.is_set():
             try:
-                chunk = self.in_queue.get(timeout=0.5)
+                chunk = self.in_queue.get(
+                    timeout=0.5 if self._listener is None else 0.05)
             except queue.Empty:
+                if self._listener is None:
+                    continue
+                chunk = np.zeros(cfg.HOP_SIZE, np.float32)
+                for _ in range(self._listener.silence_due(time.perf_counter())):
+                    self._process(chunk)
                 continue
             try:
                 self._process(chunk)
@@ -792,8 +804,11 @@ class AudioAnalyzer(threading.Thread):
     # ── Tap-tempo API (thread-safe; called from WS handler) ──────────────
     def register_tap(self) -> None:
         """Record a manual beat tap. Folded into is_beat on the next hop."""
+        now = time.perf_counter()
         with self._tap_lock:
-            self._pending_taps.append(time.perf_counter())
+            self._pending_taps.append(now)
+        if self._listener is not None:
+            self._listener.tap(now)
 
     def _consume_taps(self) -> bool:
         with self._tap_lock:
@@ -1189,6 +1204,8 @@ class AudioAnalyzer(threading.Thread):
             device_name=self.device_name,
             audio_source=self.audio_source,
         )
+        if self._bridge is not None:
+            self._bridge.fill(new_state, chunk, now, raw_bands, manual_drop)
         self.shared.replace(new_state)
 
 
@@ -1982,7 +1999,7 @@ class SongLockThread(threading.Thread):
             title = str(sb["name"])
         return sb, sp, title
 
-    def _publish(self, rep: dict, now: float) -> None:
+    def _publish(self, rep: dict, now: float, follow: bool = False) -> None:
         from show.director import SongLockView
         sl = self._sl
         sid = rep.get("sid")
@@ -2005,7 +2022,7 @@ class SongLockThread(threading.Thread):
             pos_s=(float(rep["pos"]) if rep.get("pos") is not None else -1.0),
             scale=float(rep.get("scale") or 1.0),
             confirm_age_s=max(0.0, now - float(getattr(sl, "last_good", -1e9))),
-            songbrain=sb, showplan=sp,
+            songbrain=sb, showplan=sp, follow=follow,
         )
         with self._lock:
             self._view = view
@@ -2074,6 +2091,38 @@ class SongLockThread(threading.Thread):
                 log.exception("SongLock tick failed: %s", e)
                 buf, buffered = [], 0
         log.info("SongLock thread exiting.")
+
+
+class ListenSongThread(SongLockThread):
+    """The same interface as SongLockThread, answered by listen/song.py."""
+
+    def __init__(self, listener) -> None:
+        threading.Thread.__init__(self, daemon=True, name="ListenSong")
+        self._listener = listener
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._view, self._view_t = None, 0.0
+        self._sl = None
+        self._db = None
+        self._sessions_by_key, self._sessions_by_path = {}, {}
+        self._cur_sid, self._cur_artifacts = None, (None, None, "")
+
+    def relock(self) -> bool:
+        return self._listener.relock()
+
+    def run(self) -> None:
+        from types import SimpleNamespace
+        if not self._setup():
+            return
+        rows = {k: i for i, k in enumerate(self._db.song_keys)}
+        states = {"locked": "LOCKED", "holding": "HOLDING"}
+        while not self._stop.wait(0.02):
+            now = time.perf_counter()
+            s = self._listener.song()
+            self._sl = SimpleNamespace(last_good=s.confirmed_t)
+            self._publish({"sid": rows.get(s.key), "conf": s.confidence,
+                           "state": states.get(s.status, "SEARCHING"),
+                           "pos": s.at(now), "scale": s.rate}, now, follow=True)
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -4018,7 +4067,17 @@ def main() -> int:
     audio_q: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=8)
     shared = SharedState()
 
-    analyzer = AudioAnalyzer(audio_q, shared)
+    listener = None
+    if getattr(cfg, "LISTEN_ENGINE", "old") == "new":
+        try:
+            from listen.service import Listener
+            from songbrain.paths import FP_DB_PATH
+            listener = Listener(FP_DB_PATH if FP_DB_PATH.exists()
+                                and getattr(cfg, "SONGLOCK_ENABLED", True) else None)
+        except Exception as e:  # noqa: BLE001 - the old engine still works
+            log.error("New listening engine unavailable (%s) — using the old one.", e)
+
+    analyzer = AudioAnalyzer(audio_q, shared, listener)
     capture = AudioCapture(audio_q, analyzer=analyzer, source=cfg.AUDIO_SOURCE)
     sender = UDPSender(shared)
     wled = WLEDController()
@@ -4059,7 +4118,8 @@ def main() -> int:
     songlock = None
     if director is not None and getattr(cfg, "SONGLOCK_ENABLED", True):
         try:
-            songlock = SongLockThread(analyzer)
+            songlock = (SongLockThread(analyzer) if listener is None
+                        else ListenSongThread(listener))
             director.attach_songlock(songlock)
         except Exception as e:
             log.error("SongLock wiring failed (%s) — reactive-only.", e)
@@ -4093,6 +4153,8 @@ def main() -> int:
         log.error("On non-Windows systems, install pyaudiowpatch on Windows.")
         return 1
 
+    if listener is not None:
+        listener.start()
     analyzer.start()
     sender.start()
     if songlock is not None:
@@ -4137,6 +4199,8 @@ def main() -> int:
         sender.stop()
         if songlock is not None:
             songlock.stop()
+        if listener is not None:
+            listener.stop()
         analyzer.stop()
         wled.stop()
         if triangle_wled is not None:

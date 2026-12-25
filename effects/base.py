@@ -72,6 +72,16 @@ class AudioState:
                                        # the Director renders a SOFT impact.
     beat_in_bar: int = 0               # 0..3 position within the bar
     bar_phase: float = 0.0             # 0..1 position within the bar
+    bar_confidence: float = 0.0        # 0..1 trust in beat_in_bar (new engine only)
+
+    # Latest hit of each kind (new engine only): perf_counter of the attack and how
+    # hard it was, 0..1. Compare times to spot a new one; the is_* flags last 12 ms.
+    last_kick_t: float = 0.0
+    last_snare_t: float = 0.0
+    last_hat_t: float = 0.0
+    kick_strength: float = 0.0
+    snare_strength: float = 0.0
+    hat_strength: float = 0.0
 
     # Neural engine shadow outputs (always populated when a model is loaded,
     # regardless of BEAT_ENGINE — for dashboard A/B comparison)
@@ -140,6 +150,13 @@ class AudioState:
             last_drop_conf=self.last_drop_conf,
             beat_in_bar=self.beat_in_bar,
             bar_phase=self.bar_phase,
+            bar_confidence=self.bar_confidence,
+            last_kick_t=self.last_kick_t,
+            last_snare_t=self.last_snare_t,
+            last_hat_t=self.last_hat_t,
+            kick_strength=self.kick_strength,
+            snare_strength=self.snare_strength,
+            hat_strength=self.hat_strength,
             kick_prob=self.kick_prob,
             hat_prob=self.hat_prob,
             drop_prob=self.drop_prob,

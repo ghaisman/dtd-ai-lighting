@@ -53,6 +53,9 @@ log = logging.getLogger("director")
 GRID_TRUST = 0.4
 # Silence: sample_smth below this counts as quiet (same test AutoPilot makes).
 SILENCE_LEVEL = 3.0
+TC_JUMP_S = 0.4                 # further off than this is a seek, not drift
+TC_LEAN = 0.05                  # how fast a show leans towards the tracker (s per s)
+TC_GONE = "the music changed"
 # A look change is quantized to the phrase only while the phrase clock is
 # actually running. If no trusted beat has landed this recently the grid is
 # stale (silence, a lost lock that has not decayed yet) and waiting for a
@@ -251,6 +254,15 @@ class SongLockView:
     confirm_age_s: float = 1e9    # seconds since the last confirming match
     songbrain: dict | None = None   # loaded songbrain.json (or None)
     showplan: dict | None = None    # loaded showplan.json (or None)
+    # True when the tracker checks song AND position against the audio all the time
+    # (listen/song.py). An authored show then starts, seeks, follows the pitch fader
+    # and stops with the tracker, instead of proving the position by itself and
+    # holding on through everything but the four exits.
+    follow: bool = False
+
+
+def _follows(view) -> bool:
+    return bool(getattr(view, "follow", False))
 
 
 _TIERS = {"high": 2, "medium": 1, "low": 0}
@@ -4994,7 +5006,7 @@ class Director(threading.Thread):
             # It is now a recorded fact, published through timecode_state().
             self._tc_why_not(view, title, how, misses, now)
             return
-        if show.expectations is None:
+        if show.expectations is None and not _follows(view):
             if self._tc_song != str(view.song_id):
                 self._tc_song = str(view.song_id)
                 log.warning("TIMECODE: %r has a show file but no anchor "
@@ -5028,10 +5040,14 @@ class Director(threading.Thread):
         self._tc_nudge_total = 0.0
         self._tc_last_result = None
         self._tc_period = show.beat_s
-        self._tc_matcher = tc.AnchorMatcher(show, show.expectations)
+        self._tc_matcher = (None if _follows(view) else
+                            tc.AnchorMatcher(show, show.expectations))
         self._tc_player = tc.TimecodePlayer(show, self,
                                             tick_s=1.0 / max(1, self._fps))
         pos = float(view.pos_s)
+        if _follows(view):
+            self._tc_enter_hard(view, now)
+            return
         self._tc_anchor_done = 0
         self._tc_anchor_i = self._tc_anchor_from(pos, now)
         a_i = self._tc_anchor_i
@@ -5570,6 +5586,8 @@ class Director(threading.Thread):
     def _tc_hard(self, view, now: float):
         """LOCKED_HARD: the grid clock owns the position, anchors may only
         nudge it, and the cue list conducts."""
+        if _follows(view):
+            return self._tc_follow(view, now)
         self._tc_note_disagreement(view, now)
         pos = self._tc_pos0 + (now - self._tc_t0)
         res = self._tc_score(pos, now)
@@ -5592,6 +5610,28 @@ class Director(threading.Thread):
         if self._tc_player is not None:
             self._tc_player.advance(pos, now)
         return self._tc_view(view, now, pos)
+
+    def _tc_follow(self, view, now: float):
+        """The show's clock runs at the music's speed and leans towards the
+        tracker's position; it only jumps when the music did."""
+        want, dt = float(view.pos_s), max(0.0, now - self._tc_t0)
+        pos = self._tc_pos0 + view.scale * dt
+        err = want - pos
+        jump = abs(err) > TC_JUMP_S
+        if jump:
+            log.warning("TIMECODE: the music jumped %+.1f s, following", err)
+            pos = want
+        else:
+            pos += max(-TC_LEAN * dt, min(TC_LEAN * dt, err))
+        self._tc_pos0, self._tc_t0 = pos, now
+        self._tc_last_confirm_t = now - float(view.confirm_age_s)
+        if self._tc_player is not None:
+            if jump:
+                self._tc_player.reset()
+                self._tc_player.seek(pos, now, reassert=True, why="the music jumped")
+            else:
+                self._tc_player.advance(pos, now)
+        return replace(self._tc_view(view, now, pos), scale=view.scale)
 
     def _tc_view(self, view, now: float, pos: float):
         """The substituted view — the whole hard lock, in one object."""
@@ -5616,6 +5656,9 @@ class Director(threading.Thread):
             return why
         if self._blackout:
             return "panic"
+        v = self._view
+        if _follows(v) and str(v.song_id) != self._tc_song:
+            return TC_GONE
         show = self._tc_show
         if show is not None and self._tc_state == "LOCKED_HARD":
             end = show.end_s
@@ -5629,7 +5672,8 @@ class Director(threading.Thread):
     def _tc_exit(self, why: str, now: float) -> None:
         was, show = self._tc_state, self._tc_show
         self._tc_block_song = self._tc_song
-        self._tc_block_until = now + self._tc_cooldown
+        # the cool-down is for decisions a person made, not for a paused song
+        self._tc_block_until = now + (0.0 if why == TC_GONE else self._tc_cooldown)
         if self._tc_player is not None:
             self._tc_player.release(now)
         if self._tc_model:
