@@ -1,0 +1,42 @@
+{
+ "title": "Demo track",
+ "note": "Current choreography, reacting live to a synthesised track.",
+ "fps": 40,
+ "frames": 3756,
+ "rows_per_file": 800,
+ "files": [
+  "frames-000.png",
+  "frames-001.png",
+  "frames-002.png",
+  "frames-003.png",
+  "frames-004.png"
+ ],
+ "bytes_per_frame": 7986,
+ "sections": [
+  [
+   0.0,
+   "Intro"
+  ],
+  [
+   15.48,
+   "Groove"
+  ],
+  [
+   30.97,
+   "Breakdown"
+  ],
+  [
+   42.58,
+   "Build"
+  ],
+  [
+   54.19,
+   "Drop"
+  ],
+  [
+   85.16,
+   "Outro"
+  ]
+ ],
+ "audio": "demo.mp3"
+}

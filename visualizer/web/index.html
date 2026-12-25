@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Basement light show</title>
+<meta name="claude:search" content="A 3D preview of a basement light show. Press play to watch LED ceiling strips, a triangle of LEDs and twelve moving heads react to music in a model of the real room, then scrub, change the viewpoint, or add haze. Dark full-screen view with a player along the bottom. Also known as a lighting visualizer or previz tool.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body>
+<main id="room">
+<canvas id="view" aria-label="3D view of the room"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<header>
+  <div>
+    <h1>Basement light show</h1>
+    <p id="note">Loading the room</p>
+  </div>
+  <label class="pick" id="pick" hidden><span>Showing</span><select id="source"></select></label>
+</header>
+<nav aria-label="Viewpoint" id="views"></nav>
+<aside id="panel" hidden>
+  <label><span>Haze</span><input type="range" id="haze" min="0" max="1" step="0.01"></label>
+  <label><span>Exposure</span><input type="range" id="exposure" min="-2" max="2" step="0.05"></label>
+  <label class="check"><input type="checkbox" id="soft"><span>Soften flashes</span></label>
+  <label class="check"><input type="checkbox" id="people"><span>People for scale</span></label>
+  <label class="check"><input type="checkbox" id="names"><span>Light names</span></label>
+  <label class="check"><input type="checkbox" id="work"><span>Room lights</span></label>
+  <p>Room measured from photos; the back half is a guess. Laser beams aren't shown.</p>
+</aside>
+</main>
+<footer>
+  <button id="play" aria-label="Play">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playicon" d="M7 4.5v15l12.5-7.5z"/></svg>
+  </button>
+  <div id="track" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0">
+    <div id="sections"></div>
+    <img id="overview" alt="" hidden>
+    <i id="head"></i>
+  </div>
+  <output id="time">0:00</output>
+  <p id="status" hidden></p>
+  <button id="record" class="text" hidden>Record</button>
+  <button id="settings" class="text" aria-expanded="false" aria-controls="panel">Settings</button>
+</footer>
+<p id="error" role="alert" hidden></p>
+<script type="module" src="main.js"></script>
+</body>
+</html>
