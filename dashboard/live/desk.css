@@ -141,7 +141,7 @@ nav { display: none; }
 #yours { flex: 1; min-width: 0; display: flex; align-items: center; background: var(--panel); border-radius: var(--round); }
 #alone { padding: 0 16px; color: var(--soft); }
 #chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 6px 24px 6px 6px; height: 100%; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 28px), #0000); mask: linear-gradient(90deg, #000 calc(100% - 28px), #0000); }
-.chip { flex: none; gap: 8px; padding: 0 10px; font-size: .933rem; background: var(--key-up); white-space: nowrap; }
+.chip, .instead { flex: none; gap: 8px; padding: 0 10px; font-size: .933rem; background: var(--key-up); white-space: nowrap; }
 .chip svg { width: 10px; height: 10px; stroke: var(--soft); stroke-width: 1.6; fill: none; }
 #handback { background: var(--light); color: var(--on-light); font-weight: 640; padding: 0 20px; white-space: nowrap; }
 #blackout { width: clamp(200px, 16vw, 300px); flex: none; font-size: 1.2rem; font-weight: 660; background: var(--ground); box-shadow: inset 0 0 0 2px var(--soft); }
