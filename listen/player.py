@@ -71,10 +71,10 @@ class Reports:
         old = self.shot
         same = old and (old.app, old.title, old.artist) == (shot.app, shot.title, shot.artist)
         if old and old.app == shot.app and (old.position, old.updated) == (shot.position, shot.updated):
-            if not same and wall - self.moved > 3:
-                self.pos = -1.0                         # still the last track's position
-            elif old.playing and self.pos >= 0:
+            if old.playing and self.pos >= 0:
                 self.pos += (wall - self.at) * old.rate
+            if not same and self.pos > wall - self.moved + 2:
+                self.pos = -1.0                         # still the last track's position
         else:
             age = wall - shot.updated
             if not 0 <= age < max(shot.duration, 1.0):  # some apps leave the time empty
@@ -155,18 +155,29 @@ class PlayerWatcher(threading.Thread):
     async def _run(self):
         reports, read, failed = Reports(), None, 0
         while not self._halt.is_set():
+            # Whatever goes wrong here, the night goes on: an app just closed, Windows is
+            # busy, a part of the package is missing. Try again, ever more patiently.
             try:
-                read = read or await self.open()
-                shot = await asyncio.wait_for(read(), 3)
+                read = read or await _within(self.open(), 10)
+                info = reports.look(await _within(read(), 3), time.time(), self.clock())
+                if info:
+                    self.callback(info)
                 failed = 0
-            except (OSError, asyncio.TimeoutError) as e:    # an app just closed, or Windows is busy
+            except Exception as e:
                 failed += 1
-                if failed == 8:                             # 2 s of it: start over
-                    log.info("media session lost: %s", e)
-                    read, failed = None, 0
-                await asyncio.sleep(POLL_S)
-                continue
-            info = reports.look(shot, time.time(), self.clock())
-            if info:
-                self.callback(info)
-            await asyncio.sleep(POLL_S)
+                if failed in (4, 40):
+                    log.warning("no news from music apps: %r", e)
+                if failed >= 4:
+                    read = None                         # start over
+            await asyncio.sleep(min(POLL_S * 2 ** failed, 30))
+
+
+async def _within(call, seconds):
+    """Like wait_for, but that waits on for a call that ignores being cancelled, and one
+    hung app would silence all of them."""
+    task = asyncio.ensure_future(call)
+    done, _ = await asyncio.wait({task}, timeout=seconds)
+    if not done:
+        task.cancel()
+        raise TimeoutError(f"no answer in {seconds} s")
+    return task.result()

@@ -2,6 +2,12 @@
 
     python -m listen.bench.songs CORPUS [--engine new|old|module:Class]
            [--only cut,seek] [--per N] [--split dev|holdout] [--jobs 2] [--each]
+           [--named]
+
+"straight" and its variants play every song from start to end and count what a show
+would suffer from: jumps to another place, dropouts, wrong seconds.
+--named gives the library real "Artist - Title.wav" file names, so that player news can
+be matched; the corpus itself has none.
 
 CORPUS holds db.npz (fingerprints of the library), queries/*.flac (44.1 kHz, full
 length) and songs.json: {file stem: {key, split, title, artist, duration}} where
@@ -57,6 +63,9 @@ def engine(name, db):
         name = "listen.song:SongTracker"
     mod, cls = name.split(":")
     return getattr(importlib.import_module(mod), cls)(db)
+
+
+SURE = 0.5          # confidence above which the show starts what was made for the song
 
 
 # ── situations ────────────────────────────────────────────────────────
@@ -163,6 +172,24 @@ def player_wrong(rng, a, b):
     return x, truth, [_player(b, 0.5, 40.0)]
 
 
+def straight(rng, a, b):
+    """A whole song, and nothing else happens."""
+    return a["x"], [(0, a["len"], a["key"], 0.0, 1.0)], []
+
+
+def straight_other(rng, a, b):
+    """The same from a mixer while a browser on the PC plays something else."""
+    x, truth, _ = straight(rng, a, b)
+    return x, truth, [PlayerInfo("Some Video", "Chan", 600.0, t, True, "chrome", t) for t in np.arange(0.5, a["len"], 5.0)]
+
+
+def straight_player(rng, a, b):
+    """The same from Spotify."""
+    x, truth, _ = straight(rng, a, b)
+    return x, truth, [_player(a, t, t) for t in np.arange(0.5, a["len"], 5.0)]
+
+
+STRAIGHT = [straight, straight_other, straight_player]
 SITUATIONS = [cold, pitched, noisy, cut, blend, seek, sweep, pause, to_unknown, unknown, player_cut, player_wrong]
 
 
@@ -195,15 +222,50 @@ def judge(rows, truth):
             err = [r[2] - (pos + rate * (r[0] - t0)) if r[1] == key else 99 for r in rs]
             ok = [abs(e) < 0.12 for e in err]  # a quarter beat at 125 BPM
         first = next((i for i in range(len(ok)) if all(ok[i:i + 8])), None)
-        wrong = sum(not o and bool(r[1]) for o, r in zip(ok, rs)) * dt
+        sure = [o and (key == "" or r[4] > SURE) for o, r in zip(ok, rs)]
+        start = next((i for i in range(len(ok)) if all(sure[i:i + 8])), None)
+        wrong = [r[4] for o, r in zip(ok, rs) if not o and r[1]]
         out.append({"known": bool(key), "switch": t0 > 0, "after": None if first is None else rs[first][0] - t0,
-                    "wrong_s": wrong, "held": float(np.mean(ok[first:])) if first is not None else 0.0,
+                    "sure_after": None if start is None else rs[start][0] - t0,
+                    "wrong_s": len(wrong) * dt, "sure_wrong_s": sum(c > SURE for c in wrong) * dt, "held": float(np.mean(ok[first:])) if first is not None else 0.0,
                     "err_ms": float(np.median(np.abs([e for e, o in zip(err, ok) if o])) * 1000) if key and any(ok) else None})
     return out
 
 
+def judge_straight(rows, truth):
+    """After the first 5 s: jumps to a wrong place, dropouts, seconds wrong and silent, and
+    what the confidence was when right and when wrong."""
+    t0, t1, key, pos, rate = truth[0]
+    right, last, jumps, drops, wrong, silent, sure = None, None, 0, 0, 0.0, 0.0, []
+    for (t, k, p, _, conf), (t2, *_) in zip(rows, rows[1:]):
+        now = "" if not k else "right" if k == key and abs(p - pos - rate * t) < 0.12 else round(p - rate * t, 1)
+        if right is None and now == "right":
+            right = t
+        if now != "":
+            sure.append((conf, now == "right"))
+        if 5 < t < t1 - 6:
+            jumps += now not in ("", "right") and now != last
+            drops += now == "" and last not in ("", None)
+            wrong += (now not in ("", "right")) * (t2 - t)
+            silent += (now == "") * (t2 - t)
+        last = now
+    return {"right": right, "jumps": jumps, "drops": drops, "wrong_s": wrong, "silent_s": silent, "len": t1, "sure": sure}
+
+
+def named(db):
+    """db.npz again, beside the first, with "Artist - Title.wav" for the songs we know."""
+    path = Path(db).with_name("db_named.npz")
+    if not path.exists():
+        songs = json.loads(Path(db).with_name("songs.json").read_text())
+        name = {s["key"]: f"{s['artist']} - {s['title']}.wav" for s in songs.values() if s["key"]}
+        z = dict(np.load(db, allow_pickle=False))
+        z["files"] = np.array([name.get(str(k), str(f)) for k, f in zip(z["song_keys"], z["files"])])
+        np.savez(path, **z)
+    return path
+
+
 def _job(job):
-    corpus, eng, sit, na, nb, nu, seed = job
+    corpus, db, eng, sit, na, nb, nu, seed = job
     import soundfile as sf
     songs = json.loads((Path(corpus) / "songs.json").read_text())
 
@@ -215,8 +277,27 @@ def _job(job):
     rng, fn = np.random.default_rng(seed), globals()[sit]
     kw = {"unknown": load(nu)} if sit in ("to_unknown", "unknown") else {}
     x, truth, players = fn(rng, load(na), load(nb), **kw)
-    rows, cpu = run(engine(eng, Path(corpus) / "db.npz"), np.ascontiguousarray(x, np.float32), players)
-    return sit, (na, nb, nu), judge(rows, truth), cpu
+    rows, cpu = run(engine(eng, db), np.ascontiguousarray(x, np.float32), players)
+    return sit, (na, nb, nu), judge_straight(rows, truth) if fn in STRAIGHT else judge(rows, truth), cpu
+
+
+def _show_straight(sit, mine, each):
+    js = [r[2] for r in mine]
+    hours, total = sum(j["len"] for j in js) / 3600, lambda k: sum(j[k] for j in js)
+    if each:
+        for r in mine:
+            j = r[2]
+            if j["jumps"] or j["drops"] or j["right"] is None or j["right"] > 3:
+                print("  ", r[1][0], {k: round(float(v), 1) if v is not None else v for k, v in j.items() if k != "sure"})
+    first = [99 if j["right"] is None else j["right"] for j in js]
+    print(f"{sit:15s} {hours:.2f} h | per hour: false jumps {total('jumps') / hours:5.1f}  dropouts {total('drops') / hours:5.1f}  "
+          f"wrong {total('wrong_s') / hours:6.1f} s  silent {total('silent_s') / hours:5.1f} s | songs with a jump "
+          f"{sum(j['jumps'] > 0 for j in js)} of {len(js)} | first right: median {np.median(first):.1f} s  p90 "
+          f"{np.percentile(first, 90):.1f} s | cpu {np.mean([r[3] for r in mine]):.0%}")
+    c = np.array(sum((j["sure"] for j in js), []), float).reshape(-1, 2)
+    parts = [(lo, c[(c[:, 0] >= lo) & (c[:, 0] < hi), 1]) for lo, hi in ((0, SURE), (SURE, 0.8), (0.8, 1.01))]
+    print(" " * 16 + "right when confidence is " + ", ".join(
+        f"from {lo}: {ok.mean():.1%} (of {len(ok) * 8 * HOP / SR:.0f} s)" for lo, ok in parts if len(ok)))
 
 
 def main():
@@ -228,25 +309,36 @@ def main():
     ap.add_argument("--split", default="dev")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--each", action="store_true")
+    ap.add_argument("--named", action="store_true")
     a = ap.parse_args()
     songs = json.loads((Path(a.corpus) / "songs.json").read_text())
     known = [n for n, s in sorted(songs.items()) if s["key"] and s["split"] == a.split]
     unk = [n for n, s in sorted(songs.items()) if not s["key"] and s["split"] == a.split]
-    names = [f.__name__ for f in SITUATIONS if not a.only or f.__name__ in a.only.split(",")]
-    jobs = [(a.corpus, a.engine, s, known[i % len(known)], known[(i * 7 + 3) % len(known)] if known[(i * 7 + 3) % len(known)] != known[i % len(known)] else known[(i + 1) % len(known)],
-             unk[i % len(unk)], 1000 * k + i) for k, s in enumerate(names) for i in range(a.per)]
+    names = [f.__name__ for f in SITUATIONS + STRAIGHT if not a.only or f.__name__ in a.only.split(",")]
+    db = Path(a.corpus) / "db.npz"
+    db = named(db) if a.named else db
+    whole = [f.__name__ for f in STRAIGHT]
+    jobs = [(a.corpus, db, a.engine, s, known[i % len(known)], known[(i * 7 + 3) % len(known)] if known[(i * 7 + 3) % len(known)] != known[i % len(known)] else known[(i + 1) % len(known)],
+             unk[i % len(unk)], 1000 * k + i) for k, s in enumerate(names)
+            for i in range(len(known) if s in whole else a.per)]
     with ProcessPoolExecutor(a.jobs) as ex:
         rs = list(ex.map(_job, jobs))
     for s in names:
         mine = [r for r in rs if r[0] == s]
+        if s in whole:
+            _show_straight(s, mine, a.each)
+            continue
         if a.each:
             for r in mine:
                 print("  ", r[1], [{k: round(v, 2) if isinstance(v, float) else v for k, v in j.items()} for j in r[2]])
         segs = [j for r in mine for j in r[2] if j["switch"] or len(r[2]) == 1]      # the part the situation is about
         t = np.array([j["after"] if j["after"] is not None else 99 for j in segs])
+        u = [99 if j["sure_after"] is None else j["sure_after"] for j in segs]
         e = [j["err_ms"] for j in segs if j["err_ms"] is not None]
         print(f"{s:13s} right after: median {np.median(t):5.1f} s  p90 {np.percentile(t, 90):5.1f} s  never {np.mean(t == 99):4.0%} | "
-              f"wrong {np.mean([sum(j['wrong_s'] for j in r[2]) for r in mine]):4.1f} s per run | then right {np.mean([j['held'] for j in segs]):4.0%} | "
+              f"and sure: {np.median(u):4.1f} s, {np.percentile(u, 90):4.1f} s | "
+              f"wrong {np.mean([sum(j['wrong_s'] for j in r[2]) for r in mine]):4.1f} s per run, "
+              f"when sure {np.mean([sum(j['sure_wrong_s'] for j in r[2]) for r in mine]):4.1f} s | then right {np.mean([j['held'] for j in segs]):4.0%} | "
               f"position off {np.median(e) if e else float('nan'):3.0f} ms | cpu {np.mean([r[3] for r in mine]):4.0%}")
 
 

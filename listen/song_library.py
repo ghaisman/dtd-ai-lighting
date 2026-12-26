@@ -53,6 +53,10 @@ class Library:
         self.pf, self.pb = u // NB, u % NB                              # every peak: frame, band
         self.first = np.searchsorted(self.pf, self.start)
 
+    def begins(self, sid):
+        """Seconds of silence before song `sid` starts."""
+        return (self.pf[self.first[sid]] - self.start[sid]) * FRAME
+
     def peaks(self, sid, f0, f1):
         """(frame, band) of song `sid` with f0 <= frame < f1."""
         s = self.start[sid]

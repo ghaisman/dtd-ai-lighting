@@ -29,7 +29,10 @@ MEMORY = 10.0               # s of evidence kept per claim
 ACCEPT = 28.0               # score that proves a claim out of the whole library
 SHARE = 0.55                # part of the expected peaks that must be there as well: songs that
                             # only use the same loops stay below 0.5, a noisy room above
-SWITCH = 10.0               # lead that replaces a current claim that is failing
+SWITCH = 10.0               # lead that lets another song replace one that is failing
+AHEAD = 20.0                # most that a place in a song can be ahead of the others: how unlikely
+                            # it is that someone seeks to a place that sounds the same
+TURN = 3.0                  # how far behind the current place has to fall to lose
 LETGO = 8.0                 # score against the current claim that ends it
 PULLED = 1.2                # errors keep to one side: a hand on the pitch fader
 DIM = 3.0                   # nats of amplitude below its usual level: a band says nothing
@@ -50,11 +53,14 @@ class Claim:
         self.score = 0.0
         self.log = deque()                  # (time, chance, HEARD ..., band) per expected peak
         self.upto = t
-        self.born = t
+        self.born = self.placed = t         # `placed`: when it became the current one
         self.began = -1e9                   # its score has been above 0 since
         self.usual = 0.8                    # share of expected peaks heard lately
         self.doubt = 0.0                    # score against it, lately
+        self.fine = t                       # last time there was no doubt
         self.pull = 0.0                     # running mean of its errors, in standard deviations
+        self.behind = 0.0                   # how much worse it fits than the current place in the song
+        self.fresh = np.zeros((0, 4))       # the newest part of the log
 
     def at(self, t):
         return self.pos + self.rate * (t - self.t)
@@ -72,7 +78,12 @@ class Claim:
         # on clean audio and slowly in a noisy room.
         p = min(max(self.usual - 0.1, 0.4), 0.9)
         self.doubt = max(self.doubt - _nat(p, p0, heard), 0.0)
+        if self.doubt == 0:
+            self.fine = t
         self.usual += (heard - self.usual) * 0.01
+
+    def table(self):
+        return np.array(self.log).reshape(-1, 4)
 
     def recent(self, since):
         return sum(_nat(P_HIT, p0, h) for t, p0, h, _ in self.log if t > since and h != FAINT)
@@ -94,6 +105,8 @@ class SongTracker:
         self.votes = [Votes(self.lib, 1.0, False)] + [Votes(self.lib, r, k) for r in RATES for k in (False, True)]
         self._news = deque()                # from the player's thread
         self.info, self.hint = None, []     # the player's latest news, songs it could mean
+        self.left = None                    # (claim, time) that the player has just left
+        self.changed = -1e9                 # when the player last changed tracks
         self._start()
 
     def _start(self):
@@ -101,10 +114,11 @@ class SongTracker:
         self.claims, self.on = [], None
         self.turn = self.asked = 0
         self.lost = None                    # (claim, time): the last one that audio disproved
+        self.compared = -1.0                # places in the song are compared up to here
         self.known = self.confirmed = -1.0  # last time there was a song, and that it was proven
         self.usual = None                   # usual level per frequency group
         self.quiet_s = 0.0
-        self.loud_since = 0.0               # start of the latest sound after silence
+        self.loud_since = -1.0              # start of the latest sound after silence
         self.paused = None
         self.song = Song()
         self._relock = False
@@ -121,6 +135,8 @@ class SongTracker:
             self._start()
         while self._news:
             self._take(self._news.popleft())
+        if self.info and t - self.info.t > NEWS_S:      # the app is gone, or its reader is
+            self.info, self.hint = None, []
         if self.ear.push(x, t):
             self._listen()
             self._ask_player()
@@ -135,8 +151,12 @@ class SongTracker:
         return on is None or on.doubt > 2 or now - on.born < 8 or on.usual < 0.6
 
     def _take(self, info):
-        old = self.info
+        old, on = self.info, self.on
         if old is None or (old.title, old.artist, old.duration) != (info.title, info.artist, info.duration):
+            if old and old.title and info.title:
+                self.changed = info.t
+                if old.playing and on and on.sid in self.hint and (old.position < 0 or self._as_player_says(on)):
+                    self.left = on, info.t
             self.hint = self.lib.titles.find(info.title, info.artist, info.duration)
         self.info = info
 
@@ -144,7 +164,7 @@ class SongTracker:
     def _ask_player(self):
         """Test the audio against what the player says, one song per batch."""
         info, on, now = self.info, self.on, self.ear.heard
-        if not (info and info.playing and self.hint and now - info.t < NEWS_S and self.quiet_s < 0.3):
+        if not (info and info.playing and self.hint and self.quiet_s < 0.3):
             return
         if on and on.doubt < 3 and on.sid in self.hint and (info.position < 0 or self._as_player_says(on)):
             return
@@ -175,7 +195,7 @@ class SongTracker:
         for n, sid, f in v.update(ear.t[a:], ear.k[a:], ear.heard, 5, 5):
             self._suggest(sid, v.keylock, f * FRAME + CENTRE, v.rate)
 
-    def _probe(self, sid, keylock, rate, lo, hi, look=1.5):
+    def _probe(self, sid, keylock, rate, lo, hi, look=1.5, most=3):
         """Suggest where in lo..hi of one song the last `look` seconds fit best."""
         ear = self.ear
         now = ear.heard
@@ -191,7 +211,7 @@ class SongTracker:
             return
         h = np.bincount(((pos - lo) / 0.01).astype(int) + 1, minlength=int((hi - lo) / 0.01) + 4)
         h = h[:-2] + h[1:-1] + h[2:]
-        for _ in range(3):
+        for _ in range(most):
             at = int(h.argmax())
             if h[at] < 5:
                 break
@@ -217,7 +237,21 @@ class SongTracker:
             c.weigh(*peak)
         c.upto, c.doubt, c.usual = now - TOL, 0.0, 0.8
         if c.score > 6 and abs(c.rate - 1) < 0.11:
+            c.fresh = c.table()
+            if on and on.sid == sid:
+                self._rank(c)
             self.claims.append(c)
+
+    def _elsewhere(self):
+        return [c for c in self.claims if c is not self.on and c.sid == self.on.sid]
+
+    def _rank(self, c):
+        """Compare a new place in the song with the current one, over all that is remembered."""
+        on = self.on
+        a, b = on.table(), c.table()
+        since = max(a[0, 0], b[0, 0], min(on.began, c.began)) if len(a) and len(b) else self.compared
+        older = max(since - on.placed, 0.0)             # nobody noticed c then, so it was worse
+        c.behind = min(_fits_better(a, b, since - TOL, self.compared) + 2 * older, AHEAD)
 
     def _straighten(self, c, t, e):
         """Correct a rough claim by the mean and slope of its errors."""
@@ -266,6 +300,8 @@ class SongTracker:
         self.usual = high if self.usual is None else np.maximum(high, self.usual - 0.1 * BATCH * FRAME)
         loud = np.flatnonzero((ear.level > np.maximum(self.usual - QUIET, 0.5)).any(1))
         quiet = (len(ear.level) - 1 - loud[-1] if len(loud) else len(ear.level)) * FRAME
+        if self.loud_since < 0:
+            self.loud_since = ear.t0
         if quiet == 0 and self.quiet_s > 0.3:
             self.loud_since = now - BATCH * FRAME
         self.quiet_s = quiet
@@ -277,12 +313,17 @@ class SongTracker:
                 tol += 2 * TOL
             t, p0, heard, b, e = self._compare(c, c.upto, upto, tol)
             c.upto = upto
+            c.fresh = np.concatenate((c.fresh[c.fresh[:, 0] > upto - 0.5], np.stack((t, p0, heard, b), 1)))
             for peak in zip(t, p0, heard, b):
                 c.weigh(*peak)
             while c.log and c.log[0][0] < upto - MEMORY:
                 c.log.popleft()
             hit = heard == HEARD
             self._follow(c, t[hit], e[hit], upto)
+        if self.on:
+            for c in self._elsewhere():
+                c.behind = min(c.behind + _fits_better(self.on.fresh, c.fresh, self.compared, upto - TOL), AHEAD)
+        self.compared = upto - TOL
 
     def _follow(self, c, t, e, now):
         """Kalman filter: position and rate from the errors of the peaks just heard."""
@@ -304,7 +345,7 @@ class SongTracker:
     def _decide(self, t):
         now, on = self.ear.heard, self.on
         info = self.info
-        other = info and info.playing and info.title and on and on.sid not in self.hint
+        other = self.left and self.left[0] is on and now - self.left[1] < 5
         halted = info and not info.playing and self.hint and on and on.sid in self.hint
         if on and self.quiet_s >= (PAUSE_S / 2 if halted else PAUSE_S) and self._stopped(on):
             self.paused = (on.sid, on.keylock, on.rate, on.at(now - self.quiet_s))
@@ -317,6 +358,8 @@ class SongTracker:
                     or n > 80 and share < SHARE - 0.07 and on.faint(now - MEMORY) < 0.25):
                 self.on, self.lost = None, (on, now)
         on = self.on
+        if self.paused and self.quiet_s == 0 and now - self.loud_since > 10:
+            self.paused = None
         if on is None and self.paused and self.quiet_s == 0 and now - self.loud_since < 5:
             sid, keylock, rate, pos = self.paused
             pos += rate * (now - self.loud_since)
@@ -324,13 +367,18 @@ class SongTracker:
 
         proven = [c for c in self.claims if c is not on and self._proven(c)]
         if on is None:
-            best = max(proven, key=lambda c: c.score + self._bonus(c), default=None)
+            best = max((c for c in proven if not self._mere_echo(c)), key=lambda c: c.score + self._bonus(c), default=None)
         else:
-            best = max((c for c in proven if self._better(c, on)), key=lambda c: c.score, default=None)
+            best = max((c for c in proven if c.sid != on.sid and self._better(c, on)), key=lambda c: c.score, default=None)
         if best:
-            self.on = on = best
-            on.doubt = 0.0
-            self.paused = None
+            self._place(best)
+        on = self.on
+        if on:
+            worst = min(((self._behind(c), c) for c in self._elsewhere() if c in proven or self._proven(c)),
+                        key=lambda p: p[0], default=(0.0, None))
+            if worst[0] < (-TURN if now - on.placed > 0 else 0.0):
+                self._move(worst[1])
+                on = self.on
         self._tidy(now)
 
         if not on:
@@ -340,23 +388,61 @@ class SongTracker:
         if on.recent(now - 1) > 4:
             self.confirmed = now
         self.song = Song("locked" if now - self.confirmed < 2 else "holding", self.lib.keys[on.sid],
-                         self.lib.files[on.sid], on.at(t), on.rate, min(on.usual / 0.8, 1.0),
+                         self.lib.files[on.sid], on.at(t), on.rate, self._sure(),
                          self.confirmed,
                          "both" if info and info.playing and on.sid in self.hint else "audio", t)
 
+    def _place(self, c):
+        """Take c as what is playing, and look for other places in its song that it could be."""
+        self.on, now = c, self.ear.heard
+        c.placed, c.doubt = now, 0.0
+        for o in self._elsewhere():
+            self._rank(o)
+        self._probe(c.sid, c.keylock, c.rate, 0, self.lib.durs[c.sid], min(2.0, now - self.loud_since), 6)
+        if now - self.loud_since < 20:                  # perhaps the song has just begun
+            pos = self.lib.begins(c.sid) + c.rate * (now - self.loud_since)
+            self._probe(c.sid, c.keylock, c.rate, max(pos - 1, 0), pos + 1, min(2.0, now - self.loud_since))
+
+    def _move(self, c):
+        """It is another place in the same song."""
+        for o in self._elsewhere():
+            o.behind = min(o.behind - c.behind, AHEAD)
+        self.on.behind = min(-c.behind, AHEAD)
+        c.placed, c.doubt, c.behind, self.on = self.ear.heard, 0.0, 0.0, c
+
+    def _behind(self, c):
+        """How far place c is behind the current one, all things considered."""
+        return c.behind + self._prior(self.on) - self._prior(c)
+
+    def _prior(self, c):
+        """What speaks for a place in a song before listening."""
+        if self._as_player_says(c) or self._resumes(c):
+            return 8.0
+        begins = self.lib.begins(c.sid)
+        return 4.0 if any(abs(c.at(t) - begins) < 1.5 for t in (self.loud_since, self.changed)) else 0.0
+
+    def _sure(self):
+        """Chance that song and place are right."""
+        on = self.on
+        worth = np.clip(0.45 - 1.5 * (0.9 - on.usual), 0.15, 0.45)      # measured: 0.45 on clean audio, 0.2 in noise
+        rivals = sum(np.exp(-worth * np.clip(self._behind(c), -5, None)) for c in self._elsewhere() if c.doubt < 3)
+        return float((1 - np.exp(-on.score / 10)) * np.exp(-on.doubt / LETGO) / (1 + rivals))
+
+    def _mere_echo(self, c):
+        """The song has just been lost and c is another place in it: does it fit better than
+        simply going on would?"""
+        if not self.lost or self.ear.heard - self.lost[1] > 5:
+            return False
+        lost, t = self.lost
+        return (lost in self.claims and c.sid == lost.sid and abs(c.at(t) - lost.at(t)) > 3 * SAME
+                and _fits_better(c.table(), lost.table(), lost.fine, self.compared) < TURN)
+
     def _better(self, c, on):
-        """Should claim c replace the current one?"""
+        """Should the song of claim c replace the current one?"""
         if on.doubt > LETGO / 2:
             return _lead(c, on) >= SWITCH
-        if c.sid != on.sid:                             # both play: a blend
-            (a, n), (b, _) = c.share(c.log[0][0]), on.share(c.log[0][0])
-            return a > b + 0.06 + 0.6 / np.sqrt(max(n, 1))
-        # Repeats inside a song sound nearly the same. What tells them apart are peaks that
-        # only one of them expects and that are missing.
-        a, b = _own_misses(c, on)
-        need = (1 + np.sqrt(a + b)) * (1 + 2 * on.faint(on.t - 1.5))
-        says = self._as_player_says(c) - self._as_player_says(on)       # the player counts for a lot
-        return b - a > (need if says == 0 else need + 2 if says < 0 else -need / 2)
+        (a, n), (b, _) = c.share(c.log[0][0]), on.share(c.log[0][0])    # both play: a blend
+        return a > b + 0.06 + 0.6 / np.sqrt(max(n, 1))
 
     def _proven(self, c):
         now = self.ear.heard
@@ -366,6 +452,8 @@ class SongTracker:
             if c.recent(self.lost[1]) < 12:         # the same again: only by what came since
                 return False
         share, n = c.share(c.began)
+        if c.faint(c.began) > 0.5:                      # a fade-out: next to nothing to go by
+            return False
         return n >= 12 and share >= SHARE + 0.2 * np.clip((60 - n) / 45, 0, 1)      # room for luck when few
 
     def _stopped(self, on):
@@ -377,11 +465,14 @@ class SongTracker:
     def _bonus(self, c):
         """Score for what is known beyond the audio: that is few places to be right by chance."""
         b = 0.0
-        if self.paused and c.sid == self.paused[0] and abs(c.at(self.loud_since) - self.paused[3]) < 1.5:
+        if self._resumes(c):
             b = 12.0
         if self.info and self.info.playing and c.sid in self.hint and abs(c.rate - 1) < 0.01:
             b = max(b, 12.0 if self._as_player_says(c) else 6.0)
         return b
+
+    def _resumes(self, c):
+        return bool(self.paused and c.sid == self.paused[0] and abs(c.at(self.loud_since) - self.paused[3]) < 1.5)
 
     def _tidy(self, now):
         kept = [self.on] if self.on else []
@@ -410,17 +501,23 @@ def _lead(a, b):
     return _peak(s[np.argsort(ev[:, 0], kind="stable")])
 
 
-def _own_misses(a, b):
-    """Missing peaks that only a expected, and that only b expected."""
-    a, b = _common(a, b)
+def _fits_better(a, b, since, upto):
+    """Two places in one song often sound nearly the same. What tells them apart are the
+    peaks that only one of them expects: each one heard speaks for it, each one missing
+    against it. How much better place a does than b; both are logs as arrays."""
+    a, b = (c[(c[:, 0] > since - 2 * TOL) & (c[:, 0] <= upto + 2 * TOL)] for c in (a, b))
     same = (np.abs(a[:, None, 0] - b[:, 0]) < TOL) & (np.abs(a[:, None, 3] - b[:, 3]) <= 1)
-    return (((a[:, 2] == MISSED) & ~same.any(1)).sum(), ((b[:, 2] == MISSED) & ~same.any(0)).sum())
+    total = 0.0
+    for c, alone, sign in ((a, ~same.any(1), 1), (b, ~same.any(0), -1)):
+        c = c[alone & (c[:, 0] > since) & (c[:, 0] <= upto)]
+        total += sign * ((c[:, 2] == HEARD).sum() - (c[:, 2] == MISSED).sum())
+    return float(total)
 
 
 def _common(a, b):
     """The logs of two claims as arrays, over the time both cover and one of them held."""
     since = min(a.began, b.began)
-    a, b = (np.array(c.log).reshape(-1, 4) for c in (a, b))
+    a, b = a.table(), b.table()
     since = max(a[0, 0], b[0, 0], since) - TOL if len(a) and len(b) else np.inf
     return a[a[:, 0] >= since], b[b[:, 0] >= since]
 

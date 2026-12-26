@@ -1,6 +1,7 @@
 """listen/player.py without Windows: python -m unittest tests.test_listen_player"""
 import sys
 import threading
+import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -51,6 +52,14 @@ class Reported(unittest.TestCase):
         self.assertEqual(self.r.look(b, 1004.25, 4.25).position, -1.0)
         i = self.r.look(replace(b, position=0.4, updated=1004.4), 1004.5, 4.5)
         self.assertAlmostEqual(i.position, 0.5)
+
+    def test_next_track_just_after_a_report_on_the_old_one(self):
+        self.r.look(A, 1000.0, 0.0)
+        late = replace(A, position=170.0, updated=1070.0)
+        self.r.look(late, 1070.0, 70.0)
+        b = replace(late, title="Two")
+        self.assertEqual(self.r.look(b, 1072.0, 72.0).position, -1.0)
+        self.assertEqual(self.r.look(b, 1077.0, 77.0).position, -1.0)
 
     def test_next_track_whose_timeline_came_first(self):
         self.r.look(A, 1000.0, 0.0)
@@ -103,6 +112,59 @@ class Threaded(unittest.TestCase):
         p.join(5)
         self.assertFalse(p.is_alive())
         self.assertEqual((len(opened), got[0].title, got[0].t), (2, "One", 7.0))
+
+    def looks(self, trouble, seconds):
+        """How often a reader looks whose second look is `trouble`."""
+        n = []
+
+        async def open_():
+            async def read():
+                n.append(1)
+                if len(n) == 2:
+                    await trouble()
+                return A
+            return read
+
+        p = PlayerWatcher(lambda i: None, open_=open_)
+        p.start()
+        time.sleep(seconds)
+        self.assertTrue(p.is_alive())
+        p.stop()
+        return len(n)
+
+    def test_survives_any_error(self):
+        async def trouble():
+            raise AttributeError("playback_status")
+        self.assertGreater(self.looks(trouble, 1.5), 3)
+
+    def test_survives_an_app_that_hangs(self):
+        async def trouble():                            # does not even react to being cancelled
+            while True:
+                try:
+                    await asyncio.sleep(60)
+                except asyncio.CancelledError:
+                    pass
+        self.assertGreater(self.looks(trouble, 5), 3)
+
+    def test_survives_a_broken_callback(self):
+        got = []
+
+        def callback(info):
+            got.append(info)
+            raise ValueError
+
+        async def open_():
+            looks = iter([A, replace(A, title="Two"), replace(A, title="Three")])
+
+            async def read():
+                return next(looks)
+            return read
+        with self.assertLogs("listen.player"):          # it also runs out of looks
+            p = PlayerWatcher(callback, open_=open_)
+            p.start()
+            time.sleep(4)
+            p.stop()
+        self.assertEqual([i.title for i in got[:3]], ["One", "Two", "Three"])
 
     @unittest.skipIf(sys.platform == "win32", "Windows has it")
     def test_elsewhere_it_does_nothing(self):

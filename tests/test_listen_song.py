@@ -15,7 +15,7 @@ from listen.song_titles import Titles  # noqa: E402
 from listen.types import HOP, SR, PlayerInfo  # noqa: E402
 from songbrain import build_db  # noqa: E402
 
-NAMES = ["Ada - First", "Ada - Second (Bob Remix)", "Cleo, Dan - Third", "Eve - Fourth", "Fay - Fifth"]
+NAMES = ["Ada - First", "Ada - Second (Bob Remix)", "Cleo, Dan - Third", "Eve - Fourth", "Fay - Fifth", "Gus - Sixth"]
 
 
 def music(seed, seconds=60):
@@ -55,8 +55,9 @@ class Tracking(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.TemporaryDirectory()
-        cls.x = [music(i) for i in range(6)]            # the last one is not in the library
-        for name, x in zip(NAMES, cls.x):
+        cls.x = [music(i) for i in range(7)]            # number 5 is not in the library
+        cls.x[6][25 * SR:50 * SR] = cls.x[6][:25 * SR]
+        for name, x in zip(NAMES, cls.x[:5] + cls.x[6:]):
             sf.write(Path(cls.dir.name) / f"{name}.wav", x, SR)
         cls.db = Path(cls.dir.name) / "db.npz"
         build_db.build(cls.dir.name, cls.db, workers=1, progress=lambda *_: None)
@@ -126,6 +127,28 @@ class Tracking(unittest.TestCase):
         wrong = [PlayerInfo("Fourth", "Eve", 60, 20.0, True, "Spotify", t) for t in (0.5, 5.5)]
         self.check(play(self.tracker, clip(self.x[0], 20, 10), news=wrong), "Ada - First", 2.5, 20)
         self.silent(play(self.tracker, clip(self.x[5], 20, 10), 10.0, wrong), 12, 20)
+
+    def test_unrelated_news_changes_nothing(self):
+        x = clip(self.x[1], 5, 20)
+        alone = [s for _, s in play(SongTracker(self.db), x)]
+        video = [PlayerInfo("Some Video", "Chan", 600, t, True, "chrome", t) for t in (0.5, 5.5, 10.5, 15.5)]
+        self.assertEqual([s for _, s in play(self.tracker, x, news=video)], alone)
+
+    def test_old_news_is_forgotten(self):
+        news = [PlayerInfo("Second", "Ada", 60, 5.5, True, "Spotify", 0.5)]
+        heard = play(self.tracker, clip(self.x[1], 5, 20), news=news)
+        self.assertEqual({s.source for t, s in heard if 3 < t < 15}, {"both"})
+        self.assertEqual({s.source for t, s in heard if t > 16}, {"audio"})
+
+    def test_the_same_music_twice(self):
+        """Song 6 repeats its first 25 s: it must not jump, and must know when it cannot know."""
+        for t, s in play(SongTracker(self.db), self.x[6]):
+            if 2 < t < 58:
+                self.assertAlmostEqual(s.at(t), t, delta=0.05, msg=f"at {t:.1f}")
+        heard = play(self.tracker, clip(self.x[6], 30, 28))
+        self.assertLess(min(s.confidence for _, s in heard if s.key), 0.6)
+        self.assertGreater(heard[-1][1].confidence, 0.9)
+        self.check(heard[-20:], "Gus", 0, 30)
 
     def test_relock_from_another_thread(self):
         play(self.tracker, clip(self.x[0], 20, 5))
