@@ -17,9 +17,17 @@
     <h1>Basement light show</h1>
     <p id="note">Loading the room</p>
   </div>
-  <label class="pick" id="pick" hidden><span>Showing</span><select id="source"></select></label>
+  <div id="choose">
+    <label class="pick" id="pick" hidden><span>Showing</span><select id="source"></select></label>
+    <div id="designs" class="tabs" role="group" aria-label="Design" hidden></div>
+    <div id="mix" hidden>
+      <label><span>Ceiling</span><select></select></label>
+      <label><span>Triangle</span><select></select></label>
+      <label><span>Heads</span><select></select></label>
+    </div>
+  </div>
 </header>
-<nav aria-label="Viewpoint" id="views"></nav>
+<nav aria-label="Viewpoint" id="views" class="tabs"></nav>
 <aside id="panel" hidden>
   <label><span>Haze</span><input type="range" id="haze" min="0" max="1" step="0.01"></label>
   <label><span>Exposure</span><input type="range" id="exposure" min="-2" max="2" step="0.05"></label>

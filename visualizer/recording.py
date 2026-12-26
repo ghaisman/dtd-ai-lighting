@@ -52,8 +52,9 @@ class Recorder(threading.Thread):
 
 def save(frames: list[bytes], title: str, leds: tuple[int, int],
          audio: Path | None = None, sections: list | None = None,
-         note: str = "", root: Path = RECORDINGS) -> Path:
-    """leds = (ceiling count, triangle count). Returns the recording folder."""
+         note: str = "", root: Path = RECORDINGS, song: str = "", design: str = "") -> Path:
+    """leds = (ceiling count, triangle count). Returns the recording folder. Shows with the same
+    `song` and another `design` can be compared and mixed in the viewer."""
     if not frames:
         raise ValueError("nothing was recorded")
     out = root / slug(title)
@@ -88,6 +89,8 @@ def save(frames: list[bytes], title: str, leds: tuple[int, int],
     meta = {"title": title, "note": note, "fps": FPS, "frames": len(img),
             "rows_per_file": ROWS_PER_FILE, "files": files,
             "bytes_per_frame": raw.shape[1], "sections": sections or []}
+    if song:
+        meta |= {"song": song, "design": design}
     if audio is not None:
         meta["audio"] = audio.name
         if audio.resolve() != (out / audio.name).resolve():
@@ -102,7 +105,8 @@ def index(root: Path = RECORDINGS) -> list[dict]:
         try:
             m = json.loads(f.read_text(encoding="utf-8"))
             items.append({"id": f.parent.name, "title": m["title"],
-                          "seconds": m["frames"] / m["fps"]})
+                          "seconds": m["frames"] / m["fps"],
+                          **{k: m[k] for k in ("song", "design") if k in m}})
         except (OSError, ValueError, KeyError):
             continue
     return items

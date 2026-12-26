@@ -61,6 +61,24 @@ export class Recording {
   }
 }
 
+// The ceiling of one saved show with the triangle of another and the heads of a third.
+export class Mix {
+  constructor(shows, ceiling, triangle) {
+    this.shows = shows;
+    this.cuts = [0, ceiling, ceiling + triangle, shows[0].meta.bytes_per_frame];
+    this.bytes = new Uint8Array(this.cuts[3]);
+    this.seconds = Math.min(...shows.map((s) => s.seconds));
+    this.meta = shows[0].meta;
+  }
+
+  frame(t) {
+    const parts = this.shows.map((s) => s.frame(t));
+    if (parts.includes(null)) return null;
+    parts.forEach((p, i) => this.bytes.set(p.subarray(this.cuts[i], this.cuts[i + 1]), this.cuts[i]));
+    return this.bytes;
+  }
+}
+
 export class Live {
   constructor(onStatus) {
     this.data = null;

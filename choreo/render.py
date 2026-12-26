@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .design import SURFACES, Look
+from .design import SURFACES, Look, load
 from .music import Reader
 from .room import ROOM, Rig
 from .score import Conductor
@@ -65,6 +65,7 @@ def main():
     ap.add_argument("--from", dest="start", type=float, default=0.0)
     ap.add_argument("--to", dest="end", type=float)
     ap.add_argument("--title")
+    ap.add_argument("--song", default="", help="name of the song, to compare designs of it in the viewer")
     ap.add_argument("--seed", type=int, default=0, help="another order of colours")
     ap.add_argument("--no-save", action="store_true")
     a = ap.parse_args()
@@ -84,7 +85,8 @@ def main():
         title = a.title or f"{a.trace.stem} {a.design.replace(',', ' ')}"
         shutil.rmtree(root / recording.slug(title), ignore_errors=True)        # the same render again replaces it
         print("saved", recording.save(frames, title, (r["ceiling"].shape[1] * r["ceiling"].shape[2], r["triangle"].shape[1]),
-                                      audio=a.audio, sections=marks, root=root))
+                                      audio=a.audio, sections=marks, root=root, song=a.song, design=a.design if a.song else "",
+                                      note="" if "," in a.design else f"{load(a.design).NAME}: {load(a.design).ABOUT}"))
     report(r)
 
 

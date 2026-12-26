@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { Live, Recording } from './source.js';
+import { Live, Mix, Recording } from './source.js';
 import { Stage } from './stage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -90,8 +90,9 @@ async function start() {
   apply();
 
   // ── Player ─────────────────────────────────────────────────────────
+  let shelf = [];                    // what is saved
   let source = null, audio = null, playing = false, t = 0, jump = true, opening = 0;
-  const isRec = () => source instanceof Recording;
+  const isRec = () => source instanceof Recording || source instanceof Mix;
 
   function setPlaying(on) {
     if (!isRec()) return;
@@ -109,8 +110,34 @@ async function start() {
     if (audio) audio.currentTime = t;
   }
 
+  // Shows of the same song in different designs: change what the lights do, not the music.
+  let family = [], chosen = [];
+  const title = (d) => d[0].toUpperCase() + d.slice(1);
+  function choose(design) {
+    const mix = design === 'mix';
+    if (!mix) chosen = [design, design, design];
+    for (const b of $('designs').children) b.setAttribute('aria-pressed', b.dataset.design === design);
+    $('mix').hidden = !mix;
+    [...$('mix').querySelectorAll('select')].forEach((s, i) => { s.value = chosen[i]; });
+    return dress();
+  }
+  async function dress() {
+    const turn = opening;
+    const shows = await Promise.all(chosen.map(async (d) => { const r = family.find((x) => x.design === d); return (r.show ??= await Recording.open(r.id)); }));
+    if (turn !== opening) return;
+    const one = new Set(chosen).size === 1, m = shows[0].meta;
+    source = one ? shows[0] : new Mix(shows, room.ceiling.strips * room.ceiling.leds_per_strip * 3, room.triangle.leds * 3);
+    $('note').textContent = one ? m.note || m.title : `${title(chosen[0])} on the ceiling, ${title(chosen[1])} on the triangle, ${title(chosen[2])} for the heads`;
+    $('overview').src = shows[0].base + 'overview.png';
+    jump = true;
+  }
+
   async function open(id) {
     const turn = ++opening;
+    const me = shelf.find((r) => r.id === id);
+    family = me?.song ? shelf.filter((r) => r.song === me.song) : [];
+    $('designs').hidden = family.length < 2;
+    $('mix').hidden = true;
     $('error').hidden = true;
     setPlaying(false);
     if (source instanceof Live) source.close();
@@ -134,6 +161,22 @@ async function start() {
     }));
     $('track').setAttribute('aria-valuemax', Math.round(rec.seconds));
     seek(m.open_at || 0);
+    if (family.length > 1) {
+      const names = family.map((r) => r.design);
+      $('designs').replaceChildren(...[...names, 'mix'].map((d) => {
+        const b = document.createElement('button');
+        b.textContent = title(d); b.dataset.design = d;
+        b.onclick = () => { choose(d).catch(fail); };
+        return b;
+      }));
+      [...$('mix').querySelectorAll('select')].forEach((s, i) => {
+        s.replaceChildren(...names.map((d) => new Option(title(d), d)));
+        s.onchange = () => { chosen[i] = s.value; dress().catch(fail); s.blur(); };
+      });
+      me.show = rec;
+      const keep = chosen.length && chosen.every((d) => names.includes(d));       // the same lights to the next song
+      await choose(!keep ? me.design : new Set(chosen).size > 1 ? 'mix' : chosen[0]);
+    }
   }
 
   let recording = false;
@@ -155,9 +198,10 @@ async function start() {
   };
 
   async function fill() {
-    const l = await json('recordings/index.json'), opts = [];
+    const l = await json('recordings/index.json'), opts = [], songs = new Set();
+    shelf = l.recordings;
     if (l.live) opts.push(new Option('Live', 'live'));
-    for (const r of l.recordings) opts.push(new Option(r.title, r.id));
+    for (const r of shelf) if (!r.song || !songs.has(r.song)) { songs.add(r.song); opts.push(new Option(r.song || r.title, r.id)); }
     $('source').replaceChildren(...opts);
     $('pick').hidden = opts.length < 2;
   }
@@ -172,6 +216,7 @@ async function start() {
     if (k === ' ' && !e.target.matches('button')) setPlaying(!playing);
     else if (k === 'arrowleft') seek(t - 5);
     else if (k === 'arrowright') seek(t + 5);
+    else if (k === 'd' && family.length > 1) { const b = [...$('designs').children], i = b.findIndex((x) => x.getAttribute('aria-pressed') === 'true'); b[(i + 1) % (b.length - 1)].click(); }
     else if (n) setView(n);
     else return;
     e.preventDefault();
