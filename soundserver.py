@@ -784,12 +784,13 @@ class AudioAnalyzer(threading.Thread):
             except queue.Empty:
                 if self._listener is None:
                     continue
-                chunk = np.zeros(cfg.HOP_SIZE, np.float32)
-                for _ in range(self._listener.silence_due(time.perf_counter())):
-                    self._process(chunk)
-                continue
+                chunk = None
             try:
-                self._process(chunk)
+                if chunk is not None:
+                    self._process(chunk)
+                if self._listener is not None and self.in_queue.empty():
+                    for _ in range(self._listener.silence_due(time.perf_counter(), chunk is not None)):
+                        self._process(np.zeros(cfg.HOP_SIZE, np.float32))
             except Exception as e:
                 log.exception("Analyzer error: %s", e)
         log.info("AudioAnalyzer thread exiting.")
@@ -852,6 +853,8 @@ class AudioAnalyzer(threading.Thread):
 
     def _process(self, chunk: np.ndarray) -> None:
         now = time.perf_counter()
+        if not np.abs(chunk).max(initial=0.0) < 4.0:      # broken samples (also NaN) would stick in every filter
+            chunk = np.clip(np.nan_to_num(chunk, nan=0.0, posinf=0.0, neginf=0.0), -4.0, 4.0)
 
         # ── Audio taps (SongLock et al) — one put_nowait each, never work ──
         for q in self._audio_taps:
@@ -4064,7 +4067,7 @@ def main() -> int:
     log.info("Strip layout: %d strips × %d LEDs = %d total",
              cfg.NUM_STRIPS, cfg.LEDS_PER_STRIP, cfg.TOTAL_LEDS)
 
-    audio_q: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=8)
+    audio_q: "queue.Queue[np.ndarray]" = queue.Queue(maxsize=64)     # 0.7 s: a stall must not lose audio
     shared = SharedState()
 
     listener = None

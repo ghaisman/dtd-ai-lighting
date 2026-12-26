@@ -18,8 +18,8 @@ sys.path.insert(0, str(ROOT))
 import config as cfg                                              # noqa: E402
 from effects.base import AudioState                               # noqa: E402
 from listen.bridge import SURE, TRUST, Bridge, trust              # noqa: E402
-from listen.service import Clock                                  # noqa: E402
-from listen.types import HOP, SR, Grid, Hit, Levels, Section      # noqa: E402
+from listen.service import Clock, Listener                                  # noqa: E402
+from listen.types import HOP, SR, Grid, Hit, Levels, Section, Song      # noqa: E402
 from listen.worker import Worker                                  # noqa: E402
 from show import timecode as tc                                   # noqa: E402
 from show.director import Director, SongLockView                  # noqa: E402
@@ -42,7 +42,34 @@ for i in range(20000):                      # sound card 0.01 % fast, blocks up 
     err.append(c.t + c.offset - true)
 check("the clock ignores late blocks and follows a drifting sound card",
       max(map(abs, err[500:])) < 0.004, f"{max(map(abs, err[500:])) * 1000:.1f} ms")
-check("a missing stream shows up as missing audio", abs(c.missing(true + 0.5) - 0.5) < 0.01)
+check("a missing stream shows up as missing audio", abs(c.stopped(true + 0.5) - 0.45) < 0.01)
+
+
+def night(events, tail=5.0):
+    """Plays through a sound card into the analyzer's loop; events {second: (seconds lost, player paused?)}.
+    Returns how far off the clock is (ms) after each, minus = lights early."""
+    ears, now, off = Listener(), 100.0, []
+    ears.push = lambda x, now: None
+    def feed(playing):
+        for _ in range(ears.silence_due(now, playing)):
+            ears.clock.fill() if ears._fill else ears.clock.block(now)
+            ears._fill = max(0, ears._fill - 1)
+    for lost, paused in events:
+        for _ in range(int(tail / STEP)):
+            now += STEP
+            ears.clock.block(now + rng.exponential(0.002))
+            feed(True)
+        off.append((ears.clock.t + ears.clock.offset - now) * 1000)
+        end = now + lost
+        while paused and now + 0.05 < end:
+            now += 0.05
+            feed(False)
+        now = end
+    return off
+
+
+off = night([(0.12, False), (0.3, False), (0.3, False), (0.03, False), (0.13, True), (3.0, True), (30.3, True), (600, True), (0, False)])
+check("the lights stay on time after glitches and pauses", max(map(abs, off)) < 16, str(np.round(off)))
 
 # ── beats as the lights see them ──────────────────────────────────────
 
@@ -94,6 +121,16 @@ check("a drop fires once", a1.is_drop and not a2.is_drop and a2.last_drop_t == n
 
 ears.levels = Levels()
 check("silence is dark", b.fill(AudioState(), quiet, now, raw, False).fft_bands.max() == 0)
+
+# ── tapped beats belong to one song ───────────────────────────────────
+ears, asked = Listener("no.npz"), []
+ears.beats.call = lambda name, *a: asked.append(name)
+ears._on_grid(Grid(0.0, 0.5, source="tap"))
+for key in ("a", "a", "", "a"):
+    ears._on_song(Song(key=key))
+same_song = list(asked)
+ears._on_song(Song(key="b"))
+check("a tapped beat is dropped when another song starts, not before", not same_song and asked == ["reset"], str(asked))
 
 # ── a listener process that dies comes back ───────────────────────────
 got = []

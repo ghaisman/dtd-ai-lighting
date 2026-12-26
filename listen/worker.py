@@ -26,6 +26,7 @@ from .types import SR
 log = logging.getLogger("listen")
 ROOT = Path(__file__).resolve().parent.parent
 BACKLOG = 4 * SR // 512         # blocks waiting for a slow child before we restart it
+ALIVE_S = 1.0                   # answer at least this often, also when nothing changed
 RETRY_S = (1, 2, 5, 15, 30)
 
 
@@ -150,7 +151,7 @@ def main(argv):
         PlayerWatcher(news).start()
 
     say("ready")
-    last = None
+    last, said = None, 0.0
     while (msg := _read(inp)) is not None:
         name, *args = msg
         if name != "push":
@@ -160,9 +161,9 @@ def main(argv):
         heard[:] = t, time.perf_counter()
         engine.push(x, t)
         now = answer(t)
-        if now != last:
+        if now != last or t > said + ALIVE_S:
             say(now)
-            last = now
+            last, said = now, t
 
 
 if __name__ == "__main__":

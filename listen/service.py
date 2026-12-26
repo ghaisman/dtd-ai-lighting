@@ -18,30 +18,51 @@ from .types import HOP, SR, Grid, Song
 from .worker import Worker
 
 GAP_S = 0.1             # no audio for this long: the player stopped sending
+LOST_S = 0.015          # every recent block later than usual by this: audio went missing
+LOOK = SR // 2 // HOP   # how many blocks that is judged by
+SLEPT_S = 3.0           # a hole longer than this is not worth filling
 DRIFT = 2e-4            # sound card clocks are within 0.02 % of the PC's
 STALE_S = 3.0           # a listener silent for longer than this has no opinion
 
 
 class Clock:
     """Maps audio time (samples counted) to perf_counter. Blocks arrive late by a
-    varying amount but never early, so the earliest arrivals tell the truth."""
+    varying amount but never early, so the earliest arrivals tell the truth.
+
+    Audio that never arrives (a stall, a glitch, a paused player) would leave audio
+    time behind for good and the lights early; `stopped` and `lost` say what to make up."""
 
     def __init__(self):
         self.t = 0.0            # audio time at the end of the newest block
         self.offset = None
+        self.lates = deque(maxlen=LOOK)
 
     def block(self, now, n=HOP):
         self.t += n / SR
         late = now - self.t
+        self.lates.append(late)
         self.offset = late if self.offset is None else min(late, self.offset + DRIFT * n / SR)
         return self.t
 
-    def missing(self, now):
-        """Seconds of audio that should have come by now and did not."""
-        return 0.0 if self.offset is None else now - (self.t + self.offset)
+    def stopped(self, now):
+        """Seconds of audio to make up because nothing has come for a while."""
+        gap = 0.0 if self.offset is None else now - (self.t + self.offset)
+        return gap - GAP_S / 2 if gap > GAP_S else 0.0          # leave room for a late block
+
+    def lost(self):
+        """Seconds of audio to make up because it plays on, but a piece never came."""
+        gap = min(self.lates) - self.offset if len(self.lates) == LOOK else 0.0
+        return gap if gap > LOST_S else 0.0
+
+    def fill(self, n=HOP):
+        """Silence put in for missing audio."""
+        self.t += n / SR
+        self.lates.clear()
+        return self.t
 
     def skip(self, now):
         self.offset = None if self.offset is None else now - self.t
+        self.lates.clear()
 
 
 class Listener:
@@ -49,6 +70,8 @@ class Listener:
         self.clock = Clock()
         self.hits, self.meter, self.sections = HitDetector(), LevelMeter(), SectionTracker()
         self._grid = self._song = None          # (value, audio time it was heard at)
+        self._key = ""                          # the last song recognised
+        self._fill = 0                          # blocks of made-up silence about to come
         self.recent = deque(maxlen=64)          # latest hits, for whoever polls slower
         self.beats = Worker(["beats"], self._on_grid)
         self.songs = Worker(["song", str(song_db)], self._on_song) if song_db else None
@@ -68,11 +91,19 @@ class Listener:
 
     def _on_song(self, s):
         self._song = (s, self.clock.t)
+        if s.key and s.key != self._key:
+            if self._key and self._heard(self._grid, Grid()).source == "tap":
+                self.beats.call("reset")        # that beat was tapped for another song
+            self._key = s.key
 
     # ── feeding ───────────────────────────────────────────────────────
     def push(self, x, now):
         """One block of audio that arrived at `now`. Returns the hits in it."""
-        t = self.clock.block(now, len(x))
+        if self._fill:
+            self._fill -= 1
+            t = self.clock.fill(len(x))
+        else:
+            t = self.clock.block(now, len(x))
         self.beats.send(x, t)
         if self.songs is not None:
             self.songs.send(x, t)
@@ -82,15 +113,16 @@ class Listener:
         self.recent.extend(found)
         return found
 
-    def silence_due(self, now):
-        """Blocks of silence to push because Windows sends nothing while nothing plays."""
-        gap = self.clock.missing(now)
-        if gap < GAP_S:
-            return 0
-        if gap > 5.0:                           # the PC slept, or the device was reopened
+    def silence_due(self, now, playing):
+        """Blocks of silence to push now, in place of audio that is missing. playing = we
+        just had a block and no more are waiting; False = none came for a moment, as
+        Windows sends nothing while nothing plays."""
+        gap = self.clock.lost() if playing else self.clock.stopped(now)
+        if gap > SLEPT_S:                       # the PC slept, or the device was reopened
             self.clock.skip(now)
-            return 1
-        return int((gap - GAP_S / 2) * SR / HOP)
+            gap = HOP / SR
+        self._fill = round(gap * SR / HOP)
+        return self._fill
 
     # ── asking (any thread) ───────────────────────────────────────────
     def _heard(self, pair, none):
