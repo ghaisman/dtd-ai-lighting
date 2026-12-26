@@ -25,14 +25,15 @@ from .types import SR
 
 log = logging.getLogger("listen")
 ROOT = Path(__file__).resolve().parent.parent
-BACKLOG = 4 * SR // 512         # blocks waiting for a slow child before we restart it
+BACKLOG_S = 15                  # this far behind it must be stuck. Being slow does little harm, as
+BACKLOG = BACKLOG_S * SR // 512  # beats and positions are extended into the present; a restart does
 ALIVE_S = 1.0                   # answer at least this often, also when nothing changed
 RETRY_S = (1, 2, 5, 15, 30)
 
 
-def _write(f, obj):
-    data = pickle.dumps(obj, protocol=5)
-    f.write(struct.pack("<I", len(data)) + data)
+def _write(f, *objs):
+    data = [pickle.dumps(o, protocol=5) for o in objs]
+    f.write(b"".join(struct.pack("<I", len(d)) + d for d in data))
     f.flush()
 
 
@@ -74,7 +75,7 @@ class Worker:
         try:
             self._q.put_nowait(item)
         except queue.Full:
-            log.error("%s listener fell %d s behind, restarting it", self.name, BACKLOG * 512 // SR)
+            log.error("%s listener fell %d s behind, restarting it", self.name, BACKLOG_S)
             self.ready = False
             self._proc.kill()
 
@@ -96,7 +97,7 @@ class Worker:
             self._stop.wait(wait)
 
     def _run_once(self):
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "ABOVE_NORMAL_PRIORITY_CLASS", 0)
         p = subprocess.Popen([sys.executable, "-m", "listen.worker", *self.args], cwd=ROOT,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=flags)
         self._proc = p
@@ -112,10 +113,15 @@ class Worker:
         p.wait()
 
     def _feed(self, p):
+        """Everything that waits goes in one write: between the show's threads this one
+        may not get its turn often enough to send the blocks one by one."""
         try:
             while p.poll() is None:
                 try:
-                    _write(p.stdin, self._q.get(timeout=0.5))
+                    waiting = [self._q.get(timeout=0.5)]
+                    while not self._q.empty():
+                        waiting.append(self._q.get_nowait())
+                    _write(p.stdin, *waiting)
                 except queue.Empty:
                     pass
         except (OSError, ValueError):       # the child is gone; _run_once notices

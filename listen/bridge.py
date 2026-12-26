@@ -59,9 +59,11 @@ class Bridge:
         state.section = sec.kind if sec.kind in ("build", "breakdown") else "steady"
         state.build_intensity = sec.build if sec.kind == "build" else 0.0
         if not manual_drop:
-            state.is_drop = sec.drop_t > self._drop_t and now - sec.drop_t < 1.0
-            state.last_drop_t = max(self._drop_t, sec.drop_t) if sec.drop_t >= 0 else self._drop_t
-            state.last_drop_conf = state.drop_prob = sec.drop_confidence
+            # the same drop's time moves by microseconds as the clock is corrected
+            state.is_drop = sec.drop_t > self._drop_t + 1.0 and now - sec.drop_t < 1.0
+            state.last_drop_t = sec.drop_t if state.is_drop else self._drop_t
+            state.last_drop_conf = 0.0          # "the full drop": every drop reported here is worth it,
+            state.drop_prob = sec.drop_confidence   # and this number does not tell good from false ones
         self._drop_t = state.last_drop_t
         return state
 

@@ -679,7 +679,8 @@ class AudioAnalyzer(threading.Thread):
             log.error("BeatNet load failed (%s) — shadow mode unavailable.", e)
             self._beatnet = None
         if self._beatnet is None and self.beat_engine == "nn":
-            log.warning("BEAT_ENGINE='nn' but no model loaded — using spectral flux.")
+            if self._listener is None:
+                log.warning("BEAT_ENGINE='nn' but no model loaded — using spectral flux.")
             self.beat_engine = "spectralflux"
         log.info("Beat engine: %s | BeatClock frame rate %.1f Hz",
                  self.beat_engine, frame_rate)

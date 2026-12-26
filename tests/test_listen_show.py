@@ -116,8 +116,11 @@ check("no beat known: hits still count, no made-up tempo", st.is_beat and st.is_
 check("hit strength reaches the lights", st.snare_strength == 0.7 and st.snapshot().snare_strength == 0.7)
 
 ears.found, ears.s = [], Section("drop", now, 0.0, now, 0.95)
-a1, a2 = (b.fill(AudioState(), quiet, now + d, raw, False) for d in (0, STEP))
+a1 = b.fill(AudioState(), quiet, now, raw, False)
+ears.s = Section("drop", now, 0.0, now + 2e-6, 0.95)            # the clock was corrected a little
+a2 = b.fill(AudioState(), quiet, now + STEP, raw, False)
 check("a drop fires once", a1.is_drop and not a2.is_drop and a2.last_drop_t == now)
+check("and gets the full effect", a2.last_drop_conf == 0.0)
 
 ears.levels = Levels()
 check("silence is dark", b.fill(AudioState(), quiet, now, raw, False).fft_bands.max() == 0)
