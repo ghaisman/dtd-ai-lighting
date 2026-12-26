@@ -133,6 +133,7 @@ def main(argv):
     out = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)                           # stray prints must not land in the pipe
     inp, kind = sys.stdin.buffer, argv[0]
+    logging.basicConfig(level=logging.INFO, format=f"%(asctime)s %(levelname)-7s listen {kind} | %(message)s", datefmt="%H:%M:%S")
     lock = threading.Lock()
     heard = [0.0, time.perf_counter()]      # audio time, and when we had it
 

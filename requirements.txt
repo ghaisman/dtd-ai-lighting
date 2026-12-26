@@ -6,6 +6,10 @@ fastapi>=0.110
 uvicorn>=0.27
 websockets>=12.0
 requests>=2.31
+# The listening engine (listen/): beat tracking, resampling, and what Spotify & co. are playing
+onnxruntime>=1.17
+soxr>=0.3
+winrt-Windows.Media.Control[all]>=3.2; sys_platform == "win32"
 # BeatNet (training-data collector + neural beat engine). torch is only needed
 # to TRAIN a model and to run BEAT_ENGINE="nn"; collector.py and the default
 # spectral-flux engine work without it. CPU wheels are plenty.

@@ -139,9 +139,11 @@ class Listener:
         return dataclasses.replace(g, t=g.t + (self.clock.offset or 0.0)) if g.period > 0 else g
 
     def song(self):
-        if self.songs is None or not self.songs.ready or self._song is None:
-            return Song()
-        s, off = self._song[0], self.clock.offset or 0.0
+        if self.songs is None or not self.songs.ready:
+            self._song = None                   # a restarted process starts from nothing
+        s, off = self._heard(self._song, Song()), self.clock.offset or 0.0
+        if not s.key:
+            return s
         return dataclasses.replace(s, t=s.t + off, confirmed_t=s.confirmed_t + off if s.confirmed_t >= 0 else -1.0)
 
     def section(self):

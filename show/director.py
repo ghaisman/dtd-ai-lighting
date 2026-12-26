@@ -56,6 +56,7 @@ SILENCE_LEVEL = 3.0
 TC_JUMP_S = 0.4                 # further off than this is a seek, not drift
 TC_LEAN = 0.05                  # how fast a show leans towards the tracker (s per s)
 TC_GONE = "the music changed"
+TC_GONE_S = 0.6                 # a song lost for less than this was only hard to hear
 # A look change is quantized to the phrase only while the phrase clock is
 # actually running. If no trusted beat has landed this recently the grid is
 # stale (silence, a lost lock that has not decayed yet) and waiting for a
@@ -1485,6 +1486,8 @@ class Director(threading.Thread):
         self._tc_last_result = None    # AnchorResult, for the dashboard
         self._tc_nudge_total = 0.0     # accumulated micro nudges (seconds)
         self._tc_reseeds = 0
+        self._tc_gone_t = 0.0           # when the followed song went missing
+        self._tc_rate = 1.0
         self._tc_silent_since = 0.0
         self._tc_period = 0.0          # the authored grid's beat period
         self._tc_hard_t0 = 0.0         # wall time LOCKED_HARD was entered
@@ -5614,24 +5617,26 @@ class Director(threading.Thread):
     def _tc_follow(self, view, now: float):
         """The show's clock runs at the music's speed and leans towards the
         tracker's position; it only jumps when the music did."""
-        want, dt = float(view.pos_s), max(0.0, now - self._tc_t0)
-        pos = self._tc_pos0 + view.scale * dt
-        err = want - pos
+        dt = max(0.0, now - self._tc_t0)
+        if view.song_id:
+            self._tc_rate = view.scale
+            self._tc_last_confirm_t = now - float(view.confirm_age_s)
+        pos = self._tc_pos0 + self._tc_rate * dt
+        err = float(view.pos_s) - pos if view.song_id else 0.0      # lost for a moment: play on
         jump = abs(err) > TC_JUMP_S
         if jump:
             log.warning("TIMECODE: the music jumped %+.1f s, following", err)
-            pos = want
+            pos += err
         else:
             pos += max(-TC_LEAN * dt, min(TC_LEAN * dt, err))
         self._tc_pos0, self._tc_t0 = pos, now
-        self._tc_last_confirm_t = now - float(view.confirm_age_s)
         if self._tc_player is not None:
             if jump:
                 self._tc_player.reset()
                 self._tc_player.seek(pos, now, reassert=True, why="the music jumped")
             else:
                 self._tc_player.advance(pos, now)
-        return replace(self._tc_view(view, now, pos), scale=view.scale)
+        return replace(self._tc_view(view, now, pos), scale=self._tc_rate)
 
     def _tc_view(self, view, now: float, pos: float):
         """The substituted view — the whole hard lock, in one object."""
@@ -5658,7 +5663,11 @@ class Director(threading.Thread):
             return "panic"
         v = self._view
         if _follows(v) and str(v.song_id) != self._tc_song:
-            return TC_GONE
+            self._tc_gone_t = self._tc_gone_t or now
+            if v.song_id or now - self._tc_gone_t > TC_GONE_S:
+                return TC_GONE
+        else:
+            self._tc_gone_t = 0.0
         show = self._tc_show
         if show is not None and self._tc_state == "LOCKED_HARD":
             end = show.end_s

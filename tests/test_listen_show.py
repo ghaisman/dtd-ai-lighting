@@ -133,6 +133,12 @@ for key in ("a", "a", "", "a"):
     ears._on_song(Song(key=key))
 same_song = list(asked)
 ears._on_song(Song(key="b"))
+ears.songs.ready = True
+known = ears.song().key
+ears.songs.ready = False                                        # its process died ...
+ears.song()
+ears.songs.ready = True                                         # ... and is back
+check("a restarted song tracker does not bring the old song back", known == "b" and not ears.song().key)
 check("a tapped beat is dropped when another song starts, not before", not same_song and asked == ["reset"], str(asked))
 
 # ── a listener process that dies comes back ───────────────────────────
@@ -218,7 +224,13 @@ run(3)
 check("it keeps going through a quiet part", d._tc_state == "LOCKED_HARD")
 was = tr.at(now)
 tr.song = ""
-run(0.05)
+run(0.4)
+tr.song = "abc"
+gap = run(0.05)
+check("it plays on through a moment of doubt", d._tc_state == "LOCKED_HARD" and gap < 0.02)
+was = tr.at(now)
+tr.song = ""
+run(0.8)
 check("it stops when the song is gone", d._tc_state == "")
 run(3)
 tr.play(now, was)
