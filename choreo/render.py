@@ -9,6 +9,7 @@ Without --out it goes to visualizer/recordings. Then it runs choreo.check on the
 from __future__ import annotations
 
 import argparse
+import shutil
 import time
 from pathlib import Path
 
@@ -81,6 +82,7 @@ def main():
                 marks.append([round(row[0] - a.start, 2), last.capitalize()])
         root = a.out or recording.RECORDINGS
         title = a.title or f"{a.trace.stem} {a.design.replace(',', ' ')}"
+        shutil.rmtree(root / recording.slug(title), ignore_errors=True)        # the same render again replaces it
         print("saved", recording.save(frames, title, (r["ceiling"].shape[1] * r["ceiling"].shape[2], r["triangle"].shape[1]),
                                       audio=a.audio, sections=marks, root=root))
     report(r)
