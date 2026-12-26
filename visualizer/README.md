@@ -28,7 +28,9 @@ is recorded or saved.
 
 - **Bluetooth headphones** play late, so the lights seem early. Move Delay in the viewer's Settings, about 0.2 s.
 - **Older macOS:** it uses the microphone, or BlackHole (`brew install blackhole-2ch`) if that is installed.
-- The show doesn't see what Spotify says it plays on a Mac; it recognises songs by ear.
+- **Premade shows** (choreo/songs) start by themselves when Spotify plays one of their songs. macOS asks once whether your
+  terminal may control Spotify: allow it, or later in System Settings > Privacy & Security > Automation. It only reads
+  the song and the position. Use the Spotify app, not the web player.
 
 ## The room
 
