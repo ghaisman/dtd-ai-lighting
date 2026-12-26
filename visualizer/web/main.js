@@ -13,7 +13,7 @@ const json = async (url) => { const r = await fetch(url); if (!r.ok) throw new E
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const KEY = 'viz-settings';
-const settings = { haze: 0, exposure: 0, soft: matchMedia('(prefers-reduced-motion: reduce)').matches, people: true, names: false, work: false, view: 'floor' };
+const settings = { delay: 0, haze: 0, exposure: 0, soft: matchMedia('(prefers-reduced-motion: reduce)').matches, people: true, names: false, work: false, view: 'floor' };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage may be blocked */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* same */ } };
 
@@ -75,23 +75,27 @@ async function start() {
   resize();
   setView(settings.view);
 
+  let source = null;                 // what is shown: a saved show, a mix or the live feed
+
   // ── Settings ───────────────────────────────────────────────────────
   const labels = stage.labels.map((l) => { const s = document.createElement('span'); s.textContent = l.text; $('labels').append(s); return { ...l, el: s }; });
   function apply() {
     stage.haze = settings.haze * 0.5;
+    $('delaytext').textContent = settings.delay ? `Live lights are shown ${Math.round(settings.delay * 1000)} ms late` : 'Live only. Bluetooth headphones play late: move this until the lights sit on the beat.';
+    if (source instanceof Live) source.delay = settings.delay;
     renderer.toneMappingExposure = 2 ** settings.exposure;
     stage.people.visible = settings.people;
     $('labels').hidden = !settings.names;
     save();
   }
-  for (const id of ['haze', 'exposure']) { $(id).value = settings[id]; $(id).oninput = () => { settings[id] = +$(id).value; apply(); }; }
+  for (const id of ['delay', 'haze', 'exposure']) { $(id).value = settings[id]; $(id).oninput = () => { settings[id] = +$(id).value; apply(); }; }
   for (const id of ['soft', 'people', 'names', 'work']) { $(id).checked = settings[id]; $(id).onchange = () => { settings[id] = $(id).checked; apply(); }; }
   $('settings').onclick = () => { const open = $('panel').hidden; $('panel').hidden = !open; $('settings').setAttribute('aria-expanded', open); };
   apply();
 
   // ── Player ─────────────────────────────────────────────────────────
   let shelf = [];                    // what is saved
-  let source = null, audio = null, playing = false, t = 0, jump = true, opening = 0;
+  let audio = null, playing = false, t = 0, jump = true, opening = 0;
   const isRec = () => source instanceof Recording || source instanceof Mix;
 
   function setPlaying(on) {
@@ -153,7 +157,7 @@ async function start() {
     const live = id === 'live';
     for (const e of ['play', 'track', 'time']) $(e).hidden = live;
     for (const e of ['status', 'record']) $(e).hidden = !live;
-    if (live) { source = new Live(status); status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; return; }
+    if (live) { source = new Live(status); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; return; }
     const rec = await Recording.open(id);
     if (turn !== opening) return;
     source = rec;
@@ -273,7 +277,7 @@ async function start() {
   const first = $('source').value;
   if (first) await open(first); else $('note').textContent = 'No saved shows yet';
   requestAnimationFrame(tick);
-  window.viz = { stage, composer, renderer, camera, seek, play: setPlaying, view: setView, settings, apply, ready: () => !!shown || source instanceof Live };   // for automated checks
+  window.viz = { stage, composer, renderer, camera, seek, play: setPlaying, view: setView, settings, apply, live: () => source, ready: () => !!shown || source instanceof Live };   // for automated checks
 }
 
 start().catch(fail);

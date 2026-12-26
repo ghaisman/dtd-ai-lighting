@@ -82,6 +82,8 @@ export class Mix {
 export class Live {
   constructor(onStatus) {
     this.data = null;
+    this.delay = 0;               // seconds behind, for headphones that play late
+    this.past = [];               // [when, bytes], oldest first
     this.onStatus = onStatus;
     this.closed = false;
     this.connect();
@@ -94,17 +96,26 @@ export class Live {
     this.ws.binaryType = 'arraybuffer';
     this.ws.onmessage = (e) => {
       if (typeof e.data === 'string') this.onStatus(JSON.parse(e.data));
-      else this.data = new Uint8Array(e.data);
+      else {
+        this.data = new Uint8Array(e.data);
+        if (this.delay) this.past.push([performance.now(), this.data]);
+      }
     };
     this.ws.onclose = () => {
       if (this.closed) return;
       this.data = null;
+      this.past = [];
       this.onStatus(null);
       setTimeout(() => this.closed || this.connect(), 1000);
     };
   }
 
-  frame() { return this.data; }
+  frame() {
+    if (!this.delay || !this.data) { this.past = []; return this.data; }
+    const then = performance.now() - this.delay * 1000;
+    while (this.past.length > 1 && this.past[1][0] <= then) this.past.shift();
+    return this.past.length ? this.past[0][1] : this.data;
+  }
 
   close() { this.closed = true; this.ws.close(); }
 }

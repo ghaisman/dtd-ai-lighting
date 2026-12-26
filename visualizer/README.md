@@ -18,13 +18,17 @@ Drag to look around, scroll to zoom. Space plays, the arrow keys skip 5 s,
 
 ## On a Mac
 
-Everything runs on a Mac too, except that a Mac can't record what it plays. Two ways round that:
+It hears whatever the Mac plays, also on headphones (macOS 13 and newer). Try that first:
 
-- **Microphone, nothing to install:** play the music out loud and allow the terminal to use the microphone.
-- **BlackHole, clean sound:** `brew install blackhole-2ch`, restart, then in Audio MIDI Setup make a
-  Multi-Output Device of your speakers and BlackHole and choose it as the sound output. It is found by itself.
+    python mac_audio.py test
 
-The show doesn't see what Spotify says it plays on a Mac; it recognises songs by ear.
+macOS asks once for permission: System Settings > Privacy & Security > Screen & System Audio Recording, switch on
+your terminal app, then quit and reopen it. macOS files the sound of other apps under screen recording; nothing
+is recorded or saved.
+
+- **Bluetooth headphones** play late, so the lights seem early. Move Delay in the viewer's Settings, about 0.2 s.
+- **Older macOS:** it uses the microphone, or BlackHole (`brew install blackhole-2ch`) if that is installed.
+- The show doesn't see what Spotify says it plays on a Mac; it recognises songs by ear.
 
 ## The room
 

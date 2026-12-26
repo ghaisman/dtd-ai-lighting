@@ -1,23 +1,29 @@
 """Sound for computers without WASAPI loopback (a Mac): stands in for soundserver.AudioCapture.
 
-A Mac can't record what it plays by itself. Either install a virtual sound card (BlackHole) and
-send the music there as well, or let the built-in microphone listen to the speakers.
-  "system"  the virtual sound card if there is one, else the microphone
+  "system"  what the Mac plays, on speakers or headphones (mac_audio.py, macOS 13 and newer). Where that
+            isn't possible: a virtual sound card (BlackHole) if there is one, else the microphone
   "mic"     the default input, also a line-in or an audio interface
 """
 from __future__ import annotations
 
 import logging
 import queue
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 
 import config as cfg
+import mac_audio
 
 log = logging.getLogger("capture")
 VIRTUAL = ("blackhole", "loopback", "soundflower", "vb-cable")
+PLAYED = [sys.executable, str(Path(__file__).with_name("mac_audio.py"))]
+PLAYS = "what this Mac plays"
+ASK_AGAIN_S = 5.0           # while macOS says no
 STALL_S = 3.0               # no sound data for this long: open the device again
 
 
@@ -27,6 +33,8 @@ class InputCapture:
         self.source = source if source in ("system", "mic") else "system"
         self._device_name = ""
         self._stream, self._stopped, self._heard = None, False, 0.0
+        self._refused = False                           # and has said how to allow it
+        self._child, self._unable = None, False         # mac_audio.py running, and whether it can't on this Mac
         self._lock = threading.Lock()
 
     def _find(self, sd):
@@ -38,30 +46,75 @@ class InputCapture:
         d = sd.query_devices(kind="input")
         return d["index"], d
 
-    def _open(self):
-        import sounddevice as sd
+    def _blocks(self, rate):
+        """A function that takes mono sound of any length at this rate and passes it on in blocks."""
         import soxr
-        i, d = self._find(sd)
-        rate, channels = int(d["default_samplerate"]), min(2, int(d["max_input_channels"]))
         resample = soxr.ResampleStream(rate, cfg.SAMPLE_RATE, 1, dtype="float32") if rate != cfg.SAMPLE_RATE else None
         rest = np.zeros(0, np.float32)
 
-        def heard(data, frames, when, status):
+        def take(x):
             nonlocal rest
             self._heard = time.perf_counter()
-            x = np.ascontiguousarray(data.mean(1), np.float32)
+            x = np.ascontiguousarray(x, np.float32)
             rest = np.concatenate([rest, resample.resample_chunk(x) if resample else x])
             while len(rest) >= cfg.HOP_SIZE:
                 self._put(rest[:cfg.HOP_SIZE].copy())
                 rest = rest[cfg.HOP_SIZE:]
+        return take
+
+    def _name(self, name):
+        self._device_name = name
+        if self.analyzer is not None:
+            self.analyzer.device_name, self.analyzer.audio_source = name, self.source
+
+    def _open(self):
+        if self.source == "system" and not self._unable:
+            self._child = subprocess.Popen(PLAYED + ["again"] * self._refused, stdout=subprocess.PIPE)
+            threading.Thread(target=self._read, args=(self._child,), daemon=True, name="MacSound").start()
+        else:
+            self._open_input()
+
+    def _read(self, child):
+        """Passes on what mac_audio.py hears, and decides what to do when it ends."""
+        take, odd = self._blocks(mac_audio.RATE), b""
+        while data := child.stdout.read1(65536):
+            if self._device_name != PLAYS:
+                self._name(PLAYS)
+                log.info("Listening to %s", PLAYS)
+            data = odd + data
+            n = len(data) // 4 * 4
+            odd = data[n:]
+            take(np.frombuffer(data[:n], np.float32))
+        code = child.wait()
+        if self._stopped or child is not self._child:
+            return
+        if code == mac_audio.NO_SUPPORT:
+            self._unable = True
+        elif code == mac_audio.NOT_ALLOWED:
+            self._refused = True
+            self._name("waiting for permission to hear this Mac")
+            time.sleep(ASK_AGAIN_S)
+        else:
+            log.error("The sound of this Mac stopped (%s), starting it again.", code)
+            time.sleep(1)
+        if child is self._child:
+            self._reopen()
+
+    def _open_input(self):
+        import sounddevice as sd
+        i, d = self._find(sd)
+        rate, channels = int(d["default_samplerate"]), min(2, int(d["max_input_channels"]))
+        take = self._blocks(rate)
+
+        def heard(data, frames, when, status):
+            take(data.mean(1))
 
         self._stream = sd.InputStream(device=i, samplerate=rate, channels=channels, dtype="float32",
                                       blocksize=cfg.HOP_SIZE, latency="low", callback=heard)
         self._stream.start()
-        self._heard, self._device_name = time.perf_counter(), str(d["name"])
+        self._heard = time.perf_counter()
+        self._name(str(d["name"]))
         log.info("Listening to %s (%d Hz)", self._device_name, rate)
-        if self.analyzer is not None:
-            self.analyzer.device_name, self.analyzer.audio_source = self._device_name, self.source
 
     def _put(self, x):
         try:
@@ -80,6 +133,9 @@ class InputCapture:
         except Exception as e:  # noqa: BLE001 - it is going away anyway
             log.debug("closing: %s", e)
         self._stream = None
+        child, self._child = self._child, None
+        if child is not None and child.poll() is None:
+            child.kill()
 
     def _reopen(self):
         with self._lock:
@@ -87,9 +143,10 @@ class InputCapture:
             if self._stopped:
                 return
             try:
-                import sounddevice as sd
-                sd._terminate()                 # the only way to see devices that came or went
-                sd._initialize()
+                if self.source == "mic" or self._unable:
+                    import sounddevice as sd
+                    sd._terminate()             # the only way to see devices that came or went
+                    sd._initialize()
                 self._open()
             except Exception as e:  # noqa: BLE001 - tried again by the watch
                 log.error("Can't open the sound input (%s), trying again.", e)
@@ -103,7 +160,7 @@ class InputCapture:
     def _watch(self):
         while not self._stopped:
             time.sleep(0.5)
-            if time.perf_counter() - self._heard > STALL_S:
+            if self._child is None and time.perf_counter() - self._heard > STALL_S:
                 self._reopen()
 
     def set_source(self, source):
