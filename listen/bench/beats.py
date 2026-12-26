@@ -69,13 +69,15 @@ def engine(name: str):
     return getattr(importlib.import_module(mod), cls)()
 
 
-def track(eng, audio):
+def track(eng, audio, told=None):
     """Runs a tracker over audio. Returns one row per push and the CPU it used."""
     rows, cpu = np.zeros((len(audio) // HOP, 7)), 0.0
     for i in range(len(rows)):
         t = (i + 1) * HOP / SR
         c = time.process_time()
         eng.push(audio[i * HOP:(i + 1) * HOP], t)
+        if told is not None and t > told:
+            told = eng.next_song()
         g = eng.grid(t)
         cpu += time.process_time() - c
         rows[i] = t, g.t, g.period, g.beat_in_bar, g.beats_per_bar, g.confidence, g.bar_confidence
@@ -134,7 +136,7 @@ def _load(corpus, name):
 
 
 def _clip(job):
-    corpus, eng, name, ref, other, ref2 = job
+    corpus, eng, name, ref, other, ref2, told = job
     import torch
     torch.set_num_threads(1)
     x = _load(corpus, name)
@@ -145,7 +147,7 @@ def _clip(job):
         beats, downs = np.array(ref2["beats"]) + t0, np.array(ref2["downbeats"]) + t0
         ref = ref2
     beats = beats[beats < len(x) / SR]
-    rows, cpu = track(engine(eng), x)
+    rows, cpu = track(engine(eng), x, None if told is None else t0 + told)
     return {"name": name + (f" > {other}" if other else ""), "genre": ref["genre"], "cpu": cpu,
             "bpm": 60 / float(np.median(np.diff(beats))), **summarise(judge(rows, beats, downs, t0), t0)}
 
@@ -166,6 +168,7 @@ def main():
     ap.add_argument("--split", default="dev")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--switches", action="store_true", help="hard cuts from one song to the next")
+    ap.add_argument("--told", type=float, help="with --switches: seconds after the cut at which a player reports it")
     ap.add_argument("--jobs", type=int, default=2)
     ap.add_argument("--each", action="store_true", help="print every clip")
     ap.add_argument("--json", type=Path)
@@ -175,7 +178,7 @@ def main():
     if a.limit:
         names = names[::max(1, len(names) // a.limit)][:a.limit]
     step = max(1, len(names) // 3)
-    jobs = [(a.corpus, a.engine, n, refs[n], m, refs.get(m)) for i, n in enumerate(names)
+    jobs = [(a.corpus, a.engine, n, refs[n], m, refs.get(m), a.told) for i, n in enumerate(names)
             for m in [names[(i + step) % len(names)] if a.switches else None]]
     with ProcessPoolExecutor(a.jobs) as ex:
         rs = list(ex.map(_clip, jobs))
