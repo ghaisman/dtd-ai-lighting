@@ -2097,6 +2097,25 @@ class SongLockThread(threading.Thread):
         log.info("SongLock thread exiting.")
 
 
+class SteadyConfidence:
+    """Song confidence that sinks slowly while the same song plays straight on, so a
+    moment of doubt does not switch things off and on. Another song or another place
+    in it counts at once."""
+    SINK = 0.2                          # per second
+    JUMP_S = 0.12
+
+    def __init__(self) -> None:
+        self._last, self._t, self._conf = None, 0.0, 0.0
+
+    def __call__(self, s, now: float) -> float:
+        last, conf = self._last, s.confidence
+        if (last is not None and s.key and s.key == last.key
+                and abs(s.at(now) - last.at(now)) < self.JUMP_S):
+            conf = max(conf, self._conf - self.SINK * (now - self._t))
+        self._last, self._t, self._conf = s, now, conf
+        return conf
+
+
 class ListenSongThread(SongLockThread):
     """The same interface as SongLockThread, answered by listen/song.py."""
 
@@ -2120,11 +2139,12 @@ class ListenSongThread(SongLockThread):
             return
         rows = {k: i for i, k in enumerate(self._db.song_keys)}
         states = {"locked": "LOCKED", "holding": "HOLDING"}
+        steady = SteadyConfidence()
         while not self._stop.wait(0.02):
             now = time.perf_counter()
             s = self._listener.song()
             self._sl = SimpleNamespace(last_good=s.confirmed_t)
-            self._publish({"sid": rows.get(s.key), "conf": s.confidence,
+            self._publish({"sid": rows.get(s.key), "conf": steady(s, now),
                            "state": states.get(s.status, "SEARCHING"),
                            "pos": s.at(now), "scale": s.rate}, now, follow=True)
 

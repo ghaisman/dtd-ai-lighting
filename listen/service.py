@@ -14,7 +14,7 @@ import numpy as np
 from .hits import HitDetector
 from .levels import LevelMeter
 from .sections import SectionTracker
-from .types import HOP, SR, Grid, Song
+from .types import HOP, SR, Grid, PlayerInfo, Song
 from .worker import Worker
 
 GAP_S = 0.1             # no audio for this long: the player stopped sending
@@ -71,6 +71,7 @@ class Listener:
         self.hits, self.meter, self.sections = HitDetector(), LevelMeter(), SectionTracker()
         self._grid = self._song = None          # (value, audio time it was heard at)
         self._key = ""                          # the last song recognised
+        self._track = None                      # the last track a player reported
         self._fill = 0                          # blocks of made-up silence about to come
         self.recent = deque(maxlen=64)          # latest hits, for whoever polls slower
         self.beats = Worker(["beats"], self._on_grid)
@@ -90,6 +91,14 @@ class Listener:
         self._grid = (g, self.clock.t)
 
     def _on_song(self, s):
+        """From the song process: the song, or what a player says."""
+        if isinstance(s, PlayerInfo):
+            track = s.app, s.title, s.artist
+            if s.playing and s.title and track != self._track:
+                if self._track:
+                    self.beats.call("next_song")
+                self._track = track
+            return
         self._song = (s, self.clock.t)
         if s.key and s.key != self._key:
             if self._key and self._heard(self._grid, Grid()).source == "tap":

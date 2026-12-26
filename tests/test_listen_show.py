@@ -19,7 +19,7 @@ import config as cfg                                              # noqa: E402
 from effects.base import AudioState                               # noqa: E402
 from listen.bridge import SURE, TRUST, Bridge, trust              # noqa: E402
 from listen.service import Clock, Listener                                  # noqa: E402
-from listen.types import HOP, SR, Grid, Hit, Levels, Section, Song      # noqa: E402
+from listen.types import HOP, SR, Grid, Hit, Levels, PlayerInfo, Section, Song      # noqa: E402
 from listen.worker import Worker                                  # noqa: E402
 from show import timecode as tc                                   # noqa: E402
 from show.director import Director, SongLockView                  # noqa: E402
@@ -141,6 +141,11 @@ ears.songs.ready = True                                         # ... and is bac
 check("a restarted song tracker does not bring the old song back", known == "b" and not ears.song().key)
 check("a tapped beat is dropped when another song starts, not before", not same_song and asked == ["reset"], str(asked))
 
+asked.clear()
+for title, playing in (("a", True), ("a", True), ("a", False), ("b", False), ("b", True), ("b", True)):
+    ears._on_song(PlayerInfo(title, "x", playing=playing, app="Spotify"))
+check("a skip in the player tells the beat tracker, once", asked == ["next_song"], str(asked))
+
 # ── a listener process that dies comes back ───────────────────────────
 got = []
 w = Worker(["beats"], got.append)
@@ -239,6 +244,26 @@ check("and resumes right after a pause", d._tc_state == "LOCKED_HARD")
 tr.play(now, 10.0, song="xyz")
 run(0.05)
 check("it stops when another song plays", d._tc_state == "")
+
+# ── song confidence ───────────────────────────────────────────────────
+from soundserver import SteadyConfidence                           # noqa: E402
+
+
+def song_at(t, pos, conf, key="abc"):
+    return Song("locked", key, position=pos, confidence=conf, t=t)
+
+
+sc = SteadyConfidence()
+sc(song_at(10.0, 50.0, 0.95), 10.0)
+check("a moment of doubt barely shows", sc(song_at(10.1, 50.1, 0.4), 10.1) > 0.9)
+for i in range(1, 60):
+    c_ = sc(song_at(10.1 + i / 20, 50.1 + i / 20, 0.4), 10.1 + i / 20)
+check("lasting doubt does", c_ == 0.4, str(c_))
+sc(song_at(20.0, 60.0, 0.95), 20.0)
+check("another place counts at once", sc(song_at(20.1, 90.0, 0.4), 20.1) == 0.4)
+sc(song_at(21.0, 61.0, 0.95), 21.0)
+check("another song too", sc(song_at(21.1, 61.1, 0.4, "xyz"), 21.1) == 0.4)
+check("and no song", sc(Song(), 21.2) == 0.0)
 
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(bool(fails))

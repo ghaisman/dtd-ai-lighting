@@ -154,6 +154,7 @@ def main(argv):
         answer = lambda t: engine.song  # noqa: E731
 
         def news(info):                     # the player's clock is not the audio's
+            say(info)                       # the beat tracker wants to know too
             engine.player(dataclasses.replace(info, t=heard[0] + time.perf_counter() - heard[1]))
         PlayerWatcher(news).start()
 
