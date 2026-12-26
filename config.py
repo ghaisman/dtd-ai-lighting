@@ -102,6 +102,14 @@ TARGET_FPS = 50                  # UDP packets/sec sent to WLED
 # Beats and songs fall back to the old engine by themselves if listen/ can't run.
 LISTEN_ENGINE = "new"
 
+# ── Choreography ─────────────────────────────────────────────────────
+# Which design from choreo/designs drives ceiling, triangle and moving heads:
+#   ""               the old show (the Director's looks)
+#   "tide"           one design for the whole room
+#   "tide,forge,duet"  one each for ceiling, triangle, heads
+# Every design is also a button in the dashboard's effects list. Needs LISTEN_ENGINE "new".
+CHOREO = ""
+
 # ── Audio source selection ───────────────────────────────────────────
 # "system" = WASAPI loopback on this machine's default output (default —
 #            you hear your own music and the LEDs react to it).

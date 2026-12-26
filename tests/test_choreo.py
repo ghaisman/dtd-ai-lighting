@@ -1,0 +1,207 @@
+"""The choreography: every design keeps to the limits, the heads stay out of people's eyes,
+and the live stage hands the room over when it should.
+
+    python tests/test_choreo.py
+"""
+from __future__ import annotations
+
+import math
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from choreo import check, design, live                                     # noqa: E402
+from choreo.music import Heard, Reader                                     # noqa: E402
+from choreo.render import draw                                             # noqa: E402
+from choreo.room import HEADS, MID, ROOM, Heads, Rig, in_eyes              # noqa: E402
+from choreo.score import Conductor                                         # noqa: E402
+from choreo.trace import Trace                                             # noqa: E402
+from dmx.fixtures import load_moving_heads                                 # noqa: E402
+from listen.types import HOP, SR, Grid, Levels, Section                    # noqa: E402
+
+HZ = SR / HOP
+
+
+def song(seconds=64, bpm=140, drop=34.2857, known=True):
+    """A made-up trace: groove, breakdown, build, drop, and silence at the end."""
+    n = int(seconds * HZ)
+    t = (np.arange(n) + 1) / HZ
+    p = 60 / bpm
+    k = np.floor(t / p)
+    tr = Trace.__new__(Trace)
+    tr.grid = np.stack([k * p, np.full(n, p), k, k % 4, np.full(n, 4), np.where(t < 2, 0, 0.95), np.where(t < 4, 0.2, 0.95)], 1)
+    loud = np.where(t < 16, 0.8, np.where(t < drop, 0.4, 1.0))
+    quiet = t > seconds - 4
+    tr.levels = np.stack([loud * (~quiet)] * 5 + [quiet], 1)
+    kind = np.where(t < 16, 0, np.where(t < 24, 1, np.where(t < drop, 2, np.where(t < drop + 8, 3, 0))))
+    tr.section = np.stack([kind, 0 * t, np.clip((t - 24) / 10, 0, 1) * (kind == 2), np.where(t >= drop, drop, -1), 0 * t + 0.9], 1)
+    beats = np.arange(0, seconds - 4, p)
+    beats = beats[(beats < 16) | (beats > drop - 1e-3)]
+    tr.hits = np.array([[int(b * HZ), kk % 2, b, 0.9] for kk, b in enumerate(beats)])
+    tr.drops, tr.seconds, tr.next = np.array([drop] if known else []), seconds, 0
+    return tr
+
+
+class Designs(unittest.TestCase):
+    def test_all(self):
+        for name in design.names():
+            for known in (True, False):
+                with self.subTest(design=name, drop_known=known):
+                    r = draw(song(known=known), name)
+                    self.assertEqual([b for b in check.report(r) if "ms a frame" not in b], [])
+                    light = r["ceiling"].mean((1, 2, 3))
+                    t = np.array([x[0] for x in r["log"]])
+                    part = lambda a, b: light[(t > a) & (t < b)].mean()      # noqa: E731
+                    self.assertGreater(part(34.4, 42), 1.5 * part(18, 24), "the drop is no brighter than the breakdown")
+                    self.assertLess(part(63, 64), part(34.4, 42) / 3, "silence is not calm")
+
+    def test_same_song_same_show(self):
+        for name in design.names():
+            a, b = (draw(song(seconds=40), name) for _ in range(2))
+            for k in ("ceiling", "triangle", "dmx"):
+                self.assertTrue((a[k] == b[k]).all(), f"{name} {k}")
+
+    def test_turns_differ(self):
+        """A long passage without sections must not look the same in every phrase."""
+        for name in design.names():
+            if name == "plain":
+                continue
+            tr = song(seconds=100, drop=1e9)
+            tr.section[:, 0], tr.section[:, 2] = 0, 0
+            tr.levels[:, :5], tr.levels[:, 5] = 0.95, 0
+            tr.levels, tr.section = tr.levels[:int(96 * HZ)], tr.section[:int(96 * HZ)]
+            tr.grid, tr.seconds = tr.grid[:int(96 * HZ)], 96
+            r = draw(tr, name)
+            turn = np.array([x[8] for x in r["log"]])
+            looks = []
+            for k in sorted(set(turn)):
+                i = np.flatnonzero(turn == k)
+                if len(i) > 400:
+                    c = r["ceiling"][i[80]:i[80] + 280].max(3) / 255.0
+                    looks.append((c - c.mean()).reshape(280, 8, 20, 10).mean(3).ravel())
+            for a, b in zip(looks, looks[1:]):
+                self.assertLess(np.corrcoef(a, b)[0, 1], 0.8, f"{name}: two phrases in a row look alike")
+
+
+class Safety(unittest.TestCase):
+    def test_heads(self):
+        rng, rig, fixtures = np.random.default_rng(1), Rig(), load_moving_heads()
+        rows, may = [], []
+        for k in range(2000):
+            if k % 40 == 0:
+                h = Heads()
+                h.az, h.dip = rng.uniform(-400, 400, HEADS), rng.uniform(-40, 130, HEADS)
+                h.dim, h.strobe = np.full(HEADS, 5.0), np.ones(HEADS)
+                h.color = [["red", "magenta", "white"][i] for i in rng.integers(0, 3, HEADS)]
+                h.floor = rng.random(8) < 0.2
+                if k % 120 == 0:
+                    h.az[3], h.dim[4] = np.nan, np.nan
+            ok = (k // 100) % 2 == 0
+            rig.apply(h, fixtures, ok, 0.025)
+            buf = {0: bytearray(512)}
+            for f in fixtures:
+                f.finalize(0.025)
+                f.blit(buf)
+            rows.append(np.frombuffer(bytes(buf[0][299:443]), np.uint8))
+            may.append(ok)
+        pan, tilt, dim, strobe = check.heads_of(np.array(rows))
+        self.assertEqual(strobe[~np.array(may)].max(), 0)
+        self.assertGreater((dim > 0.3).mean(), 0.1)
+        forward = np.array([m["forward_pan"] for m in ROOM["movers"]]) * 540
+        at = np.stack([pan[0] - forward, tilt[0]])
+        for i in range(2000):
+            step = np.array([[ROOM["profiles"]["mid11"]["max_pan_deg_s"]], [ROOM["profiles"]["mid11"]["max_tilt_deg_s"]]]) * 0.025
+            at = at + np.clip(np.stack([pan[i] - forward, tilt[i]]) - at, -step, step)      # as the head really turns
+            lit = (dim[i] > 0.02) & (at[1] < 58)
+            seen = in_eyes(*at)
+            self.assertFalse((lit & seen)[MID].any(), f"frame {i}: {np.round(at[:, MID], 1)} lit {lit[MID]} wire {pan[i, MID] - forward[MID]} {tilt[i, MID]}")
+
+    def test_nonsense_from_a_design(self):
+        look = design.Look("plain")
+        look.ceiling = SimpleNamespace(draw=lambda m, s: np.full((8, 200, 3), np.nan))
+        m, s = Reader().m, Conductor().s
+        self.assertEqual(look.draw("ceiling", m, s).max(), 0)
+
+
+class Clock(unittest.TestCase):
+    def test_beat_runs_smoothly_and_forward(self):
+        r, rng, last = Reader(), np.random.default_rng(0), None
+        for k in range(8000):
+            t = (k + 1) / 100
+            p = 0.5 if t < 40 else 0.43
+            i = math.floor(t / p)
+            jitter = rng.normal(0, 0.004)
+            g = Grid(i * p + jitter, p, i, (i + (1 if t > 60 else 0)) % 4, 4, 0.9 if t > 2 else 0.1, 0.9)
+            m = r.read(t, Heard(g, Levels(silent=False)))
+            if last and t > 3:
+                self.assertGreaterEqual(m.beat, last[0])
+                self.assertGreaterEqual(m.bar, last[1])
+                self.assertLess(m.beat - last[0], 0.05)
+            last = m.beat, m.bar
+            if 10 < t < 39 or 50 < t < 60 or t > 70:
+                off = (m.beat - t / p + 0.5) % 1 - 0.5
+                self.assertLess(abs(off), 0.05)
+                one = (m.bar * 4 - (t / p + (1 if t > 60 else 0)) + 2) % 4 - 2
+                self.assertLess(abs(one), 0.05, f"bar line at {t}")
+
+
+class Live(unittest.TestCase):
+    def setUp(self):
+        self.f = SimpleNamespace(timecode="", mode="auto", mover_override=None, blackout=False, operator_master=0.5, room_dim=0.2, busk_hold=(),
+                                 beat_reliable=False, timeline_conf=0.0, bpm=0.0, bars_to_drop=-1.0, last_drop_t=0.0, last_beat_t=0, beat_count=0, beat_in_bar=0)
+        self.ears = SimpleNamespace(recent=[], levels=Levels(0.8, 0.8, 0.8, 0.8, 0.8, False), section=lambda: Section(), grid=lambda: self.g)
+        self.g = Grid()
+        self.stage = live.Stage(self.ears, SimpleNamespace(snapshot=lambda: self.f))
+        self.stage.choose("plain")
+        live.NAMES["plain"] = "plain"
+        self.stage.effect = "plain"
+
+    def run_for(self, a, b, step=0.01):
+        for k in range(int((b - a) / step)):
+            now = a + k * step
+            i = math.floor(now / 0.5)
+            self.g = Grid(i * 0.5, 0.5, i, i % 4, 4, 0.95, 0.95)
+            if self.at:
+                self.f.bars_to_drop = (self.at - now) / 2 if now < self.at else -1.0
+            self.stage.draw("ceiling", now)
+            yield now
+
+    def test_a_known_drop_lands_once_and_on_time(self):
+        self.at = 120.0
+        when = []
+        for now in self.run_for(100, 130):
+            if now > 122.5:
+                self.f.last_drop_t = 122.4          # the old detector hears it late
+            if self.stage.music.drops > len(when):
+                when.append(now)
+        self.assertEqual(len(when), 1)
+        self.assertLess(abs(when[0] - 120), 0.03)
+
+    def test_drop_button(self):
+        self.at = None
+        for now in self.run_for(100, 110):
+            if now > 105:
+                self.f.last_drop_t = 105.0
+        self.assertEqual(self.stage.music.drops, 1)
+
+    def test_who_leads(self):
+        s, heads = self.stage, load_moving_heads()
+        self.assertTrue(s.leads("plain") and s.move(heads, 1.0))
+        self.assertFalse(s.leads("show"))
+        for name, value in (("timecode", "HARD"), ("mode", "manual"), ("mover_override", "ambient_wash"), ("blackout", True)):
+            old = getattr(self.f, name)
+            setattr(self.f, name, value)
+            self.assertFalse(s.move(heads, 1.1), name)
+            setattr(self.f, name, old)
+        self.assertEqual(s.master(self.f), 0.5)
+        self.f.busk_hold = ("blackout",)
+        self.assertAlmostEqual(s.master(self.f), 0.1)
+
+
+if __name__ == "__main__":
+    unittest.main()

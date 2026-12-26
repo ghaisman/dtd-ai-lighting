@@ -2,6 +2,7 @@
 
     python -m visualizer.show_runner            live: captures this PC's audio
     python -m visualizer.show_runner song.wav   plays a file through it instead
+    ... --choreo tide                           with this choreography (see config.CHOREO)
 """
 from __future__ import annotations
 
@@ -70,6 +71,10 @@ class FileCapture:
 
 
 def main() -> int:
+    if "--choreo" in sys.argv:
+        i = sys.argv.index("--choreo")
+        cfg.CHOREO = sys.argv.pop(i + 1)
+        sys.argv.pop(i)
     import soundserver
 
     # There is no WLED web server behind the loopback addresses to probe.

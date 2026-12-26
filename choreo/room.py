@@ -50,6 +50,8 @@ AZ_MIN, AZ_MAX = ((np.array([cfg.MH_PAN_MIN, cfg.MH_PAN_MAX]) - FORWARD[0]) * PA
 DIP_MAX = show_band()[1] * TILT_DEG if cfg.MH_TILT_MAX > show_band()[1] else cfg.MH_TILT_MAX * TILT_DEG   # about 9
 DOWN = 62.0                  # a middle head steeper than this shines on heads and floor, not into eyes
 DOWN_DIM = 0.6
+SPEED = np.array([[180.0], [135.0]])        # degrees/s the heads surely manage, pan and tilt
+SETTLE_S = 0.15              # dark this long after passing eye level
 BLANK_S = 0.1                # dark while the colour wheel turns
 CROWD = (-3.4, 2.95, 3.0, 9.0, 1.95)       # x, x, z, z, height
 DJ = (-1.5, 1.2, 0.2, 1.95, 2.25)
@@ -96,13 +98,13 @@ def landing(az, dip):
     return HEAD_XYZ + d * far.min(1)[:, None]
 
 
-def in_eyes(az, dip):
-    """Does the beam cross where people's heads are?"""
+def in_eyes(az, dip, spare=0.0):
+    """Does the beam cross where people's heads are, or come within `spare` metres of it?"""
     end = landing(az, dip)
     p = HEAD_XYZ[:, None] + (end - HEAD_XYZ)[:, None] * np.linspace(0, 1, 40)[None, :, None]
     hit = np.zeros(HEADS, bool)
     for x0, x1, z0, z1, top in (CROWD, DJ):
-        hit |= ((p[..., 0] > x0) & (p[..., 0] < x1) & (p[..., 2] > z0) & (p[..., 2] < z1) & (p[..., 1] < top)).any(1)
+        hit |= ((p[..., 0] > x0 - spare) & (p[..., 0] < x1 + spare) & (p[..., 2] > z0 - spare) & (p[..., 2] < z1 + spare) & (p[..., 1] < top + spare)).any(1)
     return hit
 
 
@@ -113,6 +115,8 @@ class Rig:
         self.color = [None] * HEADS
         self.blank = np.zeros(HEADS)
         self.az = np.zeros(HEADS)
+        self.at = None               # where the heads are by now if they are slow
+        self.dark = np.zeros(HEADS)  # seconds they still have to stay dark
 
     def apply(self, heads: Heads, fixtures, strobe: bool, dt: float) -> None:
         """fixtures: the MovingHead / MidMovingHead objects, in the order of the patch. The
@@ -126,8 +130,14 @@ class Rig:
         az[MID] = self.az[MID] + (az[MID] - self.az[MID] + 180) % 360 - 180          # the short way round
         az[MID] = np.where(np.abs(az[MID]) > 265, (az[MID] + 180) % 360 - 180, az[MID])
         self.az = az
-        down = dip >= DOWN
-        dim[MID] = np.where(down, np.minimum(dim, DOWN_DIM), np.where(in_eyes(az, dip), 0, dim))[MID]
+        want = np.stack([az, dip])
+        self.at = want if self.at is None else self.at + np.clip(want - self.at, -SPEED * dt, SPEED * dt)
+        danger = np.zeros(HEADS, bool)                     # anywhere on the way that is left
+        for u in np.linspace(0, 1, 6) if np.abs(want - self.at)[:, MID].max() > 0.5 else (1.0,):
+            a, d = self.at + (want - self.at) * u
+            danger |= in_eyes(a, d, 0.12) & (d < DOWN)
+        self.dark = np.where(danger, SETTLE_S, np.maximum(0, self.dark - dt))
+        dim[MID] = np.where(self.dark > 0, 0, np.where(np.maximum(self.at[1], dip) > 45, np.minimum(dim, DOWN_DIM), dim))[MID]
         self.blank = np.maximum(0, self.blank - dt)
         for i, f in enumerate(fixtures[:HEADS]):
             color = heads.color[i]

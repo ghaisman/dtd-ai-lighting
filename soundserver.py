@@ -38,6 +38,7 @@ from fastapi.staticfiles import StaticFiles
 import config as cfg
 from beatclock import BeatClock
 from structure import AttackGate, StructureTracker
+from choreo import live as choreo_live
 from effects import EFFECTS, AudioState
 
 # Heavy imports done lazily so the module can at least be imported on Linux
@@ -1724,7 +1725,10 @@ class EffectRunner(threading.Thread):
 
     def trigger_drop(self) -> None:
         """Manual 'D' button: overlay the berserk burst for BERSERK_DROP_S,
-        regardless of the selected effect."""
+        regardless of the selected effect. The new choreography has its own answer to
+        a drop, which the same button triggers."""
+        if self._current_name in choreo_live.NAMES:
+            return
         self._berserk_until = time.perf_counter() + cfg.BERSERK_DROP_S
 
     def toggle_mode(self) -> "Optional[str]":
@@ -1825,6 +1829,11 @@ class EffectRunner(threading.Thread):
                         if frame is not None else 1.0)
             tri_dim = (float(getattr(frame, "dim_triangle", 1.0))
                        if frame is not None else 1.0)
+            stage = choreo_live.current
+            if stage is not None and frame is not None and stage.leads(name):
+                master = stage.master(frame)
+            else:
+                stage = None
             self._apply_output_gain(master, blackout, ceil_dim, tri_dim)
             # ── Predictive beat scheduling ───────────────────────────────
             # If the next grid beat lands within a lead of our render, flag it
@@ -1841,7 +1850,10 @@ class EffectRunner(threading.Thread):
             # on the wire changed.
             if self._triangle is not None and self._triangle_enabled:
                 try:
-                    self._triangle.update(state, frame)
+                    if stage is not None:
+                        choreo_live.triangle(self._triangle)
+                    else:
+                        self._triangle.update(state, frame)
                 except Exception as e:
                     log.exception("Triangle update error: %s", e)
             if effect is not None:
@@ -4168,6 +4180,13 @@ def main() -> int:
 
     runner = EffectRunner(shared, wled, triangle=triangle_renderer,
                           director=director)
+    if listener is not None:
+        try:
+            chosen = choreo_live.start(listener, director, EFFECTS)
+            if chosen:
+                runner.set_effect(chosen)
+        except Exception:  # noqa: BLE001 - the old show still works
+            log.exception("The new choreography is unavailable, using the old one.")
     sender.runner = runner   # let the V2 sender pause itself during Python effects
 
     try:

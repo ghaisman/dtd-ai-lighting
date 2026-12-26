@@ -34,7 +34,7 @@ def stop_show(proc: subprocess.Popen) -> None:
             proc.kill()
 
 
-def render(song: Path, title: str, sections: Path | None, note: str) -> int:
+def render(song: Path, title: str, sections: Path | None, note: str, choreo: list) -> int:
     import json
 
     import soundfile as sf
@@ -46,7 +46,7 @@ def render(song: Path, title: str, sections: Path | None, note: str) -> int:
     marks = json.loads(sections.read_text()) if sections else []
     rx = Receiver()
     rx.start()
-    proc = start_show(str(song.resolve()))
+    proc = start_show(str(song.resolve()), *choreo)
     try:
         for _ in range(600):
             if rx.started.wait(0.1):
@@ -78,7 +78,7 @@ def render(song: Path, title: str, sections: Path | None, note: str) -> int:
         rx.stop()
 
 
-def serve(view_only: bool, port: int, browser: bool) -> int:
+def serve(view_only: bool, port: int, browser: bool, choreo: list) -> int:
     import uvicorn
 
     from .receiver import Receiver
@@ -86,7 +86,7 @@ def serve(view_only: bool, port: int, browser: bool) -> int:
 
     rx = Receiver()
     rx.start()
-    proc = None if view_only else start_show()
+    proc = None if view_only else start_show(*choreo)
     url = f"http://localhost:{port}"
     print(f"\nVisualizer: {url}\nDashboard:  http://localhost:8765\n"
           "Nothing is sent to the real lights. Ctrl+C stops both.\n")
@@ -107,6 +107,7 @@ def main() -> int:
     ap.add_argument("--view-only", action="store_true")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--choreo", help="which choreography, as config.CHOREO")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("render", help="save a show for a song file")
     r.add_argument("song", type=Path)
@@ -114,6 +115,7 @@ def main() -> int:
     r.add_argument("--sections", type=Path, help='JSON: [[seconds, "name"], ...]')
     r.add_argument("--note", default="")
     a = ap.parse_args()
+    choreo = ["--choreo", a.choreo] if a.choreo is not None else []
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.winmm.timeBeginPeriod(1)   # else sleeps round up to 16 ms
@@ -121,8 +123,8 @@ def main() -> int:
         if a.cmd == "render":
             if not a.song.is_file():
                 ap.error(f"no such file: {a.song}")
-            return render(a.song, a.title or a.song.stem, a.sections, a.note)
-        return serve(a.view_only, a.port, not a.no_browser)
+            return render(a.song, a.title or a.song.stem, a.sections, a.note, choreo)
+        return serve(a.view_only, a.port, not a.no_browser, choreo)
     except RuntimeError as e:
         print(e)
         return 1

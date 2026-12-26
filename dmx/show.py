@@ -62,6 +62,7 @@ import time
 from collections import deque
 
 import config as cfg
+from choreo import live as choreo_live
 from .artnet import ArtNetLink
 from .fixtures import _clip01, load_moving_heads, universes_used, zones_of
 from .laser import LASER_CUES, load_lasers, render_cue
@@ -710,7 +711,13 @@ class DMXShow(threading.Thread):
 
         render_exc = None
         try:
-            if active is not None:
+            stage = choreo_live.current
+            ours = stage is not None and stage.move(self.heads, now)
+            if ours:
+                self._render_mover_name = stage.pick
+                if frame is not None:
+                    master = stage.master(frame)
+            elif active is not None:
                 active.render(self._ctx)
         except Exception as e:  # noqa: BLE001
             # A raising program leaves every head on reset_defaults() — dark

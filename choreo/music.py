@@ -7,7 +7,7 @@ backwards, bars, envelopes for hits, and how long ago the drop was.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from listen.types import Grid, Levels, Section
 
@@ -59,6 +59,13 @@ class Music:
         if self.lock >= 1:
             return steady
         return self.lock * steady + (1 - self.lock) * self.hit("kick", decay * 60 / self.bpm)
+
+    def ahead(self, seconds: float, dt: float) -> "Music":
+        """The same music a moment later, for a surface that is drawn at its own time."""
+        beats = seconds * self.bpm / 60
+        return replace(self, t=self.t + seconds, dt=dt, beat=self.beat + beats, bar=self.bar + beats / 4,
+                       since_drop=self.since_drop + beats, to_drop=max(0.0, self.to_drop - beats),
+                       since={k: v + seconds for k, v in self.since.items()}, strength=dict(self.strength))
 
     def phase(self, beats: float = 1.0) -> float:
         """0..1 through each stretch of that many beats, counted from the bar line."""
