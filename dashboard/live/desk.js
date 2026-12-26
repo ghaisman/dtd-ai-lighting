@@ -121,6 +121,7 @@ function yours(s) {
   const out = [], add = (label, ...undo) => out.push({ label, undo }), lv = s.levels || {};
   if (s.palette_pin) add("Colours: " + cap(s.palette_pin), "palette", null);
   if (s.mood_pin) add("Energy: " + cap(s.mood_pin), "mood", null);
+  if (s.premade && !s.premade.on) add(`Premade show for ${s.premade.title} off`, "premade", null, true);
   if (mixed(s)) add("Mixed designs", "design", mostly(s));
   for (const [k, label] of Object.entries(FADERS)) {
     const v = k === "master" ? s.master : lv[k], rest = k === "energy" ? .5 : 1;
@@ -133,7 +134,7 @@ function yours(s) {
 let mine = [], chipsWere = "";
 function showYours(s) {
   mine = yours(s);
-  const key = JSON.stringify([mine, s.blackout, s.authored, s.on]);
+  const key = JSON.stringify([mine, s.blackout, s.authored, s.on, s.premade?.title, s.premade?.on]);
   if (key === chipsWere) return;
   chipsWere = key;
   $("#chips").replaceChildren(...mine.map(m => {
@@ -144,10 +145,14 @@ function showYours(s) {
     return b;
   }));
   $("#alone").hidden = mine.length > 0;
-  text($("#alone"), s.blackout ? "Blackout is on. Behind it, the show runs by itself." : s.authored ? "An authored show is playing" : !s.on ? "The old dashboard has the room" : "The show runs by itself");
+  text($("#alone"), s.blackout ? "Blackout is on. Behind it, the show runs by itself." : s.authored ? "An authored show is playing" : !s.on ? "The old dashboard has the room"
+    : s.premade?.on ? `Premade show for ${s.premade.title}` : "The show runs by itself");
+  $("#premade").hidden = !s.premade?.on || mine.length > 0;
+  $("#premade").textContent = `Use ${title(mostly(s)) || "the design"} instead`;
   $("#handback").hidden = !mine.length;
   $("#handback").textContent = "Back to the show";
 }
+$("#premade").onclick = () => send("premade", null, false);
 $("#handback").onclick = () => mine.forEach(m => send(...m.undo));
 
 // ── where are we ─────────────────────────────────────────────────────
@@ -210,7 +215,7 @@ function show(now = performance.now()) {
   css(document.documentElement, "--on-show", bright(s.swatch[0]) > .32 ? "#0b0a09" : "#fff");
   const sure = s.lock > .5 && !s.silent, building = s.held.includes("build");
   text($("#section"), s.silent && s.mood === "rest" ? "Silence" : s.mood === "calm" && s.section === "breakdown" ? "Breakdown" : MOODS[s.mood] || cap(s.mood));
-  text($("#song"), s.song?.title || (s.since_drop >= 8 && s.since_drop < 400 && s.mood !== "drop" ? `Last drop ${Math.floor(s.since_drop / 4)} bars ago` : ""));
+  text($("#song"), s.premade?.on ? `${s.premade.title}, its own show` : s.song?.title || (s.since_drop >= 8 && s.since_drop < 400 && s.mood !== "drop" ? `Last drop ${Math.floor(s.since_drop / 4)} bars ago` : ""));
   const known = s.lock > .2 && !s.silent;
   text($("#bpm"), known ? s.bpm.toFixed(0) : "");
   text($(".tempo span"), known ? "BPM" : s.silent ? "" : "No beat yet");

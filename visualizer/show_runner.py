@@ -3,6 +3,7 @@
     python -m visualizer.show_runner            live: captures this PC's audio
     python -m visualizer.show_runner song.wav   plays a file through it instead
     ... --choreo tide                           with this choreography (see config.CHOREO)
+    ... --playing pop_off                       as if Spotify said that this song plays (choreo/songs)
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ class FileCapture:
     """Drop-in for soundserver.AudioCapture that feeds a file in real time."""
 
     path = ""
+    playing = ""
 
     def __init__(self, out_queue, analyzer=None, source="system") -> None:
         import soundfile as sf
@@ -51,6 +53,12 @@ class FileCapture:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.sendto(b"start", rx.CONTROL)
         hop, t0 = cfg.HOP_SIZE, time.perf_counter()
+        if self.playing:
+            from choreo import live
+            from choreo.songs.tune import Tune
+            from listen.types import PlayerInfo
+            tune = Tune(self.playing)
+            live.current.ears.player = PlayerInfo(tune.title, tune.artists[0], tune.seconds, 0.2, True, "Spotify", t0)      # as inexact as the real one
         for i in range(len(self._audio) // hop):
             due = t0 + (i + 1) * hop / cfg.SAMPLE_RATE   # a hop exists once played
             wait = due - time.perf_counter()
@@ -72,6 +80,10 @@ def main() -> int:
     if "--choreo" in sys.argv:
         i = sys.argv.index("--choreo")
         cfg.CHOREO = sys.argv.pop(i + 1)
+        sys.argv.pop(i)
+    if "--playing" in sys.argv:
+        i = sys.argv.index("--playing")
+        FileCapture.playing = sys.argv.pop(i + 1)
         sys.argv.pop(i)
     import soundserver
 

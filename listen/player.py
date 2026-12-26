@@ -4,7 +4,7 @@
     player = PlayerWatcher(callback, clock)      # callback(PlayerInfo) runs on its own thread
     player.start()                        # False where there is no such thing
 
-Needs `pip install winrt-Windows.Media.Control` on Windows; elsewhere it does nothing.
+Needs `pip install winrt-Windows.Media.Control` on Windows. On a Mac it asks Spotify. Elsewhere it does nothing.
 
 An app reports its position only now and then, with the wall clock time at which it was
 true, and often says nothing when it is resumed or changes track. Reports turns that
@@ -16,7 +16,9 @@ added to and removed from every app that comes and goes.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import logging
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -130,8 +132,53 @@ async def _open_windows():
     return read
 
 
+# Spotify on a Mac answers questions from scripts. One script that keeps asking is far cheaper
+# than one for each question. macOS asks once whether the terminal may control Spotify.
+ASK_SPOTIFY = """
+repeat
+  if application id "com.spotify.client" is running then
+    tell application id "com.spotify.client"
+      try
+        log (name of current track) & tab & (artist of current track) & tab & (duration of current track) & tab & (player position) & tab & (player state as text)
+      on error number n
+        if n is -1743 then log "no permission"
+        log "-"
+      end try
+    end tell
+  else
+    log "-"
+  end if
+  delay 0.4
+end repeat"""
+
+
+def shot_of(line: str):
+    """One line of ASK_SPOTIFY as a Shot, None when nothing is loaded."""
+    p = line.rstrip("\r\n").split("\t")
+    if len(p) != 5:
+        return None
+    number = lambda s: float(s.replace(",", "."))  # noqa: E731 - some countries write 12,5
+    return Shot("Spotify", p[0], p[1], p[4] == "playing", number(p[2]) / 1000, number(p[3]), time.time())
+
+
+async def _open_mac():
+    script = await asyncio.create_subprocess_exec("osascript", "-e", ASK_SPOTIFY, stdin=asyncio.subprocess.DEVNULL,
+                                                  stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+    atexit.register(lambda: script.returncode is None and script.kill())
+
+    async def read():
+        line = await script.stderr.readline()
+        if not line:
+            raise RuntimeError("Spotify can't be asked (is it installed, and is the terminal allowed to control it?)")
+        if line.startswith(b"no permission"):
+            raise RuntimeError("allow it in System Settings > Privacy & Security > Automation: your terminal app, Spotify")
+        return shot_of(line.decode("utf-8", "replace"))
+
+    return read
+
+
 class PlayerWatcher(threading.Thread):
-    def __init__(self, callback, clock=time.perf_counter, open_=_open_windows):
+    def __init__(self, callback, clock=time.perf_counter, open_=_open_mac if sys.platform == "darwin" else _open_windows):
         super().__init__(daemon=True, name="PlayerWatcher")
         self.callback, self.clock, self.open = callback, clock, open_
         self._halt = threading.Event()

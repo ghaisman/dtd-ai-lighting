@@ -110,6 +110,10 @@ LISTEN_ENGINE = "new"
 # Every design is also a button in the dashboard's effects list. Needs LISTEN_ENGINE "new".
 CHOREO = "forge"
 
+# Premade shows for songs we know by heart (choreo/songs): they take over when Spotify or the
+# song tracker says that such a song plays.
+SONG_SHOWS = True
+
 # ── Audio source selection ───────────────────────────────────────────
 # "system" = WASAPI loopback on this machine's default output (default —
 #            you hear your own music and the LEDs react to it).
@@ -1583,7 +1587,7 @@ FULL_ROOM_STROBE_BARS = 16   # blocks may schedule ONE full-room strobe bar
 # one-fast-voice, dark gaps, extent and the gasp gates all live in the
 # surfaces and the Director's own budget machinery, underneath every cue.
 # ══════════════════════════════════════════════════════════════════════
-TIMECODE_ENABLED = True        # False = no show file ever conducts
+TIMECODE_ENABLED = False       # the old show files (docs/shows). choreo/songs has new shows for the same songs
 TIMECODE_SHOWS_DIR = ""        # "" = <repo>/docs/shows
 
 # ── Identity: which show file is THIS song? (v1.3) ────────────────────

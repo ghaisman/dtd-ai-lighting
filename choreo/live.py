@@ -29,13 +29,28 @@ from .colors import PALETTES
 from .desk import HITS, HOLDS, LEVELS, MOODS, Desk
 from .music import Heard, Reader
 from .room import Rig
-from .score import Conductor
+from .score import Conductor, Score
+from .songs.clock import SongClock
+from .songs.show import SongShow
+from .songs.show import names as song_names
 
 log = logging.getLogger("choreo")
 LEAD = {"ceiling": cfg.TRANSPORT_LATENCY_S, "triangle": cfg.TRIANGLE_BEAT_LEAD_S, "movers": cfg.MOVER_BEAT_LEAD_S}
 TICK_S = 0.008                # the music is read at most this often
+HAND_BEATS = 16               # a drop fired by hand in a premade show is the design's, for this long
 MIX = "mix"                   # effect name for cfg.CHOREO with different designs per surface
 current: "Stage | None" = None
+
+
+def _shows() -> dict:
+    """The premade shows. A broken one must not keep the others from playing."""
+    shows = {}
+    for n in song_names() if getattr(cfg, "SONG_SHOWS", True) else ():
+        try:
+            shows[n] = SongShow(n)
+        except Exception:  # noqa: BLE001
+            log.exception("The premade show %s can't be used.", n)
+    return shows
 
 
 class Stage:
@@ -46,10 +61,15 @@ class Stage:
         self.music, self.score = self.reader.m, self.conductor.s
         self.look, self.pick = None, ""
         self.drawn = dict.fromkeys(LEAD, 0.0)
+        self.strobe = False           # may the heads flash fast right now
         self.rig = Rig()
         self.desk = Desk()
         self.sent = {}                # the latest light of each surface, for the picture on the dashboard
         self.hit_t = 0.0
+        self.clock = SongClock(_shows())      # the songs with premade shows
+        self.song = None              # (which, seconds in it at self.song_t) while one plays
+        self.song_t = 0.0
+        self.own = True               # play them; False: leave these songs to the design too
         self.due = None               # when a drop we know of will land
         self.landed = -1.0            # when the last known one did
         self.moved = 0.0
@@ -86,7 +106,17 @@ class Stage:
         new = [h for h in list(self.ears.recent) if h.t > self.hit_t]
         if new:
             self.hit_t = max(h.t for h in new)
+            self.clock.hear(new)
         return Heard(g, self.ears.levels, sec, tuple(new), to_drop)
+
+    def _where(self, now) -> None:
+        """Is one of our songs playing, and where is it?"""
+        info = getattr(self.ears, "player", None)
+        if info is not None and info is not self.clock.app:
+            self.clock.player(info)
+        was, self.song, self.song_t = self.song, self.clock.where(now, self.ears.song()), now
+        if (was and was[0]) != (self.song and self.song[0]):
+            log.info("Premade show: %s", self.clock.shows[self.song[0]].tune.title if self.song else "over")
 
     def draw(self, surface: str, now: float):
         """Light for one surface now. Safe to call from any thread."""
@@ -95,9 +125,19 @@ class Stage:
                 self.desk.guide(self.conductor, self.music)
                 self.music = self.reader.read(now, self.desk.hear(self._hear(now), now, self.music.beat))
                 self.score = self.conductor.read(self.music)
+                self._where(now)
             dt = min(0.25, now - self.drawn[surface]) if self.drawn[surface] else 0.0
             self.drawn[surface] = now
             m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
+            by_hand = self.desk.on("build") or 0 <= now - self.desk.drop_t < HAND_BEATS * 60 / self.music.bpm
+            if self.song and self.own and not by_hand:
+                room = self.clock.shows[self.song[0]].draw(self.song[1] + now - self.song_t + LEAD[surface], (surface,))
+                s = Score(colors=self.score.colors, strobe=room.strobe)
+                self.strobe = room.strobe
+                light = room.heads if surface == "movers" else room.ceiling if surface == "ceiling" else room.triangle
+                light = self.sent[surface] = self.desk.paint(surface, light, m, s)
+                return light
+            self.strobe = self.score.strobe
             s = copy.copy(self.score)
             self.desk.score(s)
             light = self.sent[surface] = self.desk.paint(surface, self.look.draw(surface, m, s), m, s)
@@ -122,7 +162,7 @@ class Stage:
         heads = self.draw("movers", now)
         dt = min(0.25, now - self.moved)
         self.moved = now
-        self.rig.apply(heads, fixtures, self.score.strobe, dt)
+        self.rig.apply(heads, fixtures, self.strobe, dt)
         return True
 
 
@@ -142,6 +182,7 @@ class Stage:
             self.desk.expire(time.perf_counter())       # nobody else does while something else has the room
         return self.desk.state() | {
             "on": self.leads(self.effect), "authored": bool(f is not None and f.timecode == "HARD"),
+            "premade": {"title": self.clock.shows[self.song[0]].tune.title, "position": round(self.song[1], 1), "on": self.own} if self.song else None,
             "designs": parts, "colors": s.colors.name, "swatch": [_css(c) for c in (s.colors.main, s.colors.second, s.colors.accent)],
             "mood": s.mood, "turn": s.turn, "phrase": min(1.0, max(0.0, s.turned / 32)), "level": round(s.level, 2),
             "beat": round(m.beat % 4096, 3), "bar": round(m.bar % 1024, 4), "bpm": round(m.bpm, 1), "lock": round(m.lock, 2),

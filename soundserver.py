@@ -2999,6 +2999,9 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if do == "tap":
             analyzer.register_tap()
             return ok()
+        if do == "premade":
+            stage.own = on
+            return ok()
         if do == "one":
             stage.one()
             return ok()

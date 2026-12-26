@@ -220,7 +220,7 @@ class Live(unittest.TestCase):
     def setUp(self):
         self.f = SimpleNamespace(timecode="", mode="auto", mover_override=None, blackout=False, operator_master=0.5, room_dim=0.2, busk_hold=(),
                                  beat_reliable=False, timeline_conf=0.0, bpm=0.0, bars_to_drop=-1.0, last_drop_t=0.0, last_beat_t=0, beat_count=0, beat_in_bar=0)
-        self.ears = SimpleNamespace(recent=[], levels=Levels(0.8, 0.8, 0.8, 0.8, 0.8, False), section=lambda: Section(), grid=lambda: self.g)
+        self.ears = SimpleNamespace(recent=[], levels=Levels(0.8, 0.8, 0.8, 0.8, 0.8, False), section=lambda: Section(), grid=lambda: self.g, song=lambda: Song(), player=None)
         self.g = Grid()
         self.stage = live.Stage(self.ears, SimpleNamespace(snapshot=lambda: self.f))
         self.stage.choose("plain")

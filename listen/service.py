@@ -13,6 +13,7 @@ import numpy as np
 
 from .hits import HitDetector
 from .levels import LevelMeter
+from .player import PlayerWatcher
 from .sections import SectionTracker
 from .types import HOP, SR, Grid, PlayerInfo, Song
 from .worker import Worker
@@ -72,12 +73,15 @@ class Listener:
         self._grid = self._song = None          # (value, audio time it was heard at)
         self._key = ""                          # the last song recognised
         self._track = None                      # the last track a player reported
+        self.player = None                      # the latest PlayerInfo, t in time.perf_counter()
         self._fill = 0                          # blocks of made-up silence about to come
         self.recent = deque(maxlen=64)          # latest hits, for whoever polls slower
         self.beats = Worker(["beats"], self._on_grid)
         self.songs = Worker(["song", str(song_db)], self._on_song) if song_db else None
 
     def start(self):
+        if self.songs is None:                  # else that process passes on what players say
+            PlayerWatcher(self._on_song).start()
         for w in (self.beats, self.songs):
             if w is not None:
                 w.start()
@@ -93,6 +97,7 @@ class Listener:
     def _on_song(self, s):
         """From the song process: the song, or what a player says."""
         if isinstance(s, PlayerInfo):
+            self.player = s
             track = s.app, s.title, s.artist
             if s.playing and s.title and track != self._track:
                 if self._track:

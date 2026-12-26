@@ -107,6 +107,7 @@ def main() -> int:
     ap.add_argument("--view-only", action="store_true")
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--playing", help="with render: as if Spotify said that this song of choreo/songs plays")
     ap.add_argument("--choreo", help="which choreography, as config.CHOREO")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("render", help="save a show for a song file")
@@ -116,6 +117,7 @@ def main() -> int:
     r.add_argument("--note", default="")
     a = ap.parse_args()
     choreo = ["--choreo", a.choreo] if a.choreo is not None else []
+    choreo += ["--playing", a.playing] if a.playing else []
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.winmm.timeBeginPeriod(1)   # else sleeps round up to 16 ms

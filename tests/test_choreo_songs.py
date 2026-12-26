@@ -1,0 +1,170 @@
+"""Premade shows: they keep to the limits, start anywhere, and stay in step with the recording.
+
+    python tests/test_choreo_songs.py
+"""
+import contextlib
+import io
+import sys
+import types
+import unittest
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from choreo import live                                              # noqa: E402
+from choreo.check import report                                      # noqa: E402
+from choreo.songs.__main__ import draw                               # noqa: E402
+from choreo.songs.clock import SongClock, same_song                  # noqa: E402
+from choreo.songs.guide import sound                                 # noqa: E402
+from choreo.songs.show import SongShow, names                        # noqa: E402
+from choreo.songs.tune import DATA, Tune                             # noqa: E402
+from listen.hits import HitDetector                                  # noqa: E402
+from listen.player import shot_of                                    # noqa: E402
+from listen.types import HOP, SR, Grid, Hit, Levels, PlayerInfo, Section, Song      # noqa: E402
+
+TUNES = {p.stem: Tune(p.stem) for p in sorted(DATA.glob("*.json"))}
+
+
+def play(job):
+    """A third of a show in a process of its own: what is wrong with it."""
+    name, part = job
+    show, n = SongShow(name), 4
+    third = show.tune.seconds / n
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = draw(show, part * third, (part + 1) * third)
+        bad = [b for b in report(r) if " ms a frame" not in b]
+    k = len(r["log"]) // 2
+    again = show.draw(r["log"][k][0])
+    if (np.abs(again.ceiling * 255 - r["ceiling"][k]) > 1).any() or (np.abs(again.triangle * 255 - r["triangle"][k]) > 1).any():
+        bad.append("it isn't the same when started in the middle")
+    return bad, sum(x[7] for x in r["log"]) / r["fps"], float(r["ceiling"].mean())
+
+
+class Shows(unittest.TestCase):
+    def test_limits(self):
+        jobs = [(n, k) for n in names() for k in range(4)]
+        strobe, light = {}, {}
+        with ProcessPoolExecutor(3) as ex:
+            for (n, k), (bad, s, y) in zip(jobs, ex.map(play, jobs)):
+                strobe[n], light[n] = strobe.get(n, 0) + s, light.get(n, 0) + y
+                with self.subTest(song=n, part=k):
+                    self.assertEqual(bad, [])
+        for n, s in strobe.items():
+            self.assertLess(s, 0.13 * TUNES[n].seconds, f"{n} strobes too much")
+            self.assertGreater(light[n], 2, f"{n} is dark")
+
+
+def drums(tune, a, b, rng, late=0.0, miss=0.25, extra=0.15, jitter=0.006):
+    """What the listeners would report between two places in the song."""
+    out = []
+    for kind in ("kick", "snare"):
+        for t, v in tune.lanes[kind].T:
+            if a <= t < b and rng.random() > miss:
+                out.append(Hit(t + rng.normal(late, jitter), kind, v))
+            if a <= t < b and rng.random() < extra:
+                out.append(Hit(rng.uniform(a, b), kind, 0.5))
+    return sorted(out, key=lambda h: h.t)
+
+
+class Clock(unittest.TestCase):
+    def test_titles(self):
+        def ok(slug, title, artist, seconds):
+            return same_song(TUNES[slug], title, artist, seconds)
+        self.assertTrue(ok("pop_off", "Pop Off", "GRiZ, Levity", 196))
+        self.assertTrue(ok("type_shit", "TYPE SH*T (feat. Duke Deuce)", "Crankdat", 212.8))
+        self.assertTrue(ok("bunker_buster", "Bunker Buster - VIP", "Excision", 291))
+        self.assertFalse(ok("bunker_buster", "Bunker Buster", "Excision", 240))
+        self.assertFalse(ok("pop_off", "Pop Off (Extended)", "GRiZ, Levity", 260))
+        self.assertFalse(ok("angst", "Angst", "Rammstein", 220))
+
+    def test_finds_the_place_from_the_drums(self):
+        """The app is off by up to a second and a half; the drums put it right."""
+        rng, off = np.random.default_rng(3), []
+        for slug, tune in TUNES.items():
+            busy = [a for a in np.arange(10, tune.seconds - 30, 7) if min(len(drums(tune, a, a + 12, rng, miss=0, extra=0)), 60) >= 40]
+            for a in busy[:: max(1, len(busy) // 6)]:
+                wrong = rng.uniform(-1.4, 1.4)
+                c = SongClock({slug: SimpleNamespace(tune=tune)})
+                c.player(PlayerInfo(tune.title, tune.artists[0], tune.seconds, a + wrong, True, "Spotify", 1000.0))
+                hits = drums(tune, a, a + 14, rng)
+                for k in range(140):
+                    now = 1000 + k / 10
+                    c.hear([Hit(h.t - a + 1000, h.kind, h.strength) for h in hits if now - 0.1 <= h.t - a + 1000 < now])
+                    got = c.where(now)
+                off.append((slug, round(a), abs(got[1] - (a + now - 1000)), c.known))
+        good = [o for o in off if o[2] < 0.03]
+        print(f"{len(good)} of {len(off)} places found to 30 ms;", [o for o in off if o[2] >= 0.03])
+        self.assertGreater(len(good), 0.8 * len(off))
+        self.assertTrue(all(o[2] < 0.03 or not o[3] for o in off if o[3]) or len([o for o in off if o[3] and o[2] >= 0.03]) <= 2, "sure and wrong")
+
+    def test_through_the_real_ears(self):
+        """The stand-in soundtrack through the real drum detector, with Spotify 0.3 s off."""
+        tune = TUNES["pop_off"]
+        x, ears, c = sound(tune), HitDetector(), SongClock({"pop_off": SimpleNamespace(tune=tune)})
+        a = 45.0
+        c.player(PlayerInfo("Pop Off", "GRiZ, Levity", 196, a + 0.3, True, "Spotify", 0.0))
+        for k in range(int(12 * SR / HOP)):
+            t = (k + 1) * HOP / SR
+            i = int(a * SR) + k * HOP
+            c.hear(ears.push(x[i:i + HOP], t))
+            got = c.where(t)
+        self.assertTrue(c.known)
+        self.assertLess(abs(got[1] - (a + t)), 0.03)
+
+    def test_pause_seek_and_other_songs(self):
+        c = SongClock({k: SimpleNamespace(tune=t) for k, t in TUNES.items()})
+        say = lambda title, artist, pos, t, on=True: c.player(PlayerInfo(title, artist, 0, pos, on, "Spotify", t))      # noqa: E731
+        say("Pop Off", "GRiZ, Levity", 10, 100)
+        self.assertEqual(c.where(101.0), ("pop_off", 11.0))
+        say("Pop Off", "GRiZ, Levity", 11.5, 101.5, False)
+        self.assertIsNone(c.where(102))
+        c.off, c.known = 0.2, True
+        say("Pop Off", "GRiZ, Levity", 90, 103)
+        self.assertEqual((c.where(103.0), c.known), (("pop_off", 90.0), False))
+        say("Something Else", "Someone", 1, 104)
+        self.assertIsNone(c.where(104))
+        heard = Song("locked", "k", "Levity - Postman", 50.0, 1.0, 0.9, t=104.0)
+        self.assertEqual(c.where(105.0, heard), ("postman", 51.0))
+
+    def test_what_spotify_says_on_a_mac(self):
+        s = shot_of("Pop Off\tLevity\t196115\t12,5\tplaying\n")
+        self.assertEqual((s.title, s.artist, s.playing, s.duration, s.position), ("Pop Off", "Levity", True, 196.115, 12.5))
+        self.assertIsNone(shot_of("-\n"))
+
+
+class Live(unittest.TestCase):
+    def test_takes_over_and_gives_back(self):
+        red = types.SimpleNamespace(ABOUT="", SCENES=[(-9, lambda q, m, r: (r.ceiling.__setitem__(..., (1, 0, 0)), r.heads.dim.__setitem__(slice(None), 1)))])
+        show = SongShow.__new__(SongShow)
+        show.module, show.tune, show.scenes, show.starts, show.end = red, TUNES["pop_off"], red.SCENES, [-9], 120
+        ears = SimpleNamespace(recent=[], levels=Levels(0.8, 0.8, 0.8, 0.8, 0.8, False), section=lambda: Section(), grid=lambda: Grid(), song=lambda: Song(), player=None)
+        s = live.Stage(ears)
+        s.choose("plain")
+        s.clock = SongClock({"pop_off": show})
+        pure = lambda x: bool((x[..., 0] == 1).all() and x[..., 1:].max() == 0)      # noqa: E731
+        self.assertFalse(pure(s.draw("ceiling", 100.0)))
+        ears.player = PlayerInfo("Pop Off", "Levity", 196.1, 30.0, True, "Spotify", 100.0)
+        self.assertTrue(pure(s.draw("ceiling", 100.1)))
+        self.assertEqual(s.draw("movers", 100.1).dim.min(), 1)
+        self.assertEqual(s.state()["premade"]["title"], "Pop Off")
+        s.desk.do("off", "ceiling", True)
+        self.assertEqual(s.draw("ceiling", 100.2).max(), 0)
+        s.desk.do("off", "ceiling", False)
+        s.own = False
+        self.assertFalse(pure(s.draw("ceiling", 100.3)))
+        s.own = True
+        s.desk.do("drop")
+        self.assertFalse(pure(s.draw("ceiling", 100.4)), "a drop by hand is seen")
+        for k in range(100):
+            x = s.draw("ceiling", 100.5 + k / 10)
+        self.assertTrue(pure(x))
+        ears.player = PlayerInfo("Else", "Else", 100, 1.0, True, "Spotify", 111.0)
+        self.assertFalse(pure(s.draw("ceiling", 111.1)))
+
+
+if __name__ == "__main__":
+    unittest.main()
