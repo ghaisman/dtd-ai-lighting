@@ -1,0 +1,11 @@
+# Extra tools for collecting training data and training models. The show doesn't need them.
+aubio>=0.4.9      # second opinion on tempo; has to be compiled, so leave it out if that fails
+# BeatNet (training-data collector + neural beat engine). torch is only needed
+# to TRAIN a model and to run BEAT_ENGINE="nn"; collector.py and the default
+# spectral-flux engine work without it. CPU wheels are plenty.
+torch>=2.0
+# Offline teachers for autolabel.py (not needed at runtime):
+#   demucs     — drum-stem separation → sample-accurate kick/hat labels
+#   beat_this  — beat/downbeat grid reference
+demucs>=4.0
+beat_this>=1.0

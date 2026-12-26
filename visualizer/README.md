@@ -4,7 +4,7 @@ A 3D view of the ceiling strips, triangle and moving heads, driven by the same
 packets the real lights get. The lighting software isn't modified: it is started
 with its output addresses pointed at this PC, so nothing reaches the real rig.
 
-    pip install -r visualizer/requirements.txt
+    pip install -r requirements.txt
     python -m visualizer                    # live: play Spotify on this PC and watch
     python -m visualizer --view-only        # only look at saved shows
     python -m visualizer render song.wav    # save a song's show, to scrub through
@@ -15,6 +15,16 @@ The view opens at http://localhost:8767 and the usual dashboard at :8765.
 
 Drag to look around, scroll to zoom. Space plays, the arrow keys skip 5 s,
 1-4 change the viewpoint.
+
+## On a Mac
+
+Everything runs on a Mac too, except that a Mac can't record what it plays. Two ways round that:
+
+- **Microphone, nothing to install:** play the music out loud and allow the terminal to use the microphone.
+- **BlackHole, clean sound:** `brew install blackhole-2ch`, restart, then in Audio MIDI Setup make a
+  Multi-Output Device of your speakers and BlackHole and choose it as the sound output. It is found by itself.
+
+The show doesn't see what Spotify says it plays on a Mac; it recognises songs by ear.
 
 ## The room
 

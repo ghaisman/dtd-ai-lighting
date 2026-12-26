@@ -16,9 +16,7 @@ import config as cfg
 from . import receiver as rx
 
 # Before soundserver is imported: nothing may reach the real lights.
-cfg.WLED_IP = rx.CEILING_IP
-cfg.TRIANGLE_WLED_IP = rx.TRIANGLE_IP
-cfg.ARTNET_IP = rx.DMX_IP
+cfg.WLED_IP = cfg.TRIANGLE_WLED_IP = cfg.ARTNET_IP = rx.HOST
 cfg.ARTNET_PORT = rx.ARTNET_PORT
 cfg.DDP_PORT = rx.DDP_PORT
 cfg.OUTPUT_PROTOCOL = "ddp"
@@ -80,6 +78,13 @@ def main() -> int:
     # There is no WLED web server behind the loopback addresses to probe.
     soundserver.WLEDController._reach_loop = (
         lambda self: setattr(self, "_reachable", True))
+    start = soundserver.WLEDController.__init__
+
+    def on_its_own_port(self, *a, **k):
+        start(self, *a, **k)
+        if self._label == "triangle":
+            self._ddp_target = (rx.HOST, rx.TRIANGLE_PORT)
+    soundserver.WLEDController.__init__ = on_its_own_port
     if len(sys.argv) > 1:
         FileCapture.path = sys.argv[1]
         soundserver.AudioCapture = FileCapture

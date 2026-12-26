@@ -75,10 +75,10 @@ try:
     rng = np.random.default_rng(0)
     ceil, tri = (rng.integers(0, 256, n * 3, np.uint8).tobytes() for n in (1600, 1014))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        for ip, data in ((receiver.CEILING_IP, ceil), (receiver.TRIANGLE_IP, tri)):
+        for port, data in ((receiver.DDP_PORT, ceil), (receiver.TRIANGLE_PORT, tri)):
             for o in range(0, len(data), 1440):
-                s.sendto(ddp(data[o:o + 1440], o, o + 1440 >= len(data)), (ip, receiver.DDP_PORT))
-        s.sendto(build_artdmx(1, 0, bytes(i % 256 for i in range(512))), (receiver.DMX_IP, receiver.ARTNET_PORT))
+                s.sendto(ddp(data[o:o + 1440], o, o + 1440 >= len(data)), (receiver.HOST, port))
+        s.sendto(build_artdmx(1, 0, bytes(i % 256 for i in range(512))), (receiver.HOST, receiver.ARTNET_PORT))
     time.sleep(0.3)
     snap = rx.snapshot()
     check("ceiling and triangle stay separate over UDP", snap[:4800] == ceil and snap[4800:7842] == tri)

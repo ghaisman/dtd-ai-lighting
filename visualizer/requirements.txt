@@ -1,4 +1,2 @@
-# On top of the main requirements.txt
-pillow>=10
-soundfile>=0.12   # only for "render"
-soxr>=0.3         # only for "render"
+# Nothing beyond the main requirements.txt any more.
+-r ../requirements.txt

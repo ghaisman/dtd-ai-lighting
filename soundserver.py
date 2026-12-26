@@ -424,6 +424,10 @@ class AudioCapture:
                 pass
 
 
+if pyaudio is None and sys.platform == "darwin":
+    from input_capture import InputCapture as AudioCapture  # noqa: E402,F811
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Onset detection (raw log-magnitude spectral flux + MAD threshold)
 # ──────────────────────────────────────────────────────────────────────
@@ -4193,7 +4197,7 @@ def main() -> int:
         capture.start()
     except Exception as e:
         log.error("Failed to start audio capture: %s", e)
-        log.error("On non-Windows systems, install pyaudiowpatch on Windows.")
+        log.error("Windows needs PyAudioWPatch and a Mac sounddevice: pip install -r requirements.txt")
         return 1
 
     if listener is not None:

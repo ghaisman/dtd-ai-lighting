@@ -14,8 +14,8 @@ import time
 from pathlib import Path
 
 ROOM_PATH = Path(__file__).with_name("room.json")
-CEILING_IP, TRIANGLE_IP, DMX_IP = "127.0.0.1", "127.0.0.2", "127.0.0.3"
-DDP_PORT, ARTNET_PORT = 4048, 6454
+HOST = "127.0.0.1"                     # the only loopback address a Mac has
+DDP_PORT, TRIANGLE_PORT, ARTNET_PORT = 4048, 4050, 6454
 CONTROL = ("127.0.0.1", 4049)          # render uses this to mark "audio starts now"
 STALE_S = 2.0                          # WLED also drops realtime mode after 2 s
 
@@ -86,9 +86,9 @@ class Receiver:
 
     def start(self) -> None:
         for name, addr, sink in (
-            ("ceiling", (CEILING_IP, DDP_PORT), self.ceiling.feed),
-            ("triangle", (TRIANGLE_IP, DDP_PORT), self.triangle.feed),
-            ("dmx", (DMX_IP, ARTNET_PORT), self.dmx.feed),
+            ("ceiling", (HOST, DDP_PORT), self.ceiling.feed),
+            ("triangle", (HOST, TRIANGLE_PORT), self.triangle.feed),
+            ("dmx", (HOST, ARTNET_PORT), self.dmx.feed),
             ("control", CONTROL, self._control),
         ):
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
