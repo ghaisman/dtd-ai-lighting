@@ -1,6 +1,8 @@
 """Synthesises the demo track, so there is always something legal to share.
 
-    python -m visualizer.demo_song out.wav     also writes out.sections.json
+    python -m visualizer.demo_song out.wav [bass]     also writes out.sections.json
+
+A house track, or with "bass" a half-time bass track at 140.
 """
 from __future__ import annotations
 
@@ -139,10 +141,88 @@ def build() -> tuple[np.ndarray, list]:
     return .92 * mix / np.abs(mix).max(), marks
 
 
+def build_bass() -> tuple[np.ndarray, list]:
+    beat = 60 / 140
+    parts = [("Intro", 4), ("Groove", 8), ("Breakdown", 4), ("Build", 8), ("Drop", 16), ("Outro", 2)]
+    n = int(sum(b for _, b in parts) * 4 * beat * SR) + SR
+    drums, bass, pad, fx = (np.zeros(n) for _ in range(4))
+    duck = np.ones(n)
+
+    def put(buf, x, at, gain=1.0):
+        i = int(at * beat * SR)
+        m = min(len(x), n - i)
+        if m > 0:
+            buf[i:i + m] += gain * x[:m]
+
+    K, C, H = kick(), clap(), hat(55)
+    snare = np.zeros(int(.3 * SR))
+    snare[:C.size] += 1.3 * C
+    t = np.arange(snare.size) / SR
+    snare += .8 * np.sin(2 * np.pi * 190 * t) * np.exp(-t * 22)
+    dip = 1 - .9 * np.exp(-np.arange(int(beat * SR)) / SR * 10)
+
+    def growl(root, beats, rate, bright):
+        """One bass note whose filter opens `rate` times a beat."""
+        ln = int(beats * beat * SR * .96)
+        q = np.arange(ln) / SR
+        wob = .5 - .5 * np.cos(2 * np.pi * rate * q / beat)
+        w = saw(hz(root), ln) + saw(hz(root) * 1.008, ln) + .8 * np.sign(saw(hz(root) * 2.003, ln))
+        w = smooth(smooth(np.tanh(1.5 * w), 120 + bright * wob ** 2), 200 + 1.5 * bright * wob)
+        edge = np.minimum(1, np.minimum(np.arange(ln), np.arange(ln)[::-1]) / (.004 * SR))
+        return (w * .8 + np.sin(2 * np.pi * hz(root - 12) * q)) * edge
+
+    talk = [[(0, 1.5, 2), (1.5, .5, 4), (2.5, 1.5, 3)], [(0, 1, 4), (1, 1, 2), (2.5, .5, 1), (3, 1, 6)],
+            [(0, .75, 2), (.75, .75, 2), (1.5, .5, 4), (2.5, .75, 3), (3.25, .75, 3)], [(0, 2, 1), (2.5, .5, 4), (3, .5, 4), (3.5, .5, 8)]]
+    marks, bar = [], 0
+    for name, length in parts:
+        marks.append([round(bar * 4 * beat, 2), name])
+        for b in range(bar, bar + length):
+            k, last, root = b - bar, b == bar + length - 1, (29, 29, 32, 27)[(b // 2) % 4]
+            if name in ("Groove", "Drop", "Outro"):
+                hits = [(0, K), (2, snare)] + ([(1.5, K)] if b % 2 else []) + ([(3.5, K)] if name == "Drop" and b % 4 == 3 else [])
+                for q, x in hits:
+                    put(drums, x, b * 4 + q)
+                    i = int((b * 4 + q) * beat * SR)
+                    m = min(dip.size, n - i)
+                    duck[i:i + m] = np.minimum(duck[i:i + m], dip[:m])
+                for e in range(16 if name == "Drop" else 8):
+                    put(drums, H, b * 4 + e / (4 if name == "Drop" else 2), .5 if e % 4 == 2 else .28)
+            if name == "Groove":
+                put(bass, growl(root, 3.5, .5, 350), b * 4, .5)
+            if name == "Drop":
+                for at, beats, rate in talk[(b % 4 + (k // 8) * 2) % 4]:
+                    put(bass, growl(root + (12 if rate >= 6 else 0), beats, rate, 3800), b * 4 + at, .75)
+            if name == "Build":
+                div = (1, 1, 1, 1, 2, 2, 4, 4)[k]
+                for e in range(4 * div):
+                    if last and e >= 3 * div:                     # one beat of silence
+                        break
+                    put(drums, snare, b * 4 + e / div, .3 + .6 * (k + e / (4 * div)) / length)
+            if name in ("Intro", "Groove", "Breakdown", "Build"):
+                ln = int(4 * beat * SR)
+                w = sum(saw(hz(root + 24 + c) * d, ln, rng.random()) for c in (0, 7, 12, 15) for d in (.996, 1.004))
+                if last and name == "Build":
+                    w[int(3 * beat * SR):] = 0
+                put(pad, smooth(w, {"Intro": 600, "Groove": 900, "Breakdown": 1500, "Build": 1500 + 700 * k}[name]), b * 4, .06)
+        if name == "Build":
+            ln = int((length * 4 - 1) * beat * SR)
+            ramp = np.linspace(0, 1, ln)
+            noise = rng.standard_normal(ln)
+            put(fx, (noise - smooth(noise, 400 + 5000 * ramp)) * ramp ** 2, bar * 4, .16)
+        if name == "Drop":
+            q = np.arange(3 * SR) / SR
+            put(fx, rng.standard_normal(q.size) * np.exp(-q * 1.6), bar * 4, .25)
+        bar += length
+    mix = np.tanh(1.2 * (.95 * drums + .6 * bass * (.3 + .7 * duck) + pad * duck + fx))
+    fade = int(1.2 * SR)
+    mix[-fade:] *= np.linspace(1, 0, fade)
+    return .92 * mix / np.abs(mix).max(), marks
+
+
 if __name__ == "__main__":
     import soundfile as sf
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "demo.wav")
-    audio, marks = build()
+    audio, marks = build_bass() if "bass" in sys.argv[2:] else build()
     sf.write(out, audio, SR, subtype="PCM_16")
     out.with_suffix(".sections.json").write_text(json.dumps(marks))
     print(f"{out}: {len(audio) / SR:.0f} s, {marks}")

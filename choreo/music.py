@@ -75,7 +75,9 @@ class Music:
 class Reader:
     def __init__(self):
         self.m = Music()
-        self.first = None                # bar 0 starts at this beat
+        self.first = -4                  # bar 0 starts at this beat
+        self.found = False               # has a "one" been heard at all?
+        self.half = False                # the beat we hear is counted at half speed
         self.moved = 0.0                 # beats for which another "one" has been heard
         self.drop_t = None
 
@@ -85,7 +87,12 @@ class Reader:
         m = self.m
         m.dt = min(0.25, max(0.0, t - m.t)) if m.t else 0.0
         m.t = max(t, m.t)
-        self._beat(m, h.grid)
+        g = h.grid
+        if g.period > 0:                 # 70 BPM is 140 felt in half time: pulse at 140
+            self.half = g.bpm < (84 if self.half else 78)
+        if self.half:
+            g = replace(g, period=g.period / 2, index=g.index * 2, beat_in_bar=g.beat_in_bar * 2 % 4)
+        self._beat(m, g)
         lv = h.levels
         for name, up, down in (("bass", 0.02, 0.09), ("mid", 0.02, 0.12), ("high", 0.01, 0.08), ("loud", 0.05, 0.3), ("energy", 1.5, 1.5)):
             new, old = getattr(lv, "loudness" if name == "loud" else name), getattr(m, name)
@@ -95,13 +102,13 @@ class Reader:
             m.since[k] += m.dt
         for hit in h.hits:
             m.since[hit.kind], m.strength[hit.kind] = max(0.0, t - hit.t), hit.strength
-        m.section, m.build, m.to_drop = h.section.kind, h.section.build, h.to_drop
+        m.section, m.build, m.to_drop = h.section.kind, h.section.build, h.to_drop * (2 if self.half else 1)
         m.since_drop += m.dt * m.bpm / 60
         drop_t = h.section.drop_t
         if drop_t >= 0 and (self.drop_t is None or drop_t > self.drop_t + 0.6):
             if t - drop_t < 2:
                 m.since_drop, m.drops = max(0.0, t - drop_t) * m.bpm / 60, m.drops + 1
-                if self.first is not None and h.grid.bar_confidence < 0.8:      # drops fall on the one
+                if h.grid.bar_confidence < 0.8:      # drops fall on the one
                     self._one(round(m.beat - m.since_drop))
             self.drop_t = drop_t
         return m
@@ -122,13 +129,14 @@ class Reader:
             if g.bar_confidence > 0.4:
                 one = round(true) - (g.beat_in_bar + round(true) - g.index)     # a downbeat, in the grid's count
                 here = round(m.beat + step - (true - one))                      # the same one in ours
-                if self.first is None:
-                    self.first = here % 4
+                if not self.found:
+                    self._one(here)
+                    self.found = True
                 self.moved = self.moved + step * g.bar_confidence if (here - self.first) % 4 else 0.0
                 if self.moved > DECIDED:
                     self._one(here)
         m.beat += step
-        m.bar = max(m.bar, (m.beat - (self.first or 0)) / 4) if m.beat > 4 else (m.beat - (self.first or 0)) / 4 + 1
+        m.bar = max(m.bar, (m.beat - self.first) / 4)
 
     def _one(self, beat):
         """That beat is a "one". The bar count may jump ahead for it, never back."""

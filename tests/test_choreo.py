@@ -150,6 +150,20 @@ class Clock(unittest.TestCase):
                 self.assertLess(abs(one), 0.05, f"bar line at {t}")
 
 
+    def test_bars_never_wait(self):
+        """Also not when the "one" is first found, or when 70 BPM is counted as 140."""
+        for bpm, one in ((140, 1), (140, 3), (70, 1), (124, 0)):
+            r, p, bars = Reader(), 60 / bpm, []
+            for k in range(1500):
+                t = (k + 1) / 100
+                i = math.floor(t / p)
+                g = Grid(i * p, p, i, (i - one) % 4, 4, 0.9 if t > 1 else 0, 0.9 if t > 5 else 0)
+                bars.append(r.read(t, Heard(g, Levels(silent=False))).bar)
+            step = np.diff(bars[110:])
+            self.assertGreater(step.min(), 0.0025)
+            self.assertAlmostEqual((bars[-1] - bars[-201]) * 4, 2 * (bpm if bpm > 78 else 140) / 60, 1)
+
+
 class Live(unittest.TestCase):
     def setUp(self):
         self.f = SimpleNamespace(timecode="", mode="auto", mover_override=None, blackout=False, operator_master=0.5, room_dim=0.2, busk_hold=(),
