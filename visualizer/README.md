@@ -8,6 +8,7 @@ with its output addresses pointed at this PC, so nothing reaches the real rig.
     python -m visualizer                    # live: play Spotify on this PC and watch
     python -m visualizer --view-only        # only look at saved shows
     python -m visualizer render song.wav    # save a song's show, to scrub through
+    python -m visualizer --choreo tide      # with one of the new choreographies (see choreo/README.md)
 
 Close the normal lighting software first; both use the same dashboard port.
 The view opens at http://localhost:8767 and the usual dashboard at :8765.
