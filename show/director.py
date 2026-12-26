@@ -1716,7 +1716,7 @@ class Director(threading.Thread):
             return
         with self._lock:
             self._grand_master = level
-        log.info("Grand master -> %.2f", level)
+        log.debug("Grand master -> %.2f", level)
 
     def panic(self) -> None:
         """Everything dark, lasers disarmed. The one button that always works."""

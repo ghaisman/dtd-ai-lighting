@@ -589,7 +589,7 @@ def group_5_dims(g: Group) -> None:
     import soundserver as ss
     rig = make_rig()
     d, dispatch = rig["director"], rig["dispatch"]
-    t0 = 3000.0
+    t0 = time.perf_counter() - 1.3        # holds expire on the real clock
 
     dispatch({"type": "set_master", "v": 0.5})
     dispatch({"type": "set_dim", "surface": "ceiling", "v": 0.4})
@@ -777,7 +777,7 @@ def group_7_block(g: Group) -> None:
     for source, how in (("ws:1", "ws"), ("rest", "rest"), ("apc", "apc")):
         rig = make_rig()
         d, app = rig["director"], rig["app"]
-        t0 = 5000.0
+        t0 = time.perf_counter() - 1.3
         drive(rig, t0, 1.0)
         if how == "rest":
             rest_call(app, "/show/mover/{scene}", "line_wave")

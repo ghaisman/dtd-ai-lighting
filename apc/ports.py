@@ -51,7 +51,7 @@ def name_matches(port_name: str, want: str) -> bool:
     """Substring match, index-tolerant, MIDIIN2/MIDIOUT2 excluded."""
     if not want:
         return False
-    if excluded(port_name):
+    if excluded(port_name) or port_name.rstrip().endswith("Notes"):      # a Mac's second port, for note mode
         return False
     n, w = _norm(port_name), _norm(want)
     if w in n:

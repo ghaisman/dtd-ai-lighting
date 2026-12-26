@@ -1,0 +1,239 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 1278" font-family="Helvetica, Arial, sans-serif"><rect width="1060" height="1278" fill="#fff"/>
+<text x="150" y="44" font-size="26" fill="#111" font-weight="700" text-anchor="start">The desk on the APC mini mk2</text>
+<text x="150" y="68" font-size="15" fill="#555" font-weight="400" text-anchor="start">Your side is at the bottom. Left and right are yours, facing the room.</text>
+<text x="134" y="143" font-size="13" fill="#555" font-weight="700" text-anchor="end">COLOURS</text>
+<text x="134" y="245" font-size="13" fill="#555" font-weight="700" text-anchor="end"></text>
+<rect x="354" y="194" width="92" height="92" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="456" y="194" width="92" height="92" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="134" y="347" font-size="13" fill="#555" font-weight="700" text-anchor="end"></text>
+<rect x="354" y="296" width="92" height="92" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="456" y="296" width="92" height="92" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="134" y="449" font-size="13" fill="#555" font-weight="700" text-anchor="end">ENERGY</text>
+<text x="134" y="551" font-size="13" fill="#555" font-weight="700" text-anchor="end"></text>
+<rect x="150" y="500" width="92" height="92" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="456" y="500" width="92" height="92" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="134" y="653" font-size="13" fill="#555" font-weight="700" text-anchor="end">HITS</text>
+<text x="134" y="755" font-size="13" fill="#555" font-weight="700" text-anchor="end">HOLDS</text>
+<text x="134" y="857" font-size="13" fill="#555" font-weight="700" text-anchor="end">BIG ONES</text>
+<rect x="150" y="92" width="92" height="92" rx="8" fill="#ff7f8f" stroke="#333" stroke-width="1.5" />
+<text x="196" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">BLOOD</text>
+<rect x="252" y="92" width="92" height="92" rx="8" fill="#ffb68f" stroke="#333" stroke-width="1.5" />
+<text x="298" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">EMBER</text>
+<rect x="354" y="92" width="92" height="92" rx="8" fill="#eb9ed7" stroke="#333" stroke-width="1.5" />
+<text x="400" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">DUSK</text>
+<rect x="456" y="92" width="92" height="92" rx="8" fill="#a0ff7f" stroke="#333" stroke-width="1.5" />
+<text x="502" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">TOXIC</text>
+<rect x="558" y="92" width="92" height="92" rx="8" fill="#7ff5ce" stroke="#333" stroke-width="1.5" />
+<text x="604" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">AURORA</text>
+<rect x="660" y="92" width="92" height="92" rx="8" fill="#7fc9ff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">OCEAN</text>
+<rect x="762" y="92" width="92" height="92" rx="8" fill="#7fa2ff" stroke="#333" stroke-width="1.5" />
+<text x="808" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">VOLTAGE</text>
+<rect x="864" y="92" width="92" height="92" rx="8" fill="#d57fff" stroke="#333" stroke-width="1.5" />
+<text x="910" y="143" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ULTRA</text>
+<rect x="150" y="194" width="194" height="194" rx="8" fill="#ff7fff" stroke="#333" stroke-width="1.5" />
+<path d="M247 194 v12 M247 388 v-12 M150 291 h12 M344 291 h-12" stroke="#333" stroke-width="1.5"/>
+<text x="247" y="291" font-size="24" fill="#111" font-weight="700" text-anchor="middle">NEXT</text>
+<text x="247" y="315" font-size="13" fill="#111" font-weight="400" text-anchor="middle">another look, now</text>
+<rect x="558" y="194" width="92" height="92" rx="8" fill="#ffa97f" stroke="#333" stroke-width="1.5" />
+<text x="604" y="240" font-size="15" fill="#111" font-weight="700" text-anchor="middle">FORGE</text>
+<text x="604" y="259" font-size="13" fill="#111" font-weight="400" text-anchor="middle">whole room</text>
+<rect x="660" y="194" width="92" height="92" rx="8" fill="#7fd4ff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="240" font-size="15" fill="#111" font-weight="700" text-anchor="middle">TIDE</text>
+<text x="706" y="259" font-size="13" fill="#111" font-weight="400" text-anchor="middle">whole room</text>
+<rect x="762" y="194" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="808" y="240" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ORBIT</text>
+<text x="808" y="259" font-size="13" fill="#111" font-weight="400" text-anchor="middle">whole room</text>
+<rect x="864" y="194" width="92" height="92" rx="8" fill="#ff7fff" stroke="#333" stroke-width="1.5" />
+<text x="910" y="240" font-size="15" fill="#111" font-weight="700" text-anchor="middle">DUET</text>
+<text x="910" y="259" font-size="13" fill="#111" font-weight="400" text-anchor="middle">whole room</text>
+<rect x="558" y="296" width="92" height="92" rx="8" fill="#ffa97f" stroke="#333" stroke-width="1.5" />
+<text x="604" y="342" font-size="15" fill="#111" font-weight="700" text-anchor="middle">FORGE</text>
+<text x="604" y="361" font-size="13" fill="#111" font-weight="400" text-anchor="middle">ceiling</text>
+<rect x="660" y="296" width="92" height="92" rx="8" fill="#7fd4ff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="342" font-size="15" fill="#111" font-weight="700" text-anchor="middle">TIDE</text>
+<text x="706" y="361" font-size="13" fill="#111" font-weight="400" text-anchor="middle">ceiling</text>
+<rect x="762" y="296" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="808" y="342" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ORBIT</text>
+<text x="808" y="361" font-size="13" fill="#111" font-weight="400" text-anchor="middle">ceiling</text>
+<rect x="864" y="296" width="92" height="92" rx="8" fill="#ff7fff" stroke="#333" stroke-width="1.5" />
+<text x="910" y="342" font-size="15" fill="#111" font-weight="700" text-anchor="middle">DUET</text>
+<text x="910" y="361" font-size="13" fill="#111" font-weight="400" text-anchor="middle">ceiling</text>
+<rect x="150" y="398" width="92" height="92" rx="8" fill="#7f7fff" stroke="#333" stroke-width="1.5" />
+<text x="196" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">CALM</text>
+<text x="196" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">energy</text>
+<rect x="252" y="398" width="92" height="92" rx="8" fill="#ffff7f" stroke="#333" stroke-width="1.5" />
+<text x="298" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">GROOVE</text>
+<text x="298" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">energy</text>
+<rect x="354" y="398" width="92" height="92" rx="8" fill="#ff7f7f" stroke="#333" stroke-width="1.5" />
+<text x="400" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">PEAK</text>
+<text x="400" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">energy</text>
+<rect x="456" y="398" width="92" height="92" rx="8" fill="#7fffcc" stroke="#333" stroke-width="1.5" />
+<text x="502" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">AUTO</text>
+<text x="502" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">energy</text>
+<rect x="558" y="398" width="92" height="92" rx="8" fill="#ffa97f" stroke="#333" stroke-width="1.5" />
+<text x="604" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">FORGE</text>
+<text x="604" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">triangle</text>
+<rect x="660" y="398" width="92" height="92" rx="8" fill="#7fd4ff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">TIDE</text>
+<text x="706" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">triangle</text>
+<rect x="762" y="398" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="808" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ORBIT</text>
+<text x="808" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">triangle</text>
+<rect x="864" y="398" width="92" height="92" rx="8" fill="#ff7fff" stroke="#333" stroke-width="1.5" />
+<text x="910" y="444" font-size="15" fill="#111" font-weight="700" text-anchor="middle">DUET</text>
+<text x="910" y="463" font-size="13" fill="#111" font-weight="400" text-anchor="middle">triangle</text>
+<rect x="252" y="500" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="298" y="546" font-size="15" fill="#111" font-weight="700" text-anchor="middle">▲ BACK</text>
+<text x="298" y="565" font-size="13" fill="#111" font-weight="400" text-anchor="middle">wave</text>
+<rect x="354" y="500" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="400" y="546" font-size="15" fill="#111" font-weight="700" text-anchor="middle">◀ OUT ▶</text>
+<text x="400" y="565" font-size="13" fill="#111" font-weight="400" text-anchor="middle">wave</text>
+<rect x="558" y="500" width="92" height="92" rx="8" fill="#ffa97f" stroke="#333" stroke-width="1.5" />
+<text x="604" y="546" font-size="15" fill="#111" font-weight="700" text-anchor="middle">FORGE</text>
+<text x="604" y="565" font-size="13" fill="#111" font-weight="400" text-anchor="middle">heads</text>
+<rect x="660" y="500" width="92" height="92" rx="8" fill="#7fd4ff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="546" font-size="15" fill="#111" font-weight="700" text-anchor="middle">TIDE</text>
+<text x="706" y="565" font-size="13" fill="#111" font-weight="400" text-anchor="middle">heads</text>
+<rect x="762" y="500" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="808" y="546" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ORBIT</text>
+<text x="808" y="565" font-size="13" fill="#111" font-weight="400" text-anchor="middle">heads</text>
+<rect x="864" y="500" width="92" height="92" rx="8" fill="#ff7fff" stroke="#333" stroke-width="1.5" />
+<text x="910" y="546" font-size="15" fill="#111" font-weight="700" text-anchor="middle">DUET</text>
+<text x="910" y="565" font-size="13" fill="#111" font-weight="400" text-anchor="middle">heads</text>
+<rect x="150" y="602" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="196" y="648" font-size="15" fill="#111" font-weight="700" text-anchor="middle">◀ LEFT</text>
+<text x="196" y="667" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hit</text>
+<rect x="252" y="602" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="298" y="648" font-size="15" fill="#111" font-weight="700" text-anchor="middle">▼ FRONT</text>
+<text x="298" y="667" font-size="13" fill="#111" font-weight="400" text-anchor="middle">wave</text>
+<rect x="354" y="602" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="400" y="648" font-size="15" fill="#111" font-weight="700" text-anchor="middle">RIGHT ▶</text>
+<text x="400" y="667" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hit</text>
+<rect x="456" y="602" width="194" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<path d="M553 602 v12 M553 694 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="553" y="648" font-size="24" fill="#111" font-weight="700" text-anchor="middle">FLASH</text>
+<text x="553" y="672" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hit</text>
+<rect x="660" y="602" width="92" height="92" rx="8" fill="#ffffff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="648" font-size="15" fill="#111" font-weight="700" text-anchor="middle">WHITE</text>
+<text x="706" y="667" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hit</text>
+<rect x="762" y="602" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="808" y="648" font-size="15" fill="#111" font-weight="700" text-anchor="middle">TRIANGLE</text>
+<text x="808" y="667" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hit</text>
+<rect x="864" y="602" width="92" height="92" rx="8" fill="#7fff7f" stroke="#333" stroke-width="1.5" />
+<text x="910" y="648" font-size="15" fill="#111" font-weight="700" text-anchor="middle">HEADS</text>
+<text x="910" y="667" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hit</text>
+<rect x="150" y="704" width="194" height="92" rx="8" fill="#ffff7f" stroke="#333" stroke-width="1.5" />
+<path d="M247 704 v12 M247 796 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="247" y="750" font-size="24" fill="#111" font-weight="700" text-anchor="middle">STROBE</text>
+<text x="247" y="774" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hold</text>
+<rect x="354" y="704" width="194" height="92" rx="8" fill="#ffff7f" stroke="#333" stroke-width="1.5" />
+<path d="M451 704 v12 M451 796 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="451" y="750" font-size="24" fill="#111" font-weight="700" text-anchor="middle">FASTER</text>
+<text x="451" y="774" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hold</text>
+<rect x="558" y="704" width="92" height="92" rx="8" fill="#7fd4ff" stroke="#333" stroke-width="1.5" />
+<text x="604" y="750" font-size="15" fill="#111" font-weight="700" text-anchor="middle">FREEZE</text>
+<text x="604" y="769" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hold</text>
+<rect x="660" y="704" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="706" y="750" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ONLY</text>
+<text x="706" y="769" font-size="13" fill="#111" font-weight="400" text-anchor="middle">ceiling</text>
+<rect x="762" y="704" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="808" y="750" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ONLY</text>
+<text x="808" y="769" font-size="13" fill="#111" font-weight="400" text-anchor="middle">triangle</text>
+<rect x="864" y="704" width="92" height="92" rx="8" fill="#a97fff" stroke="#333" stroke-width="1.5" />
+<text x="910" y="750" font-size="15" fill="#111" font-weight="700" text-anchor="middle">ONLY</text>
+<text x="910" y="769" font-size="13" fill="#111" font-weight="400" text-anchor="middle">heads</text>
+<rect x="150" y="806" width="194" height="92" rx="8" fill="#ffa97f" stroke="#333" stroke-width="1.5" />
+<path d="M247 806 v12 M247 898 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="247" y="852" font-size="24" fill="#111" font-weight="700" text-anchor="middle">BUILD</text>
+<text x="247" y="876" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hold · let go = drop</text>
+<rect x="354" y="806" width="194" height="92" rx="8" fill="#ff7f7f" stroke="#333" stroke-width="1.5" />
+<path d="M451 806 v12 M451 898 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="451" y="852" font-size="24" fill="#111" font-weight="700" text-anchor="middle">DROP</text>
+<text x="451" y="876" font-size="13" fill="#111" font-weight="400" text-anchor="middle">now</text>
+<rect x="558" y="806" width="194" height="92" rx="8" fill="#ffffff" stroke="#333" stroke-width="1.5" />
+<path d="M655 806 v12 M655 898 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="655" y="852" font-size="24" fill="#111" font-weight="700" text-anchor="middle">WHITE</text>
+<text x="655" y="876" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hold</text>
+<rect x="762" y="806" width="194" height="92" rx="8" fill="#7f7fff" stroke="#333" stroke-width="1.5" />
+<path d="M859 806 v12 M859 898 v-12" stroke="#333" stroke-width="1.5"/>
+<text x="859" y="852" font-size="24" fill="#111" font-weight="700" text-anchor="middle">DARK</text>
+<text x="859" y="876" font-size="13" fill="#111" font-weight="400" text-anchor="middle">hold</text>
+<rect x="980" y="122" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="143" font-size="14" fill="#555" font-weight="400" text-anchor="middle">8</text>
+<rect x="980" y="224" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="245" font-size="14" fill="#555" font-weight="400" text-anchor="middle">7</text>
+<rect x="980" y="326" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="347" font-size="14" fill="#555" font-weight="400" text-anchor="middle">6</text>
+<rect x="980" y="428" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="449" font-size="14" fill="#555" font-weight="400" text-anchor="middle">5</text>
+<rect x="980" y="530" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="551" font-size="14" fill="#555" font-weight="400" text-anchor="middle">4</text>
+<rect x="980" y="632" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="653" font-size="14" fill="#555" font-weight="400" text-anchor="middle">3</text>
+<rect x="980" y="734" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="755" font-size="14" fill="#555" font-weight="400" text-anchor="middle">2</text>
+<rect x="980" y="836" width="44" height="32" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="857" font-size="14" fill="#555" font-weight="400" text-anchor="middle">1</text>
+<text x="1002" y="84" font-size="13" fill="#555" font-weight="700" text-anchor="middle">BARS</text>
+<text x="134" y="938" font-size="13" fill="#555" font-weight="700" text-anchor="end">SWITCH</text>
+<rect x="155" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="196" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">ON / OFF</text>
+<text x="196" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">ceiling</text>
+<rect x="257" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="298" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">ON / OFF</text>
+<text x="298" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">triangle</text>
+<rect x="359" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="400" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">ON / OFF</text>
+<text x="400" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">booth heads</text>
+<rect x="461" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="502" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">ON / OFF</text>
+<text x="502" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">middle heads</text>
+<rect x="563" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="604" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">NEUTRAL</text>
+<text x="604" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">energy</text>
+<rect x="665" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="706" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">TAP</text>
+<text x="706" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">tempo</text>
+<rect x="767" y="916" width="82" height="40" rx="5" fill="#e9f7e9" stroke="#333" stroke-width="1.5" />
+<text x="808" y="933" font-size="12" fill="#111" font-weight="700" text-anchor="middle">ONE</text>
+<text x="808" y="949" font-size="12" fill="#111" font-weight="400" text-anchor="middle">bar starts</text>
+<rect x="869" y="916" width="82" height="40" rx="5" fill="#fff" stroke="#bbb" stroke-width="1.5" stroke-dasharray="4 4"/>
+<rect x="974" y="916" width="56" height="40" rx="5" fill="#ddd" stroke="#333" stroke-width="1.5" />
+<text x="1002" y="941" font-size="13" fill="#111" font-weight="700" text-anchor="middle">SHIFT</text>
+<text x="134" y="1024" font-size="13" fill="#555" font-weight="700" text-anchor="end">FADERS</text>
+<rect x="193" y="974" width="6" height="92" rx="3" fill="#ccc" stroke="none" stroke-width="1.5" />
+<rect x="177" y="982" width="38" height="16" rx="4" fill="#444" stroke="none" stroke-width="1.5" />
+<text x="196" y="1086" font-size="12" fill="#111" font-weight="700" text-anchor="middle">CEILING</text>
+<rect x="295" y="974" width="6" height="92" rx="3" fill="#ccc" stroke="none" stroke-width="1.5" />
+<rect x="279" y="982" width="38" height="16" rx="4" fill="#444" stroke="none" stroke-width="1.5" />
+<text x="298" y="1086" font-size="12" fill="#111" font-weight="700" text-anchor="middle">TRIANGLE</text>
+<rect x="397" y="974" width="6" height="92" rx="3" fill="#ccc" stroke="none" stroke-width="1.5" />
+<rect x="381" y="982" width="38" height="16" rx="4" fill="#444" stroke="none" stroke-width="1.5" />
+<text x="400" y="1086" font-size="12" fill="#111" font-weight="700" text-anchor="middle">BOOTH HEADS</text>
+<rect x="499" y="974" width="6" height="92" rx="3" fill="#ccc" stroke="none" stroke-width="1.5" />
+<rect x="483" y="982" width="38" height="16" rx="4" fill="#444" stroke="none" stroke-width="1.5" />
+<text x="502" y="1086" font-size="12" fill="#111" font-weight="700" text-anchor="middle">MIDDLE HEADS</text>
+<rect x="601" y="974" width="6" height="92" rx="3" fill="#ccc" stroke="none" stroke-width="1.5" />
+<rect x="585" y="1012" width="38" height="16" rx="4" fill="#444" stroke="none" stroke-width="1.5" />
+<text x="604" y="1086" font-size="12" fill="#111" font-weight="700" text-anchor="middle">ENERGY</text>
+<text x="604" y="1102" font-size="11" fill="#555" font-weight="400" text-anchor="middle">middle = the music's own</text>
+<rect x="703" y="974" width="6" height="92" rx="3" fill="#eee" stroke="none" stroke-width="1.5" />
+<rect x="805" y="974" width="6" height="92" rx="3" fill="#eee" stroke="none" stroke-width="1.5" />
+<rect x="907" y="974" width="6" height="92" rx="3" fill="#eee" stroke="none" stroke-width="1.5" />
+<rect x="999" y="974" width="6" height="92" rx="3" fill="#ccc" stroke="none" stroke-width="1.5" />
+<rect x="983" y="982" width="38" height="16" rx="4" fill="#444" stroke="none" stroke-width="1.5" />
+<text x="1002" y="1086" font-size="12" fill="#111" font-weight="700" text-anchor="middle">MASTER</text>
+<text x="150" y="1134" font-size="14" fill="#111" font-weight="700" text-anchor="start">Colours and energy</text>
+<text x="400" y="1134" font-size="14" fill="#333" font-weight="400" text-anchor="start">tap = keep it, tap again = automatic</text>
+<text x="150" y="1157" font-size="14" fill="#111" font-weight="700" text-anchor="start">SHIFT + DARK</text>
+<text x="400" y="1157" font-size="14" fill="#333" font-weight="400" text-anchor="start">blackout: the grid turns red. DARK ends it</text>
+<text x="150" y="1180" font-size="14" fill="#111" font-weight="700" text-anchor="start">SHIFT + let go of BUILD</text>
+<text x="400" y="1180" font-size="14" fill="#333" font-weight="400" text-anchor="start">no drop</text>
+<text x="150" y="1203" font-size="14" fill="#111" font-weight="700" text-anchor="start">Dim · brighter · bright · white</text>
+<text x="400" y="1203" font-size="14" fill="#333" font-weight="400" text-anchor="start">can be pressed · the show chose it · you chose it · held</text>
+<text x="150" y="1226" font-size="14" fill="#111" font-weight="700" text-anchor="start">Lamps at the right</text>
+<text x="400" y="1226" font-size="14" fill="#333" font-weight="400" text-anchor="start">one for each bar until a known drop, or of your build; the level while a fader moves</text>
+<text x="150" y="1249" font-size="14" fill="#111" font-weight="700" text-anchor="start">Fader and level disagree?</text>
+<text x="400" y="1249" font-size="14" fill="#333" font-weight="400" text-anchor="start">nothing jumps, and it still answers. A long push to either end makes them agree</text>
+</svg>
