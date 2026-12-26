@@ -12,12 +12,15 @@ from pathlib import Path
 
 import numpy as np
 
+from .levels import SHAPE, Ring, fine_bands, volume_step
 from .types import HOP, SR, Hit
 
 KINDS = ("kick", "snare", "hat")
 SHORT, STEP, LONG = 512, 128, 2048          # window, spacing of the short spectra, bass window
 REFRACTORY = (0.085, 0.07, 0.042)           # seconds between hits of one kind
 FAINT = 0.04                                # weaker than this is hiss after the music stopped
+CONTRAST = (1.0, 1.5, 1.0)                  # snares: the backbeat has to stand out from busy breaks
+AFTER_LOSS = 0.05                           # seconds without hits after missing audio
 AGE = 0.03                                  # the network's age output is in these units
 
 
@@ -76,10 +79,15 @@ class HitDetector:
         self.ref = Reference()
         self.last = [-1.0] * 3
         self.recent = [deque(maxlen=12) for _ in KINDS]     # loudness in dB of the latest hits
+        self.shape = Ring(SHAPE, 16, 0.0)
+        self.lost = -1.0                                    # when samples were last missing
 
     def push(self, x, t):
         self.x[:-HOP] = self.x[HOP:]
         self.x[-HOP:] = x
+        if np.count_nonzero(x) < HOP - 32:                  # zeros in place of lost audio: the sound
+            self.lost = t                                   # coming back is not a drum
+        self._volume()
         db, loud = spectra(self.x)
         ref = self.ref.step(float(loud[0]))
         p, age, level = self._net(scaled(db[0], ref))
@@ -88,10 +96,19 @@ class HitDetector:
             at = t - float(np.clip(age[k], 0, 1.5)) * AGE
             if p[k] > self.w["threshold"][k] and at - self.last[k] > REFRACTORY[k]:
                 self.last[k] = at
+                if at < self.lost + AFTER_LOSS:
+                    continue
                 strength = self._strength(k, float(level[k]) * 15 + ref)
                 if strength > FAINT:
                     out.append(Hit(at, kind, strength))
         return out
+
+    def _volume(self):
+        self.shape.add(fine_bands(self.x))
+        step = volume_step(self.shape) if self.shape.n % 8 == 0 else 0.0
+        if step:
+            self.ref.db += step
+            self.recent = [deque((v + step for v in r), 12) for r in self.recent]
 
     def _net(self, x):
         w, h = self.w, self.h
@@ -109,4 +126,4 @@ class HitDetector:
         """Against the loudest of the last dozen, where one freak hit does not count."""
         self.recent[k].append(level)
         loud = sorted(self.recent[k])
-        return float(min(1.0, 10 ** ((level - loud[-2 if len(loud) > 4 else -1]) / 20)))
+        return float(min(1.0, 10 ** (CONTRAST[k] * (level - loud[-2 if len(loud) > 4 else -1]) / 20)))

@@ -57,16 +57,18 @@ def volume_step(shape):
     """dB by which somebody just turned the volume, 0 if nobody did: the last 0.7 s has
     the spectrum of the seconds before it, only louder or quieter. `shape` is a Ring of
     fine_bands; its older rows are moved to the new volume."""
-    now, before = shape.rows[shape.last(NOW)], shape.last(SHAPE, NOW + 5)
+    now, before = shape.rows[shape.last(NOW)], shape.rows[shape.last(SHAPE, NOW + 5)]
     if len(before) < NOW or db_of(now.sum(1).mean()) < FLOOR_DB + 5:
         return 0.0
-    before = db_of(shape.rows[before].mean(0))
+    power = before.sum(1)
+    before = before[power > power.max() / 300]                       # a pause says nothing about the volume
+    if len(before) < NOW:
+        return 0.0
+    before = db_of(before.mean(0))
     change = db_of(now.mean(0)) - before
     step = float(np.median(change))
     halves = [np.median(db_of(h.mean(0)) - before) for h in (now[:NOW // 2], now[NOW // 2:])]
-    same_shape = np.median(np.abs(change - step)) < min(3.0, 1.2 + 0.1 * abs(step))
-    same_shape &= abs(change[:3].mean() - step) < 6                  # bass gone or back is music
-    if abs(step) < 8 or not same_shape or abs(halves[0] - halves[1]) > 4:
+    if abs(step) < 8 or np.percentile(np.abs(change - step), 80) > 4 or abs(halves[0] - halves[1]) > 4:
         return 0.0
     shape.rows[shape.last(len(shape.rows), NOW)] *= 10 ** (step / 10)
     return step

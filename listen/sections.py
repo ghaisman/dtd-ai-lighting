@@ -1,11 +1,14 @@
 """Knows whether the track is running, broken down, building up or dropping.
 
-A drop is the moment the bass comes back harder than anything in the last seconds,
-after it has been away for a while. Everything is measured against the same track's
-own recent past, so there is nothing to set per genre. When in doubt it is no drop:
-the strobes are kept for real ones.
+A drop is the moment bass and drums come back together after having been thinner or away.
+How much louder each band is than its last seconds, how long it was away, how hard it
+hits, whether the sound is a new one and whether it falls on a bar line are added up
+with weights learnt from marked drops. Everything is measured against the same track's
+own recent past, so there is nothing to set per genre.
 """
 from __future__ import annotations
+
+from collections import deque
 
 import numpy as np
 
@@ -19,13 +22,21 @@ HEARD = np.array([0.25, 1.0, 1.0, 2.0])
 BLOCK = 6                               # pushes averaged for one reading, 70 ms
 LOW, LOW_MID, MID, HIGH, ALL = range(5)
 
-LATELY_S, BEFORE_S = 4.5, 10.0          # a drop's bass tops everything in the first of these
-JUMP_DB, RISE_DB = 5.0, 12.0            # by the first, and nearly everything in the second by the other
 MUSIC_S = 8.0                           # music needed before anything but "steady" makes sense
 GONE_DB = 8.0                           # bass this far below its usual peaks counts as away
 DROP_S = 8.0                            # how long "drop" is shown
-AGAIN_S = 12.0                          # no two drops closer than this
+AGAIN_S = 20.0                          # no two drops closer than this, unless the second is clearer
 FADE_S = 1.2                            # bass gone again this soon: that was no drop
+SAME_DB = 2.4                           # spectra closer than this are the same sound
+QUIETER_S = 15                          # everything softer for this long: a softer song, not a breakdown
+LOUD = np.repeat(HEARD, np.diff([*BANDS, len(EDGES) - 1]))
+
+# From `python -m listen.bench.reactive fit`: the evidence for a drop in SectionTracker._evidence.
+WEIGHTS = np.array([0.167, 0.024, 0.068, 0.043, -0.042, 0.033, 0.025, -0.021, 0.073, -0.077, 0.022,
+                    0.062, 0.014, 0.002, -0.017, 1.178, 0.766, -0.017, 0.782, 0.316, 0.034, 1.738])
+BIAS = 8.81
+FIRE = 1.2                              # 1.6 finds a fifth fewer drops for half the false ones, 0.6 no more for twice
+TRUST = 0.45, -1.5                      # turns the score into the share of real ones among drops like it
 
 
 class SectionTracker:
@@ -37,12 +48,13 @@ class SectionTracker:
         self.read = Ring(int(11 / DT), 5, -100.0)       # 70 ms levels in dB
         self.peaks = Ring(90, 5, -100.0)                # loudest reading of each second
         self.usual = np.full(5, -100.0)                 # what those normally are in this track
-        self.best = np.full(5, -100.0)                  # the highest `usual` got, forgotten over minutes
         self.attacks = Ring(int(10 / DT), 1, 0.0)       # 1 where something struck in mids or highs
         self.music = 0.0                                # seconds of music since the last silence
+        self.heard = 0.0                                # and in all: early in a song much is louder than before
         self.quiet = 9.0                                # seconds of silence just now
         self.bass_t = 0.0                               # when bass was last there
-        self.pickup = None                              # reading number where bass came in off the beat
+        self.scores = deque(maxlen=4)                   # how much the latest pushes sound like a drop
+        self.locked, self.known = 0.0, 0.0              # until when only a better one than this counts
         self.step_t = 0.0                               # when it last got louder at once
         self.lift = 0.0                                 # smoothed dB of climbing, see _rising
 
@@ -64,13 +76,14 @@ class SectionTracker:
         self._drop(now, t, grid)
 
     def _listen(self, now):
-        if now[ALL] < max(FLOOR_DB, self.usual[ALL] - 45):
+        if now[ALL] < max(FLOOR_DB, self.usual[ALL] - 35):
             self.quiet += DT
-            if self.quiet > 2.5:
-                self.music = 0.0
+            if self.quiet > 1.0:                        # stopped, or the next song comes: no drop when it starts
+                self.music, self.heard = 0.0, min(self.heard, 25.0)
         else:
             self.quiet = 0.0
             self.music += DT
+            self.heard += DT
         n = self.read.n
         before = self.read.rows[(n - 5) % len(self.read.rows)]
         struck = max(now[MID] - before[MID], now[HIGH] - before[HIGH]) > 3
@@ -78,53 +91,63 @@ class SectionTracker:
         if n % 86 == 0 and self.quiet == 0:
             self.peaks.add(self.read.rows[self.read.last(86)].max(0))
             self.usual = np.percentile(self.peaks.rows[self.peaks.last(90)], 75, axis=0)
-            self.best = np.maximum(self.best - 0.03, self.usual)
+            softer = self.usual[ALL] - np.percentile(self.peaks.rows[self.peaks.last(QUIETER_S), ALL], 75)
+            if softer > 3:
+                self.peaks.rows[self.peaks.last(90, QUIETER_S)] -= softer
+                self.usual = self.usual - softer
 
     def _volume(self):
         step = volume_step(self.shape)
         if step:
             self.read.rows[self.read.last(len(self.read.rows), 60)] += step
             self.peaks.rows += step
-            self.usual, self.best = self.usual + step, self.best + step
+            self.usual = self.usual + step
 
     # ── drops ─────────────────────────────────────────────────────────
     def _drop(self, now, t, grid):
-        s = self.section
-        if now[LOW] < self.usual[LOW] - 5 or (now[[LOW, ALL]] < self.best[[LOW, ALL]] - 9).any() or self.music < MUSIC_S \
-                or (s.drop_t >= 0 and t - s.drop_t < AGAIN_S):
+        if self.music > MUSIC_S and (now > self.usual - 9)[[LOW, ALL]].all():
+            before = self.read.rows[self.read.last(12, 9)].max(0)
+            struck = (now > before + 3)[[LOW, ALL]].any()
+        else:
+            struck = False
+        evidence = self._evidence(now, t, grid) if struck else None
+        if evidence is None:
+            self.scores.clear()
             return
-        skip = 9 if self.pickup is None else min(self.read.n - self.pickup + 9, 200)
-        jump = now - self.read.rows[self.read.last(int(LATELY_S / DT), skip)].max(0)
-        alike = jump[LOW] - jump[ALL] < 4.5 or now[ALL] > self.usual[ALL] + 9      # all got louder: volume, or play pressed
-        if jump[LOW] < JUMP_DB or alike:
-            self.pickup = None
-            return
-        rise = now[LOW] - np.percentile(self.read.rows[self.read.last(int(BEFORE_S / DT), skip), LOW], 98)
-        spare, place = rise - RISE_DB + 2 * s.build, 0
-        if grid.period > 0 and grid.confidence > 0.6:
-            beats = (t - 0.03 - grid.t) / grid.period
-            if abs((beats + 0.5) % 1 - 0.5) * grid.period > 0.12:
-                place = -1
-            elif grid.bar_confidence > 0.6 and round(beats + grid.beat_in_bar) % grid.beats_per_bar == 0:
-                place = 1
-            spare += (0, 1.5, -5)[place]
-        if spare < 0:
-            if place < 0:                                   # bass between two beats: a pickup, keep waiting
-                self.pickup = self.read.n if self.pickup is None else self.pickup
-            return
-        self.pickup = None
-        if self._only_louder():
-            return
-        score = 0.3 + 0.1 * spare + 0.05 * min(t - self.bass_t, 16.0) + 1.2 * s.build + 0.7 * place
-        self.section = Section("drop", t, 0.0, t, float(1 / (1 + np.exp(-score))))
+        self.scores.append(evidence @ WEIGHTS - BIAS)
+        score = float(np.mean(self.scores))
+        known = self.known if t < self.locked else FIRE            # a clearly better one overrules the last
+        if len(self.scores) == 4 and score > known and t > self.section.drop_t + 0.7:
+            start = self._attack(t)
+            self.locked, self.known = t + AGAIN_S, score + 1
+            self.section = Section("drop", start, 0.0, start, float(1 / (1 + np.exp(-TRUST[0] * (score - TRUST[1])))))
 
-    def _only_louder(self):
-        """The same sound was there a moment ago, just quieter: that is the volume knob."""
-        rows = db_of(self.shape.rows[self.shape.last(int(LATELY_S / DT))])
+    def _evidence(self, now, t, grid):
+        """What speaks for a drop, in the order of WEIGHTS. None if it only got louder."""
+        back = self.read.rows[self.read.last(int(10 / DT), 9)]
+        rise = now - np.percentile(back, 98, axis=0)
+        body = now - np.median(back[:int(8 / DT)], axis=0)
+        hit = now - back[:4].mean(0)
+        gap = [np.argmax(np.append(back[:, b], 99) > now[b] - 4) * DT for b in (LOW, HIGH, ALL)]      # since it was this loud
+        rows = db_of(self.shape.rows[self.shape.last(int(4.5 / DT))])
         change = rows[0] - rows[9:]
         step = np.median(change, axis=1)
-        same = np.abs(change - step[:, None]).mean(1)
-        return bool(((step > 4) & (same < 2.5)).any())
+        new = np.where(step > 4, np.abs(change - step[:, None]).mean(1), 9.0).min()   # small: the same sound, louder
+        if new < SAME_DB:
+            return None
+        place = 0.0                                                 # on a bar line, as far as anyone knows
+        if grid.period > 0:
+            beats = (t - 0.03 - grid.t) / grid.period
+            if abs((beats + 0.5) % 1 - 0.5) * grid.period < 0.12 and round(beats + grid.beat_in_bar) % grid.beats_per_bar == 0:
+                place = grid.confidence * grid.bar_confidence
+        return np.array([*np.clip(rise, -10, 12), *np.clip(body, 0, 25), *np.clip(hit, -3, 30),
+                         *np.clip(np.array(gap) - 1, 0, 2.5), place, min(new, 6.0), min(self.heard, 60.0),
+                         self.section.build])
+
+    def _attack(self, t):
+        """When what is heard now began: the steepest step up in the last pushes."""
+        db = db_of(self.shape.rows[self.shape.last(16)] @ LOUD)
+        return t - (int(np.argmax(db[:-3] - db[3:])) + 1) * DT - 0.012
 
     # ── the slow part ─────────────────────────────────────────────────
     def _slow(self, t):
@@ -136,6 +159,8 @@ class SectionTracker:
         if s.kind == "drop":
             if t - s.drop_t < (DROP_S if bass else FADE_S):
                 return
+            if t - s.drop_t < DROP_S:
+                self.locked = 0.0
             self.section = s = Section("steady" if bass else "breakdown", t, 0.0, s.drop_t, s.drop_confidence)
         away = t - self.bass_t
         level = self.read.rows[self.read.last(80), ALL]

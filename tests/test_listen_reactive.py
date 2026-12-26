@@ -147,7 +147,7 @@ def test_a_drop_is_flagged_on_its_first_beat():
     full, away = beat(8)[0], beat(8, kick=False, bass=False, drums=False)[0]
     got, _ = drops(np.concatenate([full, away, full]))
     want = (len(full) + len(away)) / SR
-    assert len(got) == 1 and -0.02 <= got[0] - want <= 0.1, (got, want)
+    assert len(got) == 1 and -0.03 <= got[0] - want <= 0.05, (got, want)
 
 
 def test_one_missing_bar_is_no_drop():
@@ -159,6 +159,51 @@ def test_pause_and_volume_are_no_drop():
     full = beat(8)[0]
     assert drops(np.concatenate([full, np.zeros(4 * SR), full]))[0] == []
     assert drops(np.concatenate([0.1 * full, full]))[0] == []
+
+
+def test_a_drop_after_a_pause_is_still_found():
+    full, away = beat(8)[0], beat(8, kick=False, bass=False, drums=False)[0]
+    for gap in (np.zeros(5 * SR), noise(5, hiss=-60, hum=-90)):
+        x = np.concatenate([full, gap, full, away, full])
+        got, _ = drops(x)
+        want = (len(x) - len(full)) / SR
+        assert len(got) == 1 and -0.03 <= got[0] - want <= 0.05, (got, want)
+
+
+def test_levels_are_normal_after_a_pause():
+    x, _ = beat(16)
+    half = len(x) // 2 // HOP * HOP
+    for gap in (np.zeros(5 * SR // HOP * HOP), noise(5, hiss=-60, hum=-90)[:5 * SR // HOP * HOP]):
+        a, b = levels(x), levels(np.concatenate([x[:half], gap, x[half:]]))
+        a, b = a[(half + 2 * SR) // HOP:], b[(half + len(gap) + 2 * SR) // HOP:]
+        assert np.abs(a[:3 * SR // HOP] - b[:3 * SR // HOP]).mean() < 0.05
+
+
+def test_a_quieter_song_is_not_a_breakdown():
+    full = beat(32)[0]
+    s = SectionTracker()
+    for b, t in blocks(np.concatenate([full[:len(full) // 2], full * 0.25])):
+        s.push(b, t, Grid())
+    assert s.section.kind == "steady"
+
+
+def test_lost_audio_makes_no_hits():
+    x, _ = beat(8)
+    y = x.copy()
+    gaps = np.arange(5.1, 14, 1.3)
+    for t in gaps:
+        y[int(t * SR):int((t + 0.12) * SR)] = 0
+    known = [(h.t, h.kind) for _, h in heard(x)]
+    new = [h for _, h in heard(y) if (np.abs(h.t - gaps - 0.12) < 0.08).any() and not any(k == h.kind and abs(t - h.t) < 0.05 for t, k in known)]
+    assert not new, new
+
+
+def test_strength_follows_a_volume_cut():
+    x, _ = beat(12)
+    y, half = x.copy(), len(x) // 2
+    y[half:] *= 0.05
+    late = lambda got: np.mean([h.strength for _, h in got if h.kind == "kick" and half / SR + 2 < h.t < half / SR + 6])  # noqa: E731
+    assert abs(late(heard(x)) - late(heard(y))) < 0.15
 
 
 def test_breakdown_is_shown():

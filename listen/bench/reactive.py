@@ -4,6 +4,7 @@
     python -m listen.bench.reactive real CORPUS [--engine new|old]
     python -m listen.bench.reactive levels CORPUS [--engine new|old]
     python -m listen.bench.reactive sections CORPUS DROPS PASSAGES [--engine new|old] [--split dev|holdout]
+    python -m listen.bench.reactive fit CORPUS DROPS PASSAGES GRIDS
     python -m listen.bench.reactive cpu CORPUS
 
 hits: drum patterns over real passages (see mixes.py), every hit known.
@@ -276,10 +277,10 @@ def _sections(name, x, grid=None):
 
 
 def _track(job):
-    path, name = job
-    import soundfile as sf
-    x = sf.read(path, dtype="float32")[0]
-    return _sections(name, x)[0], len(x) / SR
+    corpus, track, name, grids = job
+    x = _audio(corpus, track)
+    grid = _grids((corpus, track, grids)) if grids else None
+    return _sections(name, x, grid and (lambda t: grid[min(len(grid), round(t * SR / HOP)) - 1]))[0], len(x) / SR
 
 
 def _steady_bars(x, downs):
@@ -383,11 +384,11 @@ def _arranged(job):
 
 def sections(a):
     marked = json.loads(a.drops.read_text())
-    songs = json.loads((a.corpus / "songs.json").read_text())
-    names = [n for n in sorted(marked) if songs[n]["split"] == a.split]
+    songs = json.loads((a.corpus / "meta.json").read_text()) | json.loads((a.corpus / "songs.json").read_text())
+    names = [n for n in sorted(marked) if songs[n].get("split", a.split) == a.split]
     names = names[::max(1, len(names) // a.tracks)]
     with ProcessPoolExecutor(JOBS) as ex:
-        got = list(ex.map(_track, [(a.corpus / "queries" / f"{n}.flac", a.engine) for n in names]))
+        got = list(ex.map(_track, [(a.corpus, n, a.engine, a.grids) for n in names]))
     must = found = false = either = slow = 0
     late, hours = [], sum(s for _, s in got) / 3600
     for n, (drops, _) in zip(names, got):
@@ -440,6 +441,179 @@ def sections(a):
           f"breakdown (3 s in) {np.mean(shown['breakdown']):.0%}, build (3 s in) {np.mean(shown['build']):.0%}")
 
 
+# ── what the weights in sections.py come from ─────────────────────────
+def _audio(corpus, name):
+    import soundfile as sf
+    path = corpus / "queries" / f"{name}.flac"
+    return sf.read(path if path.exists() else corpus / "library" / f"{name}.wav", dtype="float32")[0]
+
+
+def _grids(job):
+    """The live beat grid at every block of a track, kept in a folder because it takes a while."""
+    corpus, name, folder = job
+    path = folder / f"{name}.npy"
+    if not path.exists():
+        from ..beats import BeatTracker
+        b, rows = BeatTracker(), []
+        for x, t in blocks(_audio(corpus, name)):
+            g = b.grid(t)
+            rows.append((g.t, g.period, g.index, g.beat_in_bar, g.beats_per_bar, g.confidence, g.bar_confidence))
+            b.push(x, t)
+        np.save(path, rows)
+    return [Grid(r[0], r[1], *(int(v) for v in r[2:5]), *r[5:7]) for r in np.load(path)]
+
+
+def _evidence_of(fine, grid):
+    """(times, evidence) wherever four blocks in a row could be the start of a drop."""
+    from .. import sections
+    s, seen = sections.SectionTracker(), []
+    weigh, now = s._evidence, [0.0]
+
+    def note(*a):
+        e = weigh(*a)
+        if e is not None:
+            seen.append((now[0], e))
+        return e
+    s._evidence, sections.FIRE = note, 1e9
+    for i, row in enumerate(fine):
+        now[0] = (i + 1) * HOP / SR
+        s.feed(row, now[0], grid[i] if grid else Grid())
+    if len(seen) < 4:
+        return np.zeros(0), np.zeros((0, len(sections.WEIGHTS)))
+    t, x = np.array([a for a, _ in seen]), np.array([b for _, b in seen])
+    ok = t[3:] - t[:-3] < 3.5 * HOP / SR
+    return t[3:][ok], (x[3:] + x[2:-1] + x[1:-2] + x[:-3])[ok] / 4
+
+
+def _fine(x):
+    from ..levels import SIZE, fine_bands
+    x = np.pad(x, (SIZE - HOP, 0))
+    return np.array([fine_bands(x[i:i + SIZE]) for i in range(0, len(x) - SIZE + 1, HOP)])
+
+
+def _candidates(job):
+    """A track's evidence, and that of things made from it that are no drops: volume up,
+    a short dropout, a bar or two without bass."""
+    corpus, name, folder = job
+    fine = _fine(_audio(corpus, name))
+    grid = _grids(job)
+    n, rng = min(len(fine), len(grid)), np.random.default_rng(int(name, 16) % 2 ** 31)
+    fakes = []
+    for a in rng.integers(1700, max(1701, len(fine) - 900), 2):
+        y, kind, at = fine[a - 1500:a + 500].copy(), rng.integers(3), 1300
+        if kind == 0:
+            y[:at] *= 10 ** (-rng.uniform(8, 20) / 10)
+        elif kind == 1:
+            hole = int(rng.uniform(0.8, 2.4) * SR / HOP)
+            y, at = np.concatenate([y[:at], np.zeros((hole, y.shape[1])), y[at:]]), at + hole
+        else:
+            y[at - int(rng.uniform(1.4, 3.5) * SR / HOP):at, :3] *= 1e-3
+        t, e = _evidence_of(y, None)
+        at *= HOP / SR
+        fakes.append(e[(t > at - 0.05) & (t < at + 0.3)])
+    return *_evidence_of(fine[:n], grid[:n]), np.concatenate(fakes), n * HOP / SR
+
+
+def _made(job):
+    """The same of the arrangements made from a clip, those with a drop also with a perfect
+    beat grid: [(times, evidence, when it drops or None)]"""
+    corpus, name, other, known, seed = job
+    global _sections
+    real, _sections = _sections, lambda _, z: (z, None)        # only the audio is wanted
+    rows = _arranged((corpus, "new", name, other, known, seed))
+    _sections = real
+    beat = float(np.median(np.diff(json.loads((corpus / "refs.json").read_text())[name]["beats"])))
+    out = []
+    for which, marks, _, z, _ in rows:
+        fine = _fine(z * 0.1 / z.std())
+        out.append((*_evidence_of(fine, None), marks[2] if which < DROPS else None))
+        if which < DROPS:
+            k = [int((i + 1) * HOP / SR / beat) for i in range(len(fine))]
+            out.append((*_evidence_of(fine, [Grid(i * beat, beat, i, i % 4, 4, 0.9, 0.9) for i in k]), marks[2]))
+    return out
+
+
+def _fit(tracks, marks, made, keep=10.0):
+    """Weights and bias: every marked drop counts once, one in an arrangement a third,
+    everything else by its number."""
+    from scipy.optimize import minimize
+    pos, weight, neg = [], [], []
+    for t, x, at in made:
+        i = (t > at + 0.02) & (t < at + 0.13) if at else np.zeros(len(t), bool)
+        pos.append(x[i])
+        weight.append(np.full(i.sum(), 0.3 / max(1, i.sum())))
+        neg.append(x[np.abs(t - at) > 2] if at else x)
+    for n, (t, x, fakes, _) in tracks.items():
+        free = np.ones(len(t), bool)
+        for times in marks[n]["drops"]:
+            for z in times:
+                free &= (t < z - 1) | (t > z + 2.5)
+                i = (t > z + 0.02) & (t < z + 0.13)
+                pos.append(x[i])
+                weight.append(np.full(i.sum(), 1 / max(1, i.sum()) / len(times)))
+        for z in marks[n]["maybe"]:
+            free &= np.abs(t - z) > 3
+        neg += [x[free], fakes]
+    pos, weight, neg = np.concatenate(pos), np.concatenate(weight), np.concatenate(neg)
+    mid, spread = neg.mean(0), np.concatenate([neg[::15], pos]).std(0) + 1e-6
+    v = np.zeros(pos.shape[1] + 1)
+    for hard in (False, True, True):                       # first a sample, then the ones most like a drop
+        i = np.argsort(-((neg - mid) / spread @ v[:-1]))[:30000] if hard else np.arange(0, len(neg), 10)
+        z = (np.concatenate([pos, neg[i]]) - mid) / spread
+        y = np.concatenate([np.ones(len(pos)), -np.ones(len(i))])
+        w = np.concatenate([weight, np.full(len(i), 0.12 * 0.35 * (1 if hard else 10))])
+
+        def loss(v):
+            u = y * (z @ v[:-1] + v[-1])
+            g = -y * w / (1 + np.exp(np.clip(u, -40, 40)))
+            return (w * np.logaddexp(0, -u)).sum() + keep / 2 * v[:-1] @ v[:-1], np.append(z.T @ g + keep * v[:-1], g.sum())
+        v = minimize(loss, v, jac=True, method="L-BFGS-B", options={"maxiter": 200}).x
+    return v[:-1] / spread, (v[:-1] * mid / spread).sum() - v[-1]
+
+
+def fit(a):
+    """Prints WEIGHTS and BIAS for sections.py, and how many drops are found for how many
+    false ones on artists the weights were not fitted to."""
+    from ..sections import AGAIN_S
+    marks, meta = json.loads(a.drops.read_text()), json.loads((a.corpus / "meta.json").read_text())
+    meta |= json.loads((a.corpus / "songs.json").read_text())
+    a.grids.mkdir(exist_ok=True)
+    with ProcessPoolExecutor(JOBS) as ex:
+        tracks = dict(zip(marks, ex.map(_candidates, [(a.corpus, n, a.grids) for n in marks])))
+    refs = json.loads((a.corpus / "refs.json").read_text())
+    clips, known = [n for n, r in sorted(refs.items()) if r["split"] == "dev"], sorted(a.passages.glob("*.flac"))
+    with ProcessPoolExecutor(JOBS) as ex:
+        made = dict(zip(clips, ex.map(_made, [(a.corpus, n, clips[i - 1], known, 1000 + i) for i, n in enumerate(clips)])))
+    artist = {n: meta[n]["artist"].split(" vs")[0] for n in marks}
+    others = lambda out: [row for n in clips for row in made[n] if refs[n]["artist"].split(" vs")[0] not in out]  # noqa: E731
+    order = sorted(sorted(set(artist.values())), key=lambda k: -sum(len(marks[n]["drops"]) for n in marks if artist[n] == k))
+    scores = {}
+    for part in range(8):
+        out = {n for n in marks if order.index(artist[n]) % 8 == part}
+        w, bias = _fit({n: v for n, v in tracks.items() if n not in out}, marks, others({artist[n] for n in out}))
+        scores |= {n: tracks[n][1] @ w - bias for n in out}
+    hours, fired = sum(v[3] for v in tracks.values()) / 3600, []
+    for level in np.arange(-1, 4, 0.1):
+        found = false = 0
+        for n, s in scores.items():
+            t, drops, last, best = tracks[n][0], [], -99.0, 0.0
+            for i in np.flatnonzero(s > level):
+                if t[i] > last + AGAIN_S or (t[i] > last + 0.7 and s[i] > best):
+                    drops.append(t[i])
+                    last, best = t[i], s[i] + 1
+            right = [[d for d in drops for z in times if -EARLY <= d - z <= LATE] for times in marks[n]["drops"]]
+            found += sum(map(bool, right))
+            false += sum(not any(abs(d - z) < 3 for z in marks[n]["maybe"]) and not any(-1 < d - z < TOO_LATE for times in marks[n]["drops"] for z in times)
+                         for d in drops)
+        fired.append((level, found, false))
+    total = sum(len(m["drops"]) for m in marks.values())
+    print(f"{len(marks)} tracks, {hours:.1f} h, {total} drops")
+    for level, found, false in fired[::2]:
+        print(f"  FIRE {level:4.1f}: found {found} ({found / total:.0%}), {false / hours:.2f} false per hour")
+    w, bias = _fit(tracks, marks, others(()))
+    print("WEIGHTS = np.array([" + ", ".join(f"{v:.3f}" for v in w) + f"])\nBIAS = {bias:.2f}")
+
+
 # ── cpu ───────────────────────────────────────────────────────────────
 def cpu(a):
     import soundfile as sf
@@ -479,12 +653,18 @@ def main():
     p.add_argument("--split", default="dev")
     p.add_argument("--tracks", type=int, default=99)
     p.add_argument("--clips", type=int, default=99)
+    p.add_argument("--grids", type=Path)
+    p = sub.add_parser("fit")
+    p.add_argument("corpus", type=Path)
+    p.add_argument("drops", type=Path)
+    p.add_argument("passages", type=Path)
+    p.add_argument("grids", type=Path)
     p = sub.add_parser("cpu")
     p.add_argument("corpus", type=Path)
     for p in sub.choices.values():
         p.add_argument("--engine", default="new", choices=("new", "old"))
     a = ap.parse_args()
-    {"hits": hits, "real": real, "levels": levels, "sections": sections, "cpu": cpu}[a.what](a)
+    {"hits": hits, "real": real, "levels": levels, "sections": sections, "fit": fit, "cpu": cpu}[a.what](a)
 
 
 if __name__ == "__main__":
