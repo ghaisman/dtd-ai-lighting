@@ -1,0 +1,172 @@
+"""What a music app on this PC says it is playing, from the Windows media session
+(the thing behind the media keys: Spotify, browsers, most players).
+
+    player = PlayerWatcher(callback, clock)      # callback(PlayerInfo) runs on its own thread
+    player.start()                        # False where there is no such thing
+
+Needs `pip install winrt-Windows.Media.Control` on Windows; elsewhere it does nothing.
+
+An app reports its position only now and then, with the wall clock time at which it was
+true, and often says nothing when it is resumed or changes track. Reports turns that
+into a position for right now, or -1 when only a stale one is known.
+
+The sessions are polled: reading them is cheap, and change events would need handlers
+added to and removed from every app that comes and goes.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+import time
+from dataclasses import dataclass
+
+from .types import PlayerInfo
+
+log = logging.getLogger(__name__)
+
+POLL_S = 0.25
+REPEAT_S = 5.0              # say it again this often while playing
+JUMP_S = 0.7                # position off by more than this from what was said: a seek
+
+
+@dataclass(frozen=True)
+class Shot:
+    """One look at one app."""
+    app: str = ""
+    title: str = ""
+    artist: str = ""
+    playing: bool = False
+    duration: float = 0.0
+    position: float = 0.0       # as the app last reported it ...
+    updated: float = 0.0        # ... at this wall clock time (s since 1970)
+    rate: float = 1.0
+
+
+class Reports:
+    """Turns looks into news worth passing on."""
+
+    def __init__(self):
+        self.shot = None
+        self.pos, self.at = -1.0, 0.0   # position at wall clock time `at`
+        self.moved = -1e9               # when the app last reported a position
+        self.sent = None                # (PlayerInfo, wall clock time)
+
+    def look(self, shot, wall, t):
+        """`shot` is None when no app has a session. Returns PlayerInfo or None."""
+        if shot is None:
+            shot = Shot()
+        self._place(shot, wall)
+        self.shot = shot
+        pos = self.pos
+        if not shot.title or shot.duration and pos > shot.duration + 2:
+            pos = -1.0
+        info = PlayerInfo(shot.title, shot.artist, shot.duration, pos, shot.playing, shot.app, t)
+        if not self._news(info, shot.rate, wall):
+            return None
+        self.sent = info, wall
+        return info
+
+    def _place(self, shot, wall):
+        old = self.shot
+        same = old and (old.app, old.title, old.artist) == (shot.app, shot.title, shot.artist)
+        if old and old.app == shot.app and (old.position, old.updated) == (shot.position, shot.updated):
+            if not same and wall - self.moved > 3:
+                self.pos = -1.0                         # still the last track's position
+            elif old.playing and self.pos >= 0:
+                self.pos += (wall - self.at) * old.rate
+        else:
+            age = wall - shot.updated
+            if not 0 <= age < max(shot.duration, 1.0):  # some apps leave the time empty
+                age = 0.0
+            self.pos = shot.position + (age * shot.rate if shot.playing else 0.0)
+            self.moved = wall
+        self.at = wall
+
+    def _news(self, info, rate, wall):
+        if self.sent is None:
+            return bool(info.title)
+        old, then = self.sent
+        what = [(i.app, i.title, i.artist, i.duration, i.playing, i.position >= 0) for i in (old, info)]
+        if what[0] != what[1]:
+            return True
+        expected = old.position + (wall - then) * rate * old.playing
+        return abs(info.position - expected) > JUMP_S or (info.playing and wall - then >= REPEAT_S)
+
+
+def choose(sessions):
+    """Which of [(playing, current)] to listen to: one that plays, else Windows' own pick."""
+    best = max(range(len(sessions)), key=lambda i: (sessions[i][0], sessions[i][1]), default=None)
+    return best if best is not None and any(sessions[best]) else None
+
+
+async def _open_windows():
+    """Returns an async function that takes a Shot of the app that matters."""
+    from winrt.runtime import ApartmentType, init_apartment
+    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as Manager
+    from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status
+
+    init_apartment(ApartmentType.MULTI_THREADED)
+    manager = await Manager.request_async()
+
+    async def read():
+        current = manager.get_current_session()
+        current = current.source_app_user_model_id if current else None
+        found = []
+        for s in manager.get_sessions():
+            app, info = s.source_app_user_model_id, s.get_playback_info()
+            found.append((info.playback_status == Status.PLAYING, app == current, app, info, s))
+        i = choose([f[:2] for f in found])
+        if i is None:
+            return None
+        playing, _, app, info, s = found[i]
+        media = await s.try_get_media_properties_async()
+        line = s.get_timeline_properties()
+        return Shot(app, media.title if media else "", media.artist if media else "", playing,
+                    (line.end_time - line.start_time).total_seconds(),
+                    (line.position - line.start_time).total_seconds(),
+                    line.last_updated_time.timestamp(), info.playback_rate or 1.0)
+
+    return read
+
+
+class PlayerWatcher(threading.Thread):
+    def __init__(self, callback, clock=time.perf_counter, open_=_open_windows):
+        super().__init__(daemon=True, name="PlayerWatcher")
+        self.callback, self.clock, self.open = callback, clock, open_
+        self._halt = threading.Event()
+
+    def start(self):
+        if self.open is _open_windows:
+            try:
+                import winrt.windows.media.control  # noqa: F401
+            except ImportError as e:
+                log.info("no news from music apps: %s", e)
+                return False
+        super().start()
+        return True
+
+    def stop(self):
+        self._halt.set()
+
+    def run(self):
+        asyncio.run(self._run())
+
+    async def _run(self):
+        reports, read, failed = Reports(), None, 0
+        while not self._halt.is_set():
+            try:
+                read = read or await self.open()
+                shot = await asyncio.wait_for(read(), 3)
+                failed = 0
+            except (OSError, asyncio.TimeoutError) as e:    # an app just closed, or Windows is busy
+                failed += 1
+                if failed == 8:                             # 2 s of it: start over
+                    log.info("media session lost: %s", e)
+                    read, failed = None, 0
+                await asyncio.sleep(POLL_S)
+                continue
+            info = reports.look(shot, time.time(), self.clock())
+            if info:
+                self.callback(info)
+            await asyncio.sleep(POLL_S)
