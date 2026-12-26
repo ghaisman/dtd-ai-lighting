@@ -108,7 +108,7 @@ LISTEN_ENGINE = "new"
 #   "tide"           one design for the whole room
 #   "tide,forge,duet"  one each for ceiling, triangle, heads
 # Every design is also a button in the dashboard's effects list. Needs LISTEN_ENGINE "new".
-CHOREO = ""
+CHOREO = "forge"
 
 # ── Audio source selection ───────────────────────────────────────────
 # "system" = WASAPI loopback on this machine's default output (default —

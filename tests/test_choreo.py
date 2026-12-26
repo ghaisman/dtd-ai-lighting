@@ -100,6 +100,27 @@ class Designs(unittest.TestCase):
 
 
 class Drops(unittest.TestCase):
+    def test_the_bass_coming_back_is_never_missed(self):
+        """A drop nobody recognised: eight beats without bass, then all of it at once."""
+        r, c, before = Reader(), Conductor(), None
+        look = design.Look("forge")
+        for k in range(40 * 40):
+            t = (k + 1) / 40
+            i = math.floor(t / 0.5)
+            bass = 0.05 if 16 <= t < 20 else 0.9
+            m = r.read(t, Heard(Grid(i * 0.5, 0.5, i, i % 4, 4, 0.95, 0.95), Levels(bass, 0.6, 0.6, 0.7, 0.6, False), Section("breakdown" if 17 < t < 23 else "steady")))
+            s = c.read(m)
+            light = look.draw("ceiling", m, s).mean()
+            if abs(t - 19.9) < 0.01:
+                before = s.turn, s.colors.name, light
+            if abs(t - 20.15) < 0.01:
+                self.assertEqual((s.mood, s.turn), ("peak", before[0] + 1))
+                self.assertNotEqual(s.colors.name, before[1])
+                self.assertGreater(light, 3 * before[2])
+            self.assertFalse(s.strobe)
+            if t < 19.9 or t > 21:
+                self.assertGreater(s.landed, 1)
+
     def test_a_known_drop_lands_cleanly(self):
         """From dark straight into the drop, also when it is noticed a few frames late: one new
         phrase, and the colours chosen in the dark stay."""

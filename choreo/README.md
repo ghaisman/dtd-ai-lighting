@@ -1,6 +1,7 @@
 # choreo/ – what the lights do
 
-Pick a show with `CHOREO` in `config.py`, or with its button in the dashboard's effects list:
+The show is **Forge** (`CHOREO = "forge"` in `config.py`). The others are one setting, or one button in the
+dashboard's effects list, away:
 
 | Design | Idea |
 |---|---|
@@ -20,7 +21,8 @@ Pick a show with `CHOREO` in `config.py`, or with its button in the dashboard's 
 
 `music.py` turns what listen/ hears into a beat that never stumbles, bars, hits and the time since and
 until the drop. `score.py` conducts: mood, how much light fits, colours (`colors.py`), when a new phrase
-starts, and when strobing is allowed (only in drops). A design in `designs/` draws the three surfaces from
+starts, and when strobing is allowed (only in drops). When nobody recognised a drop but the bass comes back
+all at once, the whole room answers with light and new colours, without strobe. A design in `designs/` draws the three surfaces from
 those two and nothing else, which is why designs can be mixed. `room.py` knows where every light is and
 applies the limits no design can get around: heads stay out of people's eyes, no strobe outside drops,
 wheels turn in the dark. `live.py` plugs it all into soundserver.py.

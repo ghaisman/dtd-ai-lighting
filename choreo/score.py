@@ -9,12 +9,16 @@ import math
 from dataclasses import dataclass
 
 from .colors import PALETTES, Palette, blend
-from .music import Music
+from .music import NEVER, Music
 
 PHRASE = 8                    # bars
 DROP_BARS = 16                # how long the room treats what follows a drop as "the drop"
 STROBE = 4.0                  # beats after a drop in which strobing is allowed
 AGAIN = 8, 1.0                # and again at the end of every so many bars of it, for this many beats
+GONE, BACK = 0.25, 0.6        # bass this low over the last seconds, then this high at once: it has landed
+GONE_S = 1.2                  # what "the last seconds" means
+REST = 32                     # beats for which the room then stays up
+SOON = 2                      # beats before it may land again: a fill often comes just before the real thing
 MELT = 1.5                    # seconds a change of colour takes when nothing special happens
 CALM = ("dusk", "ocean", "aurora", "ember")
 HARD = ("voltage", "ultra", "blood", "toxic", "ember", "ocean")
@@ -31,6 +35,7 @@ class Score:
     colors: Palette = PALETTES["dusk"]
     turn: int = 0                # counts phrases: change your pattern when it changes
     turned: float = 0.0          # beats since it did
+    landed: float = NEVER        # beats since the bass came back after a while without: a drop, but not a sure one
     strobe: bool = False         # flashing faster than the beat is allowed only while this is true
 
 
@@ -45,6 +50,7 @@ class Conductor:
         self.ready = False              # the drop's colours are already in place
         self.used = {True: seed, False: seed}
         self.busy = 0.0
+        self.bass = 1.0                 # its level over the last seconds
         self.due = -1.0                 # a drop we know of may be this beat at the latest
 
     def read(self, m: Music) -> Score:
@@ -54,6 +60,10 @@ class Conductor:
         s.turned += beats
         dropped = m.drops != self.drops
         self.drops = m.drops
+        s.landed += beats
+        fresh = s.landed > REST / 2
+        if self._landed(m, dropped):
+            s.landed = 0.0
         mood = self._mood(m, dropped)
         if mood != s.mood:
             sharp = "drop" in (mood, s.mood) or "build" in (mood, s.mood) or "rest" in (mood, s.mood)
@@ -62,6 +72,12 @@ class Conductor:
                 self._turn(m, fast=mood == "drop")
         elif dropped or m.bar - self.start >= PHRASE:
             self._turn(m, fast=dropped)
+        if s.landed == 0:
+            s.level = 1.0
+            if fresh:                           # a new picture, unless it only follows a fill
+                if s.turned > 0:
+                    self._turn(m, fast=False)
+                self._recolor(hard=True, fast=True)
         near = max(0.0, 1 - m.to_drop / 32) if m.to_drop < 32 else 0.0
         want = max(m.build if mood == "build" else 0.0, near)
         s.tension += (want - s.tension) * (1 - math.exp(-m.dt / (0.3 if want > s.tension else 0.1)))
@@ -87,12 +103,21 @@ class Conductor:
         s.colors = blend(self.old, self.new, self.melt)
         return s
 
+    def _landed(self, m, dropped):
+        """A drop the listeners weren't sure about still brings the bass back from one moment to the next."""
+        gone = self.bass < GONE
+        self.bass += (m.bass - self.bass) * (1 - math.exp(-m.dt / GONE_S))
+        ok = gone and m.bass > BACK and not dropped and m.to_drop > 64 and m.beat > 16
+        return ok and self.s.landed > SOON and m.since_drop > REST and self.s.mood != "rest"
+
     def _mood(self, m, dropped):
         now = self.s.mood
         if m.silent and m.loud < 0.08:
             return "rest"
         if dropped or m.since_drop < DROP_BARS * 4 and now == "drop" and m.section != "breakdown":
             return "drop"
+        if self.s.landed < 8 or self.s.landed < REST and self.bass > 0.15:
+            return "peak"
         if m.section == "build" or m.to_drop < 16 or now == "build" and m.beat < self.due:
             return "build"
         if m.section == "breakdown":

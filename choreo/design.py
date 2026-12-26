@@ -32,6 +32,11 @@ def load(name: str):
     return importlib.import_module(f"choreo.designs.{name}")
 
 
+def _hit(s) -> float:
+    """The whole room lights up in its accent colour when the bass lands, and lets go within a bar."""
+    return float(np.exp(-s.landed * 1.3)) if s.landed < 4 else 0.0
+
+
 class Look:
     """One design per surface. `pick` is "tide", or "tide,forge,tide" for ceiling, triangle, movers."""
 
@@ -46,9 +51,12 @@ class Look:
         if surface == "movers":
             h = Heads()
             self.movers.draw(m, s, h)
-            h.dim = h.dim * (1 - s.hush)
+            h.dim = np.maximum(h.dim, _hit(s)) * (1 - s.hush)
             return h
         x = np.asarray(getattr(self, surface).draw(m, s), np.float32)
         if x.shape != SHAPES[surface]:
             raise ValueError(f"{surface} drew {x.shape}")
-        return np.clip(np.nan_to_num(x), 0, 1) * (1 - s.hush)
+        x = np.nan_to_num(x)
+        if _hit(s) > 0.01:
+            x = np.maximum(x, s.colors.accent * _hit(s))
+        return np.clip(x, 0, 1) * (1 - s.hush)
