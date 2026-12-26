@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Light desk</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a09">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 3h14L8 15z' fill='none' stroke='%23d9cfc2' stroke-width='2'/></svg>">
+<link rel="preload" href="/live/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/live/desk.css">
+<script type="module" src="/live/desk.js"></script>
+</head>
+<body class="away" data-tab="play">
+
+<main>
+  <section id="room" aria-label="The room right now">
+    <canvas id="picture" aria-hidden="true"></canvas>
+    <div class="where">
+      <p id="section">Starting</p>
+      <p id="song"></p>
+    </div>
+    <div class="tempo">
+      <p><b id="bpm"></b> <span>BPM</span></p>
+      <p id="turn"></p>
+    </div>
+    <div id="count" aria-hidden="true"><small></small><b></b></div>
+    <div id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="phrase" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </section>
+
+  <section id="play" aria-label="Play">
+    <button id="build" class="hold" data-hold="build">
+      <i class="fill"></i><i class="ticks"></i><kbd>B</kbd>
+      <span class="name">Build</span><span class="hint">Hold, let go to drop</span>
+    </button>
+    <button id="drop" data-tap="drop">
+      <svg viewBox="0 0 100 88" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="M2 2h96L50 86z"/></svg>
+      <kbd>Space</kbd><span class="name">Drop</span>
+    </button>
+    <div class="pads">
+      <h2>Press and hold</h2>
+      <div class="holds">
+        <button class="hold" data-hold="strobe"><kbd>S</kbd>Strobe</button>
+        <button class="hold" data-hold="strobe_fast"><kbd>⇧ S</kbd>Fast strobe</button>
+        <button class="hold" data-hold="white"><kbd>W</kbd>White</button>
+        <button class="hold" data-hold="dark"><kbd>D</kbd>Dark</button>
+        <button class="hold" data-hold="only_ceiling">Only ceiling</button>
+        <button class="hold" data-hold="only_triangle">Only triangle</button>
+        <button class="hold" data-hold="only_heads">Only heads</button>
+        <button class="hold" data-hold="freeze"><kbd>F</kbd>Freeze</button>
+      </div>
+      <h2>Tap</h2>
+      <div class="hits">
+        <button data-tap="hit" data-value="flash">Flash</button>
+        <button data-tap="hit" data-value="to_back">To the back</button>
+        <button data-tap="hit" data-value="out">Outward</button>
+        <button data-tap="hit" data-value="left">Left</button>
+        <button data-tap="hit" data-value="triangle">Triangle</button>
+        <button data-tap="hit" data-value="white">White flash</button>
+        <button data-tap="hit" data-value="to_front">To the front</button>
+        <button data-tap="hit" data-value="heads">Heads</button>
+        <button data-tap="hit" data-value="right">Right</button>
+        <button data-tap="next" id="next"><kbd>N</kbd>Next look</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="shape" aria-label="Shape">
+    <div class="group" id="design">
+      <h2>Design</h2>
+      <div class="scope" role="group" aria-label="What to change"></div>
+      <div class="designs" role="group" aria-label="Design"></div>
+    </div>
+    <div class="group" id="colours">
+      <h2>Colours</h2>
+      <div class="palettes"></div>
+    </div>
+    <div class="group" id="energy">
+      <h2>Energy</h2>
+      <div class="moods">
+        <button class="pick" data-mood="">Automatic</button>
+        <button class="pick" data-mood="calm">Calm</button>
+        <button class="pick" data-mood="groove">Groove</button>
+        <button class="pick" data-mood="peak">Peak</button>
+      </div>
+    </div>
+    <div class="group" id="faders"></div>
+  </section>
+  <div id="note" role="status" hidden><p><strong></strong><span></span></p><button class="key"></button><a class="key" hidden></a></div>
+</main>
+
+<footer>
+  <nav aria-label="Pages"><button data-tab="play">Play</button><button data-tab="shape">Shape</button></nav>
+  <div id="yours"><p id="alone">The show runs by itself</p><div id="chips"></div></div>
+  <button id="handback" hidden></button>
+  <button id="open-setup" class="quiet"><i class="lamp"></i><span>Setup</span></button>
+  <button id="open-keys" class="quiet">Keys</button>
+  <button id="blackout" aria-pressed="false"><kbd>Esc</kbd><span>Blackout</span></button>
+</footer>
+<div id="toast" role="alert" popover="manual"></div>
+
+<dialog id="setup" aria-labelledby="setup-title">
+  <header><h1 id="setup-title">Setup</h1><button class="quiet close">Close</button></header>
+  <h2>Sound</h2>
+  <div class="sources">
+    <button class="pick" data-source="system">What this computer plays</button>
+    <button class="pick" data-source="mic">Microphone or line in</button>
+  </div>
+  <div id="ear"><i></i></div>
+  <p id="ear-text"></p>
+  <h2>Beat</h2>
+  <p id="beat-text"></p>
+  <div class="pair">
+    <button class="key" data-tap="tap">Tap the beat<small>Four times or more</small></button>
+    <button class="key" data-tap="one">The bar starts here<small>Press on the first beat</small></button>
+  </div>
+  <h2>Lights and pads</h2>
+  <ul id="health"></ul>
+  <h2>More</h2>
+  <a class="key wide" href="/old">Old dashboard<small>Authored shows, lasers and calibration</small></a>
+</dialog>
+
+<dialog id="keys" aria-labelledby="keys-title">
+  <header><h1 id="keys-title">Keys</h1><button class="quiet close">Close</button></header>
+  <dl>
+    <dt><kbd>Space</kbd></dt><dd>Drop</dd>
+    <dt><kbd>B</kbd></dt><dd>Hold to build, let go to drop</dd>
+    <dt><kbd>S</kbd></dt><dd>Hold for strobe, with shift for fast</dd>
+    <dt><kbd>W</kbd></dt><dd>Hold for white</dd>
+    <dt><kbd>D</kbd></dt><dd>Hold for dark</dd>
+    <dt><kbd>F</kbd></dt><dd>Hold to freeze</dd>
+    <dt><kbd>N</kbd></dt><dd>Next look</dd>
+    <dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd id="keys-designs">Design for the whole room</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Blackout, and again for the lights back</dd>
+  </dl>
+  <p>To press a button you reached with Tab, use Enter.</p>
+</dialog>
+</body>
+</html>

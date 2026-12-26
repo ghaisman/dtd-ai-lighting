@@ -9,8 +9,8 @@ installation (8 strips × 200 LEDs = 1600 LEDs on one ESP32) via:
 2. **WLED JSON HTTP API** — drives custom Python effects that update
    individual LEDs.
 
-A FastAPI dashboard at <http://localhost:8765> visualizes the analyzed audio
-and lets you switch effects on the fly.
+The desk at <http://localhost:8765> shows the room and lets you play with the show;
+the old dashboard with the analyzed audio and all effects is at `/old`.
 
 ---
 
@@ -67,7 +67,7 @@ Edit `config.py`:
 python soundserver.py
 ```
 
-Open <http://localhost:8765> for the dashboard.
+Open <http://localhost:8765> for the desk (also on a tablet or phone).
 
 ---
 
@@ -78,7 +78,7 @@ In the WLED info panel you should see:
 - `Audio Source: UDP sound sync — receiving`
 - `UDP Sound Sync: receive mode v2`
 
-In the dashboard:
+In the old dashboard (<http://localhost:8765/old>):
 
 - FFT bars dance with the music (16 bands).
 - BPM display locks within 8–10 seconds of a song.

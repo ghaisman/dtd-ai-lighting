@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import math
+import mimetypes
 import queue
 import re
 import socket
@@ -32,7 +33,7 @@ from typing import Optional
 import numpy as np
 import requests
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 import config as cfg
@@ -2982,6 +2983,12 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if do == "master":
             if director is None:
                 return err("no director")
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                value = float("nan")
+            if not 0.0 <= value <= 1.0:
+                return err("master needs a number from 0 to 1")
             director.set_master(value)
             return ok()
         if do == "blackout":
@@ -3306,11 +3313,15 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if not bool(getattr(cfg, "APC_ENABLED", True)):
             log.info("APC bridge disabled (APC_ENABLED = False).")
             return
-        if director is None:
+        new = choreo_live.current is not None       # the desk (choreo/desk.py) has its own layout: apc/desk.py
+        if director is None and not new:
             log.info("APC bridge not started: no Director to drive.")
             return
         try:
-            from apc.bridge import ApcBridgeThread
+            if new:
+                from apc.desk import DeskThread as ApcBridgeThread
+            else:
+                from apc.bridge import ApcBridgeThread
         except Exception as e:  # noqa: BLE001 - optional package
             log.info("APC bridge unavailable (%s); show unchanged.", e)
             return
@@ -3320,7 +3331,7 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
                 # Director can release ITS momentaries on unplug and refuse
                 # the one thing this surface may never do.
                 dispatch=lambda c: dispatch_command(c, source="apc"),
-                state=bridge_state, cfg=cfg)
+                state=desk_state if new else bridge_state, cfg=cfg)
             th.start()
         except Exception as e:  # noqa: BLE001 - a MIDI toy is not the show
             log.warning("APC bridge failed to start (%s); show unchanged.", e)
@@ -3360,10 +3371,14 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
 
     @app.get("/")
     async def index():
-        idx = dash_dir / "index.html"
-        if not idx.exists():
-            return JSONResponse({"error": "dashboard/index.html missing"}, status_code=404)
-        return FileResponse(idx)
+        return FileResponse(dash_dir / "live" / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/old")
+    async def old_index():              # authored shows, lasers, calibration
+        return FileResponse(dash_dir / "index.html")
+
+    mimetypes.add_type("text/javascript", ".js")    # some Windows registries say text/plain: no page then
+    app.mount("/live", StaticFiles(directory=dash_dir / "live"))
 
     @app.get("/desk/catalogue")
     async def desk_catalogue():

@@ -320,6 +320,8 @@ class Live(unittest.TestCase):
         for now in self.run_for(110.1, 140):
             if now < 135:
                 d.do("hold", "build", True, "me")
+                if now > 110.5:
+                    self.assertEqual(s.score.mood, "build", "also while the last drop still rolls")
         self.assertEqual(s.music.drops, 1, "a lost connection is no drop")
 
     def test_state_can_be_sent(self):

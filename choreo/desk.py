@@ -111,10 +111,8 @@ class Desk:
     def hear(self, h, now: float, beat: float):
         """h: music.Heard."""
         with self.lock:
-            self.now, self.beat = now, beat
-            for people in self.held.values():
-                for who in [w for w, until in people.items() if until < now]:
-                    del people[who]             # not a release: nobody let go on purpose
+            self.expire(now)
+            self.beat = beat
             if self.on("build"):
                 h.to_drop = math.inf
                 h.section = replace(h.section, kind="build", build=min(1.0, (beat - self.since["build"]) / 4 / BUILD_BARS))
@@ -122,9 +120,16 @@ class Desk:
                 h.section = replace(h.section, drop_t=self.drop_t)
             return h
 
+    def expire(self, now: float) -> None:
+        with self.lock:
+            self.now = now
+            for people in self.held.values():
+                for who in [w for w, until in people.items() if until < now]:
+                    del people[who]             # not a release: nobody let go on purpose
+
     def guide(self, conductor, m) -> None:
         with self.lock:
-            conductor.pin, conductor.force = self.palette, self.mood
+            conductor.pin, conductor.force, conductor.build = self.palette, self.mood, self.on("build")
             if self.turn:
                 self.turn = False
                 conductor.next(m)

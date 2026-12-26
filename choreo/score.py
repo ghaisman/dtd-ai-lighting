@@ -48,6 +48,7 @@ class Conductor:
         self.melt = 1.0
         self.held = 0                   # phrases in these colours
         self.pin = self.force = None    # colours and energy chosen at the desk
+        self.build = False              # someone holds a build-up there: also right after a drop
         self.ready = False              # the drop's colours are already in place
         self.used = {True: seed, False: seed}
         self.busy = 0.0
@@ -117,6 +118,8 @@ class Conductor:
         now = self.s.mood
         if m.silent and m.loud < 0.08:
             return "rest"
+        if self.build and not dropped:
+            return "build"
         if dropped or m.since_drop < DROP_BARS * 4 and now == "drop" and m.section != "breakdown":
             return "drop"
         if self.force and m.section != "build":

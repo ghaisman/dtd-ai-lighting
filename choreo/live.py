@@ -138,6 +138,8 @@ class Stage:
         due = m.to_drop if math.isfinite(m.to_drop) else None
         master, black = (self.master(f), bool(f.blackout)) if f is not None else (1.0, False)
         gain = 0.0 if black else master
+        if not self.leads(self.effect):
+            self.desk.expire(time.perf_counter())       # nobody else does while something else has the room
         return self.desk.state() | {
             "on": self.leads(self.effect), "authored": bool(f is not None and f.timecode == "HARD"),
             "designs": parts, "colors": s.colors.name, "swatch": [_css(c) for c in (s.colors.main, s.colors.second, s.colors.accent)],
