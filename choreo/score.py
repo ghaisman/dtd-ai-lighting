@@ -45,6 +45,7 @@ class Conductor:
         self.ready = False              # the drop's colours are already in place
         self.used = {True: seed, False: seed}
         self.busy = 0.0
+        self.due = -1.0                 # a drop we know of may be this beat at the latest
 
     def read(self, m: Music) -> Score:
         s = self.s
@@ -67,6 +68,10 @@ class Conductor:
         if mood == "drop":
             s.tension = 0.0
         s.hush = min(1.0, max(0.0, 1.15 - m.to_drop) / 0.15) if 0 < m.to_drop < 1.15 else 0.0
+        if m.to_drop < 1:
+            self.due = m.beat + 0.5
+        elif mood == "build" and m.beat < self.due:
+            s.hush = 1.0                        # the count has run out: it is about to land
         if s.hush > 0 and not self.ready:       # in the dark before the drop, so that the wheels have turned
             self._recolor(hard=True, fast=True)
             self.ready = True
@@ -88,7 +93,7 @@ class Conductor:
             return "rest"
         if dropped or m.since_drop < DROP_BARS * 4 and now == "drop" and m.section != "breakdown":
             return "drop"
-        if m.section == "build" or m.to_drop < 16:
+        if m.section == "build" or m.to_drop < 16 or now == "build" and m.beat < self.due:
             return "build"
         if m.section == "breakdown":
             return "calm"

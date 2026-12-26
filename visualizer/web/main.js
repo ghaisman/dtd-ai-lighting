@@ -132,8 +132,16 @@ async function start() {
     jump = true;
   }
 
+  // Whose music this is: { text, title, url, licence, licence_url }.
+  function credit(c) {
+    const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, target: '_blank', rel: 'noopener' });
+    $('credit').hidden = !c;
+    if (c) $('credit').replaceChildren('Music: ', link(c.title, c.url), `, ${c.text}, `, link(c.licence, c.licence_url));
+  }
+
   async function open(id) {
     const turn = ++opening;
+    credit(null);
     const me = shelf.find((r) => r.id === id);
     family = me?.song ? shelf.filter((r) => r.song === me.song) : [];
     $('designs').hidden = family.length < 2;
@@ -151,6 +159,7 @@ async function start() {
     source = rec;
     const m = rec.meta;
     $('note').textContent = m.note || m.title;
+    credit(m.credit);
     if (m.audio) { audio = new Audio(rec.base + m.audio); audio.preload = 'auto'; audio.onended = () => setPlaying(false); }
     $('overview').src = rec.base + 'overview.png';
     $('overview').hidden = false;

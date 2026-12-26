@@ -81,6 +81,8 @@ def main():
             if row[5] != last:
                 last = row[5]
                 marks.append([round(row[0] - a.start, 2), last.capitalize()])
+        long = [a for a, b in zip(marks, [*marks[1:], [1e9]]) if b[0] - a[0] > 4]       # what is worth a label
+        marks = [m for m, before in zip(long, [[0, ""], *long]) if m[1] != before[1]]
         root = a.out or recording.RECORDINGS
         title = a.title or f"{a.trace.stem} {a.design.replace(',', ' ')}"
         shutil.rmtree(root / recording.slug(title), ignore_errors=True)        # the same render again replaces it

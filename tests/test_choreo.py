@@ -99,6 +99,26 @@ class Designs(unittest.TestCase):
                 self.assertLess(np.corrcoef(a, b)[0, 1], 0.8, f"{name}: two phrases in a row look alike")
 
 
+class Drops(unittest.TestCase):
+    def test_a_known_drop_lands_cleanly(self):
+        """From dark straight into the drop, also when it is noticed a few frames late: one new
+        phrase, and the colours chosen in the dark stay."""
+        for late in (0, 1, 4):
+            r, c, seen = Reader(), Conductor(), []
+            for k in range(int(40 * 40)):
+                t = (k + 1) / 40
+                i = math.floor(t / 0.5)
+                hit = t >= 32 + late / 40
+                s = c.read(r.read(t, Heard(Grid(i * 0.5, 0.5, i, i % 4, 4, 0.95, 0.95), Levels(0.8, 0.8, 0.8, 0.8, 0.8, False),
+                                           Section(drop_t=32.0 if hit else -1.0), (), (32 - t) / 0.5 if t < 32 else math.inf)))
+                if t > 31.5:
+                    seen.append((s.mood, s.turn, s.colors.name, s.hush > 0.9))
+            order = [x for x, y in zip(seen, [None, *seen]) if x != y and x[0] != "build"]
+            self.assertEqual({x[0] for x in order}, {"drop"}, late)
+            self.assertEqual({x[2] for x in seen if x[3]}, {order[0][2]})
+            self.assertEqual(order[0][1], seen[0][1] + 1)
+
+
 class Safety(unittest.TestCase):
     def test_heads(self):
         rng, rig, fixtures = np.random.default_rng(1), Rig(), load_moving_heads()

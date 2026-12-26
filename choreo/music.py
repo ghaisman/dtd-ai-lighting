@@ -13,6 +13,7 @@ from listen.types import Grid, Levels, Section
 
 NEVER = 1e6
 SLEW = 0.25          # how much faster or slower the beat may run to catch up with a correction
+THUMP_S = 0.36       # kicks closer than this don't each move the room while the beat is unknown
 DECIDED = 3.0        # beats a different "one" must be heard before the bar moves
 
 
@@ -44,8 +45,8 @@ class Music:
     since_drop: float = NEVER    # beats since the last drop
     drops: int = 0               # how many so far
     to_drop: float = math.inf    # beats until a drop known in advance; inf for unknown songs
-    since: dict = field(default_factory=lambda: dict(kick=NEVER, snare=NEVER, hat=NEVER))      # seconds since the last one
-    strength: dict = field(default_factory=lambda: dict(kick=0.0, snare=0.0, hat=0.0))         # and how hard it was, 0..1
+    since: dict = field(default_factory=lambda: dict(kick=NEVER, snare=NEVER, hat=NEVER, thump=NEVER))     # seconds since the last one; a thump is a kick that is not part of a roll
+    strength: dict = field(default_factory=lambda: dict(kick=0.0, snare=0.0, hat=0.0, thump=0.0))         # and how hard it was, 0..1
 
     def hit(self, kind: str, decay: float = 0.12) -> float:
         """A drum hit as an envelope: its strength at once, then fading (decay in seconds)."""
@@ -58,7 +59,7 @@ class Music:
         steady = math.exp(-x / decay)
         if self.lock >= 1:
             return steady
-        return self.lock * steady + (1 - self.lock) * self.hit("kick", decay * 60 / self.bpm)
+        return self.lock * steady + (1 - self.lock) * self.hit("thump", decay * 60 / self.bpm)
 
     def ahead(self, seconds: float, dt: float) -> "Music":
         """The same music a moment later, for a surface that is drawn at its own time."""
@@ -102,6 +103,8 @@ class Reader:
             m.since[k] += m.dt
         for hit in h.hits:
             m.since[hit.kind], m.strength[hit.kind] = max(0.0, t - hit.t), hit.strength
+            if hit.kind == "kick" and m.since["thump"] > THUMP_S:
+                m.since["thump"], m.strength["thump"] = m.since["kick"], hit.strength
         m.section, m.build, m.to_drop = h.section.kind, h.section.build, h.to_drop * (2 if self.half else 1)
         m.since_drop += m.dt * m.bpm / 60
         drop_t = h.section.drop_t
