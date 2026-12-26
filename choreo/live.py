@@ -10,6 +10,7 @@ The show steps back whenever an authored show plays or a person takes over a sur
 """
 from __future__ import annotations
 
+import base64
 import copy
 import logging
 import math
@@ -24,6 +25,8 @@ from effects.base import Effect
 from listen.types import Grid
 
 from . import design
+from .colors import PALETTES
+from .desk import HITS, HOLDS, LEVELS, MOODS, Desk
 from .music import Heard, Reader
 from .room import Rig
 from .score import Conductor
@@ -44,6 +47,8 @@ class Stage:
         self.look, self.pick = None, ""
         self.drawn = dict.fromkeys(LEAD, 0.0)
         self.rig = Rig()
+        self.desk = Desk()
+        self.sent = {}                # the latest light of each surface, for the picture on the dashboard
         self.hit_t = 0.0
         self.due = None               # when a drop we know of will land
         self.landed = -1.0            # when the last known one did
@@ -87,12 +92,16 @@ class Stage:
         """Light for one surface now. Safe to call from any thread."""
         with self.lock:
             if now - self.reader.m.t > TICK_S:
-                self.music = self.reader.read(now, self._hear(now))
+                self.desk.guide(self.conductor, self.music)
+                self.music = self.reader.read(now, self.desk.hear(self._hear(now), now, self.music.beat))
                 self.score = self.conductor.read(self.music)
             dt = min(0.25, now - self.drawn[surface]) if self.drawn[surface] else 0.0
             self.drawn[surface] = now
             m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
-            return self.look.draw(surface, m, copy.copy(self.score))
+            s = copy.copy(self.score)
+            self.desk.score(s)
+            light = self.sent[surface] = self.desk.paint(surface, self.look.draw(surface, m, s), m, s)
+            return light
 
     # ── who is in charge ──────────────────────────────────────────────
     def leads(self, effect: str) -> bool:
@@ -115,6 +124,54 @@ class Stage:
         self.moved = now
         self.rig.apply(heads, fixtures, self.score.strobe, dt)
         return True
+
+
+    # ── the desk ──────────────────────────────────────────────────────
+    def one(self) -> None:
+        with self.lock:
+            self.reader.one()
+
+    def state(self) -> dict:
+        """Everything a dashboard shows, small enough to send thirty times a second."""
+        f, m, s, song = self._frame(), self.music, self.score, self.ears.song()
+        parts = dict(self.look.parts) if self.look else {}
+        due = m.to_drop if math.isfinite(m.to_drop) else None
+        master, black = (self.master(f), bool(f.blackout)) if f is not None else (1.0, False)
+        gain = 0.0 if black else master
+        return self.desk.state() | {
+            "on": self.leads(self.effect), "authored": bool(f is not None and f.timecode == "HARD"),
+            "designs": parts, "colors": s.colors.name, "swatch": [_css(c) for c in (s.colors.main, s.colors.second, s.colors.accent)],
+            "mood": s.mood, "turn": s.turn, "phrase": min(1.0, max(0.0, s.turned / 32)), "level": round(s.level, 2),
+            "beat": round(m.beat % 4096, 3), "bar": round(m.bar % 1024, 4), "bpm": round(m.bpm, 1), "lock": round(m.lock, 2),
+            "silent": bool(m.silent), "section": m.section, "build": round(m.build, 2), "drops": m.drops,
+            "since_drop": round(min(m.since_drop, 9999), 1), "to_drop": None if due is None else round(due, 1),
+            "bass": round(m.bass, 2), "mid": round(m.mid, 2), "high": round(m.high, 2), "loud": round(m.loud, 2),
+            "song": {"title": song.title, "position": round(song.at(time.perf_counter()), 1), "sure": round(song.confidence, 2)} if song.key else None,
+            "master": round(float(f.operator_master), 3) if f is not None else 1.0, "blackout": black, "picture": self._picture(gain)}
+
+    def _picture(self, gain) -> dict:
+        """The lights as they are, in few pixels: 8 x 24 ceiling and 48 round the triangle as base64 RGB."""
+        c, t, h = (self.sent.get(k) for k in ("ceiling", "triangle", "movers"))
+        if c is None or t is None:
+            return {}
+        c = c[:, :192].reshape(8, 24, 8, 3).mean(2)
+        t = t[:1008].reshape(48, 21, 3).mean(1)
+        px = np.concatenate([c.reshape(-1, 3), t]) * gain
+        out = {"leds": base64.b64encode((np.clip(px, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).tobytes()).decode()}
+        if h is not None:
+            out["heads"] = [[round(float(np.clip(d, 0, 1)) * gain, 2), k] for d, k in zip(h.dim, h.color)]
+        return out
+
+
+def _css(c) -> str:
+    return "#%02x%02x%02x" % tuple(int(255 * min(1.0, max(0.0, float(v))) ** (1 / 2.2)) for v in c)
+
+
+def catalogue() -> dict:
+    """What can be chosen at the desk. Doesn't change while the program runs."""
+    return {"designs": [{"name": n, "title": design.load(n).NAME, "about": design.load(n).ABOUT} for n in NAMES if n != MIX],
+            "palettes": [{"name": p.name, "swatch": [_css(c) for c in (p.main, p.second, p.accent)]} for p in PALETTES.values()],
+            "moods": list(MOODS), "holds": list(HOLDS), "hits": list(HITS), "levels": list(LEVELS)}
 
 
 NAMES: dict[str, str] = {}            # effect name -> pick
@@ -158,8 +215,7 @@ def start(listener, director, effects: dict) -> str:
     current = Stage(listener, director)
     want = str(getattr(cfg, "CHOREO", "") or "").replace(" ", "")
     NAMES.update({n: n for n in design.names() if n != "plain" or want == "plain"})
-    if "," in want:
-        NAMES[MIX] = want
+    NAMES[MIX] = want if "," in want else ",".join([want or "forge"] * 3)
     for n in NAMES:
         effects[n] = _effect(n)
         cfg.EFFECT_HTTP_FPS[n] = 72

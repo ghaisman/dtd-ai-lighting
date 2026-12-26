@@ -47,6 +47,7 @@ class Conductor:
         self.old = self.new = PALETTES["dusk"]
         self.melt = 1.0
         self.held = 0                   # phrases in these colours
+        self.pin = self.force = None    # colours and energy chosen at the desk
         self.ready = False              # the drop's colours are already in place
         self.used = {True: seed, False: seed}
         self.busy = 0.0
@@ -99,6 +100,8 @@ class Conductor:
         bar_in = m.since_drop / 4
         end = AGAIN[0] - (bar_in % AGAIN[0]) <= AGAIN[1] / 4
         s.strobe = mood == "drop" and m.since_drop < DROP_BARS * 4 and (m.since_drop < STROBE or end)
+        if self.pin and self.new.name != self.pin:
+            self.old, self.new, self.melt, self.held = s.colors, PALETTES[self.pin], 0.7, 0
         self.melt = min(1.0, self.melt + m.dt / MELT)
         s.colors = blend(self.old, self.new, self.melt)
         return s
@@ -116,6 +119,8 @@ class Conductor:
             return "rest"
         if dropped or m.since_drop < DROP_BARS * 4 and now == "drop" and m.section != "breakdown":
             return "drop"
+        if self.force and m.section != "build":
+            return self.force
         if self.s.landed < 8 or self.s.landed < REST and self.bass > 0.15:
             return "peak"
         if m.section == "build" or m.to_drop < 16 or now == "build" and m.beat < self.due:
@@ -144,7 +149,14 @@ class Conductor:
                 self._recolor(s.mood in ("drop", "peak", "build"), fast)
         self.ready = False
 
+    def next(self, m):
+        """Another pattern now, please, and other colours unless they are pinned."""
+        self._turn(m, fast=False)
+        self._recolor(self.s.mood != "calm", fast=True)
+
     def _recolor(self, hard, fast):
+        if self.pin:
+            return
         pick = HARD if hard else CALM
         for _ in pick:
             self.used[hard] += 1

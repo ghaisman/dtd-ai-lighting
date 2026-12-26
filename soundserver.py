@@ -2963,6 +2963,54 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
     # ══════════════════════════════════════════════════════════════════
     # dispatch_command — THE authority path (BUSKING doctrine, RE R6 #1)
     # ══════════════════════════════════════════════════════════════════
+    def desk(data: dict, who: str, ok, err) -> dict:
+        """{"type": "desk", "do": NAME, "value": ..., "on": true}: see choreo/desk.py, plus the
+        few things that belong to the rest of the program."""
+        do, value, on = str(data.get("do", "")), data.get("value"), bool(data.get("on", True))
+        stage = choreo_live.current
+        if stage is None:
+            return err("the new choreography is not running")
+        if do == "design":              # a name for the whole room, or {"ceiling": name, ...}
+            parts = dict(stage.look.parts) if stage.look else {}
+            parts |= value if isinstance(value, dict) else dict.fromkeys(("ceiling", "triangle", "movers"), value)
+            names = [parts.get(k) for k in ("ceiling", "triangle", "movers")]
+            if any(n not in choreo_live.NAMES or n == choreo_live.MIX for n in names):
+                return err("no such design: %r" % (value,))
+            name = names[0] if len(set(names)) == 1 else choreo_live.MIX
+            choreo_live.NAMES[choreo_live.MIX] = ",".join(names)
+            return ok() if runner.set_effect(name) else err("could not start it")
+        if do == "master":
+            if director is None:
+                return err("no director")
+            director.set_master(value)
+            return ok()
+        if do == "blackout":
+            if director is None:
+                return err("no director")
+            director.panic() if on else director.resume()
+            return ok()
+        if do == "tap":
+            analyzer.register_tap()
+            return ok()
+        if do == "one":
+            stage.one()
+            return ok()
+        if do == "source":
+            return ok() if capture.set_source(str(value)) else err("unknown sound source %r" % (value,))
+        wrong = stage.desk.do(do, value, on, who)
+        return err(wrong) if wrong else ok()
+
+    def desk_state() -> dict:
+        """What the dashboard and the APC show."""
+        stage = choreo_live.current
+        health = dmx_show.status() if hasattr(dmx_show, "status") else {}
+        return {"running": stage is not None, "effect": runner.current_name(),
+                "sound": {"source": capture.source, "device": str(shared.snapshot().device_name)},
+                "health": {"ceiling": bool(wled.reachable()), "triangle": bool(triangle_wled.reachable()) if triangle_wled else None,
+                           "heads": bool(health.get("ok")) if dmx_show is not None else None},
+                "apc": bool(getattr(apc_bridge[0], "midi_connected", False)),
+                **(stage.state() if stage is not None else {})}
+
     def dispatch_command(data: dict, source: str = "") -> Optional[dict]:
         """One function, every surface. The browser WS, the /show/* REST
         adapters and the APC bridge all turn their gesture into one of these
@@ -3059,6 +3107,9 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             if director is not None:
                 director.register_manual_drop()
             return _ok()
+
+        if mtype == "desk":
+            return desk(data, source, _ok, _err)
 
         # ── everything below needs the show layer ────────────────────
         if director is None:
@@ -3304,6 +3355,7 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
     app.state.show_state = show_state
     app.state.busk_block = busk_block
     app.state.bridge_state = bridge_state
+    app.state.desk_state = desk_state
     app.state.apc_bridge = apc_bridge
 
     @app.get("/")
@@ -3312,6 +3364,46 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if not idx.exists():
             return JSONResponse({"error": "dashboard/index.html missing"}, status_code=404)
         return FileResponse(idx)
+
+    @app.get("/desk/catalogue")
+    async def desk_catalogue():
+        return choreo_live.catalogue() if choreo_live.current is not None else {}
+
+    @app.get("/desk")
+    async def desk_now():
+        return desk_state()
+
+    @app.post("/desk")
+    async def desk_do(data: dict):
+        return dispatch_command({**data, "type": "desk"}, source="rest")
+
+    @app.websocket("/ws/desk")
+    async def desk_stream(ws: WebSocket):
+        """State out thirty times a second, commands in as they come."""
+        origin = ws.headers.get("origin", "")
+        if origin and origin.split("//")[-1] != ws.headers.get("host"):
+            return await ws.close(1008)         # some other website
+        await ws.accept()
+        who = "desk:%d" % id(ws)
+
+        async def listen():
+            while True:
+                data = await ws.receive_json()
+                if isinstance(data, dict):
+                    r = dispatch_command({**data, "type": "desk"}, source=who)
+                    if r and not r["ok"]:
+                        await ws.send_json({"error": r["error"]})
+        ear = asyncio.create_task(listen())
+        try:
+            while not ear.done():
+                await ws.send_json(desk_state())
+                await asyncio.sleep(1 / 30)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            ear.cancel()
+            if choreo_live.current is not None:
+                choreo_live.current.desk.leave(who)
 
     @app.get("/status")
     async def status():

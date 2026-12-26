@@ -25,7 +25,7 @@ from choreo.room import HEADS, MID, ROOM, Heads, Rig, in_eyes              # noq
 from choreo.score import Conductor                                         # noqa: E402
 from choreo.trace import Trace                                             # noqa: E402
 from dmx.fixtures import load_moving_heads                                 # noqa: E402
-from listen.types import HOP, SR, Grid, Levels, Section                    # noqa: E402
+from listen.types import HOP, SR, Grid, Levels, Section, Song              # noqa: E402
 
 HZ = SR / HOP
 
@@ -254,6 +254,86 @@ class Live(unittest.TestCase):
             if now > 105:
                 self.f.last_drop_t = 105.0
         self.assertEqual(self.stage.music.drops, 1)
+
+    def test_desk(self):
+        """Everything a person can ask for, seen in the light that is sent."""
+        s, d = self.stage, self.stage.desk
+        self.at = None
+        clock = [100.0]
+
+        def light(seconds=0.05, keep=()):
+            for now in self.run_for(clock[0], clock[0] + seconds):
+                for k in keep:
+                    d.do("hold", k, True, "me")
+            clock[0] += seconds
+            return {k: s.draw(k, now) for k in ("ceiling", "triangle", "movers")}
+        light(6)
+        full = light(0.5)["ceiling"].mean()
+        self.assertGreater(full, 0.02)
+        d.do("ceiling", 0.5)
+        x = light(0.5)
+        self.assertLess(x["ceiling"].mean(), 0.5 * full)
+        self.assertGreater(x["triangle"].mean(), 0.01)
+        d.do("ceiling", 1)
+        d.do("off", "mid", True)
+        self.assertEqual(light()["movers"].dim[MID].max(), 0)
+        d.do("off", "mid", False)
+        self.assertEqual(light(0.1, ["dark"])["ceiling"].max(), 0)
+        self.assertGreater(light(1.0)["ceiling"].max(), 0, "a hold nobody repeats lets go")
+        self.assertGreater(light(0.1, ["white"])["ceiling"].min(), 0.5)
+        x = light(0.1, ["only_heads"])
+        self.assertEqual((x["ceiling"].max(), x["triangle"].max()), (0, 0))
+        light(1)
+        ons = np.array([light(0.01, ["strobe_fast"])["ceiling"].max() > 0.5 for _ in range(200)])
+        self.assertTrue(8 <= np.diff(ons.astype(int)).clip(0).sum() <= 20)       # in two seconds
+        light(1)
+        for hit in live.HITS:
+            d.do("hit", hit)
+            x = light(0.12)
+            self.assertGreater(max(x["ceiling"].max(), x["triangle"].max(), x["movers"].dim.max()), 0.3, hit)
+            light(2)
+        d.do("palette", "toxic")
+        light(2)
+        self.assertEqual(s.score.colors.name, "toxic")
+        turn = s.score.turn
+        d.do("next")
+        light()
+        self.assertEqual((s.score.turn, s.score.colors.name), (turn + 1, "toxic"))
+        d.do("mood", "calm")
+        light(1)
+        self.assertEqual(s.score.mood, "calm")
+        for bad in (("palette", "x"), ("mood", "x"), ("hold", "x"), ("hit", "x"), ("off", "x"), ("ceiling", "x"), ("ceiling", float("nan")), ("x", 1)):
+            self.assertTrue(d.do(*bad))
+
+    def test_building_by_hand(self):
+        s, d = self.stage, self.stage.desk
+        self.at = None
+        for now in self.run_for(100, 110):
+            if now > 104:
+                d.do("hold", "build", True, "me")
+        self.assertEqual((s.score.mood, s.music.drops), ("build", 0))
+        self.assertGreater(s.score.tension, 0.2)
+        d.do("hold", "build", False, "me")
+        for now in self.run_for(110, 110.1):
+            pass
+        self.assertEqual((s.score.mood, s.music.drops), ("drop", 1))
+        for now in self.run_for(110.1, 140):
+            if now < 135:
+                d.do("hold", "build", True, "me")
+        self.assertEqual(s.music.drops, 1, "a lost connection is no drop")
+
+    def test_state_can_be_sent(self):
+        import json
+        self.at = 130.0
+        self.ears.song = lambda: Song(key="k", title="t", position=1.0, t=100.0)
+        self.f.last_drop_t = 0.0
+        for now in self.run_for(100, 104):
+            self.stage.draw("triangle", now)
+            self.stage.draw("movers", now)
+        x = json.loads(json.dumps(self.stage.state()))
+        self.assertEqual(len(__import__("base64").b64decode(x["picture"]["leds"])), 720)
+        self.assertEqual(len(x["picture"]["heads"]), 12)
+        self.assertIsNotNone(x["to_drop"])
 
     def test_who_leads(self):
         s, heads = self.stage, load_moving_heads()

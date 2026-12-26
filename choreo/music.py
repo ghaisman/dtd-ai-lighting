@@ -14,6 +14,7 @@ from listen.types import Grid, Levels, Section
 NEVER = 1e6
 SLEW = 0.25          # how much faster or slower the beat may run to catch up with a correction
 THUMP_S = 0.36       # kicks closer than this don't each move the room while the beat is unknown
+TOLD = 128           # beats for which a person's "one" stands
 DECIDED = 3.0        # beats a different "one" must be heard before the bar moves
 
 
@@ -78,6 +79,7 @@ class Reader:
         self.m = Music()
         self.first = -4                  # bar 0 starts at this beat
         self.found = False               # has a "one" been heard at all?
+        self.told = -NEVER               # when a person said where the "one" is
         self.half = False                # the beat we hear is counted at half speed
         self.moved = 0.0                 # beats for which another "one" has been heard
         self.drop_t = None
@@ -136,10 +138,15 @@ class Reader:
                     self._one(here)
                     self.found = True
                 self.moved = self.moved + step * g.bar_confidence if (here - self.first) % 4 else 0.0
-                if self.moved > DECIDED:
+                if self.moved > DECIDED and m.beat > self.told + TOLD:
                     self._one(here)
         m.beat += step
         m.bar = max(m.bar, (m.beat - self.first) / 4)
+
+    def one(self):
+        """A person says: the bar starts now."""
+        self._one(round(self.m.beat))
+        self.found, self.told = True, self.m.beat
 
     def _one(self, beat):
         """That beat is a "one". The bar count may jump ahead for it, never back."""
