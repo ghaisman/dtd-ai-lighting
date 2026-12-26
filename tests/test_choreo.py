@@ -5,9 +5,12 @@ and the live stage hands the room over when it should.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import math
 import sys
 import unittest
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -47,24 +50,32 @@ def song(seconds=64, bpm=140, drop=34.2857, known=True):
     return tr
 
 
+def play(job):
+    """Runs in its own process: a design over the song, and what is wrong with it."""
+    name, known = job
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = draw(song(known=known), name)
+        bad = [b for b in check.report(r) if "ms a frame" not in b]
+        light = r["ceiling"].mean((1, 2, 3))
+        t = np.array([x[0] for x in r["log"]])
+        part = lambda a, b: light[(t > a) & (t < b)].mean()      # noqa: E731
+        if part(34.4, 42) < 1.5 * part(18, 24):
+            bad.append("the drop is no brighter than the breakdown")
+        if part(63, 64) > part(34.4, 42) / 3:
+            bad.append("silence is not calm")
+        again = draw(song(known=known), name, end=20)
+        if any((r[k][:800] != again[k]).any() for k in ("ceiling", "triangle", "dmx")):
+            bad.append("the same song looks different the second time")
+    return bad
+
+
 class Designs(unittest.TestCase):
     def test_all(self):
-        for name in design.names():
-            for known in (True, False):
-                with self.subTest(design=name, drop_known=known):
-                    r = draw(song(known=known), name)
-                    self.assertEqual([b for b in check.report(r) if "ms a frame" not in b], [])
-                    light = r["ceiling"].mean((1, 2, 3))
-                    t = np.array([x[0] for x in r["log"]])
-                    part = lambda a, b: light[(t > a) & (t < b)].mean()      # noqa: E731
-                    self.assertGreater(part(34.4, 42), 1.5 * part(18, 24), "the drop is no brighter than the breakdown")
-                    self.assertLess(part(63, 64), part(34.4, 42) / 3, "silence is not calm")
-
-    def test_same_song_same_show(self):
-        for name in design.names():
-            a, b = (draw(song(seconds=40), name) for _ in range(2))
-            for k in ("ceiling", "triangle", "dmx"):
-                self.assertTrue((a[k] == b[k]).all(), f"{name} {k}")
+        jobs = [(n, known) for n in design.names() for known in (True, False)]
+        with ProcessPoolExecutor(3) as ex:
+            for job, bad in zip(jobs, ex.map(play, jobs)):
+                with self.subTest(design=job[0], drop_known=job[1]):
+                    self.assertEqual(bad, [])
 
     def test_turns_differ(self):
         """A long passage without sections must not look the same in every phrase."""

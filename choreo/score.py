@@ -42,6 +42,7 @@ class Conductor:
         self.old = self.new = PALETTES["dusk"]
         self.melt = 1.0
         self.held = 0                   # phrases in these colours
+        self.ready = False              # the drop's colours are already in place
         self.used = {True: seed, False: seed}
         self.busy = 0.0
 
@@ -66,6 +67,9 @@ class Conductor:
         if mood == "drop":
             s.tension = 0.0
         s.hush = min(1.0, max(0.0, 1.15 - m.to_drop) / 0.15) if 0 < m.to_drop < 1.15 else 0.0
+        if s.hush > 0 and not self.ready:       # in the dark before the drop, so that the wheels have turned
+            self._recolor(hard=True, fast=True)
+            self.ready = True
         level = LEVEL[mood] + 0.35 * s.tension
         if mood in ("groove", "peak"):
             level += 0.3 * (m.energy - 0.5)
@@ -102,14 +106,20 @@ class Conductor:
         s.turned = 0.0
         self.start = float(round(m.bar))
         self.held += 1
-        # new colours at drops, otherwise about once a minute; calm and hard passages draw from different sets
+        # new colours at drops and half way through them, otherwise about once a minute; calm and hard passages draw from different sets
+        if s.mood == "drop":
+            fast = True                     # the second half of a drop gets its own colours, with a snap
         if fast or self.held >= 4 or s.mood == "calm" and self.new.name not in CALM or s.mood == "peak" and self.new.name not in HARD:
-            hard = s.mood in ("drop", "peak", "build")
-            pick = HARD if hard else CALM
-            for _ in pick:
-                self.used[hard] += 1
-                new = PALETTES[pick[self.used[hard] % len(pick)]]
-                if new.name != self.new.name and (not fast or new.warm != self.new.warm or len(pick) < 3):
-                    break
-            self.old, self.new, self.held = s.colors, new, 0
-            self.melt = 1.0 if fast else 0.0
+            if not (fast and self.ready):
+                self._recolor(s.mood in ("drop", "peak", "build"), fast)
+        self.ready = False
+
+    def _recolor(self, hard, fast):
+        pick = HARD if hard else CALM
+        for _ in pick:
+            self.used[hard] += 1
+            new = PALETTES[pick[self.used[hard] % len(pick)]]
+            if new.name != self.new.name and (not fast or new.warm != self.new.warm):
+                break
+        self.old, self.new, self.held = self.s.colors, new, 0
+        self.melt = 1.0 if fast else 0.0

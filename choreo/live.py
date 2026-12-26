@@ -39,7 +39,7 @@ class Stage:
     def __init__(self, listener, director=None):
         self.ears, self.director = listener, director
         self.lock = threading.Lock()
-        self.reader, self.conductor = Reader(), Conductor()
+        self.reader, self.conductor = Reader(), Conductor(seed=int(time.time()))
         self.music, self.score = self.reader.m, self.conductor.s
         self.look, self.pick = None, ""
         self.drawn = dict.fromkeys(LEAD, 0.0)

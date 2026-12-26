@@ -1,7 +1,7 @@
 """Draws a design over a trace, much faster than real time, and saves it for the visualizer.
 
     python -m choreo.render TRACE.npz DESIGN [--out FOLDER] [--audio song.mp3] [--from S] [--to S]
-           [--title T] [--no-save]
+           [--title T] [--seed N] [--no-save]
 
 DESIGN is a name from choreo/designs, or three of them for ceiling,triangle,movers.
 Without --out it goes to visualizer/recordings. Then it runs choreo.check on the result.
@@ -23,10 +23,10 @@ from .trace import Trace
 FPS = 40
 
 
-def draw(trace: Trace, pick: str, start=0.0, end=None, fps=FPS):
+def draw(trace: Trace, pick: str, start=0.0, end=None, fps=FPS, seed=0):
     """Returns the frames as bytes and what the check needs to know."""
     from dmx.fixtures import load_moving_heads
-    look, reader, conductor, rig, fixtures = Look(pick), Reader(), Conductor(), Rig(), load_moving_heads()
+    look, reader, conductor, rig, fixtures = Look(pick), Reader(), Conductor(seed), Rig(), load_moving_heads()
     first, count = ROOM["dmx_window"]["first"], ROOM["dmx_window"]["count"]
     end = min(end or trace.seconds, trace.seconds)
     ceiling, triangle, dmx, log, cost = [], [], [], [], dict.fromkeys(SURFACES, 0.0)
@@ -64,12 +64,13 @@ def main():
     ap.add_argument("--from", dest="start", type=float, default=0.0)
     ap.add_argument("--to", dest="end", type=float)
     ap.add_argument("--title")
+    ap.add_argument("--seed", type=int, default=0, help="another order of colours")
     ap.add_argument("--no-save", action="store_true")
     a = ap.parse_args()
     from visualizer import recording
 
     from .check import report
-    r = draw(Trace(a.trace), a.design, a.start, a.end)
+    r = draw(Trace(a.trace), a.design, a.start, a.end, seed=a.seed)
     if not a.no_save:
         n = len(r["dmx"])
         frames = [r["ceiling"][i].tobytes() + r["triangle"][i].tobytes() + r["dmx"][i].tobytes() for i in range(n)]
