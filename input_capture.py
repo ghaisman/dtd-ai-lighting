@@ -33,6 +33,7 @@ class InputCapture:
         self.source = source if source in ("system", "mic") else "system"
         self._device_name = ""
         self._stream, self._stopped, self._heard = None, False, 0.0
+        self._crashes = 0
         self._refused = False                           # and has said how to allow it
         self._child, self._unable = None, False         # mac_audio.py running, and whether it can't on this Mac
         self._lock = threading.Lock()
@@ -95,8 +96,14 @@ class InputCapture:
             self._name("waiting for permission to hear this Mac")
             time.sleep(ASK_AGAIN_S)
         else:
-            log.error("The sound of this Mac stopped (%s), starting it again.", code)
-            time.sleep(1)
+            self._crashes = 0 if self._device_name == PLAYS else self._crashes + 1
+            if self._crashes >= 3:
+                log.error("Can't hear what this Mac plays. Please send what `python mac_audio.py test` says.")
+                self._unable = True
+            else:
+                log.error("The sound of this Mac stopped (%s), starting it again.", code)
+                self._name("")
+                time.sleep(1)
         if child is self._child:
             self._reopen()
 

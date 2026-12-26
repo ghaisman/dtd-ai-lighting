@@ -56,11 +56,19 @@ sys.exit(what)
 
 # What mac_audio.py uses of macOS, pretended
 PRETEND = {
+    "objc": "class options: pass\n",
     "Foundation": "class NSObject:\n    @classmethod\n    def alloc(c): return c()\n    def init(self): return self\n",
     "CoreMedia": "import array\nCMTimeMake = lambda a, b: (a, b)\nCMSampleBufferGetDataBuffer = lambda b: b\nCMBlockBufferGetDataLength = len\n"
                  "CMBlockBufferCopyDataBytes = lambda b, at, n, _: (0, b[at:at + n])\nCMSampleBufferGetNumSamples = lambda b: len(b) // 4\n",
     "ScreenCaptureKit": """
-import array, threading
+import array, os, threading
+def call(f, *a):
+    # as strict as the real thing: the right number of arguments, and nothing returned
+    try:
+        fine = f.__code__.co_argcount - hasattr(f, "__self__") == len(a) and not f.__code__.co_flags & 4 and f(*a) is None
+    except BaseException:
+        fine = False
+    if not fine: os.abort()
 SCStreamOutputTypeScreen, SCStreamOutputTypeAudio = 0, 1
 class Thing:
     def __init__(self): self.outs, self.set = [], {}
@@ -72,7 +80,7 @@ class Thing:
         raise AttributeError(name)
 class SCShareableContent:
     @staticmethod
-    def getShareableContentWithCompletionHandler_(f): threading.Thread(target=f, args=(SCShareableContent, None)).start()
+    def getShareableContentWithCompletionHandler_(f): threading.Thread(target=call, args=(f, SCShareableContent, None)).start()
     @staticmethod
     def displays(): return ["display"]
 class SCContentFilter(Thing):
@@ -84,8 +92,8 @@ class SCStream(Thing):
     def startCaptureWithCompletionHandler_(self, f):
         assert self.c["setCapturesAudio_"] and self.c["setSampleRate_"] == 48000 and self.c["setChannelCount_"] == 1 and len(self.outs) == 2
         def go():
-            f(None)
-            for k in range(4): self.outs[0][0].stream_didOutputSampleBuffer_ofType_(self, array.array("f", [k / 4] * 960).tobytes(), k % 2)
+            call(f, None)
+            for k in range(4): call(self.outs[0][0].stream_didOutputSampleBuffer_ofType_, self, array.array("f", [k / 4] * 960).tobytes(), k % 2)
         threading.Thread(target=go).start()
 """,
 }
@@ -127,6 +135,12 @@ class Mac(unittest.TestCase):
     def test_an_old_mac_uses_the_microphone(self):
         sd = card(MIC)
         c = self.run_child(4, 0.8)
+        c.stop()
+        self.assertEqual(sd.opened[-1].k["device"], 0)
+
+    def test_a_mac_where_it_keeps_crashing(self):
+        sd = card(MIC)
+        c = self.run_child(-6, 4)
         c.stop()
         self.assertEqual(sd.opened[-1].k["device"], 0)
 

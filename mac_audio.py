@@ -54,9 +54,11 @@ def mono(raw: bytes, frames: int) -> bytes:
 def listen(write):
     """Calls write(bytes) for every bit of sound until the program ends."""
     import CoreMedia as cm
+    import objc
     import ScreenCaptureKit as sck
     from Foundation import NSObject
 
+    objc.options.verbose = True             # should a callback fail, say where before macOS ends us
     lost = threading.Event()
 
     class Ear(NSObject):
@@ -80,10 +82,19 @@ def listen(write):
             say("macOS stopped the sound:", error)
             lost.set()
 
-    def wait(start):
-        """Runs something that answers through a completion handler; returns its answer."""
+    def wait(start, answers):
+        """Runs something that answers through a completion handler; returns its answers. The
+        handlers must return None and take exactly what they are given, or macOS aborts us."""
         done, got = threading.Event(), []
-        start(lambda *a: (got.extend(a), done.set()))
+
+        def one(a):
+            got.append(a)
+            done.set()
+
+        def two(a, b):
+            got.extend((a, b))
+            done.set()
+        start(one if answers == 1 else two)
         if not done.wait(10):
             raise RuntimeError("macOS didn't answer")
         return got
@@ -92,7 +103,7 @@ def listen(write):
     while True:                             # displays come and go: sleep, a monitor, a closed lid
         try:
             lost.clear()
-            content, error = wait(sck.SCShareableContent.getShareableContentWithCompletionHandler_)
+            content, error = wait(sck.SCShareableContent.getShareableContentWithCompletionHandler_, 2)
             if error is not None or content is None or not content.displays():
                 raise RuntimeError(error or "no display")
             seen = sck.SCContentFilter.alloc().initWithDisplay_excludingApplications_exceptingWindows_(content.displays()[0], [], [])
@@ -109,7 +120,7 @@ def listen(write):
                 ok = stream.addStreamOutput_type_sampleHandlerQueue_error_(ear, kind, None, None)
                 if not (ok[0] if isinstance(ok, tuple) else ok):
                     raise RuntimeError(ok)
-            error, = wait(stream.startCaptureWithCompletionHandler_)
+            error, = wait(stream.startCaptureWithCompletionHandler_, 1)
             if error is not None:
                 raise RuntimeError(error)
             say("listening to what this Mac plays")
