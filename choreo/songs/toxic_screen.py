@@ -2,13 +2,14 @@
 
     the blade     the strings: one white line, thin as a razor, from edge to edge, as high as the bow is on the string; what it cuts stays shifted
     the ink       the poison: it comes from the top, hangs in the water in folds, has a bright skin, and only ever grows
-    the metal     letters, pearls and beads are one stuff, black chrome with one sharp light on it: letters come together out of drops, are eaten
-                  away, and in the end drip upward
+    the metal     mercury, black chrome with one sharp light on it: the beads that jump with the strokes, the pearls of the rolls, and her voice
+    her voice     a bead for each syllable, as long as it is held and as high as it is sung; held notes run together, where she stops it is eaten away.
+                  In the verses a small chain, written from left to right; in the hooks it comes out of the middle and runs to both sides; before the
+                  last drop it all runs back into one black drop; at the end it is as wide as the glass, black, and drips upward
     the flower    drop 2: the ink is folded like a sheet of paper, and every chord opens another blossom
     turned        from bar 111 the water shines and the drops in it are black, and they rise
 
-Words: the full title once, bars 6 to 8, until the blade cuts it in two. The rest is what is sung, if the owner's recording knows it (lyrics.py): SUNG
-says when; a few words at a time, each formed the moment it is sung. Without them the picture is whole.
+There are no words here, no title and no lyrics: the owner wants none.
 Same clock, tables and colours as toxic.py: a chord falls in on the same side here as up there.
 """
 from __future__ import annotations
@@ -20,7 +21,6 @@ import numpy as np
 
 from .. import screen as S
 from . import toxic as R
-from .lyrics import groups, lines
 from .toxic import BLADE, BLOOD, SIX, STEEL, VENOM, VIOLET, WINE, Chord, along, blade, ease, edge, infected, inhale, since, when
 
 X, Y, W, H = S.X, S.Y, S.W, S.H
@@ -63,8 +63,9 @@ def mirror(h, m, dark=False):
 rgb_dark = np.array([.95, 1, .55], np.float32)
 
 
-def metal(pic, d, m, gain=1.0, thick=8.0, moat=.92, dark=False):
-    """Draws the shape d (distances in pixels, negative inside) as a body of liquid metal, and keeps the picture away from it."""
+def metal(pic, d, m, gain=1.0, thick=8.0, moat=.92, dark=False, bulge=1.2, body=None):
+    """Draws the shape d (distances in pixels, negative inside) as a body of liquid metal, and keeps the picture away from it.
+    bulge: how round it is; body: how high it stands at each pixel, where that is known better than from its edge."""
     near = d < 16
     cols, rows = np.nonzero(near.any(0))[0], np.nonzero(near.any(1))[0]
     if not len(cols) or gain < .01:
@@ -73,8 +74,11 @@ def metal(pic, d, m, gain=1.0, thick=8.0, moat=.92, dark=False):
     d, p = d[at], pic[at]
     if moat:
         p *= (1 - moat * gain * S.glow(d, 8))[..., None]
-    deep = np.clip(-d / thick, 0, 1)
-    h = thick * 1.2 * np.sqrt(np.clip(1 - (1 - deep) ** 2, 0, 1))
+    if body is not None:
+        h = body[at]
+    else:
+        deep = np.clip(-d / thick, 0, 1)
+        h = thick * bulge * np.sqrt(np.clip(1 - (1 - deep) ** 2, 0, 1))
     a = S.fill(d, 1.2)[..., None] * gain
     p *= 1 - a
     p += mirror(h, m, dark) * a
@@ -96,78 +100,108 @@ def beads(where, k=6.0):
     return out
 
 
-# ── what is sung ──────────────────────────────────────────────────────────────────────────
-SUNG = ((13.6, 17.0), (20.9, 21.8), (30.6, 33.8), (43.7, 45.9), (55.3, 56.4), (70.2, 72.9), (77.8, 80.5), (81.7, 87.6), (91.3, 95.0), (98.9, 101.6),
-        (131.1, 133.2), (141.8, 143.3), (148.0, 152.0), (156.7, 158.3), (162.7, 165.4), (183.7, 185.7), (190.6, 192.3), (195.6, 199.2))      # seconds: the lines that are set
+# ── her voice ─────────────────────────────────────────────────────────────────────────────
+HERS = ((13.9, 17.4), (20.9, 22.4), (30.6, 34.0), (55.3, 57.4), (70.2, 72.9), (77.8, 80.5), (81.7, 87.9), (91.3, 95.1), (98.9, 101.6),
+        (141.8, 143.5), (148.0, 152.1), (156.7, 158.4), (162.7, 168.9), (183.5, 186.1), (190.3, 192.7), (195.6, 199.6))      # seconds: where she has a body of her own
 
 
 @lru_cache(4)
-def _groups(slug, saved, many):
+def _throat(slug, saved):
+    """Her melody and her loudness, 50 times a second, without gaps and slips (-1 low .. 1 high; 0..1), and the shape of it 200 times a second: each syllable a drop as long as it is held."""
     from .tune import Tune
-    out = []
-    for line in lines(Tune(slug, saved)):                   # a line is set as a whole, or not at all
-        if any(a <= line.start < b or a <= (line.start + line.end) / 2 < b for a, b in SUNG) and all(S.can_spell(w.text) for w in line.words):
-            out += [list(g.words) for g in groups(line, 17, many)]
-    ends = [min(g[-1].end + .30, b[0].start) for g, b in zip(out, out[1:])] + [out[-1][-1].end + .30] if out else []
-    return [(g[0].start, e, tuple(g)) for g, e in zip(out, ends)]
+    t = Tune(slug, saved)
+    if "voice" not in t.curves:
+        return (np.zeros(2, np.float32),) * 3
+    p, loud = t.curves["voice.pitch"] / 2.0, t.curves["voice"] / 255.0
+    at = np.nonzero((p > 55) & (p < 77))[0]
+    p = np.interp(np.arange(len(p)), at, p[at]) if len(at) else p * 0 + 66
+    w = np.hanning(11)
+    p = np.convolve(p, w / w.sum(), "same")
+    shape = np.zeros(len(loud) * 4 + 4, np.float32)
+    on, long = t.lanes["vocal"][0], t.lengths["vocal"]
+    for i, x in enumerate(on):
+        end = x + max(.10, float(long[i]))
+        if i + 1 < len(on) and on[i + 1] - end < .09:       # the next one follows at once: they touch
+            end = on[i + 1] + .012
+        k = np.arange(max(0, int(x * 200) - 2), min(len(shape), int(end * 200) + 3))
+        if len(k) > 2:
+            u = (k - k[0]) / (k[-1] - k[0]) * 2 - 1
+            hold = np.interp(k / 4, np.arange(len(loud)), loud)
+            shape[k] = np.maximum(shape[k], (.35 + .65 * float(hold.max())) * (.55 + .45 * hold) * (1 - np.abs(u) ** (2 + 4 * min(1, (end - x) / .9))) ** .55)
+    return np.clip((p - 66) / 8, -1, 1).astype(np.float32), loud.astype(np.float32), shape
 
 
-def sung(m, many=4):
-    """The few words that are on now: (from, to, Words), or None. A song without known words has none."""
-    for a, b, g in _groups(m.tune.slug, m.tune.saved, many):
-        if a - .02 <= m.pos < b:
-            return a, b, g
-    return None
+def hit_of(m):
+    """The last syllable, as a push."""
+    return m.hit("vocal", .07)
 
 
-def words(pic, m, y=0.0, height=46.0, gain=1.0, up=True, dark=False, many=4, most=488.0):
-    """The words that are being sung, in metal: each comes together out of drops the moment it is sung, rides on the melody, and all of them are eaten away when the next ones come, dripping upward.
-    Returns how much of them is there, 0..1."""
-    now = sung(m, many)
-    if now is None:
-        return 0.0
-    a, b, g = now
-    text = " ".join(w.text for w in g)
-    last = S.layout(text, height, align=0, wide=.35)[0][-1]
-    width = min(most, 1.12 * (last.x + last.wide))
-    if width / (last.x + last.wide) < .62:
-        height *= .8
-    spots = S.layout(text, height, 0, width)[0]
-    owner = [k for k, w in enumerate(g) for _ in w.text.replace(" ", "")]
-    gone = 1 - float(ease(b - m.pos, 0, .20))
-    form = np.zeros((1, W), np.float32)
-    for k, w in enumerate(g):
-        mine = [s for s, o in zip(spots, owner) if o == k]
-        if mine and m.pos >= w.start - .02:
-            i, j = max(0, int(mine[0].x + 256 - 8)), min(W, int(mine[-1].x + mine[-1].wide + 256 + 8))
-            across = (X[0, i:j] - X[0, i]) / max(1, j - i)
-            form[0, i:j] = np.maximum(form[0, i:j], ease(m.pos - w.start + .02 - .05 * across, 0, .13))
-    lift = float(np.clip(((m.pitch(0, "voice.pitch") or 66) - 66) / 12, -1, 1)) * 2.0 * (height < 52)
+def hers(m):
+    """The stretch of her song that has a body now, (from, to), or None."""
+    return next(((a, b) for a, b in HERS if a <= m.pos < b), None)
 
-    def each(l, n):
-        w = g[owner[l.i]] if l.i < len(owner) else g[-1]
-        age = m.pos - w.start + .02
-        if age < 0:
-            return None
-        come = 1 - S.snap(age / .16, 3)
-        return S.Move(dy=-15 * come + 1.4 * sin(3.1 * m.pos + 1.3 * l.i) + (7 * gone * (l.i % 3 - .4) if up else 0), sy=1 - .25 * come + (.18 * gone if up else 0))
-    d = S.letters(text, height, 0, y + lift, width=width, each=each)
-    grain = S.noise(X / 8.5, Y / 8.5, 0, 21)
-    d = d + (1 - form) * (3 + 13 * grain)                                           # out of drops
-    if gone > 0:
-        d = np.maximum(d, (gone * 1.5 - .15 - S.noise(X / 13, Y / 11 - 2 * gone, 0, 22)) * 13)      # eaten
-    if gone > .05 and up:                                                                 # and what is left drips upward
-        r = S.dice(int(a * 10), 2, 9)
-        drips = []
-        for i in range(9):
-            s = spots[int(r[0, i] * (len(spots) - .01))]
-            x, tall = s.x + s.wide * (.25 + .5 * r[1, i]), height / 2 + (4 + 22 * r[1, i]) * gone
-            drips.append((x, y + tall, 3.2 - 1.2 * gone))
-        d = melt(d, beads(drips), 5)
-    metal(pic, d, m, gain, dark=dark)
+
+def chain(pic, m, y=-3.0, size=1.0, wide=205.0):
+    """In the verses: she writes a chain of drops from left to right. Each syllable is one, high or low as she sings it; while she holds it, it is drawn out, and near ones run together. A second later they shrink and sink."""
+    on = hers(m)
+    if on is None:
+        return
+    a, b = on
+    tune, _, _ = _throat(m.tune.slug, m.tune.saved)
+    pace = 2 * wide / (b - a)
+    d = S.field(99)
+    for i, ago, strong in zip(*m.recent("vocal", 1.5)):
+        born = m.pos - ago
+        if not a <= born < b:
+            continue
+        held = float(m.tune.lengths["vocal"][i])
+        old = max(0.0, ago - held)
+        rad = size * (4.5 + 5.5 * strong) * float(S.snap(ago / .07, 2)) * (1 - float(ease(old, .25, 1.05))) * float(ease(b - m.pos, 0, .18))
+        if rad < .8:
+            continue
+        x0 = -wide + (born - a) * pace
+        x1 = x0 + min(ago, held) * pace * .8
+        y0, y1 = (y + 15 * float(tune[min(len(tune) - 1, int(t * 50) + 2)]) - 22 * old * old for t in (born, born + min(ago, held)))
+        i0, i1 = max(0, int(x0 + 256 - rad - 24)), min(W, int(x1 + 256 + rad + 24))
+        if i1 > i0:
+            d[:, i0:i1] = melt(d[:, i0:i1], S.line(x0, y0, x1, y1, (X[:, i0:i1], Y)) - rad, 8)
+    metal(pic, d, m)
+
+
+def stream(pic, m, thick=12.0, y=0.0, pace=300.0, swing=9.0, inward=False, dark=False, drip=0.0):
+    """In the hooks: her voice comes out of the middle and runs to both sides, as thick as it is loud, a bead for each syllable, one long body where she holds. inward: from both ends back into the middle.
+    y may be a number for each column: what it swims on."""
+    on = hers(m)
+    if on is None:
+        return
+    a, b = on
+    tune, _, shape = _throat(m.tune.slug, m.tune.saved)
+    late = (256 - np.abs(X[0]) if inward else np.abs(X[0])) / pace
+    t = m.pos - late
+    at = np.clip(t * 50, 0, len(tune) - 1.01)
+    v = np.interp(np.clip(t * 200, 0, len(shape) - 1), np.arange(len(shape)), shape) * ease(t, a - .02, a)
+    h = thick * v * (1 - .40 * np.clip(late, 0, 1)) * float(ease(b - m.pos, 0, .22))
+    mid = y + swing * np.interp(at, np.arange(len(tune)), tune)
+    lean = np.sqrt(1 + np.minimum(np.gradient(h) ** 2 + np.gradient(mid) ** 2, 6))
+    d = ((np.abs(Y - mid[None]) - h[None]) / lean[None]).astype(np.float32) + 14 * np.clip(1.5 - h[None], 0, 1.5)
+    d = np.maximum(d, (np.clip(late[None] * 1.3 - .55, 0, 1) - S.noise(X / 15, Y / 11, 0, 22)) * 9)             # the farther, the more is eaten away
+    if drip:                                                 # what is thickest runs up out of the glass
+        tops = [i for i in range(24, W - 24, 6) if h[i] > .55 * thick and h[i] >= h[i - 18:i + 19].max() - .01]
+        runs = S.field(99)
+        for i in tops[:14]:
+            x, long = float(X[0, i]), drip * (.35 + .65 * float(S.dice(i, 1)[0])) * min(1.0, float(h[i]) / thick)
+            j = slice(max(0, i - 24), i + 25)
+            top = float(mid[i] + h[i])
+            runs[:, j] = np.minimum(runs[:, j], np.minimum(S.line(x, top - 6, x, top + long, (X[:, j], Y)) - 1.7, S.disc(x, top + long, 3.6, (X[:, j], Y))))
+        metal(pic, runs, m, thick=4, dark=dark, moat=.5)
+        if dark:
+            pic += S.tint(S.stroke(runs, 1.4) * .8, VENOM)
+    w = np.hanning(33)
+    wide = np.convolve(np.pad(h, 16, mode="edge"), w / w.sum(), "valid")
+    pic *= (1 - .9 * np.exp(np.minimum(0, wide[None] - np.abs(Y - mid[None])) / 7) * np.clip(wide / (.5 * thick + .1), 0, 1)[None])[..., None]      # dark water round her
+    metal(pic, d, m, moat=0, dark=dark, body=.85 * np.sqrt(np.clip(h[None] ** 2 - (Y - mid[None]) ** 2, 0, None)).astype(np.float32))
     if dark:
-        pic += S.tint(S.stroke(d, 1.6) * gain * .9, VENOM)
-    return float(min(1, (m.pos - a) / .1)) * (1 - gone) * gain
+        pic += S.tint(S.stroke(d, 1.6) * .9, VENOM)
 
 
 # ── ink, and the blade ────────────────────────────────────────────────────────────────────
@@ -328,9 +362,6 @@ def burst(m, x, age, size=330.0, seed=2, fold=False, petals=0, tau=.24, start=58
 
 
 # ── the scenes ────────────────────────────────────────────────────────────────────────────
-TITLE = ("BRITNEY SPEARS", "TOXIC (LEVITY REMIX)")
-
-
 def shiver(pic, m, light=1.0):
     """The trembling bow: hairlines, close together, never at the same place twice."""
     k = R.bow(m.pos)
@@ -344,34 +375,82 @@ def shiver(pic, m, light=1.0):
     pic += (out * k * light)[..., None] * BLADE
 
 
-def title(pic, m):
-    """The whole name, in metal. It comes together out of drops in bar 5, the first slide only passes over it, the second cuts it in two."""
+def heavy(m, dx=0.0, dy=0.0):
+    """The body of mercury that hangs in the strings, bars 5 to 8: drops gather on them, slide along with the bow, run together into one long heavy thing, and it trembles as the bow trembles."""
     x = (m.bar - 5) * 16
-    form = float(ease(x, 9, 27))
-    if form <= 0 or m.bar >= 9:
-        return
-    away = (m.bar - 8) * 16
-    grain = S.noise(X / 9, Y / 7, 0, 21)
-    d = S.field(99)
-    for text, h, y, w, late in ((TITLE[0], 15, 21, 236, .25), (TITLE[1], 33, -8.5, 486, 0)):
-        f = float(ease(form, late, .75 + late))
-        d = np.minimum(d, S.letters(text, h, 0, y, width=w, each=lambda l, n: S.Move(dy=1.1 * sin(2.2 * m.pos + .7 * l.i))) + (1 - f) * (2.5 + 15 * grain))
-    if away > 9:
-        d = np.maximum(d, (float(ease(away, 9, 16)) * 1.5 - .1 - S.noise(X / 15, Y / 11, 0, 22)) * 12)
-    metal(pic, d, m, thick=6, moat=.0)
-    lit = S.fill(d) * .16
-    lit[:18] *= 2.4
-    pic += S.tint(lit, STEEL + .25)                          # lit from inside as well, the small line most, or nobody could read it from the back
-    if away > 0:
-        sever(pic, m, 3 + 62 * float(ease(away, 1, 15)) ** 1.3)
+    few, one = float(ease(x, 7, 30)), float(ease(x, 17, 37))
+    y, lean = 0.0, .035
+    now = blade(m.pos) if m.bar < 7 else None
+    if now:                                                  # they cling to the blade, the more the lighter they are
+        (y, lean), = lines_of(now, 1)
+        y *= 1 - .55 * one
+    elif 7 <= m.bar < 7.4:
+        y = -23 * .5 * (1 - float(ease(m.bar, 7, 7.4)))
+    k = R.bow(m.pos)
+    px, py = X - dx, Y - dy
+    mid = y + lean * px + 2.6 * k * np.sin(px * .052) * sin(TAU * 15 * m.pos) + 1.2 * np.sin(px * .023 + 1.9 * m.pos) - 3.5 * one * (1 - (px / 256) ** 2)
+    long = 40 + 196 * one
+    h = 17.5 * one * np.sqrt(np.clip(1 - (px / long) ** 2, 0, 1)) * (1 + .13 * np.sin(px * .041 + 1.1 * m.pos) + .10 * k * np.sin(px * .11 + 40 * m.pos))
+    d = (np.abs(py - mid) - h + 8 * (h < .6)).astype(np.float32)
+    if one < .97:
+        r = S.dice(515, 3, 16)
+        for i in range(16):
+            size = (2.2 + 7 * r[1, i]) * float(ease(few, .55 * r[2, i], .45 + .55 * r[2, i])) * (1 - .3 * one)
+            bx = (-232 + 31 * i + 14 * (r[0, i] - .5)) * (1 - .35 * one)
+            if size > .8:
+                j = slice(max(0, int(bx + dx + 256 - 34)), min(W, int(bx + dx + 256 + 34)))
+                by = y + lean * bx - .6 * size + dy
+                d[:, j] = melt(d[:, j], np.sqrt((X[:, j] - bx - dx) ** 2 + (Y - by) ** 2) - size, 9)
+    return d
+
+
+def sliced(pic, m):
+    """Bar 8: the slide goes through it. The two halves part along the cut, the cut is red, and what was one body falls as drops into the silence."""
+    x = (m.bar - 8) * 16
+    if x < 4.1:                                              # the blade comes down from above
+        return metal(pic, heavy(m), m, thick=17, moat=0, bulge=.72)
+    go = 1 - exp(-(x - 4.1) / 3.4)
+    y0, lean = 1.0, -.045
+    side = Y - y0 - lean * X
+    part = 5.5 * go                                          # half the gap
+    gone = float(ease(x, 8.5, 14.5))
+    grain = S.noise(X / 17, Y / 12, 0, 22)
+    both = S.field(99)
+    for s in (1, -1):
+        d = heavy(m, 58 * s * go, 6.5 * s * go - 26 * max(0, x - 8) ** 2 / 60)
+        both = np.minimum(both, np.maximum(d, part - side * s))
+    if gone > 0:
+        both = np.maximum(both, (gone * 1.5 - .1 - grain) * 15)
+    r = S.dice(616, 4, 15)                                   # drops, that fall out of it one after another
+    fall = []
+    for i in range(15):
+        t = (x - 6.5 - 5.5 * r[0, i]) * SIX
+        if t > 0:
+            fall.append((r[1, i] * 430 - 215 + 40 * go * (1 if i % 2 else -1), 2 - 3 * r[2, i] - 210 * t * t - 14 * t, 3 + 4.5 * r[3, i]))
+    red = float(ease(x, 4.1, 4.8) * (1 - ease(x, 12, 14.5)))
+    metal(pic, melt(both, beads(fall), 7) if fall else both, m, thick=17, moat=0, bulge=.72)
+    if red > 0:                                              # the first red in the song: both faces of the cut
+        wound = np.clip(2.6 - np.abs(np.abs(side) - part), 0, 1) * (both < 2.5) * red
+        pic *= (1 - wound)[..., None]
+        pic += wound[..., None] * BLOOD
+        q = S.dice(717, 2, 17)
+        for i in range(17):                                  # and it runs
+            cx = -200 + 25 * i + 14 * (q[0, i] - .5) + 58 * go
+            top, long = y0 + lean * cx + part, (4 + 26 * q[1, i] ** 1.5) * float(ease(x, 4.6, 11))
+            j = slice(max(0, int(cx + 249)), min(W, int(cx + 263)))
+            w = .8 + (1.2 + 1.2 * q[1, i]) * np.exp(-((top - Y - long + 3) / 3.2) ** 2)
+            pic[:, j] += (np.clip(w + .5 - np.abs(X[:, j] - cx), 0, 1) * np.clip(long - top + Y, 0, 1) * (Y < top) * red)[..., None] * BLOOD
 
 
 def intro(q, m, pic):
-    """1-8. The blade in the dark. The bow trembles, and slides. Then the name, and the blade goes through it."""
-    title(pic, m)
+    """1-8. The blade in the dark. The bow trembles, and slides. Mercury gathers on the strings and becomes one heavy body; then the blade goes through it."""
+    if m.bar >= 8:
+        sliced(pic, m)
+    elif m.bar > 5.4:
+        metal(pic, heavy(m), m, thick=17, moat=0, bulge=.72)
     if m.bar >= 5:
         water(pic, m, .30 * float(ease(m.bar, 5, 6)), -29, R.SNARE, 2.5)
-    shiver(pic, m, 1.0 if m.bar < 5 else .45)
+    shiver(pic, m, 1.0 if m.bar < 5 else .55)
     razor(pic, m)
 
 
@@ -392,7 +471,7 @@ def fallen(q, m, pic):
     v = burst(m, 0, ago, 96, 2, tau=.8, start=8)
     ink(pic, v, m, .85, .6)
     water(pic, m, .4)
-    words(pic, m)
+    chain(pic, m)
 
 
 def spread(m):
@@ -401,7 +480,7 @@ def spread(m):
 
 
 def verse(q, m, pic):
-    """The ink hangs in the glass under the surface, and with every note of the bass it glows and pushes on. The strokes are beads of metal that jump; the voice, if we know it, is written in the same metal."""
+    """The ink hangs in the glass under the surface, and with every note of the bass it glows and pushes on. The strokes are beads of metal that jump; where the voice has the word it is a chain of the same metal."""
     b = m.level("bassline")
     note = float(np.clip((m.pitch(0, "bassline.pitch") - 24) / 22, 0, 1))
     kick, ago = since(R.KICK[0], m.pos)
@@ -410,7 +489,7 @@ def verse(q, m, pic):
     n = folds(m, X / 80, Y / 26)
     r = np.sqrt((X / wide) ** 2 + ((Y - 22 - 5 * k) / (30 + 14 * b + .05 * wide)) ** 2)
     v = (n - .5) * 1.9 + .85 * (1 - r ** 1.5)
-    busy = sung(m) is not None
+    busy = hers(m) is not None
     ink(pic, v, m, (.26 + .74 * b ** 1.2) * (.62 if busy else 1), note)
     i, stroke = since(R.STROKE[0], m.pos)
     lift = [(x, (m.pos - x) / (8 * SIX)) for x in R.RISES if 0 <= m.pos - x < 8 * SIX]
@@ -422,7 +501,7 @@ def verse(q, m, pic):
         size = (5 + 8 * R.STROKE[1][i]) * exp(-stroke / .20) * (.6 if busy else 1)
         metal(pic, beads([(x * 235, -14 + 5 * (row % 4) - 30 * stroke, size), (x * 235 + 17, -12 + 5 * (row % 4) + 26 * stroke, size * .5)]), m, moat=.6)
     water(pic, m, .5)
-    words(pic, m)
+    chain(pic, m)
     if blade(m.pos):
         x = R.six(m)
         razor(pic, m)
@@ -449,17 +528,17 @@ def held(q, m, pic):
         return falls(pic, (x - 28) / 2, m, colour, 9, 14, -30)
     v = burst(m, 0, (x - 30) * SIX, 420 if again else 200, 3, tau=.25)
     ink(pic, v, m, .9 * k, .4 + .5 * k)
-    words(pic, m)
 
 
 def pearls(q, m, pic):
-    """27-34, 73-80. A string of sixteen pearls, one for each stroke the drum could play. The struck one jumps. With every bar more of them are poisoned. When there is something to read the string hangs lower."""
+    """27-34, 73-80. A string of sixteen pearls, one for each stroke the drum could play. The struck one jumps. With every bar more of them are poisoned. She sings, and the string swings with her melody, from the middle outward."""
     b = m.level("bassline")
     late = m.bar > 60
-    talk = sung(m)
-    low = float(ease(m.pos - talk[0], -.02, .12) * ease(talk[1] - m.pos, 0, .15)) if talk else 0.0
     _, kick = since(R.KICK[0], m.pos)
-    r0, y0 = 11.5 - 4.0 * low, 1 - 22 * low
+    r0, y0 = 11.5, -1.0
+    tune, loud, _ = _throat(m.tune.slug, m.tune.saved)
+    at = np.clip((m.pos - np.abs(X) / 520) * 50, 0, len(loud) - 1.01)
+    swing = 8 * np.interp(at, np.arange(len(tune)), tune) * np.interp(at - 3, np.arange(len(loud)), np.convolve(loud, np.ones(9) / 9, "same"))
     cell = np.clip(((X + 256) // 32).astype(np.int32), 0, 15)
     hop, hot, bad = np.zeros(16, np.float32), np.zeros(16, np.float32), np.zeros(16, np.float32)
     i, _ = since(R.ROLL[0], m.pos)
@@ -467,12 +546,12 @@ def pearls(q, m, pic):
         ago, big = m.pos - R.ROLL[0][j], R.ROLL[1][j]
         s = round((R.ROLL[0][j] - when(1)) / SIX) % 16
         u = min(1.0, ago / (.13 + .09 * big))
-        hop[s] = max(hop[s], 4 * u * (1 - u) * (7 + 12 * big) * (1 - .3 * low))
+        hop[s] = max(hop[s], 4 * u * (1 - u) * (7 + 10 * big))
         hot[s] = max(hot[s], exp(-ago / .14) * (.5 + .5 * big))
     turn = q.u + .35 * late
     for s in range(16):
         bad[s] = float(ease(turn * .95 - S.dice(400 + s, 1)[0], -.04, .04))
-    sag = -4.5 * (1 - (X / 256) ** 2) * (1 + .8 * exp(-kick / .14) * np.cos(kick * 22))
+    sag = -4.5 * (1 - (X / 256) ** 2) * (1 + .8 * exp(-kick / .14) * np.cos(kick * 22)) + swing
     mid = y0 + sag + hop[cell]
     at = slice(max(0, int(32 - float(mid.max()) - r0 - 2)), min(H, int(32 - float((y0 + sag).min()) + r0 + 3)))        # the rows with pearls in them
     y, p = Y[at], pic[at]
@@ -493,7 +572,6 @@ def pearls(q, m, pic):
     cover = np.zeros((H, W), np.float32)
     cover[at] = a
     pic[low_] += R.film(np.where(v > 0, .02 + v, 0), m, .4) * ((.35 + .65 * b) * (1 - .7 * cover[low_]))[..., None]
-    words(pic, m, 10, 38)
 
 
 def octaves(q, m, pic):
@@ -522,7 +600,6 @@ def riser(q, m, pic):
     up = (r[0, :k] * 90 + t * (28 + 60 * r[2, :k]) * (.6 + 1.9 * u)) % 90 - 44
     where = [((r[1, i] * 500 - 250) * thin, float(up[i]), 2.5 + 5.5 * r[3, i]) for i in range(k)]
     metal(pic, beads(where, 9), m, moat=.4)
-    words(pic, m)
 
 
 def splash_lines(pic, m, x, age, light=.6):
@@ -552,9 +629,8 @@ def drop1(q, m, pic):
         v = burst(m, ch.at[0] * 190, ch.age, 330 if ch.long > .5 else 200, ch.n)
         if sink:
             v = v - 1.5 * sink + (-Y / 32) * 1.2 * sink
-        words_on = sung(m) is not None
         splash_lines(pic, m, ch.at[0] * 190, ch.age)
-        ink(pic, v, m, ch.level * (.72 if words_on else 1.0), ch.note, .15 * (m.bar >= 47))
+        ink(pic, v, m, ch.level * (.72 if hers(m) else 1.0), ch.note, .15 * (m.bar >= 47))
         if m.bar >= 51.5:                                    # the chord comes apart into quick notes: drops that fly off to both sides
             s = int(m.beat * 4)
             out = []
@@ -567,7 +643,7 @@ def drop1(q, m, pic):
         ago = -ch.left
         metal(pic, beads([(ch.at[0] * 190 + dx, 6 - 260 * ago * ago - dy, 5) for dx, dy in ((-26, 4), (3, 0), (31, 9))]), m, 1 - ago / .3)
     shake(pic, m)
-    words(pic, m, height=50)
+    stream(pic, m, 10.5)
 
 
 def zaps(q, m, pic):
@@ -598,7 +674,7 @@ def again(q, m, pic):
     ink(pic, v, m, .22 + .78 * exp(-ago / .45), .1)
     splash_lines(pic, m, 0, ago)
     water(pic, m, .5 * float(ease(q.u, .2, .6)))
-    words(pic, m)
+    chain(pic, m, size=1.1)
 
 
 def four(q, m, pic):
@@ -631,7 +707,7 @@ def drop2(q, m, pic):
         i, ago = since(R.WOBBLE, m.pos)
         wob = 89.2 < m.bar < 90.5 and ago < .2
         beat = (.55 if i % 2 else -.55) * exp(-ago / .12) if wob else 0.0
-        blossom(pic, m, ch, ch.level * (.72 if sung(m) else 1.0) * (.55 + .45 * exp(-ago / .09) if wob else 1), .30 + .2 * (m.bar >= 91), beat)
+        blossom(pic, m, ch, ch.level * (.72 if hers(m) else 1.0) * (.55 + .45 * exp(-ago / .09) if wob else 1), .30 + .2 * (m.bar >= 91), beat)
     if 87.2 <= m.bar < 87.55:
         for s, x in ((4.2, -120), (6.0, 120)):
             a = m.pos - when(87, s)
@@ -639,7 +715,7 @@ def drop2(q, m, pic):
                 metal(pic, beads([(x, 0, 15 * exp(-a / .14))]), m)
                 pic += (np.clip(1.6 - np.abs(np.sqrt((X - x) ** 2 + Y ** 2) - 12 - 190 * a), 0, 1) * exp(-a / .09))[..., None] * edge(m)
     shake(pic, m, 1.3)
-    words(pic, m, height=50)
+    stream(pic, m, 12)
 
 
 def hang(q, m, pic):
@@ -654,7 +730,7 @@ def hang(q, m, pic):
     w = S.noise(X / (74 - 26 * grow) + .3 * m.pos + n * .8, Y / 24 - .6 * m.pos, .5 * m.pos, 8)
     web = (np.clip(1.25 - np.abs(w - .5) * 24, 0, 1) + .8 * np.clip(1.1 - np.abs(w - .5 - .16 * grow) * 26, 0, 1)) * (v < .02)
     pic += (web * (.08 + .75 * grow))[..., None] * edge(m)
-    words(pic, m, height=52, many=4)
+    stream(pic, m, 13, y + 4 + 2 * np.sin(X[0] * .03 - 1.4 * m.pos), 170, 5)                   # she lies on the surface, slow
 
 
 def drop3(q, m, pic):
@@ -667,12 +743,20 @@ def drop3(q, m, pic):
             v = v - 1.4 * (1 - S.snap((m.bar - 107) * 4, 2.5)) * (32 - Y) / 40
         if bare:
             v = np.where(v < .15, v, 1.6)
-        ink(pic, v, m, ch.level * (.75 if sung(m) else 1), ch.note, .55, .7 * (1 - bare))
+        ink(pic, v, m, ch.level * (.75 if hers(m) else 1), ch.note, .55, .7 * (1 - bare))
         u = float(ease(m.bar, 110.73, 111))
         if u > 0:
-            pic[:] = S.zoom(pic, max(.012, 1 - u), sy=1) * (1 + u)
+            pic[:] = S.zoom(pic, max(.012, 1 - u), sy=1) * ((1 + u) * np.clip((262 * (1 - u) - np.abs(X)) / 40, 0, 1))[..., None]
     shake(pic, m, 1.5)
-    words(pic, m, height=50)
+    on = hers(m)
+    if on:                                                   # all the metal there is runs back into the middle, syllable by syllable, and hangs there, black
+        x = m.pos - on[0]
+        stream(pic, m, 11 * (1 - float(ease(x, 1.7, 2.15))), 0, 520, 6, inward=True)
+        size = 25 * float(ease(x, .4, 2.3)) * (1 + .10 * hit_of(m) * (x < 2))
+        d = np.sqrt(X ** 2 + (Y - 1) ** 2 * (1 - .10 * sin(9 * m.pos) * exp(-max(0, x - 1.9) * 2))) - size
+        if size > 1:
+            metal(pic, d, m, thick=max(6, size), dark=True)
+            pic += S.tint(S.stroke(d, 2.0) * .9, VENOM)
 
 
 def shining(f, sea, note, air):
@@ -706,11 +790,11 @@ def turned(q, m, pic):
     if blade(m.pos):
         pic *= np.float32(.8)
         razor(pic, m, 1.0, np.array([.93, 1, .5], np.float32))
-    words(pic, m, height=54, dark=True)
+    stream(pic, m, 21, 0, 340, 7, dark=True, drip=15)
 
 
 def drained(q, m, pic):
-    """117-118. What was in the glass drips upward, and it empties from below. The last words. One drop, up and away; black."""
+    """117-118. What was in the glass drips upward, and it empties from below. Her last line, as wide as the glass. One drop, up and away; black."""
     air, x = inhale(m), q.beat
     if x < 8:
         level = -36 + 72 * float(ease(x, .2, 7.6))
@@ -723,7 +807,7 @@ def drained(q, m, pic):
         inside = np.clip(Y - runs, 0, 1)
         pic += shining(f, .60 - .30 * air + .02 * x, .5, air) * (inside * (.25 + .7 * air) * (1 - .3 * x / 8))[..., None]
         pic += (np.clip(1.5 - np.abs(Y - runs) * .6, 0, 1) * .8)[..., None] * VENOM
-    words(pic, m, height=50, dark=x < 5)
+    stream(pic, m, 19, -2, 340, 7, dark=x < 4.9, drip=17)
     if 7.75 < x < 8.7:
         u = (x - 7.75) / .95
         y = -20 + 58 * u * u

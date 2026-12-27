@@ -4,7 +4,7 @@ One drop falls into clear water, and the colour spreads and can't be taken back.
 below. At first it is clear: thin silver light that wanders. The poison comes in at the booth, blood red with a bright skin, and with every
 verse its front stands a strip or two further over the crowd; it never goes back. The triangle is the vial it comes from: its two long
 sides fill up from the tip. The LED screen (toxic_screen.py) looks into the glass from the side.
-One thing tells how far it is: the EDGE of everything, of the pool, of a ring, of a letter. Clean silver in the beginning, acid at the end.
+One thing tells how far it is: the EDGE of everything, of the pool, of a ring, of a drop. Clean silver in the beginning, acid at the end.
 White belongs to the strings alone, and they are a blade.
 
 THE SCORE, as the listening desk hears it (bar:sixteenth, a bar is 1.69 s)
@@ -16,7 +16,7 @@ THE SCORE, as the listening desk hears it (bar:sixteenth, a bar is 1.69 s)
               A flat, G, D, E flat, C; 89-90 it beats twelve times a bar; 98 it falls, climbs, falls for a bar and a half
               -> the poison itself: how far the pool stands, how it glows
     voice     nearly everywhere from 9:4 on; one long note in 38, 84 and 98-100 -> breath: the side of the triangle over the screen, the
-              letters, two red spots on the front wall
+              body of mercury on the screen, two red spots on the front wall
     kick      verse 0 and 6; drops 0, sometimes 12 -> a drop falls in: a ring
     snare     verse 4 and 12; drops 8; 27-34 and 73-80 a drum roll, X.xxX.xxX.xxX.xx -> steel, the ends of all strips; the roll is pearls that
               run along the strips
