@@ -5,6 +5,7 @@
     python -m choreo.songs.desk sounds SONG [--only A] [--all]    which sounds there are and every place of each; cards to look at [--page 2] [--json FILE]
     python -m choreo.songs.desk loops  SONG [--bar 64]            which bars repeat which, and what is new or missing in the repeat
     python -m choreo.songs.desk check  SONG [SHOW] [--bar 57]     the finished lights against the sound: what is heard and not seen [--from S --to S]
+                                                                  SHOW can be a saved version, e.g. first
     python -m choreo.songs.desk truth                             how well all this hears, measured on a made-up song of which everything is known
     python -m choreo.songs.desk list                              the learned songs it can find
 
@@ -98,10 +99,12 @@ def main(argv=None):
     else:
         from ..show import SongShow, names
         from . import check
-        slug = a.show or song.slug
+        from ..versions import versions
+        old = a.show if a.show in dict(versions(song.slug)) else ""      # a saved version, by its name: "first"
+        slug = song.slug if old else a.show or song.slug
         if slug not in names():
             raise SystemExit(f"No show called '{slug}'. There are: {', '.join(names())}")
-        show = SongShow(slug)
+        show, slug = SongShow(slug, old), f"{slug}-{old}" if old else slug
         if a.bar is not None:                                            # one moment: draw no more than is needed to judge it
             return print("picture:", check.picture(song, show, a.bar, a.bars, a.start, a.end, out(f"check-{slug}-{a.bar:g}")))
         print(check.text(song, show, a.start, a.end))

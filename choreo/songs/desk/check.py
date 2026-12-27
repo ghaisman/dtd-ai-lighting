@@ -28,7 +28,8 @@ def seen(song: Song, show, start=0.0, end=None, say=print) -> dict:
     end = min(end or song.seconds, song.seconds, show.tune.seconds)
     own = bool(getattr(show.module, "SCREEN", False))
     want = ("ceiling", "triangle", "movers") + (("screen",) if own else ())
-    files = [getattr(show.module, "__file__", None), Path(__file__), *(Path(__file__).parents[1] / x for x in ("tune.py", "show.py", f"data/{show.tune.slug}.json")), Path(__file__).parents[2] / "screen.py"]
+    mine = Path(getattr(show.module, "__file__", None) or __file__)
+    files = [mine, *sorted(mine.parent.glob(f"{mine.stem}_*.py")), Path(__file__), *(Path(__file__).parents[1] / x for x in ("tune.py", "show.py", f"data/{show.tune.slug}.json")), Path(__file__).parents[2] / "screen.py"]
     key = hashlib.sha1(b"".join(Path(f).read_bytes() for f in files if f and Path(f).exists())).hexdigest()[:10]
 
     def make():
