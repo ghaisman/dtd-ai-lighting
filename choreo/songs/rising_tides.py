@@ -992,7 +992,7 @@ def rolling(q, m, r):
 
 def brink(q, m, r):
     """1:45.6. A kick, and the bottom is cut away while the chord opens like an eye in three blinks, four dry hats over it; the snare boils; the bass is back on beat four. Then the sub climbs from 75 to 110 Hz,
-    and the water with it, over the booth, up the triangle, and under the title on the screen ..."""
+    and the water with it, over the booth, up the triangle, and under the boats on the screen ..."""
     b, (k, kick), (n, crack) = drop(m)
     c, sub = Chop(m.beat), m.level("sub")
     rise = min(1.0, max(0.0, (b - 62) / 2))

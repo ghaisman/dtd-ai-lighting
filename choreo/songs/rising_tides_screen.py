@@ -8,9 +8,8 @@
     from below      Drop 2: shafts of light fall through the surface; the snares tear it open, and it is she who shines in.
     through it      The last push: we come up, and her light was the sun.
 
-The title is there twice, half a song apart, and is made of the water each time. In the climb before the storm runs out it is eleven hulls that the water
-lifts off the ground, rocks and lets sink; in the same climb at the end it is sunlight on the sea, seen from above, that the tide carries off. If the
-owner's recording knows her words, they lie in her light where she is alone (carried); the picture doesn't need them.
+Seven boats with lamps are there twice, half a song apart. The climb before the storm runs out lifts them off the dry ground, and the falling sub sets
+them down again one after another; in the same climb at the end they are back, and ride out on the golden current into the sun.
 Same clock, same tables, same places as rising_tides.py: a metre in the room is 200 pixels here. Rows of the ceiling are heights here too: far is up.
 Black in every hole.
 """
@@ -157,7 +156,6 @@ def mirror(q, m, pic):
     pic += dye(water(d, m.pos * .5, .3 + .3 * rise, .12) + foam(d, 2.5) * (.10 + .7 * rise ** 2), JADE)
     rings(pic, m.pos, 1.0, 2.2, 250)
     reflection(pic, m.pos, 1.0, 1.25, .05)
-    carried(pic, m)
     hiss(pic, m.pos)
 
 
@@ -235,7 +233,6 @@ def soar(q, m, pic):
     put(pic, k, AMBER)
     pic += (CANDLE - AMBER) * np.clip(k - .6, 0, 1)[..., None] * 1.8
     rings(pic, t, .6, 1.8, 230)
-    carried(pic, m)
 
 
 def gather(q, m, pic):
@@ -436,92 +433,154 @@ def rolling(q, m, pic):
     crumbs(pic, m, c, STORM, 0)
 
 
-TITLE = "RISING TIDES"
-SINK = (7, 2, 9, 0, 5, 10, 3, 8, 1, 6, 4)                   # which letter goes when: never so that half the title is left standing
+# seven boats, each with a lamp in its mast: where they lie, how high the ground is there, how big they are, which way they fall over
+BOATS = ((-214, -25, .92, 1), (-146, -7, 1.12, -1), (-74, -18, .86, 1), (-4, -28, 1.2, 1), (72, -1, .9, -1), (142, -14, 1.05, 1), (212, -22, .95, -1))
+_GROUND = np.interp(X[0], [-256] + [q[0] for q in BOATS] + [256], [-14] + [q[1] for q in BOATS] + [-8]).astype(np.float32)
+_GROUND = S.blur(np.tile(_GROUND, (H, 1)), 14, 0)[0]
 
 
-def moored(t, x, level):
-    """Every letter is a hull. On the ground it stands upright; once the water is up to it, it bobs and leans with the waves; when the water goes it keels over, and one after another they sink. x: beats since the climb began."""
-    up = min(1.0, max(0.0, (level - .45) / .3))
+def boat(pic, x, y, size, turn, lamp, body, edge, flame=1.0):
+    """One boat from the side, y where it touches the water: hull, mast, and the lamp, whose light falls on the deck. body and edge: the colours of the wood and of its rim. Returns where the lamp is."""
+    c, z = cos(turn), sin(turn)
+    top = (x - 24 * size * z, y + 24 * size * c)
+    i, j = max(0, int(x + 256 - 30 * size - 3)), min(W, int(x + 256 + 30 * size + 4))
+    if j - i < 2:
+        return top
+    lean = 28 * size * abs(z)
+    a, b = max(0, int(31 - y - 26 * size - 2)), min(H, int(33 - y + 7 * size + lean))         # its rows
+    if b > a:
+        dx, dy = X[:, i:j] - x, Y[a:b] - y
+        u, v = (dx * c + dy * z) / size, (dy * c - dx * z) / size
+        curve = u * u / 850                                                    # the sheer: bow and stern are higher than the middle
+        au = np.abs(u)
+        d = np.maximum(np.maximum(v - 4.5 - 7 * curve, -v - 6 + curve * (9 + 3.15 * curve)), au - 28) * size
+        d = np.minimum(d, np.maximum(au - .9, np.abs(v - 13) - 11) * size)
+        warm = lamp * np.exp(np.hypot(X[:, i:j] - top[0], Y[a:b] - top[1]) * (-1 / (15 * size)))
+        rim = np.clip(1.4 - np.abs(d + .6), 0, 1)
+        k = np.clip(.5 - d, 0, 1) * (1 - rim)
+        part = pic[a:b, i:j]
+        part *= (1 - k - rim)[..., None]
+        part += k[..., None] * body + rim[..., None] * edge + ((.22 * k + .6 * rim) * warm)[..., None] * AMBER
+    if lamp > .02:
+        q = size ** .5 * flame
+        e = int(17 * q) + 2
+        i, j, a, b = max(0, int(top[0] + 256) - e), min(W, int(top[0] + 256) + e), max(0, int(32 - top[1]) - e), min(H, int(32 - top[1]) + e)
+        if j > i and b > a:
+            far, part = np.hypot(X[:, i:j] - top[0], Y[a:b] - top[1]), pic[a:b, i:j]
+            k = np.minimum(1, lamp * .8 * np.exp(np.maximum(far - 2.4 * q, 0) * (-1 / (4.5 * q))) * np.clip((e - 1 - far) / 11, 0, 1))[..., None]
+            part *= 1 - k
+            part += k * AMBER
+            k = (np.clip(3.2 * q - far, 0, 1) * lamp)[..., None]
+            part += k * (GLARE - part)
+    return top
 
-    def move(l, n):
-        c = l.x + l.wide / 2
-        a = max(0.0, (x - 5.0 - .5 * SINK[l.i]) * T.beat_s)                                   # seconds since it began to sink
-        side = 1 if SINK[l.i] % 2 else -1
-        roll = up * (.07 * sin(2.6 * t + c * .021) + .05 * sin(4.3 * t - c * .034))
-        keel = side * .13 * ease(x, 4, 9) * (1 - .5 * up)
-        dy = up * (2.4 * sin(3.1 * t + c * .03) + 1.6 * sin(5.0 * t - c * .017) + 1.5) - 3 * (1 - up) - 26 * a - 90 * a * a
-        return None if a > 1.0 else S.Move(dx=up * 2.0 * sin(1.7 * t + c * .05) + 9 * side * a, dy=dy, lean=.5 * roll, turn=roll + keel + side * .9 * a)
-    return move
+
+def under_lamp(pic, x, y, t, gain, size=1.0, low=LOW):
+    """The lamp of a boat in the water under it: a short column of dashes."""
+    w = 6.5 * size
+    i, j = max(0, int(x + 256 - 3 * w - 6)), min(W, int(x + 256 + 3 * w + 6))
+    a, b = max(0, int(34.5 - y)), min(H, int(31.5 - low))
+    if j - i < 2 or b <= a or gain < .03:
+        return
+    r = Y[a:b]                                                                 # a row is as wide, as bright and as far aside as a whole
+    k = np.exp(-((X[:, i:j] - x - 3.5 * np.sin(r * .4 + 2.6 * t + x)) / (w * (1 + .02 * (y - r)))) ** 2)
+    k *= soft((.5 + .5 * np.sin(r * 1.05 - 4.4 * t + x)) * 1.8 - .35) * np.exp((r - y) / (26 * size)) * gain
+    k = np.minimum(k, 1)[..., None]
+    pic[a:b, i:j] *= 1 - k
+    pic[a:b, i:j] += k * (AMBER + (CANDLE - AMBER) * k)
 
 
-def afloat(pic, m, bar):
-    """RISING TIDES in the climb before the storm runs out: eleven hulls on dry ground. The sub climbs, the water runs through all of them, takes them off the ground and rocks them; the sub falls, and it leaves them."""
+def harbour(pic, m, bar):
+    """The climb before the storm runs out. On dry ground lie seven boats, black, on their sides. The sub climbs, the water with it, it rights them and lifts them one after another, and each one's lamp goes on as it comes afloat:
+    for a moment a whole fleet rocks at the top edge. The sub falls, the water leaves, and it sets them down again on the hills and in the hollows, high ones first; there each lamp stands in a last pool of water, and those are the pools she sings in."""
     x, t = m.beat - (bar - 1) * 4 - 2, m.pos
     level = x / 2 if x < 2 else R.low_tide(m, bar + 1)
-    line = -34 + 52 * level + (1 + 1.6 * level) * (1.6 * np.sin(X * .031 + 4.2 * t) + 1.1 * np.sin(X * .083 - 6.1 * t))
-    d = S.letters(TITLE, 47, y=-1, width=490, each=moored(t, x, level))
-    gone = 1 - ease(x, 10.2, 11.8)
-    wet, light = S.fill(Y - line, 1.5), seams(t * 2, 1.4)
-    skin = np.clip(2.3 - np.abs(Y - line), 0, 1)
-    sea = (wet * (.10 + .24 * light) + .8 * skin) * (1 - S.fill(d - 5, 4))                    # the water between them, dark, so that they stand out
-    hull = S.fill(d) * wet * (.82 + .36 * light) + S.stroke(d, 2.4) * (1 - wet) * (.72 + .5 * exp(-x * T.beat_s / .12))
-    hull = np.maximum(hull, S.fill(d - 2) * skin * 1.3)
-    pic += dye(np.maximum(sea * ease(level, 0, .15), hull) * gone, STORM)
+    here = 1 - ease(x, 9.4, 11.6)
+    top = -36 + 44 * level
+    waves = lambda u: (.8 + 1.7 * level) * (1.5 * np.sin(u * .031 + 4.0 * t) + 1.1 * np.sin(u * .083 - 5.7 * t))  # noqa: E731
+    line = top + waves(X)
+    wet = S.fill(Y - line, 1.5) * S.fill(_GROUND[None] - Y, 2)
+    h = wet * (.16 + .34 * seams(t * 1.7, 1.3) + .12 * np.exp(-(line - Y).clip(0) / 9)) + np.clip(2.0 - np.abs(Y - line), 0, 1) * (line > _GROUND[None]) * 1.05
+    dry = _GROUND[None] > line
+    ground = np.clip(1.5 - np.abs(Y - _GROUND[None]), 0, 1) * np.where(dry, .52 + .5 * np.exp(-np.abs(_GROUND[None] - line) / 5) * (x > 2), .3)      # just uncovered it still shines
+    pic += dye(np.maximum(h, ground) * here, STORM)
+    for n, (bx, low, size, side) in enumerate(BOATS):
+        keel = low + 6 * size                                                  # so high is its deck line when it stands on the ground
+        w = float(waves(bx)) + top - 1
+        up = ease(w - keel, -5, 2.5)                                           # 0 aground, 1 afloat
+        rock = .10 * sin(2.4 * t + n * 2.1) + .05 * sin(4.1 * t + n)
+        gone = here if x > 2 else 1.0
+        lit = min(1.0, 1.6 * up) if x < 2 else max(up, .55 + .09 * sin(9 * t + 3 * n)) * here             # it comes on with a start, and never quite goes out again
+        y = max(w, keel)
+        turn = side * .34 * (1 - up) + rock * up
+        if up > .3 or x > 2:
+            under_lamp(pic, bx - 24 * size * sin(turn), y - 2, t, lit * (.35 + .65 * up), size, low)
+        boat(pic, bx, y, size, turn, lit * gone, np.array((.02, 0, .06), np.float32) * gone, np.array((.26, .02, .80), np.float32) * gone * (.45 + .55 * up))
+        a = 1 - up
+        if x > 2 and a > .5:                                                   # set down: a last puddle round the keel, and the lamp in it
+            i, j, p, z = max(0, int(bx + 256 - 42 * size)), min(W, int(bx + 256 + 42 * size)), int(29 - low), int(41 - low)
+            r = np.hypot((X[:, i:j] - bx) / (30 * size), (Y[p:z] - low + 3) / 4.2)
+            k = ((np.clip((1 - r) * 3, 0, 1) * .30 + np.clip(1.4 - np.abs(r - 1.05) * 7, 0, 1) * .6) * (a - .5) * 2 * here * (.7 + .3 * np.sin(Y[p:z] * 1.9 + 4 * t)))[..., None]
+            pic[p:z, i:j] *= 1 - k
+            pic[p:z, i:j] += k * AMBER
 
 
-def on_water(pic, d, t, calm, sea=0.0, gain=1.0):
-    """Letters that are nothing but light lying on the water, seen from above: every row of them is pushed aside by a ripple. calm 1: one can read them, 0: broken to glitter. sea: how much lit water there is round them."""
-    rough = 1 - calm
-    push = (2.0 + 34 * rough) * (.62 * np.sin(Y[:, 0] * .33 + 3.1 * t) + .38 * np.sin(Y[:, 0] * .87 - 5.3 * t))
-    at = np.clip(np.arange(W) - np.rint(push).astype(int)[:, None], 0, W - 1)
-    d = np.take_along_axis(d, at, 1)
-    k = np.clip(1.05 - d * .55, 0, 1) + .32 * np.clip(1 - d * .16, 0, 1) ** 2 * (d > 0)
-    dash = .5 + .5 * np.sin(Y * .82 - 4.2 * t + .9 * np.sin(X * .045 + 1.3 * t))
-    k = k * np.clip(1 - (.22 + 1.5 * rough) * dash, 0, 1) * gain
-    if sea > 0:
-        pic += dye((.10 + .46 * seams(t * 1.4, 1.2)) * (1 - np.minimum(1, k * 1.8)) * sea, GOLD)
-    k = np.minimum(1, k)[..., None]
-    pic *= 1 - k
-    pic += k * (AMBER + (CANDLE - AMBER) * np.clip(-.1 - d * .25, 0, 1)[..., None])
+def setting(pic, m, x):
+    """The sun that was hers goes under behind the last boats, exactly as the sub falls."""
+    t, down = m.pos, ease(x, 2.0, 9.5)
+    y, size, sea = -8 - 66 * down, 48.0, -13.0
+    r = np.hypot(XX, YY - y)
+    a = np.arctan2(XX, YY - y + 26)
+    rays = fan(t, .7)[(a * (W / pi) + W / 2).astype(np.int32).clip(0, W - 1)]
+    out = np.exp(-np.maximum(r - size, 0) / (190 - 120 * down))
+    pic += dye((rays * (1 - .55 * down) + .14) * out * (1 - ease(x, 6, 11)), GOLD)
+    loud = (.70 + .30 * np.cos(TAU * R.RATE[:, 0] * t + V8 * 1.3))[np.minimum(7, (r / size * 8).astype(np.int32))]
+    face = S.fill(r - size, 2)
+    put(pic, face, AMBER)
+    put(pic, face * loud * .85 * (1 - .5 * down), CANDLE)
+    upside_down(pic, t, sea, np.exp(-(X / 190) ** 2) * .9 * (1 - ease(x, 8, 11)))
 
 
-def sunlit(pic, m, bar):
-    """RISING TIDES once more, half a song later, and now it is no fleet but light: the sun lays it on the sea, and we look down on it. In the climb it comes together out of the glitter; then the tide takes it along, letter from letter, and it is glitter again."""
+def upside_down(pic, t, sea, shine):
+    """Everything above the line once more in the water, broken; and the line."""
+    rows = np.flatnonzero(Y[:, 0] < sea)
+    up = np.clip((H - 1) / 2 - (2 * sea - Y[rows, 0]), 0, H - 1).astype(int)
+    for row, src, z in zip(rows, up, sea - Y[rows, 0]):
+        pic[row] = np.roll(pic[src], int((2 + z * .7) * sin(z * 1.1 - 5 * t)), 0) * (.80 - .02 * z) * (.35 + .65 * (sin(z * 1.55 + 4 * t) > -.25))
+    put(pic, np.clip(1.4 - np.abs(Y - sea - .8 * np.sin(X * .05 + 3 * t)), 0, 1) * shine, GLARE)
+
+
+# where they come from (x, y, size) and where on the horizon they are last seen
+FLEET = ((-222, -25, 1.05, -62), (206, -24, 1.0, 66), (-150, -21, .86, -46), (118, -20, .80, 38), (-46, -26, 1.12, -9), (46, -18, .66, 15), (-98, -16.5, .56, -27))
+
+
+def riding_out(pic, m, bar):
+    """The same boats, half a song later, and now they are black against the sun. The climb lifts them in from both sides; then the golden current takes them out, all on their way to the middle, smaller and smaller,
+    until each is only its lamp on the horizon, and the last light on the water is theirs."""
     x, t = m.beat - (bar - 1) * 4 - 2, m.pos
-    calm = ease(x, 0, 1.1) * (1 - ease(x, 4.8, 10))
-    away = max(0.0, x - 3.0)
+    here = 1 - ease(x, 9.0, 11.6)
+    come = ease(x, 0, 1.7)
+    order = sorted(range(len(FLEET)), key=lambda n: _sailed(n, x))[::-1]                          # far ones first
+    for n in order:
+        bx, by, size, far = FLEET[n]
+        u = _sailed(n, x)
+        z = size * (1 - u) + .13 * u
+        px = bx + (far - bx) * u + (1 - come) * (120 if bx > 0 else -120)
+        py = by + (-12.5 - by) * u - 9 * (1 - come) + (2.2 * sin(2.7 * t + 1.9 * n)) * z
+        turn = (.10 * sin(2.3 * t + 2.2 * n) + .04 * sin(4.4 * t + n)) * (1 - .5 * u)
+        lamp = come * here * (.86 + .14 * sin(11 * t + 5 * n))
+        under_lamp(pic, px, py, t, lamp * (.9 - .3 * u), max(.35, z))
+        wood = np.array((.035, .006, .002), np.float32) * here
+        boat(pic, px, py, z, turn, lamp, wood, np.array((.30, .075, .012), np.float32) * here * (1 - .5 * u), 1.0 + .8 * u)
 
-    def drift(l, n):
-        c = l.i - 5
-        return S.Move(dx=-22 + 8 * x + .55 * c * away ** 1.5, dy=4 * sin(1.9 * t + l.i * .8) + .16 * away ** 2 + (l.i % 3 - 1) * .5 * away, sy=1 - .03 * away)
-    here = 1 - ease(x, 8.5, 11.5)
-    on_water(pic, S.letters(TITLE, 42, width=424, each=drift), t, calm, ease(x, .1, .8) * here, here)
-    glint = np.exp(-((X - 420 * (x / 2.2) + 260 + Y * .8) / 26) ** 2)                # the sun runs over it once
-    if x < 3:
-        pic *= 1 + .5 * glint[..., None]
 
-
-def carried(pic, m, gain=1.0):
-    """If the owner's recording knows what she sings, the word lies in her light for as long as she sings it, at the place of her note, and the next ring takes it away. Without words: nothing."""
-    x = m.line(.25)
-    if x is None:
-        return 0.0
-    w = next((w for w in reversed(x.words) if w.start <= m.pos), None)
-    if w is None or m.pos > w.end + .22 or not S.can_spell(w.text):
-        return 0.0
-    calm = ease(m.pos - w.start, -.05, .12) * (1 - ease(m.pos, w.end, w.end + .22))
-    last = S.layout(w.text, 40, align=0, wide=.5)[0][-1]
-    wide = min(460.0, last.x + last.wide)
-    here = float(np.clip(at100(LAMP_X, m.pos) * PX, wide / 2 - 246, 246 - wide / 2))
-    sway = lambda l, n: S.Move(dy=2.5 * sin(3 * m.pos + l.i), turn=.05 * sin(2.3 * m.pos + 1.1 * l.i))  # noqa: E731
-    pic *= 1 - .75 * calm * gain
-    on_water(pic, S.letters(w.text, 40, here, width=wide, each=sway), m.pos, calm, 0, .85 * gain * calm)
-    return calm
+def _sailed(n, x):
+    """0..1: how far out boat n is. They leave one after another."""
+    return ease(x, 2.0 + .35 * n, 8.2 + .35 * n) ** .8
 
 
 def brink(q, m, pic):
-    """The chord opens like an eye, in three blinks. Then the sub climbs, and it takes the title off the ground."""
+    """The chord opens like an eye, in three blinks. Then the sub climbs, and it takes the boats off the ground."""
     b, (k, kick), (n, crack) = R.drop(m)
     c, sub = Chop(m.beat), m.level("sub")
     if b < 58:
@@ -532,7 +591,7 @@ def brink(q, m, pic):
         h = S.fill(d, 1.5) * (lid > .5) * (v * .95 if not isinstance(v, float) else 0) + np.clip(2.4 - np.abs(d), 0, 1) * (lid > .5) * bool(c.kind)
         pic += dye(np.maximum(h, S.fill(Y - LOW - 34 * exp(-kick / .1)) * exp(-kick / .12)), STORM)
     elif c.kind == "r":
-        afloat(pic, m, 64)
+        harbour(pic, m, 64)
     else:
         pic += flood(m, c, surface(m, 6, kick), sub, STORM)
     strike(pic, n + 9, crack, 1.1 if b < 62 else .7, low=0)
@@ -559,10 +618,10 @@ def pools(pic, m, gain=1.0, live=1.2):
 
 
 def ebb(q, m, pic):
-    """The water goes as the sub falls, and the hulls sink one after another. What is left on the sand is hers."""
+    """The water goes as the sub falls, and sets the boats down one after another. What is left on the sand is hers."""
     b = q.beat
     if b < 10:
-        afloat(pic, m, 64)
+        harbour(pic, m, 64)
     pools(pic, m, ease(b, 6, 11))
     i, a = since(m.beat, R.FAR_KICKS)
     k = exp(-a / .24) * ease(b, 8, 26) * (1 - ease(b, 31.2, 31.9))
@@ -873,7 +932,7 @@ def breath(q, m, pic):
 
 def sunrise(q, m, pic):
     """We break through the surface, and there it is: a sun as wide as the picture is high, half in the sea, and it rises for six bars. It is made of the eight voices, ring in ring, each trembling at its own speed;
-    and every time they cut the chord, it is eclipsed: a black disc with a burning edge. Kicks run out of it as rings of heat, on the snares it is all one sees. In the last climb of the sub it lays the title on the sea."""
+    and every time they cut the chord, it is eclipsed: a black disc with a burning edge. Kicks run out of it as rings of heat, on the snares it is all one sees. In the last climb of the sub the boats are back."""
     b, (k, kick), (n, crack) = R.drop(m)
     c, b, sub, t = Chop(m.beat), b - 104, m.level("sub"), m.pos
     y = -44 + 36 * ease(b, 0, 21)
@@ -906,31 +965,25 @@ def sunrise(q, m, pic):
         pic *= 1 - S.fill(r - size, 2)[..., None]
         put(pic, np.exp(-(np.abs(r - size - 1) / 2.4) ** 2) * 1.0, CANDLE)
         put(pic, np.exp(-np.maximum(r - size, 0) / 7) * (r > size) * .6, AMBER)
-    if b < 21.9:                                                               # it stands in the water: everything above the line once more, upside down and broken
-        rows = np.flatnonzero(Y[:, 0] < sea)
-        up = np.clip((H - 1) / 2 - (2 * sea - Y[rows, 0]), 0, H - 1).astype(int)
-        deep = (sea - Y[rows, 0])
-        for row, src, z in zip(rows, up, deep):
-            pic[row] = np.roll(pic[src], int((2 + z * .7) * sin(z * 1.1 - 5 * t)), 0) * (.80 - .02 * z) * (.35 + .65 * (sin(z * 1.55 + 4 * t) > -.25))
-        put(pic, np.clip(1.4 - np.abs(Y - sea - .8 * np.sin(X * .05 + 3 * t)), 0, 1) * np.exp(-(X / 190) ** 2) * (.9 if on else .35), GLARE)
+    upside_down(pic, t, sea, np.exp(-(X / 190) ** 2) * (.9 if on else .35))    # it stands in the water
     if b < .5:                                                                 # the surface runs off the lens
         line = -34 + 74 * ease(b, 0, .42)
         put(pic, foam(Y - line - 5 * np.sin(X * .04), 4) * (1 - ease(b, .35, .5)), GLARE)
     crumbs(pic, m, c, GOLD, -13, GLARE)
     if b >= 22:
-        pic *= 1 - ease(b, 22, 22.35)
-        sunlit(pic, m, 138)
-    elif crack < .34:                                                          # the flare: from edge to edge along the water, and gone
+        riding_out(pic, m, 138)
+    if crack < .34:                                                                # the flare: from edge to edge along the water, and gone
         z = 1 - ease(crack, .1, .34)
         put(pic, soft((330 * z - np.abs(X)) / 90) * np.exp(-np.abs(Y - y) / (5 + 30 * z)) * z, AMBER)
         put(pic, soft((250 * z - np.abs(X)) / 90) * np.exp(-np.abs(Y - y) / (2 + 14 * z)) * exp(-crack / .15), CANDLE)
 
 
 def last_ebb(q, m, pic):
-    """The tide takes the title along until it is only glitter, and nobody is afraid of it. Then her pools again, in the first light."""
+    """The tide takes the boats along, out into the sun, and nobody is afraid of it. Then her pools again, in the first light."""
     b = q.beat
     if b < 10:
-        sunlit(pic, m, 138)
+        setting(pic, m, b + 2)
+        riding_out(pic, m, 138)
     pools(pic, m, ease(b, 6, 11), 1.6)
     pulse(pic, m, .6 * ease(b, 9, 12))
 
@@ -958,7 +1011,6 @@ def wet_sand(q, m, pic):
     if flow > 0:
         rings(pic, t, .9 * flow, 2.2, 250)
         reflection(pic, t, flow, 1.3)
-        carried(pic, m, flow)
     pulse(pic, m, .8)
 
 
@@ -981,4 +1033,3 @@ SCENES = {
     R.under: under, R.pressure: pressure, R.undertow: undertow, R.nine: nine, R.daybreak: daybreak, R.breath: breath, R.sunrise: sunrise,
     R.last_ebb: last_ebb, R.pools: wet_sand, R.alone: alone,
 }
-S.letters(TITLE, 47, width=490), S.letters(TITLE, 42, width=424)                                             # cut now, not in the middle of a drop
