@@ -8,6 +8,7 @@ the cracks, the lamp dies, and in the last drop the roof goes, plate by plate, u
 Who is who: the KICK is what comes from above (steps, bombs), the SNARE is hard light at the walls (strip ends,
 front wall), the GROWL is the emergency red, the LEAD is the radar panel (triangle), the VOICE only the triangle.
 The drops run in fours: three bars of bombs, and a fourth where the power fails (it goes on beat 4 of the third).
+The LED screen is the bunker's viewing slit: what one sees through it is in bunker_buster_screen.py.
 """
 from __future__ import annotations
 
@@ -1671,3 +1672,22 @@ SCENES = [
     (146, roof_goes), (148.75, eye_of_it), (150, lightning), (153, hold_on), (154, fire_and_ice), (156.75, eye_of_it), (158, open_sky),
     (161, silence), (169, still_there),
 ]
+
+
+# ── the LED screen: the bunker's viewing slit, drawn in bunker_buster_screen.py ──
+SCREEN = True
+from . import bunker_buster_screen  # noqa: E402 - it uses everything above
+
+
+def _with_screen(scene):
+    def play(q, m, r):
+        scene(q, m, r)
+        if "movers" in r.want:
+            bunker_buster_screen.give_way(scene.__name__, m, r.heads)
+        if "screen" in r.want:
+            bunker_buster_screen.draw(scene.__name__, q, m, r)
+    play.__name__ = scene.__name__
+    return play
+
+
+SCENES = [(bar, _with_screen(scene)) for bar, scene in SCENES]
