@@ -607,7 +607,7 @@ def answer(q, m, r):
     else:
         put(r.ceiling, (1 - word) * (0.35 + 0.5 * fade(neg, 0.08)), mix(INK, WHITE, float(fade(neg, 0.05))))
         ring(r, 0.7 * fade(neg, 0.12))
-    lenses(r, fade(s, 0.35), "white", 20)
+    lenses(r, fade(s, 0.08), "white", 20)              # out of the way of the word on the screen
     wall(r, (-2.2, -0.75, 0.75, 2.2), 0.3 + 0.7 * fade(s, 0.4), "white")
 
 
@@ -967,7 +967,7 @@ def answer_broken(q, m, r):
     put(r.ceiling, broken(word, bend) * on, mix(BLOOD, WHITE, float(fade(s, 0.2))))
     ring(r, on * fade(s, 0.3))
     put(r.triangle, np.full(TRI, 0.4) * (s > 0.5), BLOOD)
-    lenses(r, fade(s, 0.4), "white", 20)
+    lenses(r, fade(s, 0.08), "white", 20)
     wall(r, (-2.2, -0.75, 0.75, 2.2), 0.3 + 0.7 * fade(s, 0.4), "red")
 
 
@@ -989,8 +989,7 @@ def spelled(q, m, r):
         put(r.ceiling, 0.55 + 0.45 * fade(np.full((STRIPS, LEDS), last), 0.1), mix(BLOOD, WHITE, float(fade(last, 0.12))))
         ring(r, fade(last, 0.15))
         put(r.triangle, np.full(TRI, 0.8), BLOOD)
-        lenses(r, 1.0, "white", 12)
-        r.heads.strobe[BOOTH] = 0.4
+        lenses(r, fade(last, 0.06), "white", 12)       # a blink, then the screen has it
         return
     if m.pos >= 185.945:
         ago = min(ago, m.pos - 185.945)
@@ -1005,7 +1004,7 @@ def spelled(q, m, r):
     back = HIT_BACK[since(HIT_T, m.pos)[0]]
     put(r.triangle, (TRI_SIDE == n % 3) * 0.8, body)
     ring(r, 0.9 * back * fade(ago, 0.12))
-    lenses(r, fade(ago, 0.2) * (0.35 + 0.65 * (np.arange(8) == k)), "white", 12)
+    lenses(r, 0.8 * fade(ago, 0.05) * (k % 4 == 0), "white", 12)          # only for a new word: they hang over the screen, and the letter is there
     wall(r, (-2.2, -0.75, 0.75, 2.2), np.where(np.arange(4) == k % 4, 1.0, 0.0) * (0.5 + 0.5 * white), "red")
 
 
@@ -1085,3 +1084,19 @@ SCENES = [
     (at(189.381), epitaph),                          # outro
     (76, cursor_out),
 ]
+
+
+# ══ THE LED SCREEN ═════════════════════════════════════════════════════════════════════════
+SCREEN = True                                        # drawn in type_shit_screen.py: the same scenes, seen from where the metal hits
+
+
+def with_screen(scene):
+    def both(q, m, r):
+        scene(q, m, r)
+        if "screen" in r.want:
+            type_shit_screen.PICTURES[scene.__name__](q, m, r)
+    return both
+
+
+SCENES = [(bar, with_screen(scene)) for bar, scene in SCENES]
+from . import type_shit_screen  # noqa: E402 - it draws with the tools of this file, so it comes last
