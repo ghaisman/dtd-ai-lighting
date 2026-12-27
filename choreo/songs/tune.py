@@ -41,8 +41,10 @@ class Time:
 
 
 class Tune:
-    def __init__(self, slug: str):
-        d = json.loads((DATA / f"{slug}.json").read_text(encoding="utf-8"))
+    def __init__(self, slug: str, saved: str = ""):
+        """saved: as this older version of the shows knew it (versions.py)."""
+        folder = DATA.parent / "saved" / saved / "data" if saved else DATA
+        d = json.loads((folder / f"{slug}.json").read_text(encoding="utf-8"))
         self.slug, self.title, self.artists, self.seconds = slug, d["title"], d["artists"], d["seconds"]
         self.bpm, self.beat_s, self.bar1, self.beats = d["bpm"], d["beat"], d["bar1"], d["beats"]
         self.bar_s = self.beat_s * self.beats

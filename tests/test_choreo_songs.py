@@ -146,6 +146,22 @@ class Clock(unittest.TestCase):
         self.assertIsNone(shot_of("-\n"))
 
 
+class Versions(unittest.TestCase):
+    def test_saving_and_restoring_gives_the_same_file(self):
+        from choreo.songs.versions import HERE, _back, _files, _moved
+        for n in names():
+            for f in _files(HERE, n):
+                text = f.read_text(encoding="utf-8")
+                self.assertEqual(_back(_moved(text, "first")), text, f.name)
+
+    def test_the_first_versions_still_play(self):
+        from choreo.songs.versions import versions
+        for n in ("pop_off", "ignition", "rising_tides"):
+            self.assertEqual(versions(n)[0], ("first", "First version"))
+            r = SongShow(n, "first").draw(60.0, ("ceiling", "triangle", "movers", "screen"))
+            self.assertGreater(r.ceiling.max() + r.screen.max(), 0.01)
+
+
 class Live(unittest.TestCase):
     def test_takes_over_and_gives_back(self):
         red = types.SimpleNamespace(ABOUT="", SCENES=[(-9, lambda q, m, r: (r.ceiling.__setitem__(..., (1, 0, 0)), r.heads.dim.__setitem__(slice(None), 1)))])

@@ -55,8 +55,11 @@ def names() -> list[str]:
 
 
 class SongShow:
-    def __init__(self, slug: str):
-        self.module, self.tune = importlib.import_module(f"choreo.songs.{slug}"), Tune(slug)
+    def __init__(self, slug: str, version: str = ""):
+        """version: an older one, kept by versions.py; "" is today's."""
+        self.slug, self.version = slug, version
+        self.module = importlib.import_module(f"choreo.songs.saved.{version}.{slug}" if version else f"choreo.songs.{slug}")
+        self.tune = Tune(slug, version)
         self.scenes = sorted(self.module.SCENES, key=lambda s: s[0])
         self.starts = [s[0] for s in self.scenes]
         self.end = self.tune.at(self.tune.seconds).bar
