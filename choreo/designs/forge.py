@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .. import screen as S
 from ..colors import WHITE
 from ..room import BOOTH, HEAD_XYZ, HEADS, LEDS, MID, STRIPS, TRI, TRI_RING, TRI_SIDE, U, Heads
 
@@ -481,6 +482,309 @@ class Triangle:
             hit, cool = (FROM_BACK > 0.7 + 0.075 * (4 - m.to_drop)) * (HOT if m.bar * 4 % 1 < 0.5 else MAIN), 0.1
         hit = np.broadcast_to(np.asarray(hit, np.float32), TRI)
         return glow(self.metal.strike(hit, cool, q), s.colors) * min(1.0, 0.35 + 0.7 * s.level)
+
+
+# ── screen: the work itself ───────────────────────────────────────────────────────────
+# The ceiling is what the blows look like from far away; here one sees them fall. The decks have the same order as the
+# ceiling's, so that a stroke up there and one here are the same stroke. Lengths in pixels, see choreo/screen.py.
+
+SX, SY = S.full(S.X), S.full(S.Y)
+SA = np.abs(SX)
+PLATE = np.arange(S.W)[None, :] // 64                # eight plates, as in a row of the ceiling
+PSLOT = np.minimum(PLATE, 7 - PLATE)
+PSEAM = S.fill(np.abs(SX % 64 - 32) - 29)
+CRUST = S.clouds(S.X / 13, S.Y / 9, 0.3, seed=11, octaves=2)         # metal doesn't cool evenly
+FRAME = np.minimum(256 - SA, (32 - np.abs(SY)) * 1.0)               # how far inside the screen's border
+NONE = np.zeros((S.H, S.W), np.float32)
+
+
+def saw(x, step=64.0):
+    """Teeth, 0..1."""
+    return np.abs((x / step + 0.5) % 1 - 0.5) * 2
+
+
+def rods(q, m, s):
+    """Four rods shoot out of the middle, two and two."""
+    out = min(1.0, q.f / 0.1) ** 0.7 * (1 - np.clip((q.f - 0.18) / 0.5, 0, 1) ** 1.5)
+    a = 256 - SA if q.v else SA
+    rod = ((S.H / 2 - SY) // 16).astype(int)
+    mine = rod % 2 == (q.k + q.n) % 2
+    reach = np.where(mine, 18 + 242 * out, 18)
+    return S.fill(np.abs(SY % 16 - 8) - 4.5) * np.where(a < reach, np.where(mine & (out > 0.05) & (a > reach - 18 - 60 * (q.f < 0.1)), HOT, 0.3 + 0.28 * mine), 0), 0.1
+
+
+def jaws(q, m, s):
+    """Two rows of teeth come together, a notch a stroke, and bite."""
+    n = q.k % 4
+    gap = (26, 17, 8, 0)[n] * (1 - 0.12 * min(1, q.f * 6))
+    tooth = (saw(S.X[0] + 16 * q.n) - 0.5) * 20
+    d = np.minimum(np.abs(SY - tooth - gap), np.abs(SY - tooth + gap))
+    return S.fill(d - (3.5 if n == 3 else 2)) * (q.f < 0.3) * (1.12 if n == 3 else 0.8), 0.7 if n == 3 else 0.45
+
+
+def flips(q, m, s):
+    """Plates turn over."""
+    top = SY > 0
+    on = ((PSLOT // (1 if q.v else 2)) + top + q.k + q.n) % 2 == 0
+    return PSEAM * S.fill(np.abs(np.abs(SY) - 16) - 13) * on * (q.f < 0.25) * MAIN, 0.5
+
+
+def posts(q, m, s):
+    """Nearly dark: two posts walk in from the sides, and the drums tick between them."""
+    n = q.k % 4
+    n = n if (q.k // 4 + q.n) % 2 == 0 else 3 - n
+    return np.maximum(S.fill(np.abs(SA - (232 - 64 * n)) - 5) * (0.7 if q.f > 0.2 else HOT), S.fill(np.maximum(SA - 40, np.abs(SY) - 1.5)) * tap(m)), 0.25
+
+
+def billet(q, m, s):
+    """A block of hot metal under the hammer: every stroke makes it flatter and longer."""
+    n = q.k % 4
+    push = min(1.0, q.f / 0.08)
+    wide, high = (lambda a, b: (a[0] + (b[0] - a[0]) * push, a[1] + (b[1] - a[1]) * push))(*((90, 56), (140, 40), (230, 25), (350, 15), (500, 6))[n:n + 2])
+    d = S.box(0, 0, wide, high, 4)
+    new = HOT if q.f < 0.18 else MAIN - 0.18 * q.f
+    return np.maximum(S.fill(d) * new, S.stroke(d + 1.5, 3) * (1.2 if q.f < 0.12 else 0.7)), 0.12
+
+
+def cutter(q, m, s):
+    """One blade of light goes through the metal from side to side; the cut stays hot behind it."""
+    def at(k):
+        x = ratchet(k * 2, 0.4) % 14
+        return ((x if x < 7 else 14 - x) / 7 * 2 - 1) * 236
+    x, was = at(q.k + q.f), at(max(0.0, q.k + q.f - 1.5 * q.b))
+    return np.maximum(S.fill(np.maximum(min(x, was) - SX, SX - max(x, was)) - 6) * (HOT if q.f < 0.2 else 0.8), S.fill(np.maximum(np.abs(SX - x) - 20, np.abs(SY) - 2)) * 0.9), 0.9
+
+
+def load(q, m, s):
+    """Four slabs, one a stroke, then all of it goes."""
+    n = q.k % 4
+    x = SX + SY * 0.7
+    slab = np.clip((x + 256) // 128, 0, 3).astype(int)
+    slab = slab if (q.v + q.n) % 2 == 0 else 3 - slab
+    face = S.fill(np.abs(np.clip(x, -255, 255) % 128 - 64) - 55) * S.fill(np.abs(SY) - 24)
+    return face * np.maximum((slab == n) * (q.f < 0.25) * (HOT if n == 3 else MAIN), (slab < n) * 0.4), 0.7
+
+
+def frames(q, m, s):
+    """Four frames in each other: a door opens, or shuts."""
+    n = q.k % 4 if (q.v + q.n) % 2 else 3 - q.k % 4
+    d = S.box(0, 0, 500 - 112 * n, 60 - 14 * n)
+    return S.stroke(d, 4.5) * (q.f < 0.3) * (HOT if q.f < 0.1 else MAIN), 0.4
+
+
+def tape(q, m, s):
+    """Warning tape pushes on by one notch a stroke."""
+    way = 1 if q.n % 2 == 0 else -1
+    x = ratchet(q.k + q.f) / 2 * way
+    band = S.fill(np.abs(SY) - (12 if q.v == 0 else 26))
+    return S.stripes((SX * np.sign(SX if q.v else 1) + SY * way) / 60 - x, 0.5) * band * (0.72 if q.f < 0.2 else 0.42), 0.12
+
+
+def plate_glow(age, seed, spread=1.0):
+    """A plate that was hit in the middle and breaks: (heat, how open the cracks are)."""
+    which, edge, at = S.shards(46, seed, 1.3)
+    late = np.abs(at[:, 0]) / 256 * 0.25 * spread
+    own = 0.55 + 0.9 * S.dice(40 + seed, len(at))
+    a = np.maximum(0, age - late)
+    heat = np.exp(-a / own) * (age >= late)
+    return heat[which] * S.fill(1.2 + 5 * min(1.0, age / 2.5) - edge), which
+
+
+def broken(q, m, s):
+    """Full weight on the one: the whole plate cracks and its pieces cool one by one. The snare hits its ends."""
+    x = q.beat % (4 if heavy(m) else 2)
+    heat, which = plate_glow(x, 3 + int(q.bar) % 4)
+    rim = (SA > 150) * clang(m, q) * (0.75 + 0.3 * S.dice(9, 46)[which])
+    return np.maximum(heat * (1.25 if q.beat < 1 and q.bar % 4 < 1 else 0.95), rim * S.fill(3 - S.shards(46, 3 + int(q.bar) % 4, 1.3)[1])), 0.12
+
+
+def maw(q, m, s):
+    """Wobble bass: the furnace door is pumped open as far as the bass is strong. Behind it frame after frame goes down."""
+    w = pump(q, m)
+    r = np.maximum(SA / 8, np.abs(SY)) / 32
+    inside = S.stripes(S.depth(4, 8.0) * 2.2 - m.bar * 2, 0.45) * 0.62
+    return np.where(r < w, np.where(r > w - 0.12, HOT, inside), 0), 0.07
+
+
+def blinds(q, m, s):
+    """The ceiling's shutters, plate for plate."""
+    x = m.bar * 8 % 8
+    return PSEAM * MASKS[SHUTTERS[q.v][int(x)]][:1, 12::25].repeat(64, 1) * (1.0 if x < 0.5 else 0.72), 0.06
+
+
+def collide(q, m, s):
+    """Two wedges race at each other in eighths and hit in the middle on one and three."""
+    n = int(m.bar * 8) % 4
+    hit = m.bar * 8 % 4 < 0.5
+    tip = SA + np.abs(SY) * 1.1
+    at = (0, 215, 150, 80)[n]
+    return np.maximum((n > 0) * S.fill(np.abs(tip - at) - 22) * MAIN, hit * np.maximum(S.fill(SA + np.abs(SY) * 3 - 110) * 1.3, S.fill(np.abs(SY) - 2) * HOT)), 0.12
+
+
+def _gear(x, y, r, teeth):
+    a, d = np.arctan2(SY - y, SX - x) / (2 * math.pi) * teeth, np.hypot(SX - x, SY - y)
+    return a, d, r
+
+
+GEARS = _gear(-118, -58, 96, 18), _gear(118, 58, 96, 18)
+
+
+def cogs(q, m, s):
+    """Two wheels bigger than the screen turn by one tooth a beat, against each other."""
+    x, out = ratchet(m.bar * 4, 0.18), NONE
+    for i, (a, d, r) in enumerate(GEARS):
+        tooth = S.stripes(a + (x + 0.25 if i else -x), 0.5)
+        mine = int(m.bar * 4) % 2 == i
+        rim = S.fill(np.abs(d - r + 7) - 5) + tooth * S.fill(np.abs(d - r - 7) - 8)
+        spoke = S.stripes((a + (x if i else -x)) / 3, 0.22) * (d < r - 12) * (d > 22)
+        out = np.maximum(out, np.minimum(rim, 1) * (HOT if mine and q.beat % 1 < 0.2 else 0.62) + spoke * 0.34)
+    return out, 0.08
+
+
+def gate(q, m, s):
+    """Build: two doors with teeth close, a notch at a time, on metal that boils hotter and hotter."""
+    x = SA - 256 * (1 - 0.92 * math.floor(q.p * 16) / 16) + 9 * np.sign(SX) * (saw(S.Y, 32.0) - 0.5)
+    melt = S.smoke(S.X / 44 + m.t * 0.15, S.Y / 18 - m.t * 0.4, m.t * 0.5, 21)
+    return S.fill(x) * (0.16 + 0.26 * q.p + 0.3 * push(q, m)) * np.clip(melt * 3.4 - 0.75, 0.25, 1.7) + S.fill(np.abs(x - 3) - 3) * HOT, 0.3
+
+
+def shelves(q, m, s):
+    """Build: eight lines, and one after the other goes out from the edges to the middle."""
+    r = np.clip((32 - SY) / 8, 0, 7).astype(int)
+    r = np.minimum(r, 7 - r)
+    n = min(3, int(q.p * 4))
+    run = int(m.bar * 4 * (1 if q.p < 0.5 else 2)) % (4 - n) + n
+    line = S.fill(np.abs((32 - SY) % 8 - 4) - 2)
+    return line * np.maximum((r >= n) * (0.24 + 0.25 * q.p), np.maximum((r == run) * 0.7, (r == n) * (0.5 + 0.45 * push(q, m)))), 0.4
+
+
+def squeeze(q, m, s):
+    """Build: everything is pressed into one white hot line."""
+    high = 3 + 58 * (1 - math.floor(q.p * 12) / 12) ** 1.4
+    wide = 500 if q.p < 0.75 else 500 - 380 * (q.p - 0.75) / 0.25
+    d = S.box(0, 0, wide, high * (1 + 0.12 * push(q, m)))
+    return S.fill(d) * (0.22 + 0.5 * q.p ** 2) + S.stroke(d + 1.5, 3) * (0.35 + 0.65 * push(q, m)), 0.25
+
+
+def coals(q, m, s):
+    """Calm: a bed of coals along the lower edge, breathing."""
+    x = S.smoke(S.X / 46 + 0.02 * m.t, S.Y / 16 - m.t * 0.05, m.t * 0.12, 31)
+    bed = np.clip((x - 0.42) * 3, 0, 1) * np.clip((-8 - SY + 26 * (S.noise(S.X / 90, S.Y * 0, m.t * 0.08, 33) - 0.4)) / 12, 0, 1)
+    return bed * (0.72 + 0.14 * math.sin(2 * math.pi * m.phase(16))), 0.5
+
+
+def wire_line(q, m, s):
+    """Calm: a wire glows, and the heat wanders along it."""
+    x = -math.cos(2 * math.pi * m.phase(32)) * 210
+    return S.fill(np.abs(SY) - 2) * (0.26 + 0.7 * np.exp(-((SX - x) / 46) ** 2)), 0.4
+
+
+def lamps(q, m, s):
+    """Calm: standby lamps at both ends."""
+    n = int(m.bar * 2) % 8
+    return S.fill(np.maximum(np.abs(SA - 240) - 5, np.abs(SY) - 14)) * (0.4 if n % 4 else 0.8), 1.6
+
+
+def struck(pattern, q):
+    """Where sparks come from: (x, y, how wide, the angle they fly at, spread), or None."""
+    n = q.k % 4
+    if pattern is billet:
+        return 0, (28, 20, 12, 7)[n] - 4, (100, 180, 300, 420)[n], 90, 70
+    if pattern is jaws and n == 3:
+        return 0, 0, 480, 90, 40
+    if pattern is collide:
+        return 0, 0, 30, 0, 75
+    if pattern is broken:
+        return 0, -8, 120, 90, 80
+    return None
+
+
+class Screen:
+    def __init__(self):
+        self.deck = Deck(calm=(coals, wire_line, lamps),
+                         work=(rods, jaws, flips, posts, billet, cutter, load, frames, tape),
+                         build=(gate, shelves, squeeze),
+                         drop=(broken, maw, blinds, collide, cogs))
+        self.metal, self.slam, self.card = np.zeros((S.H, S.W), np.float32), Slam(), None
+
+    def draw(self, m, s):
+        pattern, q = self.deck.deal(m, s)
+        b = self.slam.beats(m)
+        gain = min(1.0, 0.3 + 0.75 * s.level)
+        if self.card and s.mood != "drop":
+            hit, cool, gain = self.name(self.card, m), 0.05, 1.0
+            pattern = None
+        elif s.mood == "drop" and b < 4:
+            hit, cool = self.first_bar(b, m)
+        elif s.mood == "drop" and s.strobe:
+            i, on = stutter(m)
+            hit, cool = on * (FRAME >= (i % 4) * 8) * 1.2, 0.06
+        elif s.mood == "build" and m.to_drop < 4:                 # what is left before a drop we know
+            hit, cool = S.fill(S.box(0, 0, 46, 5)) * (HOT if m.bar * 4 % 1 < 0.5 else 0.8), 0.1
+        else:
+            hit, cool = pattern(q, m, s)
+            if s.mood in ("groove", "peak"):
+                hit = self.fault(hit, q)
+        self.metal = np.maximum(hit, self.metal * np.exp(np.float32(-q.b) / np.maximum(cool, 1e-3))).astype(np.float32)
+        h = self.metal - 0.34 * CRUST * np.clip(1.05 - self.metal, 0, 1) * (self.metal > 0.02)
+        light = S.look_up(h / WHITE_HOT, glow(np.linspace(0, WHITE_HOT, 256, dtype=np.float32), s.colors).astype(np.float32)) * np.float32(gain)
+        whole = s.mood == "drop" or int(q.bar) % 4 < 3 or q.beat < 3           # no sparks from a machine that fails
+        bits = self.sparks(struck(pattern, q) if whole else None, m, s)
+        return light if bits is None else np.maximum(light, S.tint(bits, s.colors.accent * 0.6 + WHITE * 0.4))
+
+    @staticmethod
+    def sparks(where, m, s):
+        """They fly where the metal is struck, when it is really struck."""
+        kind = "snare" if m.since["snare"] < m.since["thump"] else "thump"
+        age, hard = m.since[kind], m.strength[kind]
+        if where is None or s.mood not in ("peak", "drop") or age > 0.7 or hard < 0.35:
+            return None
+        x, y, wide, angle, spread = where
+        return S.sparks(age, int(30 + 80 * hard * (1 if s.mood == "drop" else 0.5)), int(m.beat - age * m.bpm / 60 + 0.5) % 997,
+                        x, y, 600, angle, spread, 420, 0.6, 1.3, wide=wide, both=y == 0)
+
+    @staticmethod
+    def first_bar(b, m):
+        """The plate breaks: white, and every piece cools at its own pace. Then its halves flash against each other."""
+        if b < 2:
+            heat, which = plate_glow(b, 8, 0.15)
+            return heat * WHITE_HOT if b > 0.3 else NONE + WHITE_HOT, 0.05
+        i, on = stutter(m)
+        which, edge, _ = S.shards(46, 8, 1.3)
+        return on * (which % 2 == i % 2) * S.fill(3 - edge) * (1.15 if b < 3 else WHITE_HOT), 0.07
+
+    @staticmethod
+    def fault(hit, q):
+        """As on the ceiling: half the machine fails for the last beat of four bars, nearly all of it for the last of eight."""
+        n = int(q.bar)
+        if n % 4 == 3 and q.beat >= 3:
+            return hit * (SX > 0 if (n // 4) % 2 == q.n % 2 else SX < 0) if n % 8 < 4 else S.fill(FRAME - 4) * (q.beat < 3.2) * HOT
+        return hit
+
+    @staticmethod
+    def name(card, m):
+        """The song's name is struck into the plate, letter by letter, glows while it is read, and cools away."""
+        out, b = NONE.copy(), card.beat
+        if b < 14:
+            lines, start, end = S.set_name(card.title), 0.0, 11.0
+        else:
+            lines, start, end = S.set_name(card.artist, 30.0) if card.artist else None, 14.0, 20.0
+        if not lines:
+            return out
+        total, i = sum(len(t.replace(" ", "")) for t, *_ in lines), 0
+        glint = 1.5 * (b - start) / 4 % 1.5 * 640 - 480                     # heat runs through the letters, once in a bar
+        beat = 0.1 * m.pulse(0.3) + 0.3 * np.exp(-((S.X + S.Y * 0.5 - glint) / 34) ** 2)
+        for text, height, width, y in lines:
+            for l, at, d in S.spell(text, height, 0, y, width=width):
+                on = start + math.floor(i / total * 12) / 4                # on sixteenths, all there after three beats
+                off = end + float(S.dice(61, total)[i]) * 1.6
+                i += 1
+                if b < on:
+                    continue
+                heat = (0.6 + 0.8 * math.exp(-(b - on) / 0.35) + beat[at]) * (math.exp(-(b - off) / 0.7) if b > off else 1)
+                fall = max(0.0, 1 - (b - on) / 0.12) * 0.07 * height
+                out[at] = np.maximum(out[at], S.fill(d - fall) * heat)
+        return out
 
 
 # ── heads: formations ─────────────────────────────────────────────────────────────────

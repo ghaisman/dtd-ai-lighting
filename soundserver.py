@@ -2972,9 +2972,10 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if stage is None:
             return err("the new choreography is not running")
         if do == "design":              # a name for the whole room, or {"ceiling": name, ...}
-            parts = dict(stage.look.parts) if stage.look else {}
-            parts |= value if isinstance(value, dict) else dict.fromkeys(("ceiling", "triangle", "movers"), value)
-            names = [parts.get(k) for k in ("ceiling", "triangle", "movers")]
+            parts = dict(stage.look.every) if stage.look else {}
+            surfaces = ("ceiling", "triangle", "movers", "screen")
+            parts |= value if isinstance(value, dict) else dict.fromkeys(surfaces, value)
+            names = [parts.get(k) for k in surfaces]
             if any(n not in choreo_live.NAMES or n == choreo_live.MIX for n in names):
                 return err("no such design: %r" % (value,))
             name = names[0] if len(set(names)) == 1 else choreo_live.MIX
@@ -4352,6 +4353,7 @@ def main() -> int:
     except KeyboardInterrupt:
         log.info("Ctrl-C received, shutting down.")
     finally:
+        choreo_live.stop()               # leaves the LED screen dark
         runner.stop()
         sender.stop()
         if songlock is not None:

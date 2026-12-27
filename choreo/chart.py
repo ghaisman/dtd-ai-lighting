@@ -1,8 +1,9 @@
 """A design over time in one picture: left to right is time, white ticks are bars.
-Top to bottom: the eight ceiling rows (booth first), one ceiling row from left to right, the
+Top to bottom: the LED screen (each column of it as one point), the eight ceiling rows (booth first), one ceiling row from left to right, the
 triangle's ring, the twelve heads (color = wheel, brightness = dimmer), and where they point.
 
     python -m choreo.chart TRACE.npz DESIGN out.png [--from S] [--to S]
+    python -m choreo.chart TRACE.npz DESIGN out.png --screen [--count N]      the LED screen's pictures, one after the other
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ def picture(r, width=1600):
     k = max(1, width // n)
     c, t = r["ceiling"] / 255.0, r["triangle"] / 255.0
     lanes = [np.repeat(c.mean(2), 12, 1), np.repeat(c[:, 3].reshape(n, 50, 4, 3).mean(2), 2, 1), np.repeat(t[:, :1014 // 13 * 13].reshape(n, -1, 13, 3).mean(2), 1, 1)]
+    if len(r.get("screen", ())):
+        lanes.insert(0, r["screen"]["lane"])
     pan, tilt, dim, strobe = heads_of(r["dmx"])
     first = ROOM["dmx_window"]["first"]
     heads = np.zeros((n, HEADS, 3))
@@ -44,6 +47,36 @@ def picture(r, width=1600):
     return np.repeat((img.transpose(1, 0, 2) * 255).astype(np.uint8), k, 1)
 
 
+class Contact:
+    """A sheet of the LED screen's pictures: left as the lamps have them, twice as large, right as they look from 4 metres.
+    keep() takes the picture nearest to each of `times` out of a stream of them."""
+
+    def __init__(self, times, fps=0.0):
+        self.times, self.half, self.cells = list(times), 0.5 / fps if fps else 1e9, []
+
+    def keep(self, t, picture, label="", gain=None):
+        import config as cfg
+
+        from .screen import seen
+        if not self.times or t < self.times[0] - self.half:
+            return
+        self.times.pop(0)
+        x = picture / (255 * (gain or cfg.MATRIX_BRIGHTNESS))
+        show = lambda y: (np.clip(y, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)      # noqa: E731
+        cell = np.full((134, 1024 + 16 + 512 + 8, 3), 34, np.uint8)
+        cell[3:131, 4:1028] = np.repeat(np.repeat(show(x), 2, 0), 2, 1)
+        cell[35:99, 1040:1552] = show(seen(x))
+        self.cells.append((cell, f"{t:.2f} s   {label}"))
+
+    def save(self, path):
+        from PIL import Image, ImageDraw
+        img = Image.fromarray(np.concatenate([c for c, _ in self.cells]))
+        d = ImageDraw.Draw(img)
+        for i, (_, label) in enumerate(self.cells):
+            d.text((1040, i * 134 + 12), label, fill=(210, 210, 210), font_size=18)
+        img.save(path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("trace", type=Path)
@@ -51,11 +84,19 @@ def main():
     ap.add_argument("out", type=Path)
     ap.add_argument("--from", dest="start", type=float, default=0.0)
     ap.add_argument("--to", dest="end", type=float)
+    ap.add_argument("--screen", action="store_true")
+    ap.add_argument("--count", type=int, default=14)
+    ap.add_argument("--name", default="", help='"Title - Artist"')
     a = ap.parse_args()
     from PIL import Image
 
-    from .render import draw
+    from .render import FPS, draw
     from .trace import Trace
+    if a.screen:
+        tr = Trace(a.trace)
+        sheet = Contact(np.linspace(a.start, min(a.end or tr.seconds, tr.seconds), a.count, endpoint=False), FPS)
+        draw(tr, a.design, a.start, a.end, keep=sheet.keep, song=a.name.partition(" - ")[::2] if a.name else None)
+        return sheet.save(a.out)
     Image.fromarray(picture(draw(Trace(a.trace), a.design, a.start, a.end))).save(a.out)
 
 

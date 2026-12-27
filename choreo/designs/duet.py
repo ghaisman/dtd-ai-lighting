@@ -9,6 +9,7 @@ seldom flashes one: that is what makes it talk instead of blink.
 """
 import numpy as np
 
+from .. import screen as S
 from ..colors import WHITE
 from ..room import BOOTH, LEDS, MID, STRIPS, TRI, TRI_RING, TRI_SIDE, TRI_TIP, TRI_X, U
 
@@ -389,6 +390,127 @@ class Ceiling(Surface):
     def rest(self, m, s, t):
         a, b = (0.05 * np.clip(np.sin(m.t * 0.7 + k), 0, 1) ** 2 for k in (0, np.pi))
         return a * glow(U - 0.6, 0.5) * FRONT, b * glow(U + 0.6, 0.5) * ~FRONT, 0 * U
+
+
+# ── screen: the two of them, face to face ───────────────────────────────────────
+SX, SY = S.full(S.X), S.full(S.Y)
+SHUT = S.dark()[..., 0]
+
+
+def print_of(v, x0, wide, seed, tall=29.0):
+    """What a voice looks like: bars around a middle line, another word for every note."""
+    n = np.floor((SX - x0) / 10)
+    u = (n + 0.5) * 10 / (wide / 2)
+    word = S.noise(u[:1] * 3.4 + 40, np.zeros((1, 1)), 0, 100 + (seed * 7 + v.next * 5 + v.n * 3) % 40)
+    high = tall * v.reach() * np.clip(1 - u ** 2, 0, 1) ** 0.6 * (0.12 + 1.25 * np.clip(word - 0.18, 0, 1))
+    return S.fill(np.abs((SX - x0) % 10 - 5) - 3.4) * S.fill(np.abs(SY) - np.maximum(high, 1.2 * (np.abs(u) < 1))) * (np.abs(u) < 1)
+
+
+def face(t):
+    """Who stands on the left."""
+    return (1, -1) if t.swap else (-1, 1)
+
+
+def sc_speak(m, s, t):
+    """Each has a half of the screen and speaks in bars."""
+    a, b = (print_of(v, 128 * k, 236, i) * v.say(0.45, 0.45) for i, (v, k) in enumerate(zip((t.a, t.b), face(t))))
+    return a, b, 0.25 * (a * t.a.tick(0.1) + b * t.b.tick(0.1))
+
+
+def sc_mouths(m, s, t):
+    """Two mouths. Lips stay lit while they listen."""
+    out = []
+    for v, k in zip((t.a, t.b), face(t)):
+        d = np.abs(SY) / (4 + 26 * v.reach()) + ((SX - 128 * k) / 112) ** 2 - 1
+        g = np.abs(d) / np.maximum(0.02, np.hypot(1 / (4 + 26 * v.reach()), 2 * (SX - 128 * k) / 112 ** 2))
+        out.append(np.maximum(S.fill(d * 24) * 0.42 * v.say(0.5, 0.3), np.clip(2.6 - g, 0, 1) * (0.16 + 0.84 * v.say(0.5, 0.5))))
+    return out[0], out[1], SHUT
+
+
+def sc_catch(m, s, t):
+    """They throw a ball. It leaves on the first note and is caught by the other."""
+    v, k = (t.a, face(t)[0]) if t.a.start < t.b.start else (t.b, face(t)[1])
+    u = min(1.0, v.start / max(0.5, v.size))
+    x, y = 200 * k * (1 - 2 * u), -14 + 34 * 4 * u * (1 - u)
+    ball = S.fill(S.disc(x, y, 9))
+    hand = lambda q, w: S.fill(S.box(228 * q, -4, 10, 26 + 26 * w.tick(0.3), 4)) * (0.2 + 0.8 * w.say(0.4, 0.3))      # noqa: E731
+    tail = sum(S.fill(S.disc(200 * k * (1 - 2 * w), -14 + 136 * w * (1 - w), 9 - 1.7 * i)) * 0.5 ** i for i, w in enumerate(max(0.0, u - 0.05 * j) for j in range(1, 5)))
+    mine = np.maximum(ball * 0, tail) * 0.6
+    fa, fb = face(t)
+    return hand(fa, t.a) + (mine if v is t.a else 0), hand(fb, t.b) + (mine if v is t.b else 0), ball * 0.9
+
+
+def sc_tug(m, s, t):
+    """One border, and whoever speaks pushes it."""
+    k = face(t)[0]
+    at = 150 * k * (t.b.reach() * (t.b.end < 0.3) - t.a.reach() * (t.a.end < 0.3)) + 14 * (np.abs((SY / 21 + 0.5) % 1 - 0.5) * 2 - 0.5)
+    d = (SX - at) * k
+    lines = S.stripes((SX - at + SY * 0) / 22, 0.36)
+    near = np.exp(-np.abs(d) / 120)
+    return (d > 5) * lines * near * (0.25 + 0.75 * t.a.say()), (d < -5) * lines * near * (0.25 + 0.75 * t.b.say()), np.clip(3 - np.abs(d), 0, 1)
+
+
+class Screen(Surface):
+    scenes = [staticmethod(f) for f in (sc_speak, sc_catch, sc_mouths, sc_tug)]
+    battles = [staticmethod(f) for f in (sc_tug, sc_speak, sc_mouths)]
+    card = None
+
+    def __init__(self):
+        super().__init__((S.H, S.W))
+
+    def draw(self, m, s):
+        x = super().draw(m, s)
+        return self.name(self.card, m, s) if self.card and s.mood != "drop" else x
+
+    def shout(self, m, s, t):
+        """Both together, over the whole width."""
+        x = print_of(t.a, 0, 500, 9, 31) * t.a.say(0.5, 0.1)
+        return x * (SX < 0), x * (SX >= 0), 0.6 * x * t.a.tick(0.12)
+
+    def bang(self, m, s, t):
+        """All white for a moment, then the halves flash against each other."""
+        on, k = chop(m)
+        hit = np.exp(-m.since_drop / 0.3)
+        half = (SX < 0) == (k % 2 == 0)
+        lines = S.stripes(SY / 16, 0.6)
+        return half * lines * (SX < 0) * (1 - hit), half * lines * (SX >= 0) * (1 - hit), hit + 0.15 * on * half * lines * (1 - hit)
+
+    def strobe(self, m, s, t):
+        on, k = chop(m)
+        half = ((SX < 0) == (k % 2 == 0)) * on * S.stripes(SX / 32, 0.5)
+        return half * (SX < 0), half * (SX >= 0), 0.3 * half
+
+    def build(self, m, s, t):
+        """They come closer, and talk faster, until they stand nose to nose."""
+        q, out = nearing(m, s), []
+        for v, k in ((t.a, -1), (t.b, 1)):
+            x = k * (22 + 200 * (1 - q))
+            tip = S.poly([(x - k * 16, 0), (x + k * (10 + 26 * q), 26), (x + k * (10 + 26 * q), -26)])
+            out.append(np.maximum(S.stroke(tip, 3), S.fill(tip) * v.say(0.4, 0.3)) * (0.35 + 0.65 * v.say(0.4, 0.3)) * (0.5 + 0.5 * q))
+        return out[0], out[1], SHUT
+
+    def solo(self, m, s, t):
+        """A string hums."""
+        v, mine = (t.a, 1.0) if s.turn % 3 == 1 else (t.b, 0.7)
+        hum = np.exp(-v.age / 3) * np.exp(-v.end)
+        y = 15 * hum * np.cos(np.pi * S.X[0] / 512) * np.sin(2 * np.pi * (S.X[0] * (2 + (v.n + v.next) % 3) / 512 + m.t * 0.9))
+        x = np.clip(1.9 - np.abs(SY - y) / np.sqrt(1 + np.gradient(y) ** 2), 0, 1) * (0.2 + 0.6 * hum) * mine
+        return (x, SHUT, SHUT) if mine == 1 else (SHUT, x, SHUT)
+
+    def rest(self, m, s, t):
+        return SHUT + 0.12 * S.fill(np.abs(SY) - 1.5) * (np.abs(SX + 128) < 30), SHUT + 0.12 * S.fill(np.abs(SY) - 1.5) * (np.abs(SX - 128) < 30), SHUT
+
+    @staticmethod
+    def name(card, m, s):
+        """Said in turns: one says the title, the other the artist, letter after letter as one speaks."""
+        first = card.beat < 14
+        b, lines = (card.beat, S.set_name(card.title, 50)) if first else (card.beat - 14, card.artist and S.set_name(card.artist, 34))
+        out, end, i = S.field(99.0), 12.5 if first else 9, 0
+        for text, h, w, y in lines or ():
+            for l, at, d in S.spell(text, h, 0, y, w, each=lambda l, n, k=i: S.Move(sy=float(max(0.0, spring(max(0.0, b - 0.22 * (l.i + k))) * (1 - S.ease(b, end - 0.6 + 0.03 * l.i, end)))))):
+                out[at] = np.minimum(out[at], d)
+            i += len(text.replace(" ", ""))
+        return S.tint(S.fill(out) * (0.62 + 0.38 * m.pulse(0.4)), duo(s)[0 if first else 1])
 
 
 # ── triangle: the singer ────────────────────────────────────────────────────────

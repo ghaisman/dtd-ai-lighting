@@ -3,6 +3,8 @@
     python -m choreo.songs list
     python -m choreo.songs render pop_off [--from S] [--to S] [--out FOLDER]    for the visualizer, and checked
     python -m choreo.songs chart pop_off out.png [--from S] [--to S]            as one picture
+    python -m choreo.songs contact pop_off out.png [--from S] [--to S] [--count N]    the LED screen: pictures one after the other,
+                                                                                as they are, and as they look from 4 metres
     python -m choreo.songs guide pop_off out.wav                                the stand-in soundtrack
 """
 from __future__ import annotations
@@ -26,23 +28,27 @@ def mood(part: str) -> str:
     return next((m for word, m in MOODS if word in part), "peak")
 
 
-def draw(show: SongShow, start=0.0, end=None, fps=FPS):
-    """As choreo.render.draw: frames and a log for the check."""
+def draw(show: SongShow, start=0.0, end=None, fps=FPS, screen=True, keep=None):
+    """As choreo.render.draw: frames and a log for the check. screen=False is a lot quicker."""
     from dmx.fixtures import load_moving_heads
 
+    from ..render import Pictures
     from ..room import ROOM, Rig
+    surfaces, pictures = ALL + ("screen",) * screen, Pictures(keep)
     first, count = ROOM["dmx_window"]["first"], ROOM["dmx_window"]["count"]
     rig, fixtures, tune = Rig(), load_moving_heads(), show.tune
     end = min(end or tune.seconds, tune.seconds)
-    out, log, cost = {"ceiling": [], "triangle": [], "dmx": []}, [], dict.fromkeys(ALL, 0.0)
+    out, log, cost = {"ceiling": [], "triangle": [], "dmx": []}, [], dict.fromkeys(surfaces, 0.0)
     for k in range(int(max(0.0, start - 2) * fps), int(end * fps)):          # two seconds of run-up for the heads
         t = k / fps
-        r = show.draw(t)
+        r = show.draw(t, surfaces)
         rig.apply(r.heads, fixtures, r.strobe, 1 / fps)
         buf = {0: bytearray(512)}
         for f in fixtures:
             f.finalize(1 / fps)
             f.blit(buf)
+        if screen:
+            pictures.add(r.screen, t, r.strobe, t >= start)
         if t < start:
             continue
         out["ceiling"].append((r.ceiling * 255 + 0.5).astype(np.uint8))
@@ -51,22 +57,23 @@ def draw(show: SongShow, start=0.0, end=None, fps=FPS):
         m = tune.at(t)
         part = next((n for a, n in reversed(tune.parts) if a <= t + 0.01), "intro")
         log.append((t, m.beat, m.bar, 1.0, tune.bpm, mood(part), 1.0, r.strobe, show.scene(m.bar), "", 999.0))
-    for want in ALL:                                                          # what each surface costs when asked for alone
+    for want in surfaces:                                                          # what each surface costs when asked for alone
         c = time.perf_counter()
-        for t in np.linspace(start, end, 200):
+        for t in np.linspace(start, end, 100):
             show.draw(float(t), (want,))
-        cost[want] = (time.perf_counter() - c) * 5
-    return {k: np.array(v) for k, v in out.items()} | {"log": log, "fps": fps, "ms": cost}
+        cost[want] = (time.perf_counter() - c) * 10
+    return {k: np.array(v) for k, v in out.items()} | {"log": log, "fps": fps, "ms": cost, "screen": pictures.result()}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("list", "render", "chart", "guide"))
+    ap.add_argument("what", choices=("list", "render", "chart", "contact", "guide"))
     ap.add_argument("song", nargs="?")
     ap.add_argument("to", nargs="?", type=Path)
     ap.add_argument("--from", dest="start", type=float, default=0.0)
     ap.add_argument("--to", dest="end", type=float)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--count", type=int, default=14)
     a = ap.parse_args()
     if a.what == "list":
         return print("\n".join(names()))
@@ -76,7 +83,16 @@ def main():
         from .tune import Tune
         return sf.write(a.to, __import__("choreo.songs.guide", fromlist=["sound"]).sound(Tune(a.song)), 44100, subtype="PCM_16")
     show = SongShow(a.song)
-    r = draw(show, a.start, a.end)
+    if a.what == "contact":
+        from ..chart import Contact
+        times = np.linspace(a.start, min(a.end or show.tune.seconds, show.tune.seconds), a.count, endpoint=False)
+        sheet = Contact(times)
+        for t in times:
+            sheet.keep(t, (show.draw(t, ("screen",)).screen * 255 + 0.5).astype(np.uint8), f"bar {show.tune.at(t).bar:.2f}", 1.0)
+        return sheet.save(a.to)
+    from ..render import screen_writer
+    pictures = screen_writer(a.what != "render")
+    r = draw(show, a.start, a.end, keep=pictures and (lambda t, p: pictures.add(p)))
     if a.what == "chart":
         from PIL import Image
 
@@ -89,7 +105,7 @@ def main():
     root = a.out or recording.RECORDINGS
     shutil.rmtree(root / recording.slug(a.song), ignore_errors=True)
     marks = [[round(max(0.0, t - a.start), 2), n[:28]] for t, n in show.tune.parts if (a.end or 1e9) > t >= a.start]
-    print("saved", recording.save(frames, a.song, (1600, 1014), sections=marks, root=root, note=show.module.ABOUT))
+    print("saved", recording.save(frames, a.song, (1600, 1014), sections=marks, root=root, note=show.module.ABOUT, **{"screen": pictures} if pictures else {}))
     report(r)
     on = np.array([x[7] for x in r["log"]])
     print(f"strobing allowed for {on.sum() / FPS:.1f} s of {len(on) / FPS:.0f}")

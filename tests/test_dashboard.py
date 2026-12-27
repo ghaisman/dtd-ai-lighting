@@ -81,6 +81,13 @@ const is = async (name, want, show) => { const s = await until(want); check(name
   await is("one surface gets its own design", s => s.designs.triangle === "forge" && s.designs.ceiling !== "forge", s => s.designs);
   await p.click("[data-name=mid] .onoff");
   await is("the middle heads are off", s => s.off.includes("mid"));
+  await p.click("[data-name=screen] .onoff");
+  await is("the LED screen is off", s => s.off.includes("screen"), s => [s.screen, s.off]);
+  await p.click("[data-name=screen] .onoff");
+  await is("and on again", s => !s.off.includes("screen"));
+  await p.click(".scope [data-scope=screen]");
+  await p.click(".designs button:nth-child(1)");
+  await is("the LED screen follows a design of its own", s => s.designs.screen === "forge" && s.designs.ceiling !== "forge", s => s.designs);
   const box = await p.locator("[data-name=ceiling] .track").boundingBox();
   await p.mouse.move(box.x + 20, box.y + 10); await p.mouse.down(); await p.mouse.move(box.x + 20, box.y + box.height * .6, { steps: 5 }); await p.mouse.up();
   await is("a fader is moved", s => Math.abs(s.levels.ceiling - .4) < .03, s => s.levels);

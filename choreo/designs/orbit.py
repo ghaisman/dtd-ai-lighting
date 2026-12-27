@@ -7,6 +7,7 @@ finer falls between them. When the pattern changes, the new one opens in a circl
 """
 import numpy as np
 
+from .. import screen as S
 from ..colors import WHITE
 from ..room import (AZ_MAX, BOOTH, HEAD_XYZ, HEADS, LED_X, MID, TRI_RING, TRI_X, TRI_XYZ, X, Z, landing, rays)
 
@@ -631,6 +632,43 @@ class Ceiling(Surface):
 class Triangle(Surface):
     points, plan, first = Points(TRI_X, TRI_XYZ[:, 2]), TRIANGLE, staticmethod(tri_portal)
     rim = 0.15                                                    # so near the eye a bright one is a flash
+
+
+class Screen(Surface):
+    """A slit through the very shape that turns over the crowd, on the same beat, drawn as a map: lines of equal light."""
+    points = Points(HUB[0] - S.full(S.X) * 3.5 / 256, HUB[1] - S.full(S.Y) * 1.5 / 32)
+    plan, first, card = CEILING, staticmethod(portal), None
+    STEPS = 4
+
+    def draw(self, m, s):
+        light = super().draw(m, s)
+        if self.card and s.mood != "drop":
+            return self.name(self.card, m, s)
+        peak = np.clip(np.maximum(np.maximum(light[..., 0], light[..., 1]), light[..., 2]), 0, 1)
+        x = np.sqrt(peak) * self.STEPS - 0.4
+        slope = np.maximum(np.maximum(np.abs(np.gradient(x, axis=1)), np.abs(np.gradient(x, axis=0))), 0.012)
+        k = np.round(x)
+        line = np.clip(1.9 - np.abs(x - k) / slope, 0, 1) * (k >= 0) * np.minimum(1, 0.3 + k / self.STEPS)
+        core = np.clip((x - self.STEPS + 1.2) / slope, 0, 1)                   # the hottest part is solid, the darker the larger it is
+        core *= 0.55 * min(1.0, 0.2 / max(1e-3, float(core.mean()))) if s.mood != "drop" or m.since_drop > 0.6 else 1.0
+        return light * (np.maximum(line, core) / np.maximum(peak, 0.02))[..., None]
+
+    @staticmethod
+    def name(card, m, s):
+        """The letters come in on an orbit of their own and line up."""
+        b, lines = (card.beat, S.set_name(card.title, 46)) if card.beat < 14 else (card.beat - 14, card.artist and S.set_name(card.artist, 28))
+        if not lines:
+            return S.dark()
+        end = 13 if card.beat < 14 else 9
+        out = S.dark()
+        for text, h, w, y in lines:
+            def fly(l, n):
+                u = S.snap((b - 0.12 * l.i) / 3.5, 3) - float(S.ease(b, end - 2.5 + 0.06 * l.i, end))
+                a = (1 - u) * 2.6 * (1 if l.i % 2 else -1)
+                return S.Move(dy=np.sin(a) * 60, sx=max(0.0, np.cos(a)), sy=1.0) if np.cos(a) > 0.03 and b > 0.12 * l.i else None
+            d = S.letters(text, h, 0, y, w, each=fly)
+            out = out + S.ramp(S.fill(d) * (0.6 + 0.4 * np.cos(TAU * (S.X / 512 - b / 8))), (0, 0, 0), s.colors.main, s.colors.accent) * 0.8
+        return out
 
 
 class Movers:

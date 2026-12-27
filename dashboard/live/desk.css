@@ -109,7 +109,7 @@ main[data-away] #picture { opacity: .12; } main[data-away] :is(.where, .tempo, #
 #shape { grid-area: shape; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .group { display: grid; gap: 7px; }
 .pick { flex-direction: column; line-height: 1.15; }
-.scope { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; background: var(--panel); border-radius: var(--round); }
+.scope { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; background: var(--panel); border-radius: var(--round); }
 .scope .pick { background: none; }
 .scope .aim { background: var(--key-up); box-shadow: inset 0 -3px 0 var(--soft); }
 .designs, .moods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -122,7 +122,9 @@ main[data-away] #picture { opacity: .12; } main[data-away] :is(.where, .tempo, #
 .colour i { width: 100%; flex: 1; min-height: 30px; border-radius: 5px; opacity: .72; background: linear-gradient(90deg, var(--c0) 55%, var(--c1) 55% 85%, var(--c2) 85%); }
 .colour.on { color: var(--ink); } .colour.on i { opacity: 1; box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--light); }
 .colour.now span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--ink); vertical-align: 1px; }
-#faders { flex: 1; min-height: 210px; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+#faders { flex: 1; min-height: 210px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.no-screen .scope { grid-template-columns: repeat(4, 1fr); } .no-screen #faders { grid-template-columns: repeat(6, 1fr); }
+.no-screen [data-name=screen], .no-screen [data-scope=screen] { display: none; }
 .fader { display: flex; flex-direction: column; gap: 6px; min-width: 0; text-align: center; }
 .fader > span { font-size: .867rem; line-height: 1.1; height: 2.2em; display: grid; place-content: end center; color: var(--soft); }
 .fader > small { min-height: var(--tall); display: grid; place-items: center; line-height: 1.1; }
@@ -194,7 +196,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; } dl kbd { 
 }
 @media (max-width: 599px) {
   [data-tab=shape] main { grid-template-rows: minmax(120px, 3fr) minmax(0, 8fr); }
-  #faders { min-height: 150px; } [data-tab=shape] #turn { display: none; }
+  #faders { min-height: 150px; gap: 3px; } [data-tab=shape] #turn { display: none; }
 }
 @media (max-width: 999px) and (max-height: 559px) {
   main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.9fr); grid-template-areas: "room play"; }

@@ -50,7 +50,7 @@ hit:left       hit:to_front   hit:right        hit:flash         hit:flash      
 hold:strobe    hold:strobe    hold:strobe_fast hold:strobe_fast  hold:freeze     hold:only_ceiling  hold:only_triangle  hold:only_heads
 hold:build     hold:build     drop             drop              hold:white      hold:white         hold:dark           hold:dark
 """
-FADERS = ("ceiling", "triangle", "booth", "mid", "energy", None, None, None, "master")
+FADERS = ("ceiling", "triangle", "booth", "mid", "energy", "screen", None, None, "master")
 TRACKS = ("ceiling", "triangle", "booth", "mid", "energy", "tap", "one", None)      # the buttons above the faders
 
 # velocity in the device's own table, and what that looks like

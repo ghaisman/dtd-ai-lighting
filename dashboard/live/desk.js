@@ -4,8 +4,8 @@ import { fader, letGo, listen } from "./touch.js";
 import { Room } from "./room.js";
 
 const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
-const PARTS = { ceiling: "Ceiling", triangle: "Triangle", movers: "Heads" };
-const FADERS = { master: "Master", ceiling: "Ceiling", triangle: "Triangle", booth: "Booth heads", mid: "Middle heads", energy: "Energy" };
+const PARTS = { ceiling: "Ceiling", triangle: "Triangle", movers: "Heads", screen: "Screen" };
+const FADERS = { master: "Master", ceiling: "Ceiling", triangle: "Triangle", booth: "Booth heads", mid: "Middle heads", screen: "Screen", energy: "Energy" };
 const MOODS = { rest: "Waiting", calm: "Calm", groove: "Groove", peak: "Peak", build: "Building up", drop: "Drop" };
 const DOWN_FROM = 64, NUMBER_FROM = 16;           // beats before a known drop: say so, then count
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : "";
@@ -47,7 +47,7 @@ for (const [name, label] of Object.entries(FADERS)) {
   $("#faders").append(el);
 }
 const scopeKeys = Object.fromEntries(Object.entries({ all: "Whole room", ...PARTS }).map(([k, label]) => {
-  const b = make(`<button class="pick"><span>${label}</span><small></small></button>`);
+  const b = make(`<button class="pick" data-scope="${k}"><span>${label}</span><small></small></button>`);
   b.onclick = () => { scope = k; show(); };
   $(".scope").append(b);
   return [k, b];
@@ -112,9 +112,10 @@ blackout.addEventListener("pointerdown", e => e.button || dark());
 blackout.addEventListener("click", e => e.detail || dark());
 
 // ── what isn't the show's own doing ──────────────────────────────────
-const mixed = s => new Set(Object.values(s.designs || {})).size > 1;
+const lights = s => Object.entries(s.designs || {}).filter(([k]) => s.screen || k !== "screen").map(([, d]) => d);
+const mixed = s => new Set(lights(s)).size > 1;
 function mostly(s) {                                // the design most of the room has
-  const all = Object.values(s.designs || {});
+  const all = lights(s);
   return all.sort((a, b) => all.filter(x => x === b).length - all.filter(x => x === a).length)[0];
 }
 function yours(s) {
@@ -212,6 +213,7 @@ function show(now = performance.now()) {
   if (!s.designs) return notes(s, now);
   if (room.draw(s.picture)) document.body.dataset.drawn = 1;
   s.swatch.forEach((c, i) => css(document.documentElement, "--show" + i, c));
+  flag(document.body, "no-screen", !s.screen);        // no LED screen to send to: nothing to set
   css(document.documentElement, "--on-show", bright(s.swatch[0]) > .32 ? "#0b0a09" : "#fff");
   const sure = s.lock > .5 && !s.silent, building = s.held.includes("build");
   text($("#section"), s.silent && s.mood === "rest" ? "Silence" : s.mood === "calm" && s.section === "breakdown" ? "Breakdown" : MOODS[s.mood] || cap(s.mood));

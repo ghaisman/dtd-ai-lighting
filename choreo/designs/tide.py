@@ -11,6 +11,7 @@ so whatever is written as "at a whole q" happens on a beat.
 """
 import numpy as np
 
+from .. import screen as S
 from ..colors import WHITE
 from ..room import BOOTH, HEADS, LEDS, MID, STRIPS, TRI, TRI_RING, TRI_SIDE, TRI_TIP, TRI_X, U, V, X
 
@@ -443,6 +444,126 @@ class Triangle:
                 x = x * 0.4 + WHITE * (0.9 * flicker(m, q))
             return x
         return x * (0.35 + 0.9 * s.level if s.mood != "build" else 1.0)
+
+
+# ── screen: the sea from the side ─────────────────────────────────────────────────────────
+
+SEA = np.arange(S.W, dtype=np.float32)
+SPRAY = np.random.default_rng(23).random((4, 160), np.float32)
+
+
+def surface(q, bass, high, seed=0, way=1):
+    """The height of the water along the screen: swells that stand on the beat, a chop on top of them."""
+    x = SEA * way
+    a = 0.5 + 0.5 * np.sin(TAU * (x / 190 - glide(q) / 4 + seed * 0.37))
+    b = np.sin(TAU * (x / 83 - q / 8 - seed * 0.21))
+    return (a ** 2.4 * (0.75 + 0.5 * bass) + 0.16 * b) * high
+
+
+def water(s, top, depth=20.0, crest=1.0, body=0.55, shade=0.0):
+    """Light under a surface: strongest just below it, and a line of foam on it."""
+    deep = top - S.Y
+    light = np.where(deep > 0, np.exp(-np.maximum(deep, 0) / depth), 0) * np.clip(deep + 0.5, 0, 1) * body
+    foam_ = np.clip(1.6 - np.abs(deep - 1.2), 0, 1) * crest
+    return dye(s, S.full(light), S.full(np.clip(deep / 50 + shade, 0, 1)), S.full(foam_))
+
+
+def spray(age, x, seed, much=1.0):
+    r = np.roll(SPRAY, seed * 37, 1)
+    far = age * (0.5 + r[1])
+    return S.dots(x + (r[0] - 0.35) * 330 * far, -14 + 95 * far * (0.4 + r[2]) - 95 * far * far, np.clip(1 - far / 1.1, 0, 1) * (r[3] < much), 1.4)
+
+
+class Screen:
+    """The same sea as over the crowd, seen from the beach."""
+    card = None
+
+    def draw(self, m, s):
+        q, storm = m.bar * 4, s.mood == "drop"
+        gain = 0.3 + 0.8 * s.level
+        if self.card and not storm:
+            return self.name(self.card, m, s)
+        if s.mood in ("calm", "rest"):
+            return self.moon(m, s, q)
+        if s.mood == "build":                                    # the sea is pulled away, and at last there is only sand
+            low = 1 - min(1.0, s.tension * 1.15)
+            top = -33 + 36 * low * (0.55 + 0.45 * surface(q, 0.4, 1.0, s.turn)) + 2.5 * low
+            shiver = 0.4 + 0.6 * m.pulse(0.3, every=1 if s.tension > 0.5 else 2)
+            return water(s, top, 14, crest=0.35 + 0.5 * shiver, body=0.4) * (0 if m.to_drop < 2 else 1)
+        if not storm:
+            way = 1 if s.turn % 2 else -1
+            if s.turn % 3 == 1:
+                return self.roller(m, s, q, way) * gain
+            if s.turn % 3 == 2:
+                return self.lines(m, s, q, way) * gain
+            back = water(s, -20 + surface(q * 0.5 + 3, 0.3, 26, 1, way), 12, crest=0.12, body=0.16, shade=0.5)
+            front = -27 + surface(q, m.bass, 34, 0, way)
+            hide = S.fill(S.full(S.Y - front))[..., None]
+            return (back * (1 - hide) + water(s, front, 15, crest=0.45 + 0.4 * m.hit("snare", 0.12), body=0.5)) * gain
+        a = m.since_drop
+        if a < 4:                                                # one wall of water from side to side, white where it breaks
+            x = -300 + 640 * S.snap(a / 2.6, 1.7)
+            wall = x - SEA + 256
+            top = np.where(wall > 0, 33 * np.exp(-wall / 900) + 5 * np.sin(wall / 17), 38 * np.exp(-(wall / 70) ** 2) - 34 * (1 - np.exp(-(wall / 70) ** 2)))
+            out = water(s, top.astype(np.float32), 34, body=0.75)
+            churn = S.smoke(S.X / 34 - a * 2.4, S.Y / 13 + a * 1.6, a * 2, 5) * np.where(wall > 0, np.exp(-np.maximum(wall, 0) / 170), np.exp(-(wall / 60) ** 2))
+            return S.add(out, S.tint(np.clip(churn * 3.4 - 1.05, 0, 1) * np.clip(top - S.Y, 0, 1) * np.exp(-a / 4), WHITE), S.tint(spray(a / 1.5, x, 1), WHITE * 0.8))
+        top = -20 + surface(q * 2, m.bass, 30 + 14 * m.bass, 0, 1 if int(m.bar / 2) % 2 else -1)
+        out = water(s, top, 24, crest=0.9, body=0.8)
+        hit = q % 4                                              # the biggest one breaks on the "one"
+        out = S.add(out, S.tint(spray(hit * 0.8, 190 * np.sin(int(m.bar) * 2.4), int(m.bar) % 4, 0.7), s.colors.accent)) if hit < 1.4 else out
+        if s.strobe:                                             # lightning far out
+            k = int(q * 2)
+            jag = 150 * np.sin(k * 5.1) + np.cumsum((S.dice(600 + k % 40, S.H) - 0.5) * 11)
+            out = S.add(out, S.tint(S.fill(np.abs(S.X - jag[:, None]) - 1.6) * (S.full(S.Y) > top) * flicker(m, q), WHITE))
+        return out
+
+    @staticmethod
+    def roller(m, s, q, way):
+        """One big wave a bar crosses a flat sea and throws its foam over."""
+        d = way * (S.X[0] + way * 330 - way * 660 * ((glide(q) + 0.6) % 4) / 4)                # how far in front of the crest
+        tall = np.where(d > 0, np.exp(-(d / 44) ** 2), np.exp(-(np.sqrt(d * d + 900) - 30) / 120)) * (44 + 10 * m.bass)
+        top = (-28 + tall + 1.5 * np.sin(SEA / 14 + q)).astype(np.float32)
+        curl = S.stripes(S.full((S.Y - top) / 11 + d / 60), 0.35) * np.clip(1 + d / 110, 0, 1) * np.clip(-d / 40, 0, 1) * np.clip(top - S.Y - 3, 0, 1)
+        return water(s, top, 22, crest=0.75, body=0.6) + S.tint(curl * 0.4, s.colors.accent)
+
+    @staticmethod
+    def lines(m, s, q, way):
+        """The swell as a drawing: six lines lifted by the same wave, one behind the other."""
+        hill = np.exp(-(((S.X[0] * way + 300 - 600 * ((glide(q) / 2 + 0.4) % 4) / 4)) / 95) ** 2) + 0.12
+        out = 0
+        for k in range(6):
+            rag = S.noise(S.X / 21 + 9.7 * k, S.Y[:1] * 0, q * 0.35 + k, 40)[0]
+            y = -27 + 8 * k + hill * (34 - 4 * k) * (rag - 0.12) * (0.55 + 0.6 * m.bass)
+            line_ = np.clip(1.7 - np.abs(S.Y - y) / np.maximum(1, np.sqrt(1 + np.gradient(y) ** 2)), 0, 1)
+            out = out + s.colors.mix(k / 5) * (line_ * (0.18 + 0.75 * hill))[..., None]
+        return S.add(out, S.dark())
+
+    @staticmethod
+    def moon(m, s, q):
+        """Calm: the moon stands over still water and lies broken in it."""
+        x, line = 90 * (-1 if s.turn % 2 else 1), -8.0
+        disc = S.fill(S.disc(x, 9, 13)) * (S.full(S.Y) > line)
+        near = np.exp(-((S.X - x + 5 * np.sin(S.Y * 0.9 + q * 0.5)) / (10 + 1.1 * (line - S.Y))) ** 2)
+        broken = np.clip(S.noise(S.X / 26 + q * 0.03, S.Y / 2.6 + q * 0.22, q * 0.1, 9) * 3.2 - 1.45, 0, 1) * near * (S.Y < line)
+        edge = np.clip(1 - np.abs(S.Y - line), 0, 1) * (0.05 + 0.3 * np.exp(-((S.X - x) / 60) ** 2))
+        return S.tint(disc * 0.5 + S.full(broken) * 0.45, s.colors.accent) * (0.4 + 0.9 * s.level) + S.tint(edge, s.colors.main) * (0.4 + s.level)
+
+    @staticmethod
+    def name(card, m, s):
+        """The name comes up out of the water, floats, and goes down again."""
+        b, lines = (card.beat, S.set_name(card.title, 46)) if card.beat < 14 else (card.beat - 14, card.artist and S.set_name(card.artist, 28))
+        if not lines:
+            return S.dark()
+        end = 13 if card.beat < 14 else 9
+        up = S.snap(b / 4, 3) * (1 - S.ease(b, end - 2.5, end))
+        out = S.field(99.0)
+        for text, h, w, y in lines:
+            out = np.minimum(out, S.letters(text, h, 0, y - 66 * (1 - up), w, each=lambda l, n: S.Move(dy=2.2 * np.sin(TAU * (b / 8 - l.x / 260)))))
+        top = -25 + surface(m.bar * 4 * 0.5, 0.2, 9)
+        wet = S.Y < top
+        ink = np.where(wet, S.fill(S.slide(out - 99, 3 * np.sin(np.arange(S.H) * 0.8 + b)) + 99) * 0.3, S.fill(out))
+        return S.tint(ink * (0.55 + 0.2 * m.pulse(0.5)), s.colors.accent * 0.7 + s.colors.main * 0.3) + water(s, top, 9, crest=0.4, body=0.3)
 
 
 # ── heads: searchlights on the walls, reflections above the booth ─────────────────────────

@@ -35,7 +35,7 @@ def play(job):
     show, n = SongShow(name), 4
     third = show.tune.seconds / n
     with contextlib.redirect_stdout(io.StringIO()):
-        r = draw(show, part * third, (part + 1) * third)
+        r = draw(show, part * third, (part + 1) * third, screen=False)
         bad = [b for b in report(r) if " ms a frame" not in b]
     k = len(r["log"]) // 2
     again = show.draw(r["log"][k][0])

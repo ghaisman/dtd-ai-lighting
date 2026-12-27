@@ -6,6 +6,7 @@ import numpy as np
 
 from .room import HEADS, ROOM
 
+MOST_MS = dict(screen=6)          # and 3 for the others
 MOODS = ("rest", "calm", "groove", "peak", "build", "drop")
 
 
@@ -54,6 +55,9 @@ def report(r) -> list[str]:
     _, _, dim, _ = heads_of(r["dmx"])
     pan, tilt, _, _ = heads_of(r["dmx"])
     whole = {"ceiling": c.max(3).mean((1, 2)), "triangle": t.max(2).mean(1), "movers": dim.mean(1)}
+    pic = r.get("screen") or {}
+    if pic:
+        whole["screen"] = pic["level"]
     print(f"\n{'':10s}" + "".join(f"{k:>9s}" for k in MOODS) + "   on the beat   ms per frame")
     for k, x in whole.items():
         rows = "".join(f"{x[mood == q].mean():9.2f}" if (mood == q).any() else f"{'-':>9s}" for q in MOODS)
@@ -70,6 +74,9 @@ def report(r) -> list[str]:
     on = dim[1:] > 0.05
     print(f"heads: lit {(dim > 0.05).mean():.0%}, moving {(speed[on] > 3).mean() if on.any() else 0:.0%} of the time they are lit, "
           f"at a median of {np.median(speed[on & (speed > 3)]) if (on & (speed > 3)).any() else 0:.0f} and at most {speed[on].max() if on.any() else 0:.0f} degrees/s")
+    if pic:
+        y = pic["level"]
+        print(f"screen: {y.mean():.2f} of full light on average, 9 seconds in 10 under {np.quantile(y, 0.9):.2f}, dark {(y < 0.004).mean():.0%} of the time")
     bad = []
     for k, x in whole.items():
         f = _flashes(x, fps)
@@ -78,9 +85,13 @@ def report(r) -> list[str]:
             bad.append(f"! {k} flashes more than three times a second outside drops, {out.sum() / fps:.1f} s, first at {log[int(np.argmax(out))][0]:.1f} s")
         if f.max() > 11:
             bad.append(f"! {k} flashes {f.max():.0f} times a second; 10 is the limit")
+    if pic:
+        long = np.convolve(pic["white"] > 0.42, np.ones(int(0.4 * fps)), "same")
+        if long.max() >= int(0.4 * fps):
+            bad.append(f"! the screen is a white field for too long at {log[int(long.argmax())][0]:.1f} s")
     for k, ms in r["ms"].items():
-        if ms > 3:
-            bad.append(f"! {k} takes {ms:.1f} ms a frame; 3 is the limit")
+        if ms > MOST_MS.get(k, 3):
+            bad.append(f"! {k} takes {ms:.1f} ms a frame; {MOST_MS.get(k, 3)} is the limit")
     print("\n".join(bad) if bad else "limits: fine")
     return bad
 

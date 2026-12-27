@@ -1,10 +1,11 @@
 """Runs a design on the real room, inside soundserver.py.
 
-One `Stage` listens and conducts for all three surfaces; each surface then asks for its own
+One `Stage` listens and conducts for all surfaces; each surface then asks for its own
 light at its own rate, a little ahead of the music to make up for the way to the lamps:
 
     ceiling and triangle   soundserver.EffectRunner (every design is an entry in the effects list)
     heads                  dmx.show.DMXShow, before its speed limits, master and blackout
+    LED screen             its own thread (screens/output.py), if config.MATRIX_IP says where to
 
 The show steps back whenever an authored show plays or a person takes over a surface.
 """
@@ -30,12 +31,14 @@ from .desk import HITS, HOLDS, LEVELS, MOODS, Desk
 from .music import Heard, Reader
 from .room import Rig
 from .score import Conductor, Score
+from .screens.output import Guard, Screen, wire
 from .songs.clock import SongClock
 from .songs.show import SongShow
 from .songs.show import names as song_names
 
 log = logging.getLogger("choreo")
-LEAD = {"ceiling": cfg.TRANSPORT_LATENCY_S, "triangle": cfg.TRIANGLE_BEAT_LEAD_S, "movers": cfg.MOVER_BEAT_LEAD_S}
+LEAD = {"ceiling": cfg.TRANSPORT_LATENCY_S, "triangle": cfg.TRIANGLE_BEAT_LEAD_S, "movers": cfg.MOVER_BEAT_LEAD_S, "screen": cfg.TRANSPORT_LATENCY_S}
+BEGUN_S = 25                  # a song this far in, or further, no longer needs to be introduced by name
 TICK_S = 0.008                # the music is read at most this often
 HAND_BEATS = 16               # a drop fired by hand in a premade show is the design's, for this long
 MIX = "mix"                   # effect name for cfg.CHOREO with different designs per surface
@@ -74,6 +77,10 @@ class Stage:
         self.landed = -1.0            # when the last known one did
         self.moved = 0.0
         self.effect = ""              # the entry of the effects list that is on
+        self.screen = None            # the thread that feeds the LED screen, if there is one
+        self.guard = Guard()
+        self.may = False              # may the LED screen flash fast right now
+        self.named = ""               # the song whose name it knows
 
     def choose(self, pick: str) -> None:
         look = design.Look(pick)      # outside the lock: may load a module
@@ -130,18 +137,56 @@ class Stage:
             self.drawn[surface] = now
             m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
             by_hand = self.desk.on("build") or 0 <= now - self.desk.drop_t < HAND_BEATS * 60 / self.music.bpm
-            if self.song and self.own and not by_hand:
-                room = self.clock.shows[self.song[0]].draw(self.song[1] + now - self.song_t + LEAD[surface], (surface,))
-                s = Score(colors=self.score.colors, strobe=room.strobe)
-                self.strobe = room.strobe
-                light = room.heads if surface == "movers" else room.ceiling if surface == "ceiling" else room.triangle
-                light = self.sent[surface] = self.desk.paint(surface, light, m, s)
-                return light
-            self.strobe = self.score.strobe
-            s = copy.copy(self.score)
-            self.desk.score(s)
-            light = self.sent[surface] = self.desk.paint(surface, self.look.draw(surface, m, s), m, s)
-            return light
+            song = self.song if self.own and not by_hand else None
+            s = Score(colors=self.score.colors) if song else copy.copy(self.score)
+            if song:
+                job = self.clock.shows[song[0]], song[1] + now - self.song_t + LEAD[surface]
+            else:
+                self.desk.score(s)
+                job = self.look, None
+                if surface == "screen":
+                    self._name(now)
+            if surface != "screen":
+                return self._light(surface, m, s, *job)
+        return self._light(surface, m, s, *job)      # it takes longest: the others mustn't wait for it
+
+    def _light(self, surface, m, s, show, at):
+        """show: a SongShow, `at` seconds in it, or a Look."""
+        if at is None:
+            light = show.draw(surface, m, s)
+        else:
+            room = show.draw(at, (surface,))
+            s.strobe = room.strobe
+            light = {"movers": room.heads, "ceiling": room.ceiling, "triangle": room.triangle, "screen": room.screen}[surface]
+        if surface == "screen":
+            self.may = s.strobe
+        else:
+            self.strobe = s.strobe
+        light = self.sent[surface] = self.desk.paint(surface, light, m, s)
+        return light
+
+    def _name(self, now) -> None:
+        """Tells the design what the song is called, once, and only while it begins."""
+        song, app = self.ears.song(), getattr(self.ears, "player", None)
+        title = artist = ""
+        if song.key and song.confidence >= 0.7:
+            artist, _, title = song.title.rpartition(" - ")
+            at = song.at(now)
+        elif app is not None and app.playing and app.position >= 0:
+            title, artist, at = app.title, app.artist, app.position + now - app.t
+        if title and title != self.named:
+            self.named = title
+            if at < BEGUN_S:
+                self.look.song(title, artist)
+
+    def picture(self, now: float):
+        """What the LED screen gets: finished bytes (64, 512, 3), black while something else has the room."""
+        f = self._frame()
+        if not self.leads(self.effect) or f is not None and f.blackout:
+            return np.zeros((cfg.MATRIX_ROWS, cfg.MATRIX_COLS, 3), np.uint8)
+        light = self.draw("screen", now)
+        may = self.may or self.desk.on("strobe") or self.desk.on("strobe_fast")
+        return wire(self.guard(light, now, may), cfg.MATRIX_BRIGHTNESS * (self.master(f) if f is not None else 1.0))
 
     # ── who is in charge ──────────────────────────────────────────────
     def leads(self, effect: str) -> bool:
@@ -174,13 +219,14 @@ class Stage:
     def state(self) -> dict:
         """Everything a dashboard shows, small enough to send thirty times a second."""
         f, m, s, song = self._frame(), self.music, self.score, self.ears.song()
-        parts = dict(self.look.parts) if self.look else {}
+        parts = dict(self.look.every) if self.look else {}
         due = m.to_drop if math.isfinite(m.to_drop) else None
         master, black = (self.master(f), bool(f.blackout)) if f is not None else (1.0, False)
         gain = 0.0 if black else master
         if not self.leads(self.effect):
             self.desk.expire(time.perf_counter())       # nobody else does while something else has the room
         return self.desk.state() | {
+            "screen": self.screen is not None,
             "on": self.leads(self.effect), "authored": bool(f is not None and f.timecode == "HARD"),
             "premade": {"title": self.clock.shows[self.song[0]].tune.title, "position": round(self.song[1], 1), "on": self.own} if self.song else None,
             "designs": parts, "colors": s.colors.name, "swatch": [_css(c) for c in (s.colors.main, s.colors.second, s.colors.accent)],
@@ -252,13 +298,21 @@ def triangle(renderer) -> None:
     renderer.wled.set_pixels((light[None] * 255 + 0.5).astype(np.uint8))
 
 
+def stop() -> None:
+    if current is not None and current.screen is not None:
+        current.screen.stop()
+
+
 def start(listener, director, effects: dict) -> str:
     """Adds every design to the effects list. Returns the one config.py asks for, "" for none."""
     global current
     current = Stage(listener, director)
     want = str(getattr(cfg, "CHOREO", "") or "").replace(" ", "")
     NAMES.update({n: n for n in design.names() if n != "plain" or want == "plain"})
-    NAMES[MIX] = want if "," in want else ",".join([want or "forge"] * 3)
+    if cfg.MATRIX_IP:
+        current.screen = Screen(current.picture)
+        current.screen.start()
+    NAMES[MIX] = want if "," in want else ",".join([want or "forge"] * 4)
     for n in NAMES:
         effects[n] = _effect(n)
         cfg.EFFECT_HTTP_FPS[n] = 72

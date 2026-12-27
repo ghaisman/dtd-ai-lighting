@@ -27,7 +27,7 @@ from choreo.trace import Trace                                             # noq
 from dmx.fixtures import load_moving_heads                                 # noqa: E402
 from listen.types import HOP, SR, Grid, Levels, Section, Song              # noqa: E402
 
-HZ = SR / HOP
+HZ = SR / HOP                          # the LED screen has its own tests: test_choreo_screen.py
 
 
 def song(seconds=64, bpm=140, drop=34.2857, known=True):
@@ -54,7 +54,7 @@ def play(job):
     """Runs in its own process: a design over the song, and what is wrong with it."""
     name, known = job
     with contextlib.redirect_stdout(io.StringIO()):
-        r = draw(song(known=known), name)
+        r = draw(song(known=known), name, surfaces=design.SURFACES)
         bad = [b for b in check.report(r) if "ms a frame" not in b]
         light = r["ceiling"].mean((1, 2, 3))
         t = np.array([x[0] for x in r["log"]])
@@ -63,7 +63,7 @@ def play(job):
             bad.append("the drop is no brighter than the breakdown")
         if part(63, 64) > part(34.4, 42) / 3:
             bad.append("silence is not calm")
-        again = draw(song(known=known), name, end=20)
+        again = draw(song(known=known), name, end=20, surfaces=design.SURFACES)
         if any((r[k][:800] != again[k]).any() for k in ("ceiling", "triangle", "dmx")):
             bad.append("the same song looks different the second time")
     return bad
@@ -87,7 +87,7 @@ class Designs(unittest.TestCase):
             tr.levels[:, :5], tr.levels[:, 5] = 0.95, 0
             tr.levels, tr.section = tr.levels[:int(96 * HZ)], tr.section[:int(96 * HZ)]
             tr.grid, tr.seconds = tr.grid[:int(96 * HZ)], 96
-            r = draw(tr, name)
+            r = draw(tr, name, surfaces=design.SURFACES)
             turn = np.array([x[8] for x in r["log"]])
             looks = []
             for k in sorted(set(turn)):

@@ -19,9 +19,9 @@ from dataclasses import replace
 import numpy as np
 
 from .colors import PALETTES, WHITE
-from .room import BOOTH, HEAD_XYZ, MID, TRI_TIP, U, V, X, Heads
+from .room import BOOTH, HEAD_XYZ, MID, SCREEN_X, TRI_TIP, U, V, X, Heads
 
-LEVELS = ("ceiling", "triangle", "booth", "mid", "energy")          # faders, 0..1; energy 0.5 = as the music wants
+LEVELS = ("ceiling", "triangle", "booth", "mid", "screen", "energy")          # faders, 0..1; energy 0.5 = as the music wants
 MOODS = ("calm", "groove", "peak")
 HOLDS = ("build", "strobe", "strobe_fast", "white", "dark", "freeze", "only_ceiling", "only_triangle", "only_heads")
 HITS = ("flash", "white", "to_back", "to_front", "out", "triangle", "heads", "left", "right")
@@ -69,7 +69,7 @@ class Desk:
                     return f"{name} needs a number"
                 self.level[name] = min(1.0, max(0.0, v))
             elif name == "off":
-                if value not in ("ceiling", "triangle", "booth", "mid"):
+                if value not in LEVELS[:-1]:
                     return f"no light called {value!r}"
                 (self.off.add if on else self.off.discard)(value)
             elif name == "hold":
@@ -186,7 +186,7 @@ class Desk:
                     "held": [k for k in HOLDS if self.on(k)]}
 
 
-SHAPE = {"ceiling": (V, U, X), "triangle": (TRI_TIP * 0.25, None, None)}
+SHAPE = {"ceiling": (V, U, X), "triangle": (TRI_TIP * 0.25, None, None), "screen": (SCREEN_X * 0, SCREEN_X, -SCREEN_X)}      # x is the DJ's left
 
 
 def _hit(what, age, shape):

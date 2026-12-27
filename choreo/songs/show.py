@@ -26,6 +26,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..room import LEDS, SCREEN_COLS, SCREEN_ROWS, STRIPS, TRI, Heads
+from ..screens.companion import companion
 from .tune import DATA, Tune
 
 ALL = ("ceiling", "triangle", "movers")          # and "screen", which costs more and is asked for by name
@@ -59,11 +60,16 @@ class SongShow:
         self.scenes = sorted(self.module.SCENES, key=lambda s: s[0])
         self.starts = [s[0] for s in self.scenes]
         self.end = self.tune.at(self.tune.seconds).bar
+        self.glass = sum(map(ord, slug))         # which of the companion's glasses comes first: another one for each song
 
     def scene(self, bar: float) -> int:
         return max(0, bisect_right(self.starts, bar + 1e-6) - 1)
 
     def draw(self, pos: float, want=ALL) -> Room:
+        """want=("screen",) for a show without a picture of its own draws ceiling and triangle too: the companion needs them."""
+        own = getattr(self.module, "SCREEN", False)
+        if "screen" in want and not own:
+            want = tuple(dict.fromkeys((*want, "ceiling", "triangle")))
         m, r = self.tune.at(pos), Room(want)
         if pos < -0.5 or pos > self.tune.seconds + 1:
             return r
@@ -74,4 +80,7 @@ class SongShow:
         self.scenes[i][1](Scene(x, x * self.tune.beats, n, min(1.0, max(0.0, x / n))), m, r)
         r.ceiling = np.clip(np.nan_to_num(np.broadcast_to(r.ceiling, (STRIPS, LEDS, 3))), 0, 1).astype(np.float32)
         r.triangle = np.clip(np.nan_to_num(np.broadcast_to(r.triangle, (TRI, 3))), 0, 1).astype(np.float32)
+        if "screen" in want:
+            pic = r.screen if own else companion(r.ceiling, r.triangle, i + self.glass)
+            r.screen = np.clip(np.nan_to_num(np.broadcast_to(pic, (SCREEN_ROWS, SCREEN_COLS, 3))), 0, 1).astype(np.float32)
         return r
