@@ -1,20 +1,25 @@
-"""Web server for the 3D view: static page, saved shows, live frames."""
+"""Web server for the 3D view: static page, saved shows, live frames, notes."""
 from __future__ import annotations
 
 import asyncio
 import json
 import time
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import recording
+from . import notes, recording
 from .receiver import ROOM_PATH, Receiver
 
 SEND_HZ = 60
 MAX_TAKE_S = 15 * 60
+
+
+def same_page(conn: Request | WebSocket) -> bool:
+    origin = conn.headers.get("origin", "")
+    return not origin or origin.split("//")[-1] == conn.headers.get("host")
 
 
 def make_app(rx: Receiver) -> FastAPI:
@@ -49,15 +54,15 @@ def make_app(rx: Receiver) -> FastAPI:
             return JSONResponse({"ok": False, "error": "Not recording."}, 409)
         title = "Live " + time.strftime("%Y-%m-%d %H.%M")
         try:
-            out = recording.save(rec.finish(), title, leds)
+            frames = rec.finish()
+            out = recording.save(frames, title, leds, screen=rec.screen)
         except (OSError, ValueError) as e:
             return JSONResponse({"ok": False, "error": str(e)}, 500)
         return {"ok": True, "id": out.name}
 
     @app.websocket("/live")
     async def live(ws: WebSocket):
-        origin = ws.headers.get("origin", "")
-        if origin and origin.split("//")[-1] != ws.headers.get("host"):
+        if not same_page(ws):
             await ws.close(1008)
             return
         await ws.accept()
@@ -82,6 +87,62 @@ def make_app(rx: Receiver) -> FastAPI:
                 await asyncio.sleep(1 / SEND_HZ)
         except (WebSocketDisconnect, RuntimeError):
             pass
+
+    @app.websocket("/live/screen")
+    async def screen(ws: WebSocket):
+        """The LED screen's pictures on a line of their own: twelve times the bytes of all other lights together,
+        so they must never queue in front of them. A slow page gets fewer pictures, always the newest."""
+        if not same_page(ws):
+            await ws.close(1008)
+            return
+        await ws.accept()
+        seen, dark, said = -1, False, time.perf_counter()
+        try:
+            while True:
+                now, n, picture = time.perf_counter(), rx.screen.count, rx.picture()
+                if picture is None:
+                    if not dark or now - said > 1:      # again now and then: that is how a closed page is noticed
+                        await ws.send_bytes(b"")
+                        dark, said = True, now
+                elif n != seen or dark:
+                    await ws.send_bytes(picture)
+                    seen, dark = n, False
+                await asyncio.sleep(1 / 120)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    # ── notes ──
+    def shelf(**more):
+        return JSONResponse({"songs": notes.everything(), **more}, headers={"Cache-Control": "no-store"})
+
+    @app.get("/notes")
+    def notes_all(song: str = ""):
+        return shelf(**({"file": notes.file_of(song)} if song else {}))
+
+    @app.get("/notes/now")
+    def notes_now():
+        return notes.playing()
+
+    @app.post("/notes/{do}")
+    def notes_do(do: str, data: dict, request: Request):
+        if not same_page(request):
+            raise HTTPException(403)
+        try:
+            if do == "add":
+                at = data.get("at")
+                return shelf(added=notes.add(str(data.get("song") or ""), None if at is None else float(at), str(data.get("text") or ""),
+                                             str(data.get("kind") or ""), str(data.get("show") or ""), str(data.get("part") or "")))
+            if do == "edit":
+                notes.change(str(data["file"]), int(data["id"]), str(data["text"]))
+            elif do == "delete":
+                return shelf(deleted=notes.change(str(data["file"]), int(data["id"]), None))
+            elif do == "restore":
+                notes.restore(str(data["file"]), dict(data["note"]))
+            else:
+                raise HTTPException(404)
+        except (KeyError, TypeError, ValueError, OSError) as e:
+            return JSONResponse({"error": f"The note was not saved: {e}"}, 400)
+        return shelf()
 
     app.mount("/recordings", StaticFiles(directory=recording.RECORDINGS))
     app.mount("/", StaticFiles(directory=ROOM_PATH.with_name("web"), html=True))

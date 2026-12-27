@@ -8,7 +8,7 @@ const PATCH = 0.72;               // metres
 const LED_RUN = 20;              // LEDs per light source
 
 export class RoomLight {
-  // leds: [{ count, offset, points, normal }], lamps: room lights [{ c, n }],
+  // leds: [{ count, offset, points, normal }], or with its own rgb, power, run and normals; lamps: room lights [{ c, n }],
   // probes: small objects [{ c }], lit from six sides (+x -x +y -y +z -z).
   constructor(room, leds, lamps, probes) {
     this.surfaces = buildRoom(room);
@@ -40,9 +40,10 @@ export class RoomLight {
 
     this.sources = [];
     for (const group of leds) {
-      for (let i = 0; i < group.count; i += LED_RUN) {
-        const end = Math.min(group.count, i + LED_RUN), mid = (i + end) >> 1;
-        this.sources.push({ first: group.offset + i, count: end - i, n: group.normal,
+      const run = group.run || LED_RUN;
+      for (let i = 0; i < group.count; i += run) {
+        const end = Math.min(group.count, i + run), mid = (i + end) >> 1;
+        this.sources.push({ first: group.offset + i, count: end - i, n: group.normals?.[i] || group.normal, own: group.rgb, power: group.power,
           c: new Vector3().fromArray(group.points, mid * 3) });
       }
     }
@@ -63,7 +64,7 @@ export class RoomLight {
     this.fromPatch = new Float32Array(M * N);
     for (let i = 0; i < M; i++) {
       if (!to[i].on) continue;
-      for (let s = 0; s < S; s++) this.fromLed[i * S + s] = share(this.sources[s].c, this.sources[s].n, to[i], this.sources[s].lamp ? 0.5 : 0.04) / Math.PI;
+      for (let s = 0; s < S; s++) this.fromLed[i * S + s] = share(this.sources[s].c, this.sources[s].n, to[i], this.sources[s].lamp ? 0.5 : this.sources[s].own ? 0.12 : 0.04) / Math.PI;
       let sum = 0;
       for (let j = 0; j < N; j++) {
         if (P[j].on && P[j].s !== to[i].s) sum += this.fromPatch[i * N + j] = (share(P[j].c, P[j].n, to[i], 0.05) * P[j].area) / Math.PI;
@@ -123,11 +124,12 @@ export class RoomLight {
     const { led, sources, fromLed, fromPatch, patches, out, glow, beam, M } = this;
     const N = patches.length, S = sources.length;
     for (let s = 0; s < S; s++) {
-      const { first, count, lamp, power } = sources[s];
+      const { first, count, lamp, own, power } = sources[s];
       if (lamp) { led[s * 3] = power * this.lamp; led[s * 3 + 1] = 0.94 * power * this.lamp; led[s * 3 + 2] = 0.84 * power * this.lamp; continue; }
+      const from = own || rgb, each = power ?? ledPower;
       let r = 0, g = 0, b = 0;
-      for (let k = first * 3, e = k + count * 3; k < e; k += 3) { r += rgb[k]; g += rgb[k + 1]; b += rgb[k + 2]; }
-      led[s * 3] = r * ledPower; led[s * 3 + 1] = g * ledPower; led[s * 3 + 2] = b * ledPower;
+      for (let k = first * 3, e = k + count * 3; k < e; k += 3) { r += from[k]; g += from[k + 1]; b += from[k + 2]; }
+      led[s * 3] = r * each; led[s * 3 + 1] = g * each; led[s * 3 + 2] = b * each;
     }
     beam.fill(0);
     for (const m of movers) {

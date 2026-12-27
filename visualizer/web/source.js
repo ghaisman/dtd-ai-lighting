@@ -1,5 +1,7 @@
 // Where frames come from: a saved show, or the live packet feed.
-// A frame is bytes: ceiling RGB, triangle RGB, then the DMX window.
+// A frame is bytes: ceiling RGB, triangle RGB, then the DMX window. The LED screen comes
+// apart from it: screen(t) gives its picture (see screen.js), null for dark, undefined while it loads.
+import { picture } from './screen.js';
 
 export class Recording {
   static async open(id) {
@@ -15,6 +17,8 @@ export class Recording {
     this.meta = meta;
     this.seconds = meta.frames / meta.fps;
     this.parts = new Map();       // file index -> Uint8Array, or a Promise while loading
+    this.sheets = new Map();      // the same for the screen: file index -> canvas
+    this.pictured = null;         // [number, picture] on the screen now
   }
 
   async load(i) {
@@ -46,6 +50,37 @@ export class Recording {
     return job;
   }
 
+  async loadSheet(i) {
+    const { files } = this.meta.screen;
+    if (i < 0 || i >= files.length || this.sheets.has(i)) return;
+    this.sheets.set(i, null);
+    try {
+      const r = await fetch(this.base + files[i]);
+      if (!r.ok) throw new Error();
+      const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+      const c = document.createElement('canvas');
+      c.width = bmp.width; c.height = bmp.height;
+      c.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0);
+      bmp.close();
+      this.sheets.set(i, c);
+    } catch { setTimeout(() => this.sheets.delete(i), 2000); }        // again later; the other lights go on
+  }
+
+  screen(t) {
+    const s = this.meta.screen;
+    if (!s) return null;
+    // The lights show frame floor(t * fps), so the screen shows what belongs to that frame, not to t.
+    const f = Math.min(this.meta.frames - 1, Math.max(0, Math.floor(t * this.meta.fps)));
+    const n = Math.min(s.frames - 1, Math.floor((f * s.fps) / this.meta.fps + 1e-6)), i = Math.floor(n / s.per_file);
+    if (this.pictured?.[0] === n) return this.pictured[1];
+    for (const k of [i, i + 1, i + 2]) if (!this.sheets.has(k)) this.loadSheet(k);
+    for (const k of this.sheets.keys()) if (k < i - 1 || k > i + 4) this.sheets.delete(k);
+    const sheet = this.sheets.get(i);
+    if (!sheet) return undefined;
+    this.pictured = [n, sheet.getContext('2d').getImageData(0, (n % s.per_file) * s.rows, s.cols, s.rows).data];
+    return this.pictured[1];
+  }
+
   // The frame at time t, or null while its part is still loading.
   frame(t) {
     const { frames, fps, rows_per_file: rows, bytes_per_frame: bpf } = this.meta;
@@ -61,7 +96,7 @@ export class Recording {
   }
 }
 
-// The ceiling of one saved show with the triangle of another and the heads of a third.
+// The ceiling of one saved show with the triangle of another, the heads of a third and the screen of a fourth.
 export class Mix {
   constructor(shows, ceiling, triangle) {
     this.shows = shows;
@@ -72,50 +107,61 @@ export class Mix {
   }
 
   frame(t) {
-    const parts = this.shows.map((s) => s.frame(t));
+    const parts = this.shows.slice(0, 3).map((s) => s.frame(t));
     if (parts.includes(null)) return null;
     parts.forEach((p, i) => this.bytes.set(p.subarray(this.cuts[i], this.cuts[i + 1]), this.cuts[i]));
     return this.bytes;
   }
+
+  screen(t) { return this.shows[3].screen(t); }
 }
 
-export class Live {
-  constructor(onStatus) {
-    this.data = null;
-    this.delay = 0;               // seconds behind, for headphones that play late
-    this.past = [];               // [when, bytes], oldest first
-    this.onStatus = onStatus;
-    this.closed = false;
+// Messages of one websocket, reconnecting by itself, each kept until it is time to show it.
+class Feed {
+  constructor(path, live, read, onText = () => {}) {
+    Object.assign(this, { path, live, read, onText, data: null, past: [], closed: false });
     this.connect();
   }
 
   connect() {
-    const url = new URL('live', location.href);
+    const url = new URL(this.path, location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     this.ws = new WebSocket(url);
     this.ws.binaryType = 'arraybuffer';
     this.ws.onmessage = (e) => {
-      if (typeof e.data === 'string') this.onStatus(JSON.parse(e.data));
-      else {
-        this.data = new Uint8Array(e.data);
-        if (this.delay) this.past.push([performance.now(), this.data]);
-      }
+      if (typeof e.data === 'string') return this.onText(JSON.parse(e.data));
+      this.data = this.read(new Uint8Array(e.data));
+      if (this.live.delay) this.past.push([performance.now(), this.data]);
     };
     this.ws.onclose = () => {
       if (this.closed) return;
       this.data = null;
       this.past = [];
-      this.onStatus(null);
+      this.onText(null);
       setTimeout(() => this.closed || this.connect(), 1000);
     };
   }
 
-  frame() {
-    if (!this.delay || !this.data) { this.past = []; return this.data; }
-    const then = performance.now() - this.delay * 1000;
+  now() {
+    const { delay } = this.live;
+    if (!delay || !this.past.length) { this.past = []; return this.data; }
+    const then = performance.now() - delay * 1000;
     while (this.past.length > 1 && this.past[1][0] <= then) this.past.shift();
-    return this.past.length ? this.past[0][1] : this.data;
+    return this.past[0][1];
   }
 
   close() { this.closed = true; this.ws.close(); }
+}
+
+export class Live {
+  constructor(onStatus) {
+    this.delay = 0;               // seconds behind, for headphones that play late
+    this.lights = new Feed('live', this, (b) => b, onStatus);
+    this.pictures = new Feed('live/screen', this, (b) => (b.length ? picture(b) : null));
+  }
+
+  get data() { return this.lights.data; }
+  frame() { return this.lights.now(); }
+  screen() { return this.pictures.now(); }
+  close() { this.lights.close(); this.pictures.close(); }
 }

@@ -118,11 +118,7 @@ export function shellGLSL(room) {
     if (kind == ${KIND.foam} || kind == ${KIND.bay}) {
       float lip = max(1.0 - smoothstep(${f(S.soffit + 0.035)}, ${f(S.soffit + 0.04)}, y), smoothstep(${f(S.ceiling - 0.11)}, ${f(S.ceiling - 0.105)}, y));
       vec3 c = foam(s, y);
-      if (kind == ${KIND.bay}) {
-        float on = box(vec2(p.x, y), vec2(-${f(S.led_screen.half_width)}, ${f(S.led_screen.y[0])}), vec2(${f(S.led_screen.half_width)}, ${f(S.led_screen.y[1])}));
-        c = mix(c, cream, 1.0 - smoothstep(${f(S.led_screen.half_width + 0.1)}, ${f(S.led_screen.half_width + 0.11)}, abs(p.x)));
-        c = mix(c, vec3(0.012, 0.013, 0.016), on); lip *= 1.0 - on;
-      }
+      if (kind == ${KIND.bay}) c = mix(c, cream, 1.0 - smoothstep(${f(S.led_screen.half_width + 0.1)}, ${f(S.led_screen.half_width + 0.11)}, abs(p.x)));   // bare wall round the screen
       return mix(c, cream * (1.0 - 0.3 * line(y, ${f(S.ceiling - 0.05)}, 0.004)), lip);
     }
     if (kind == ${KIND.black}) return vec3(${BLACK}) * (0.7 + 0.6 * noise(p.xz * 9.0 + y * 7.0));

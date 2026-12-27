@@ -48,7 +48,44 @@ aside .check { display: flex; gap: 10px; }
 aside p { color: var(--dim); font-size: 13px; padding-top: 6px; }
 input { accent-color: var(--ink); width: 100%; margin: 0; }
 input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+#notes { position: absolute; right: 20px; bottom: 16px; }
+#notes button { white-space: nowrap; }
+#notecount { font-variant-numeric: tabular-nums; }
+#notecount[aria-expanded=true] { background: #ffffff1f; color: var(--ink); }
+#noteline, #said { z-index: 2; }
+#noteline { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); display: flex; align-items: center; gap: 4px; background: var(--ground); border: 1px solid var(--edge); border-radius: 12px; padding: 4px 4px 4px 14px; }
+#noteline output { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 52px; }
+#noteline button { padding: 0 12px; flex: none; }
+input[type=text] { font: inherit; font-size: 16px; color: var(--ink); background: none; border: 0; height: 44px; padding: 0 6px; }
+#noteline input:focus-visible { outline: none; }
+#noteline:focus-within { border-color: #8a8283; }
+#noteline:not([hidden]) ~ #notelist, #notelist:has(~ #noteline:not([hidden])) { bottom: 142px; max-height: calc(100% - 158px); }      /* both open: the list moves up */
+#said { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 4px; min-height: 44px; background: var(--ground); border-radius: 10px; padding: 0 14px; font-variant-numeric: tabular-nums; }
+#noteline:not([hidden]) ~ #said { bottom: 142px; }
+#said button { text-decoration: underline; text-underline-offset: 3px; padding: 0 10px; margin-right: -10px; }
+#notelist, #panel { bottom: 76px; max-height: calc(100% - 92px); z-index: 1; }
+#notelist { width: min(400px, calc(100vw - 32px)); padding: 6px 8px 10px 16px; display: flex; flex-direction: column; }
+#notelist > div { display: flex; align-items: center; gap: 8px; flex: none; }
+#notelist h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+#noteclose, .gone { width: 44px; flex: none; color: var(--dim); font-size: 20px; }
+#noterows { list-style: none; margin: 0; padding: 0 0 6px; overflow-y: auto; }
+#noterows li { display: flex; align-items: flex-start; border-top: 1px solid #ffffff12; }
+#noterows .time { flex: none; width: 62px; height: 44px; line-height: 44px; padding: 0; text-align: left; color: var(--dim); font-variant-numeric: tabular-nums; }
+#noterows button.time { color: var(--ink); line-height: 1; }
+#noterows .words { flex: 1; height: auto; min-height: 44px; padding: 10px 6px; text-align: left; overflow-wrap: anywhere; cursor: text; line-height: 1.35; }
+#noterows .words b { font-weight: 600; }
+#noterows .words small { display: block; font-size: 13px; color: var(--dim); }
+#noterows input { background: #ffffff14; border-radius: 6px; }
+#marks { position: absolute; left: 0; right: 0; bottom: 29px; height: 0; pointer-events: none; }
+#marks i { position: absolute; bottom: 0; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--ink); }
 #error { position: fixed; top: 40%; left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); background: var(--ground); border: 1px solid var(--hot); border-radius: 10px; padding: 14px 18px; }
+@media (max-width: 960px) {          /* no room for both beside each other */
+  #notes { bottom: 74px; }
+  #noteline, #said { bottom: 136px; }
+  #noteline:not([hidden]) ~ #said { bottom: 196px; }
+  #notelist, #panel { bottom: 132px; max-height: calc(100% - 148px); }
+  #noteline:not([hidden]) ~ #notelist, #notelist:has(~ #noteline:not([hidden])) { bottom: 196px; max-height: calc(100% - 212px); }
+}
 @media (max-width: 640px) {
   footer { flex-wrap: wrap; padding: 8px 12px 10px; gap: 8px 10px; }
   #track { order: -1; flex: 1 0 100%; }
@@ -63,6 +100,10 @@ input[type=checkbox] { width: 18px; height: 18px; flex: none; }
   #mix label { grid-template-columns: 70px 1fr; }
   .tabs button { padding: 0 9px; }
   nav { left: 12px; right: 12px; bottom: 12px; justify-content: space-between; }
-  nav button { padding: 0 2px !important; font-size: 13px; }
-  aside { right: 16px; bottom: 70px; max-height: calc(100% - 86px); }
+  nav button { padding: 0 2px !important; font-size: 13px; flex: 1 1 auto !important; }
+  #notes { left: 12px; right: 12px; bottom: 68px; }
+  #notes button { padding: 0 4px; font-size: 13px; flex: 1 1 auto; }
+  #noteline, #said { bottom: 128px; }
+  #noteline:not([hidden]) ~ #said { bottom: 188px; }
+  #notelist, #panel { right: 16px; bottom: 126px; max-height: calc(100% - 142px); }
 }

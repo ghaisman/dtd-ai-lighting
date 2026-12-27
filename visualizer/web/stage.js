@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomLight } from './light.js';
 import { Mover } from './movers.js';
 import { KIND, shellGLSL } from './room.js';
+import { LedScreen } from './screen.js';
 
 const MAX_SPOTS = 36;            // 12 heads, three beams each through a prism
 const LED_POWER = 0.055;         // relative brightness, set by eye
@@ -65,6 +66,9 @@ export class Stage {
     this.buildLeds();
     this.buildObjects();
     this.buildMovers();
+    this.screen = new LedScreen(room, (tone, at) => this.lit(tone, at));
+    this.scene.add(...this.screen.meshes);
+    this.labels.push({ text: 'Screen', at: this.screen.middle.clone().add(V([0, -0.22, 0])) });
     // Two ceiling fixtures and the downlights round the edge
     const down = V([0, -1, 0]), lamps = [];
     for (const [a, b, z] of room.shell.room_lights) for (let i = 0; i < 4; i++) lamps.push({ c: V([a + ((b - a) * (i + 0.5)) / 4, room.shell.ceiling - 0.06, z]), n: down, power: 6 });
@@ -72,6 +76,7 @@ export class Stage {
     this.light = new RoomLight(room, [
       { count: this.nCeiling, offset: 0, points: this.ledPos, normal: down },
       { count: this.nTriangle, offset: this.nCeiling, points: this.ledPos.subarray(this.nCeiling * 3), normal: V(room.triangle.facing) },
+      this.screen.light,
     ], lamps, this.objects.map((o) => ({ c: o.at })));
     this.buildRoom();
   }
@@ -196,7 +201,7 @@ export class Stage {
       deck.position.set(mid + x, booth.top + h / 2, bz0 + 0.4);
       this.scene.add(deck);
     }
-    const glass = new THREE.MeshBasicMaterial({ color: 0xbfd0d0, transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false });
+    const glass = this.glass = new THREE.MeshBasicMaterial({ color: 0xbfd0d0, transparent: true, opacity: 0.035, side: THREE.DoubleSide, depthWrite: false });
     for (const [w, x, z, ry] of [[bx1 - bx0, mid, bz1 - 0.03, 0], [0.5, bx0 + 0.03, bz1 - 0.28, Math.PI / 2], [0.5, bx1 - 0.03, bz1 - 0.28, Math.PI / 2]]) {
       const g = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.24), glass);
       g.position.set(x, booth.top + 0.12, z); g.rotation.y = ry;
@@ -273,12 +278,15 @@ export class Stage {
     this.look = new THREE.Vector3();
   }
 
-  // bytes: one frame, or null for darkness. dt: show time. soft: 0..1 smoothing of flashes.
-  update(bytes, dt, { jump = false, soft = false } = {}) {
+  // bytes: one frame, or null for darkness. dt: show time. soft: smooth flashes.
+  // picture: what is on the LED screen (see screen.js), null for darkness, undefined to leave it.
+  update(bytes, dt, { jump = false, soft = false, picture = null } = {}) {
     const { rgb, movers, nLeds } = this;
     const keep = soft && !jump ? Math.exp(-dt / 0.3) : 0, add = (1 - keep) / 255;
     for (let i = 0, n = nLeds * 3; i < n; i++) rgb[i] = rgb[i] * keep + (bytes ? bytes[i] * add : 0);
     this.ledColor.needsUpdate = true;
+    if (picture !== undefined) this.screen.show(picture, this.late ? 0 : keep);      // one that had to load comes at once
+    this.late = picture === undefined;
 
     const dmx = bytes ? bytes.subarray(nLeds * 3) : this.noDmx ??= new Uint8Array(this.room.dmx_window.count);
     const u = this.shared;
@@ -320,6 +328,8 @@ export class Stage {
 
     this.light.update(rgb, LED_POWER, movers, SPOT_POWER * Math.PI * Math.tan((2.6 * Math.PI) / 180) ** 2);
     this.objects.forEach((o, i) => this.light.around(i, o.around));
+    const near = this.objects[0].around[4];              // the booth's glass shows only as much as there is light
+    this.glass.color.setRGB(0.5, 0.62, 0.62).multiplyScalar(Math.min(1, 0.06 + 0.4 * (near.x + near.y + near.z)));
   }
 
   roomLights(level) {

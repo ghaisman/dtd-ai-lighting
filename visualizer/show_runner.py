@@ -20,6 +20,7 @@ from . import receiver as rx
 cfg.WLED_IP = cfg.TRIANGLE_WLED_IP = cfg.ARTNET_IP = rx.HOST
 cfg.ARTNET_PORT = rx.ARTNET_PORT
 cfg.DDP_PORT = rx.DDP_PORT
+cfg.MATRIX_IP, cfg.MATRIX_PORT = rx.HOST, rx.SCREEN_PORT
 cfg.OUTPUT_PROTOCOL = "ddp"
 cfg.DASHBOARD_HOST = "127.0.0.1"
 cfg.LASER_ARM_ON_START = False

@@ -1,6 +1,6 @@
 # Visualizer
 
-A 3D view of the ceiling strips, triangle and moving heads, driven by the same
+A 3D view of the ceiling strips, triangle, moving heads and the LED screen over the booth, driven by the same
 packets the real lights get. The lighting software isn't modified: it is started
 with its output addresses pointed at this PC, so nothing reaches the real rig.
 
@@ -14,7 +14,19 @@ Close the normal lighting software first; both use the same dashboard port.
 The view opens at http://localhost:8767 and the usual dashboard at :8765.
 
 Drag to look around, scroll to zoom. Space plays, the arrow keys skip 5 s,
-1-4 change the viewpoint.
+1-5 change the viewpoint; 5 is close to the booth and the screen.
+
+## Notes
+
+While a show plays, live or saved, press **N**, type what you think and press Enter: the note keeps the moment
+you pressed N. **G** says "great", **T** "too much" and **W** "wrong or late" in one key; the same are buttons at
+the bottom right. The last button there opens the list. In a saved show a click on a time goes there, a click on a
+text changes it. **Copy notes** puts them on the clipboard, to paste into a chat, with bar numbers for the songs
+that have a premade show.
+
+They are saved as text in the folder `notes`, one file per song, and stay on this computer (git leaves them out).
+Live, the song's name comes from the lighting software. If it doesn't know the song, the note goes to the day's
+own file with the time of day.
 
 ## On a Mac
 
@@ -44,14 +56,16 @@ which it points straight out across the dance floor); the mid heads' is a guess.
 
 ## What it can't show
 
-- Laser beams, or anything on the curved LED screen.
+- Laser beams.
 - WLED's own built-in effects, which run on the controller. Only streamed frames show.
-- True brightness. LED and mover levels are balanced by eye; use Exposure.
+- True brightness. LED, screen and mover levels are balanced by eye; use Exposure.
 
 ## Files
 
-`receiver.py` takes the packets in, `recording.py` saves shows (lossless PNG, 40 fps),
+`receiver.py` takes the packets in, `recording.py` saves shows (lossless PNG, 40 fps; the screen as WebP, which
+loses a little), `notes.py` keeps the notes,
 `show_runner.py` starts the lighting software safely, `server.py` serves the page.
 In `web/`, `room.js` builds the room, `movers.js` turns DMX into beams, `light.js` works out light bouncing round
-the room, `stage.js` draws it and `main.js` is the player.
+the room, `stage.js` draws it, `screen.js` the LED screen, and `main.js` is the player.
+The screen's picture comes as DDP on port 4052: 512 x 64 pixels RGB, row by row from the crowd's top left.
 Check with `python tests/test_visualizer.py`.

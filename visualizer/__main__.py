@@ -69,9 +69,9 @@ def render(song: Path, title: str, sections: Path | None, note: str, choreo: lis
             time.sleep(0.1)
         frames = rec.finish()[:int(seconds * recording.FPS)]
         out = recording.save(frames, title, (rx.ceiling.size // 3, rx.triangle.size // 3),
-                             audio=song, sections=marks, note=note)
-        c, t, d = (n / seconds for n in rx.counts())
-        print(f"Saved {out}  (ceiling {c:.0f}, triangle {t:.0f}, DMX {d:.0f} frames/s)")
+                             audio=song, sections=marks, note=note, screen=rec.screen)
+        c, t, d, p = (n / seconds for n in rx.counts())
+        print(f"Saved {out}  (ceiling {c:.0f}, triangle {t:.0f}, DMX {d:.0f}, screen {p:.0f} frames/s)")
         return 0
     finally:
         stop_show(proc)
@@ -93,7 +93,8 @@ def serve(view_only: bool, port: int, browser: bool, choreo: list) -> int:
     if browser:
         threading.Timer(1.5, webbrowser.open, (url,)).start()
     try:
-        uvicorn.run(make_app(rx), host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.run(make_app(rx), host="127.0.0.1", port=port, log_level="warning",
+                    ws_per_message_deflate=False)       # it never leaves this computer: squeezing the screen costs more than it saves
     finally:
         if proc:
             stop_show(proc)

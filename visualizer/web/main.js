@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Notes } from './notes.js';
 import { Live, Mix, Recording } from './source.js';
 import { Stage } from './stage.js';
 
@@ -26,6 +27,7 @@ async function start() {
     dj: { label: 'DJ booth', eye: [mid, booth.dj_floor + 1.66, booth.z[0] - 0.15], at: [mid * 0.5, 1.9, 7], fov: 78 },
     up: { label: 'Look up', eye: [0.1, 1.45, 7.1], at: [0, 2.75, 3.4], fov: 80 },
     outside: { label: 'Whole room', eye: [6.2, 7.2, 13.2], at: [-0.3, 1, 4.1], fov: 40 },
+    screen: { label: 'Screen', eye: [mid * 0.5, 1.78, 4.35], at: [0, 2.24, 0.9], fov: 52 },
   };
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
@@ -36,7 +38,8 @@ async function start() {
   const stage = new Stage(room);
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, target);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.9);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.75);
+  bloom.highPassUniforms.smoothWidth.value = 0.35;     // sets in softly: the screen has large even areas
   composer.addPass(new RenderPass(stage.scene, camera));
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -90,11 +93,12 @@ async function start() {
   }
   for (const id of ['delay', 'haze', 'exposure']) { $(id).value = settings[id]; $(id).oninput = () => { settings[id] = +$(id).value; apply(); }; }
   for (const id of ['soft', 'people', 'names', 'work']) { $(id).checked = settings[id]; $(id).onchange = () => { settings[id] = $(id).checked; apply(); }; }
-  $('settings').onclick = () => { const open = $('panel').hidden; $('panel').hidden = !open; $('settings').setAttribute('aria-expanded', open); };
+  $('settings').onclick = () => { const open = $('panel').hidden; if (open) notes.toggle(false); $('panel').hidden = !open; $('settings').setAttribute('aria-expanded', open); };
   apply();
 
   // ── Player ─────────────────────────────────────────────────────────
   let shelf = [];                    // what is saved
+  let writable = false;              // there is a server that keeps notes
   let audio = null, playing = false, t = 0, jump = true, opening = 0;
   const isRec = () => source instanceof Recording || source instanceof Mix;
 
@@ -116,13 +120,14 @@ async function start() {
 
   // Shows of the same song in different designs: change what the lights do, not the music.
   let family = [], chosen = [];
+  const picks = [...$('mix').querySelectorAll('select')];        // ceiling, triangle, heads, screen
   const title = (d) => d[0].toUpperCase() + d.slice(1);
   function choose(design) {
     const mix = design === 'mix';
-    if (!mix) chosen = [design, design, design];
+    if (!mix) chosen = [design, design, design, design];
     for (const b of $('designs').children) b.setAttribute('aria-pressed', b.dataset.design === design);
     $('mix').hidden = !mix;
-    [...$('mix').querySelectorAll('select')].forEach((s, i) => { s.value = chosen[i]; });
+    picks.forEach((s, i) => { s.value = chosen[i]; });
     return dress();
   }
   async function dress() {
@@ -131,10 +136,18 @@ async function start() {
     if (turn !== opening) return;
     const one = new Set(chosen).size === 1, m = shows[0].meta;
     source = one ? shows[0] : new Mix(shows, room.ceiling.strips * room.ceiling.leds_per_strip * 3, room.triangle.leds * 3);
-    $('note').textContent = one ? m.note || m.title : `${title(chosen[0])} on the ceiling, ${title(chosen[1])} on the triangle, ${title(chosen[2])} for the heads`;
+    $('note').textContent = one ? m.note || m.title : `${title(chosen[0])} on the ceiling, ${title(chosen[1])} on the triangle, ${title(chosen[2])} for the heads${$('mixscreen').hidden ? '' : `, ${title(chosen[3])} on the screen`}`;
     $('overview').src = shows[0].base + 'overview.png';
     jump = true;
   }
+
+  // ── Notes ──────────────────────────────────────────────────────────
+  const part = () => source.meta.sections.filter(([at]) => at <= t).at(-1)?.[1] ?? '';
+  const notes = new Notes({
+    where: () => (isRec() ? { song: source.meta.song || source.meta.title, show: source instanceof Mix ? `${chosen.join(', ')} (mixed)` : source.meta.design ? title(source.meta.design) : 'saved show', at: t, part: part(), seconds: source.seconds } : null),
+    delay: () => settings.delay,
+    seek,
+  });
 
   // Whose music this is: { text, title, url, licence, licence_url }.
   function credit(c) {
@@ -157,7 +170,7 @@ async function start() {
     const live = id === 'live';
     for (const e of ['play', 'track', 'time']) $(e).hidden = live;
     for (const e of ['status', 'record']) $(e).hidden = !live;
-    if (live) { source = new Live(status); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; return; }
+    if (live) { source = new Live(status); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; notes.open(); return; }
     const rec = await Recording.open(id);
     if (turn !== opening) return;
     source = rec;
@@ -182,21 +195,23 @@ async function start() {
         b.onclick = () => { choose(d).catch(fail); };
         return b;
       }));
-      [...$('mix').querySelectorAll('select')].forEach((s, i) => {
+      $('mixscreen').hidden = !family.some((r) => r.screen);
+      picks.forEach((s, i) => {
         s.replaceChildren(...names.map((d) => new Option(title(d), d)));
         s.onchange = () => { chosen[i] = s.value; dress().catch(fail); s.blur(); };
       });
       me.show = rec;
-      const keep = chosen.length && chosen.every((d) => names.includes(d));       // the same lights to the next song
+      const keep = chosen.length === 4 && chosen.every((d) => names.includes(d));       // the same lights to the next song
       await choose(!keep ? me.design : new Set(chosen).size > 1 ? 'mix' : chosen[0]);
     }
+    if (writable && turn === opening) notes.open();
   }
 
   let recording = false;
   function status(s) {
     const el = $('status');
     if (!s) { el.textContent = 'Waiting for the lighting software'; return; }
-    const names = ['Ceiling', 'Triangle', 'Movers'];
+    const names = ['Ceiling', 'Triangle', 'Movers', 'Screen'];
     el.textContent = s.rates.some((r) => r) ? names.map((n, i) => `${n} ${s.rates[i] ? `${s.rates[i]} fps` : 'silent'}`).join('   ') : 'Connected. No light data yet: is the lighting software running?';
     recording = s.recording;
     $('record').textContent = recording ? 'Stop recording' : 'Record';
@@ -213,6 +228,7 @@ async function start() {
   async function fill() {
     const l = await json('recordings/index.json'), opts = [], songs = new Set();
     shelf = l.recordings;
+    writable = !!l.live;
     if (l.live) opts.push(new Option('Live', 'live'));
     for (const r of shelf) if (!r.song || !songs.has(r.song)) { songs.add(r.song); opts.push(new Option(r.song || r.title, r.id)); }
     $('source').replaceChildren(...opts);
@@ -231,6 +247,7 @@ async function start() {
     else if (k === 'arrowright') seek(t + 5);
     else if (k === 'd' && family.length > 1) { const b = [...$('designs').children], i = b.findIndex((x) => x.getAttribute('aria-pressed') === 'true'); b[(i + 1) % (b.length - 1)].click(); }
     else if (n) setView(n);
+    else if (notes.key(k)) { /* done */ }
     else return;
     e.preventDefault();
   });
@@ -259,7 +276,7 @@ async function start() {
     let bytes = source ? source.frame(t) : null;
     stage.roomLights(settings.work ? 1 : isRec() || bytes ? 0 : 0.25);
     if (isRec() && !bytes) bytes = shown;               // still loading: hold the picture
-    else if (bytes || !isRec()) { stage.update(bytes, step, { jump, soft: settings.soft }); jump = false; }
+    else if (bytes || !isRec()) { stage.update(bytes, step, { jump, soft: settings.soft, picture: source ? source.screen(t) : null }); jump = false; }
     shown = bytes;
     controls.update();
     if (settings.names) for (const l of labels) {
@@ -277,7 +294,8 @@ async function start() {
   const first = $('source').value;
   if (first) await open(first); else $('note').textContent = 'No saved shows yet';
   requestAnimationFrame(tick);
-  window.viz = { stage, composer, renderer, camera, seek, play: setPlaying, view: setView, settings, apply, live: () => source, ready: () => !!shown || source instanceof Live };   // for automated checks
+  const look = (eye, at, fov = camera.fov) => { camera.position.set(...eye); controls.target.set(...at); camera.fov = fov; camera.updateProjectionMatrix(); controls.update(); };
+  window.viz = { look, stage, composer, renderer, camera, seek, play: setPlaying, view: setView, settings, apply, live: () => source, ready: () => !!shown || source instanceof Live };   // for automated checks
 }
 
 start().catch(fail);

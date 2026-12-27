@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Basement light show</title>
-<meta name="claude:search" content="A 3D preview of a basement light show. Press play to watch LED ceiling strips, a triangle of LEDs and twelve moving heads react to music in a model of the real room, then scrub, change the viewpoint, or add haze. Dark full-screen view with a player along the bottom. Also known as a lighting visualizer or previz tool.">
+<meta name="claude:search" content="A 3D preview of a basement light show. Press play to watch LED ceiling strips, a triangle of LEDs, an LED screen and twelve moving heads react to music in a model of the real room, then scrub, change the viewpoint, or add haze. Dark full-screen view with a player along the bottom. Also known as a lighting visualizer or previz tool.">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
 </head>
@@ -25,10 +25,30 @@
       <label><span>Ceiling</span><select></select></label>
       <label><span>Triangle</span><select></select></label>
       <label><span>Heads</span><select></select></label>
+      <label id="mixscreen"><span>Screen</span><select></select></label>
     </div>
   </div>
 </header>
 <nav aria-label="Viewpoint" id="views" class="tabs"></nav>
+<div id="notes" class="tabs" role="group" aria-label="Notes" hidden>
+  <button data-key="g" title="G">Great</button>
+  <button data-key="t" title="T">Too much</button>
+  <button data-key="w" title="W">Wrong / late</button>
+  <button id="noteopen" title="N">Write</button>
+  <button id="notecount" aria-expanded="false" aria-controls="notelist">0 notes</button>
+</div>
+<form id="noteline" autocomplete="off" hidden>
+  <output id="noteat"></output>
+  <input type="text" id="notetext" aria-label="Note" maxlength="2000" enterkeyhint="done">
+  <button type="submit">Save</button>
+  <button type="button" id="notecancel" aria-label="Cancel">×</button>
+</form>
+<p id="said" role="status" hidden></p>
+<aside id="notelist" aria-label="Notes" hidden>
+  <div><h2 id="notetitle"></h2><button id="noteclose" aria-label="Close">×</button></div>
+  <ol id="noterows"></ol>
+  <div><button id="copy" class="text">Copy notes</button><button id="copyall" class="text">Copy all songs</button></div>
+</aside>
 <aside id="panel" hidden>
   <label><span>Haze</span><input type="range" id="haze" min="0" max="1" step="0.01"></label>
   <label><span>Exposure</span><input type="range" id="exposure" min="-2" max="2" step="0.05"></label>
@@ -48,6 +68,7 @@
   <div id="track" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0">
     <div id="sections"></div>
     <img id="overview" alt="" hidden>
+    <div id="marks" aria-hidden="true"></div>
     <i id="head"></i>
   </div>
   <output id="time">0:00</output>
