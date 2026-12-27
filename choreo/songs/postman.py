@@ -20,7 +20,7 @@ Seconds in this file are measured; bars start at 1.
 """
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import lru_cache, wraps
 from math import cos, exp, floor, pi, sin
 
 import numpy as np
@@ -365,7 +365,7 @@ def opened(q, m, r):
             lay(r.ceiling, np.exp(-(7 - ROW) / 3) * exp(-(b - 1) * 1.3) * LINE, WHITE)
     lay(r.triangle, np.full(TRI, exp(-b * .8)), WHITE)
     wall(r, exp(-b * .7), "wwwwwwww")
-    address(r, .8 * exp(-(b - 1) * .8) if b >= 1 else 0, "wwwwwwww")
+    address(r, .8 * exp(-(b - 1) * 3) if b >= 1 else 0, "wwwwwwww")               # one flash: then the eyes are free for the screen
 
 
 def delivery(q, m, r):
@@ -525,6 +525,8 @@ def returned(q, m, r):
         words_on_flap(r.triangle, m, PAPER)
         lay(r.triangle, (TRI_SIDE == 0) * clapped(m, .15), WHITE)
     post(r, m)
+    if q.bar < 2:                                                                     # nothing shines into the eyes while there is something to read
+        r.heads.dim[BOOTH] *= exp(-q.beat * 2)
 
 
 # ── bars 49..57: breakdown 2, written again and crossed out ───────────────────────────
@@ -600,7 +602,7 @@ def sheet(q, m, r):
     lit = min(4, 1 + int(q.bar / 2)) if q.bar < 6 else 4
     wall(r, 0, "oooooooo" if act == 0 else "bbbbrrrr")
     r.heads.dim[[11, 8, 10, 9][:lit]] = .25 + .7 * exp(-(q.beat % 1) / .3)
-    address(r, .5 * exp(-ago / .05) if last else 0, "wwwwwwww")
+    address(r, 0, "wwwwwwww")                                                         # dark: over the booth the screen counts
 
 
 def falling(q, m, r):
@@ -638,7 +640,7 @@ def burst(q, m, r):
         lay(r.ceiling, exp(-(b - 1) * 1.1) * ALL, WHITE)
         lay(r.triangle, np.full(TRI, exp(-(b - 1) * .9)), WHITE)
         wall(r, exp(-(b - 1) * .5), "wwwwwwww")
-        address(r, exp(-(b - 1) * .6), "wwwwwwww")
+        address(r, exp(-(b - 1) * 2.8), "wwwwwwww")               # they strike with the crash and leave the letters to the screen
         r.heads.strobe[:] = .4
 
 
@@ -993,3 +995,20 @@ SCENES = [
     (at(179.7939), delivered),  # the last re-entry; last hit at 112.4           the envelope, whole; a red stamp
     (113, signing),             # the voice alone, fading                        a signature, the seal, the lamp goes out
 ]
+
+
+# ── the LED screen over the booth: its pictures are in postman_screen.py ──────────────
+SCREEN = True
+
+
+def with_screen(scene):
+    @wraps(scene)
+    def both(q, m, r):
+        scene(q, m, r)
+        if "screen" in r.want:
+            from .postman_screen import picture
+            picture(m, r)
+    return both
+
+
+SCENES = [(bar, with_screen(scene)) for bar, scene in SCENES]
