@@ -21,6 +21,7 @@ from ..room import BOOTH, LEDS, MID, STRIPS, TRI, TRI_ON, TRI_RING, TRI_SIDE, TR
 from .show import Room, Scene
 from .tune import Tune
 
+SCREEN = True                                             # its picture is in pop_off_screen.py: we are in the bottle
 ABOUT = "Bubblegum, soda and confetti: every word is a bubble that bursts on the word, and three times someone shakes the bottle."
 
 # ── the candy box ─────────────────────────────────────────────────────────────────────────
@@ -1241,11 +1242,18 @@ SCENES = [
 ]
 
 
+from . import pop_off_screen  # noqa: E402 - it uses everything above
+
+
 def _ready(scene, then, starts):
     """Lamps are slow and their colours sit on a wheel: whatever is dark at the end of a scene already turns to where
     the next one needs it."""
     def play(q, m, r):
         scene(q, m, r)
+        if "movers" in r.want:
+            pop_off_screen.give_way(scene.__name__, r.heads)
+        if "screen" in r.want:
+            pop_off_screen.draw(scene.__name__, q, m, r)
         left = (q.bars - q.bar) * BAR
         if "movers" in r.want and left < 0.8:
             ahead = Room(("movers",))
