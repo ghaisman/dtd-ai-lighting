@@ -1,22 +1,22 @@
-"""GRiZ x Levity, "Pop Off": the room is a body, and it dances.
+"""GRiZ x Levity, "Pop Off": brass and velvet, the inside of the instruments.
 
-Popping is a dance: a muscle is hit on the beat and lets go again. Arms lock, joints move one at a time, a wave runs from
-one fingertip to the other, and where the music stops everybody is a statue. So here nothing fades and nothing
-drifts: light contracts, springs open, stands still, or goes through the room as a wave. Each strip of the ceiling is a pair
-of spread arms from wall to wall, all eight together are ONE dancer as big as the room, who lies over the crowd with his feet at the
-back wall and the triangle for a head. On the LED screen (pop_off_screen.py) are his crew, cut out of coloured paper with the same
-bones and the same steps, and the voice is one of them: he talks with his hands. There is not a word of text.
+The room is as close to the instruments as one can get: so close that there is nothing but material and light. Horns are polished brass that mirrors
+lamps racing along it, the bass is a speaker in blue lacquer that is struck, the snare tears a slit into it all, and it is molten in there; the voice is a ribbon of vermilion silk. That is
+what the LED screen shows (pop_off_screen.py), and the ceiling is the same metal over everybody's heads: eight ribs from wall to wall on which the light stands in folds.
 
-Three colours. COBALT is the machine: the kick and the sub. VERMILION is the mouth: the snare and the voice.
-BRASS is the funk: the horns, the joints, the fists. White is only what a blow does to them.
+How it moves is popping, which is a dance: a muscle is hit on the beat and lets go again, locks, sends a wave through, freezes. Nothing here fades and nothing
+drifts: light contracts, springs open, stands still, or goes through the room as a wave, and it does so on the kick, the snare, the chord and the syllable.
+
+Three colours. COBALT is the machine: the kick and the sub. VERMILION is the heat: the snare and the voice.
+BRASS is the funk: the horns, the edges, the glints. White is only what a blow does to them.
 
 THE SCORE, as the listening desk hears it (places are bar:beat, the first beat is 1, .5 an eighth, .25 a sixteenth; a bar is 1.69 s)
 
     pad stabs     1-8, on one and three, each dies in 0.6 s and leaves a hole. From 4 on they run together, a line climbs from C#4 to D9 (6:1.75, 4.3 s)
     the kick      drop 1: 1 2.5 4 | 1.5 2 4.5. Drops 2, 2b, 3: 1 4 | 2, and with the snare on three of every bar that makes five steps in two bars
     the body      THE sound of this song: bass and horns are one block that ducks for a tenth of a second under every drum and then stands like a
-                  wall until the next one cuts it off. Hit, spring, hold. That is what the dancer does: nobody holds a pose longer or shorter than this sound
-    long holds    4 to the next 2: nearly two beats. There is time for a wave through the arms in it. 51 and 59 hold for six beats, 93 for four
+                  wall until the next one cuts it off. Hit, spring, hold: no light here holds longer or shorter than this sound
+    long holds    4 to the next 2: nearly two beats. There is time for a wave in it. 51 and 59 hold for six beats, 93 for four
     horns         a riff of four short chords, 27 31 35 39: 1.25 1.5 2 2.5, answered 34 38: 3.5 4 4.5. Alone in the dark 25:1.5 to 26:2, where the last one dives (E5 to F#3)
     four falls    26:3 3.5 4 4.5, how drop 2 really begins, half a bar early: each stab falls. They come back as 98:3.25 3.5 4 4.5
     eighths       17-20: the bass as a machine, 8 to the bar, up a third in 19. 94: eight steps that fall and climb again. 105-108: the body is cut in eighths
@@ -29,16 +29,17 @@ THE SCORE, as the listening desk hears it (places are bar:beat, the first beat i
     black         the stops between the stabs of 1-3, 24:4 to 4.5, 42.9 s to the drop, 46:3.8, 50:4.6, 91 (2:32) and 96 (2:40.6) but for what the voice says
 
 THE SHOW
-    1-8 the fingertip, then joint after joint  |  9-16 drop 1: the dancer lies down over the crowd, vermilion  |  17-20 the robot, one strip at a time  |  25 brass, alone
-    26:3 drop 2: a battle. Every kick is the blue one's step, every snare the red one's answer, head to feet over our heads  |  43 elbows: chevrons
-    51 drop 2b: the circle around the crowd, that contracts and springs open  |  67 the wave  |  75 bone by bone he is put together again  |  83 the whole crew
-    91 he falls  |  93 brass  |  96 black, and the voice in it  |  97 drop 3: the wave runs from the screen through all eight strips and leaves the
-    room lit behind it; then the room is light and he is the only thing that is dark; then he is cut in half; then all of it  |  113 the last fingertip
+    1-8 a curtain of blue velvet in the dark, one fold after the other gets light  |  9-16 drop 1: it is thrown open; the ribbon, and brass behind it  |  17-20 the valves,
+    one strip at a time  |  25 the horns alone, one bell a chord
+    26:3 drop 2: the kick strikes the blue cone, the snare tears it open and it burns in there; the next kick slams it shut  |  43 slides: chevrons overhead
+    51 drop 2b: an iris of brass around the crowd, that shuts and springs open  |  67 the wave through the cloth  |  75 a lamp a click, until one big instrument stands there
+    83 all valves  |  91 the curtain falls  |  93 a sun of brass  |  96 black, and the voice in it  |  97 drop 3: a wall of plates, blue and red, that a wave turns over, from
+    the screen through all eight strips; then everything between mirrors; then cut in half; then all of it at once  |  113 the curtain closes, and the last light is where the first one was
 """
 from __future__ import annotations
 
 import re
-from math import cos, exp, pi, radians, sin
+from math import cos, exp, pi
 from typing import NamedTuple
 
 import numpy as np
@@ -47,8 +48,8 @@ from ..room import BOOTH, LEDS, MID, STRIPS, TRI, TRI_ON, TRI_SIDE, TRI_X, U, Z
 from .show import Room, Scene
 from .tune import Tune
 
-ABOUT = "The room is a body that dances: a dancer as big as the ceiling hits, locks and waves over your heads, his crew is on the screen, and the voice talks with its hands."
-SCREEN = True                                              # the crew and the voice: pop_off_screen.py
+ABOUT = "Brass and velvet, seen from inside the instruments: every kick strikes the metal, every snare tears it open, and the voice is a ribbon of silk that locks into a new shape with every syllable."
+SCREEN = True                                              # the instruments themselves: pop_off_screen.py
 T = Tune("pop_off")
 BAR, BEAT = T.bar_s, T.beat_s
 
@@ -58,16 +59,16 @@ COBALT, VERMILION, BRASS, WHITE = c3(0, .07, 1), c3(1, .085, .008), c3(1, .47, .
 SHEEN = c3(.05, .34, 1)                                    # cobalt where it is hit
 HOT = {"b": c3(.20, .48, 1), "r": c3(1, .55, .13), "g": WHITE, "w": WHITE}                    # and what a blow adds: never pink
 INK = {"b": COBALT, "r": VERMILION, "g": BRASS, "w": WHITE}
-EDGE = {"b": SHEEN, "r": BRASS, "g": WHITE, "w": WHITE}    # their fists and joints
+EDGE = {"b": SHEEN, "r": BRASS, "g": WHITE, "w": WHITE}    # where it catches the light
 WHEEL = {"b": "blue", "r": "red", "g": "yellow", "w": "white"}
 
 # ── places. Left and right are the crowd's, who face the booth: -1 left .. 1 right ────────
 ACROSS = U.astype(np.float32)                              # (8, 200)
 ROWS = np.arange(STRIPS, dtype=np.float32)[:, None]        # 0 at the booth .. 7 at the back
 TRI_U = np.clip((TRI_X + .1) / 1.22, -1, 1).astype(np.float32)
-SIDES = [(TRI_SIDE == k).astype(np.float32) for k in (2, 0, 1)]      # three bones: left, over the booth, right (seen by the crowd)
+SIDES = [(TRI_SIDE == k).astype(np.float32) for k in (2, 0, 1)]      # three tubes: left, over the booth, right (seen by the crowd)
 _LONG = np.array([2.44, 2.44, 2.42], np.float32)[TRI_SIDE]
-CORNER = np.exp(-(np.minimum(TRI_ON, 1 - TRI_ON) * _LONG / .16) ** 2).astype(np.float32)      # and three joints
+CORNER = np.exp(-(np.minimum(TRI_ON, 1 - TRI_ON) * _LONG / .16) ** 2).astype(np.float32)      # and three corners
 AZ = np.linspace(-64, 64, 8)                               # the eight booth heads stand still, in a half circle on the walls around the crowd
 WALL = [(x, 2.43, -.3) for x in (2.2, .85, -.85, -2.2)]    # the four in the middle: on the wall behind the booth, beside the screen
 CIRCLE = [0, 1, 2, 3, 4, 5, 6, 7, 11, 10, 9, 8]            # all twelve, once around the room
@@ -104,7 +105,7 @@ def fade(age, tau):
 
 
 def pop(age):
-    """How big a body is after a hit: contracted at once, open again after a tenth of a second, a little too far, and still."""
+    """How big something is after a hit: contracted at once, open again after a tenth of a second, a little too far, and still."""
     return 1 - .40 * exp(-age / .075) * cos(age * 15) if 0 <= age < .6 else 1.0
 
 
@@ -124,83 +125,37 @@ def said(m, near=1e9):
 
 
 def body(m):
-    """The block of bass and horns, 0..1: how much of him is lit. It ducks under the drums by itself."""
+    """The block of bass and horns, 0..1: how much light there is. It ducks under the drums by itself."""
     return min(1.0, max(m.level("bassline"), .85 * m.level("music")) * 1.25)
 
 
-# ── the dancer ────────────────────────────────────────────────────────────────────────────
-# Angles from hanging down, outward positive: left arm (upper, fore), right arm, left leg (thigh, shin), right leg; the spine leans, he steps
-# aside, he is turned round, he is off the floor. The left is the crowd's left. A name written backwards is the same step mirrored.
-POSES = {k: np.array(v, np.float32) for k, v in dict(
-    stand=(14, 8, 14, 8, 9, 5, 9, 5, 0, 0, 0, 0), tee=(90, 90, 90, 90, 16, 8, 16, 8, 0, 0, 0, 0), star=(128, 128, 128, 128, 30, 30, 30, 30, 0, 0, 0, 0),
-    robot=(88, 178, 88, 2, 14, 6, 14, 6, 0, 0, 0, 0), tobor=(88, 2, 88, 178, 14, 6, 14, 6, 0, 0, 0, 0),
-    king=(90, 180, 90, 180, 40, 2, 40, 2, 0, 0, 0, 0), crane=(90, 0, 90, 0, 40, 2, 40, 2, 0, 0, 0, 0), lock=(52, -88, 52, -88, 22, 2, 22, 2, 0, 0, 0, 0),
-    left=(100, 100, 50, -60, 30, 6, 6, 30, 16, 0, 0, 0), right=(50, -60, 100, 100, 6, 30, 30, 6, -16, 0, 0, 0),
-    sky=(40, -50, 158, 158, 8, 34, 26, 4, -10, 0, 0, 0), yks=(158, 158, 40, -50, 26, 4, 8, 34, 10, 0, 0, 0),
-    frame=(150, 235, 95, 185, 26, 0, 26, 0, 0, 0, 0, 0), emarf=(95, 185, 150, 235, 26, 0, 26, 0, 0, 0, 0, 0),
-    low=(72, 8, 72, 8, 82, -6, 82, -6, 0, 0, 0, 0), knee=(105, 60, 60, 120, 84, 2, 24, -70, 0, 0, 0, 0), eenk=(60, 120, 105, 60, 24, -70, 84, 2, 0, 0, 0, 0),
-    jump=(150, 170, 150, 170, 62, -40, 62, -40, 0, 0, 0, .1), kick=(80, 120, 120, 60, 4, 2, 100, 92, -18, -.05, 0, 0), kcik=(120, 60, 80, 120, 100, 92, 4, 2, 18, .05, 0, 0),
-    hand=(172, 176, 172, 176, 40, 70, 40, -60, 0, 0, 180, 0), baby=(150, 176, 40, 100, 70, -20, 100, 20, 20, 0, 150, 0), wings=(140, 60, 140, 60, 45, -20, 45, -20, 0, 0, 0, 0),
+# ── the ribs ──────────────────────────────────────────────────────────────────────────────
+# Light on fluted metal: it lies in ridges, and a form says how they run. (how much both halves are alike 0..1, ridges across, slant from strip to strip, bend toward booth and back wall,
+# how wide the light on a ridge is 0..1, where the first ridge is). A name written backwards is the same form mirrored.
+FORMS = {k: np.array(v, np.float32) for k, v in dict(
+    rib=(1, 1.5, 0, 0, .42, 0), fan=(1, 1.9, .55, 0, .46, 0), naf=(1, 1.9, -.55, 0, .46, 0), slash=(0, 1.15, .62, 0, .44, .4), hsals=(0, 1.15, -.62, 0, .44, -.4),
+    cup=(1, 1.35, 0, 2.2, .46, 0), puc=(1, 1.35, 0, -2.2, .46, 0), vee=(1, 1.1, .95, 0, .40, 0), eev=(1, 1.1, -.95, 0, .40, 0), band=(1, .25, 1.35, 0, .42, .5), dnab=(1, .25, -1.35, 0, .42, .5),
+    knot=(1, .95, 0, 0, .36, 0), tight=(1, 2.6, 0, .9, .44, 0), steep=(0, .7, 1.05, .6, .44, 0), peets=(0, .7, -1.05, .6, .44, 0), wide=(1, .6, .2, 1.2, .52, 0),
 ).items()}
-# the bones: torso, shoulders, left upper arm and forearm, right, left thigh and shin, right, head. How thick each is; he is one unit high
-THICK = np.array([.092, .058, .056, .050, .056, .050, .068, .056, .068, .056, .088], np.float32)
-THICK_UP = np.maximum(THICK * 1.25, .082).astype(np.float32)            # on the ceiling no arm may be thinner than the gap between two strips
-_ALONG = np.array([.5, .5, .38, .62, .38, .2, .2, 0, .62, .8, .8, 1, 9, 9, 9, 9, 9, 9, 9, 9, .5, .5], np.float32)       # how far from the left fingertip
 
 
-def bones(p, wave=None, height=.13):
-    """The ends of his bones, (11, 4), standing on y 0. wave: where between the fingertips (0 left .. 1 right) a wave is that goes through the arms."""
-    lu, lf, ru, rf, lt, ls, rt, rs, lean, hx, turned, up = (float(v) for v in p)
-
-    def limb(at, angle, side, long):
-        a = radians(angle)
-        return at[0] + side * sin(a) * long, at[1] - cos(a) * long
-    sx, sy = sin(radians(lean)), cos(radians(lean))
-    chest, head = (sx * .27, sy * .27), (sx * .435, sy * .435)
-    L, R = (chest[0] - sy * .10, chest[1] + sx * .10), (chest[0] + sy * .10, chest[1] - sx * .10)
-    hl, hr = (-sy * .055, sx * .055), (sy * .055, -sx * .055)
-    el, er = limb(L, lu, -1, .185), limb(R, ru, 1, .185)
-    kl, kr = limb(hl, lt, -1, .235), limb(hr, rt, 1, .235)
-    q = np.array([(0, 0), chest, L, R, L, el, el, limb(el, lf, -1, .2), R, er, er, limb(er, rf, 1, .2),
-                  hl, kl, kl, limb(kl, ls, -1, .235), hr, kr, kr, limb(kr, rs, 1, .235), head, head], np.float32)
-    if turned:
-        c, s, mid = cos(radians(turned)), sin(radians(turned)), q.mean(0)
-        q = q - mid
-        q = np.stack([q[:, 0] * c - q[:, 1] * s, q[:, 0] * s + q[:, 1] * c], 1)
-    q[:, 1] += .055 + up - q[:, 1].min()
-    q[:, 0] += hx
-    if wave is not None:
-        q[:, 1] += height * np.exp(-((_ALONG - wave) / .17) ** 2)
-    return q.reshape(-1, 4)
+def relief(mv, over=False):
+    """(the light on the ribs, the glints on their crests) for the form of this moment. over: seen from the back wall, for the one who answers."""
+    f = mv.p
+    s = max(.3, mv.size())
+    row = (3.5 - ROWS if over else ROWS - 3.5)
+    x = (ACROSS * (1 - f[0]) + np.abs(ACROSS) * f[0]) / s
+    c = np.cos(f[1] * pi * x + f[2] * row + f[3] * (row / 3.5) ** 2 + f[5])
+    lit = np.clip((c - np.cos(pi * f[4])) / .22 + .5, 0, 1) * (.55 + .45 * np.clip(c, 0, 1)) * (np.abs(ACROSS) < s * 1.02)
+    lit = lit * float(np.clip(.36 / max(.05, lit.mean()), .5, 1.7))              # every form gives the room about as much light as the next
+    glint = np.clip((c - .93) / .05, 0, 1) * (lit > 0)
+    if mv.wave is not None:                                 # the wave: a crest of light, from the crowd's left to the right
+        w = np.exp(-(((ACROSS + 1) / 2 - mv.wave) / .13) ** 2)
+        lit, glint = lit * (.72 + .5 * w), np.maximum(glint * .6, w * np.clip(lit * 1.5, 0, 1))
+    return np.clip(lit, 0, 1).astype(np.float32), np.clip(glint, 0, 1).astype(np.float32)
 
 
-def squeezed(b, s):
-    """All of him drawn together toward his chest."""
-    c = np.array([b[0, 0], .56, b[0, 0], .56], np.float32)
-    return c + (b - c) * s
-
-
-def cover(px, py, b, thick, soft=.05):
-    """How much of these points he covers, 0..1, and how far along his bones it is (0..1, 1 = a joint)."""
-    q = np.stack([px.ravel(), py.ravel()], 1)[None]
-    a = b[:, None, :2]
-    e = b[:, None, 2:] - a
-    v = q - a
-    u = np.clip((v * e).sum(2) / np.maximum(1e-6, (e * e).sum(2)), 0, 1)
-    d = np.sqrt(((v - e * u[..., None]) ** 2).sum(2)) - thick[:, None]
-    return np.clip(.5 - d.min(0) / soft, 0, 1).reshape(px.shape)
-
-
-HANDS = [3, 5]                                             # the two bones that end in a fist
-
-
-def fists(b):
-    """The two hands as bones without length."""
-    e = b[HANDS, 2:]
-    return np.concatenate([e, e], 1)
-
-
-# ── the choreography: who (b the blue one, r the red one, g the brass one), which step, ~ a wave goes through him while he holds it, ! a big one ──
+# ── the choreography: whose it is (b the kick's, r the snare's, g the horns'), which form, ~ a wave goes through it while it stands, ! a big one ──
 class Move(NamedTuple):
     i: int                  # which one, -1 before the first
     who: str
@@ -208,8 +163,8 @@ class Move(NamedTuple):
     long: float             # seconds until the next
     wave: float | None      # where the wave is
     big: bool
-    p: np.ndarray           # the pose now
-    old: str                # who had it before
+    p: np.ndarray           # the form now
+    old: str                # whose it was before
     soft: float             # 1, or less where they come so fast that every one of them can't be a flash: then they only move
 
     def blow(self, tau):
@@ -221,159 +176,149 @@ class Move(NamedTuple):
 
 class Steps:
     def __init__(self, text):
-        self.t, self.who, self.pose, self.wave, self.big = [], [], [], [], []
+        self.t, self.who, self.form, self.wave, self.big = [], [], [], [], []
         for line in text.strip().split("\n"):
             bar, *steps = line.split()
             for s in steps:
-                at, who, pose, wave, big = re.fullmatch(r"([\d.]+)([brgw])\.(\w+)(~?)(!?)", s).groups()
+                at, who, form, wave, big = re.fullmatch(r"([\d.]+)([brgw])\.(\w+)(~?)(!?)", s).groups()
                 self.t.append(T.time(int(bar), float(at)))
                 self.who.append(who)
-                self.pose.append(POSES[pose])
+                self.form.append(FORMS[form])
                 self.wave.append(bool(wave))
                 self.big.append(bool(big))
         self.t = np.array(self.t)
 
-    def at(self, pos, start="stand", tick=0.0) -> Move:
+    def at(self, pos, start="rib", tick=0.0) -> Move:
         i, age = since(self.t, pos)
         if i < 0:
-            return Move(-1, "b", 1e3, 1e3, None, False, POSES[start], "b", 1.0)
+            return Move(-1, "b", 1e3, 1e3, None, False, FORMS[start], "b", 1.0)
         long = float(self.t[i + 1] - self.t[i]) if i + 1 < len(self.t) else 2 * BAR
-        a, b = self.pose[i - 1] if i else POSES[start], self.pose[i]
+        a, b = self.form[i - 1] if i else FORMS[start], self.form[i]
         p = a + (b - a) * snap(age / .07)
         if tick:
-            p = p + np.array([0, tick, 0, -tick, 0, 0, 0, 0, tick * .3, 0, 0, 0], np.float32)
+            p = p + np.array([0, 0, 0, 0, 0, tick], np.float32)
         w = (age - .22) / max(.3, long - .30) if self.wave[i] and age > .22 else None
         return Move(i, self.who[i], age, long, w if w is not None and w < 1.15 else None, self.big[i], p, self.who[i - 1] if i else self.who[i],
                     1.0 if self.big[i] else (1, 1, 1, .85, .1, 0)[min(5, int(i + 1 - np.searchsorted(self.t, self.t[i] - 1)))])
 
 
 def ticks(m):
-    """On every hat the hands jump by a few degrees and stand again: this is called ticking."""
+    """On every hat the ridges jump a hand's breadth aside and stand again: this is called ticking."""
     i, ago, v = m.last("hat")
-    return (5 if i % 2 else -5) if i >= 0 and ago < .6 else 0.0
+    return (.16 if i % 2 else -.16) if i >= 0 and ago < .6 else 0.0
 
 
 SOLO = Steps("""
-     9 1r.star! 2.5r.robot 3r.lock 4r.tobor~
-    10 1.5r.left 2r.right 3r.lock~ 4.5r.low
-    11 1r.tee 2.5r.king 3r.lock 4r.crane~
-    12 1.5r.knee 2r.eenk 3r.lock 4.5r.jump
-    13 1r.star 2.5r.frame 3r.lock 4r.emarf~
-    14 1.5r.sky 2r.yks 2.5r.low 3r.lock~
-    15 1r.tee 2.5r.kick 3r.lock 4r.kcik~
-    16 1.5r.left 2r.right 3r.frame 3.5r.emarf 4r.king 4.5r.crane
-    17 1r.star 3b.stand
-    20 3r.left 3.5r.right 4r.left 4.5r.right
-    21 1r.star 2r.lock 3r.robot 4r.lock
-    22 1r.tee 2r.lock 3r.tobor 4r.lock
-    23 1r.king 2r.crane 3r.king 4r.crane 4.5r.low""")
+     9 1r.fan! 2.5r.slash 3r.knot 4r.hsals~
+    10 1.5r.steep 2r.peets 3r.knot~ 4.5r.wide
+    11 1r.band 2.5r.cup 3r.knot 4r.puc~
+    12 1.5r.steep 2r.peets 3r.knot 4.5r.naf
+    13 1r.fan 2.5r.tight 3r.knot 4r.dnab~
+    14 1.5r.vee 2r.eev 2.5r.wide 3r.knot~
+    15 1r.band 2.5r.slash 3r.knot 4r.hsals~
+    16 1.5r.steep 2r.peets 3r.tight 3.5r.dnab 4r.cup 4.5r.puc
+    17 1r.fan 3b.rib
+    20 3r.steep 3.5r.peets 4r.steep 4.5r.peets
+    21 1r.fan 2r.knot 3r.slash 4r.knot
+    22 1r.band 2r.knot 3r.hsals 4r.knot
+    23 1r.cup 2r.puc 3r.cup 4r.puc 4.5r.wide""")
 BATTLE = Steps("""
-    26 3b.star! 3.5r.star! 4b.star! 4.5r.star!
-    27 1b.tee! 3r.lock 4b.robot~
-    28 2b.tobor 3r.kick~
-    29 1b.king 3r.low 4b.left~
-    30 2b.right 3r.knee~
-    31 1b.frame 3r.star 4b.crane
-    32 1b.low 2b.jump 3r.lock~
-    33 1b.sky 3r.eenk 4b.yks~
-    34 2b.low 3r.wings~
-    35 1b.emarf! 3r.kcik 4b.king~
-    36 1b.low 2b.crane 3r.star~
-    37 1b.left 3r.right 4b.robot~
-    38 2b.tobor 3r.low~
-    39 1b.wings 3r.star 4b.tee~
-    40 2b.jump 3r.knee~
-    41 1b.star 3r.lock 4b.frame~
-    42 2b.emarf 3r.lock""")
+    26 3b.fan! 3.5r.fan! 4b.fan! 4.5r.fan!
+    27 1b.band! 3r.knot 4b.slash~
+    28 2b.hsals 3r.slash~
+    29 1b.cup 3r.wide 4b.steep~
+    30 2b.peets 3r.steep~
+    31 1b.tight 3r.fan 4b.puc
+    32 1b.wide 2b.naf 3r.knot~
+    33 1b.vee 3r.peets 4b.eev~
+    34 2b.wide 3r.puc~
+    35 1b.dnab! 3r.hsals 4b.cup~
+    36 1b.wide 2b.puc 3r.fan~
+    37 1b.steep 3r.peets 4b.slash~
+    38 2b.hsals 3r.wide~
+    39 1b.puc 3r.fan 4b.band~
+    40 2b.naf 3r.steep~
+    41 1b.fan 3r.knot 4b.tight~
+    42 2b.dnab 3r.knot""")
 CYPHER = Steps("""
-    51 1g.star!
-    52 3r.lock
-    53 1b.hand 3r.lock 4b.baby~
-    54 2b.low 3r.star
-    55 1b.jump 3r.knee 4b.hand~
-    56 2b.kick 3r.eenk
-    57 1b.baby 3r.lock 4b.kcik~
-    58 2b.low 3r.frame
-    59 1g.star! 4g.robot 4.5g.tobor
-    60 1g.robot 1.5g.tobor 2g.king 3r.lock
-    61 1b.hand 3r.lock 4b.wings~
-    62 2b.jump 3r.star
-    63 1b.baby 3r.eenk 4b.hand~
-    64 2b.low 3r.knee
-    65 1b.kick 3r.tee 4b.kcik~
-    66 2b.star 3r.lock""")
+    51 1g.fan!
+    52 3r.knot
+    53 1b.tight 3r.knot 4b.cup~
+    54 2b.wide 3r.fan
+    55 1b.naf 3r.steep 4b.tight~
+    56 2b.slash 3r.peets
+    57 1b.cup 3r.knot 4b.hsals~
+    58 2b.wide 3r.tight
+    59 1g.fan! 4g.slash 4.5g.hsals
+    60 1g.slash 1.5g.hsals 2g.cup 3r.knot
+    61 1b.tight 3r.knot 4b.puc~
+    62 2b.naf 3r.fan
+    63 1b.cup 3r.peets 4b.tight~
+    64 2b.wide 3r.steep
+    65 1b.slash 3r.band 4b.hsals~
+    66 2b.fan 3r.knot""")
 CLIMB = Steps("""
-    75 1b.stand 2b.left 3b.stand 4b.right
-    76 1b.robot 2b.tobor 3b.stand 4b.king
-    77 1b.crane 2b.frame 3b.crane 4b.emarf
-    78 1b.stand 2b.tee 3b.lock 4b.tee~
-    79 1b.robot 3b.tobor 4b.lock
-    80 1b.left 2b.right 2.5b.lock 3b.king 4b.crane
-    81 1b.sky 2b.lock 2.5b.yks 3b.frame 4b.emarf
-    82 1b.tee 2b.star 3b.lock 4b.star~
-    83 1r.king 1.75r.crane 2r.king 2.5r.crane 3r.left 3.75r.right 4r.left 4.5r.right
-    84 1r.robot 1.75r.tobor 2r.robot 2.5r.tobor 3r.frame 3.75r.emarf 4r.frame 4.5r.emarf
-    85 1r.king 1.75r.crane 2r.king 2.5r.crane 3r.left 3.75r.right 4r.left 4.5r.right
-    86 1r.sky 1.75r.yks 2r.sky 2.5r.yks 3r.low 3.5r.star 4r.low 4.25r.star 4.5r.low 4.75r.star
-    87 1r.king 1.5r.crane 2r.king 2.5r.crane 3r.robot 3.5r.tobor 4r.robot 4.5r.tobor
-    88 1r.left 1.5r.right 2r.left 2.5r.right 3r.sky 3.5r.yks 4r.sky 4.5r.yks
-    89 1r.king 1.5r.crane 2r.king 2.5r.crane 3r.king 3.5r.crane 4r.king 4.5r.crane
-    90 1r.star~""")
+    75 1b.rib 2b.steep 3b.rib 4b.peets
+    76 1b.slash 2b.hsals 3b.rib 4b.cup
+    77 1b.puc 2b.tight 3b.puc 4b.dnab
+    78 1b.rib 2b.band 3b.knot 4b.band~
+    79 1b.slash 3b.hsals 4b.knot
+    80 1b.steep 2b.peets 2.5b.knot 3b.cup 4b.puc
+    81 1b.vee 2b.knot 2.5b.eev 3b.tight 4b.dnab
+    82 1b.band 2b.fan 3b.knot 4b.fan~
+    83 1r.cup 1.75r.puc 2r.cup 2.5r.puc 3r.steep 3.75r.peets 4r.steep 4.5r.peets
+    84 1r.slash 1.75r.hsals 2r.slash 2.5r.hsals 3r.tight 3.75r.dnab 4r.tight 4.5r.dnab
+    85 1r.cup 1.75r.puc 2r.cup 2.5r.puc 3r.steep 3.75r.peets 4r.steep 4.5r.peets
+    86 1r.vee 1.75r.eev 2r.vee 2.5r.eev 3r.wide 3.5r.fan 4r.wide 4.25r.fan 4.5r.wide 4.75r.fan
+    87 1r.cup 1.5r.puc 2r.cup 2.5r.puc 3r.slash 3.5r.hsals 4r.slash 4.5r.hsals
+    88 1r.steep 1.5r.peets 2r.steep 2.5r.peets 3r.vee 3.5r.eev 4r.vee 4.5r.eev
+    89 1r.cup 1.5r.puc 2r.cup 2.5r.puc 3r.cup 3.5r.puc 4r.cup 4.5r.puc
+    90 1r.fan~""")
 GOLDEN = Steps("""
-    93 1g.star~!
-    94 1g.tee 1.5g.crane 2g.low 2.5g.knee 3g.eenk 3.5g.crane 4g.king 4.5g.sky
-    95 1g.yks 2g.sky 3g.star 4g.jump""")
+    93 1g.fan~!
+    94 1g.band 1.5g.puc 2g.wide 2.5g.steep 3g.peets 3.5g.puc 4g.cup 4.5g.vee
+    95 1g.eev 2g.vee 3g.fan 4g.naf""")
 CREW = Steps("""
-    97 1b.star! 3r.lock 4b.tee~
-    98 2b.king 3r.low 3.5g.robot 4g.tobor 4.5g.robot
-    99 1b.left! 3r.right 4b.sky~
-   100 2b.yks 3r.lock 3.5r.star 4r.king 4.5r.crane
-   101 1b.star! 3r.lock 4b.king~
-   102 2b.crane 3r.lock 3.5b.jump 4g.star
-   103 1b.tee! 3r.low 4b.frame~
-   104 2b.emarf 3r.lock 3.25r.star 3.75r.king 4r.crane 4.5r.tee
-   105 1b.robot! 1.5b.tobor 2b.robot 2.5b.tobor 3r.lock 3.5r.star 4b.king 4.5b.crane
-   106 1b.king 1.5b.crane 2b.low 2.5b.jump 3r.star~
-   107 1b.left! 1.5b.right 2b.left 2.5b.right 3r.lock 3.5r.star 4b.sky 4.5b.yks
-   108 1b.sky 1.5b.yks 2b.low 2.5b.jump 3r.lock 3.5r.star 4r.king 4.5r.crane
-   109 1b.star! 1.75g.wings 2.25b.star 2.75g.wings 3r.kick 4b.tee~
-   110 2b.kcik 3r.lock 3.5b.jump 4g.star
-   111 1b.tee! 3r.lock 4b.star~
-   112 2b.jump 3r.star
-   113 1w.star!""")
-
-# ── him, over our heads ───────────────────────────────────────────────────────────────────
-UPX = (ACROSS * .5).astype(np.float32)                     # his arms reach from wall to wall
-UPY = np.broadcast_to(((8.45 - Z) / 6.9).astype(np.float32), UPX.shape)              # his head is at the booth, his feet at the back wall
+    97 1b.fan! 3r.knot 4b.band~
+    98 2b.cup 3r.wide 3.5g.slash 4g.hsals 4.5g.slash
+    99 1b.steep! 3r.peets 4b.vee~
+   100 2b.eev 3r.knot 3.5r.fan 4r.cup 4.5r.puc
+   101 1b.fan! 3r.knot 4b.cup~
+   102 2b.puc 3r.knot 3.5b.naf 4g.fan
+   103 1b.band! 3r.wide 4b.tight~
+   104 2b.dnab 3r.knot 3.25r.fan 3.75r.cup 4r.puc 4.5r.band
+   105 1b.slash! 1.5b.hsals 2b.slash 2.5b.hsals 3r.knot 3.5r.fan 4b.cup 4.5b.puc
+   106 1b.cup 1.5b.puc 2b.wide 2.5b.naf 3r.fan~
+   107 1b.steep! 1.5b.peets 2b.steep 2.5b.peets 3r.knot 3.5r.fan 4b.vee 4.5b.eev
+   108 1b.vee 1.5b.eev 2b.wide 2.5b.naf 3r.knot 3.5r.fan 4r.cup 4.5r.puc
+   109 1b.fan! 1.75g.puc 2.25b.fan 2.75g.puc 3r.slash 4b.band~
+   110 2b.hsals 3r.knot 3.5b.naf 4g.fan
+   111 1b.band! 3r.knot 4b.fan~
+   112 2b.naf 3r.fan
+   113 1w.fan!""")
 
 
-def giant(mv: Move, over=False):
-    """(where he is, where his fists are) on the ceiling. over: the other way round, head at the back wall: the one who dances against him."""
-    b = squeezed(bones(mv.p, mv.wave), mv.size())
-    y = 1 - UPY if over else UPY
-    grow = THICK_UP * (1 + .5 * mv.blow(.07))
-    return cover(UPX, y, b, grow), cover(UPX, y, fists(b), np.full(2, .085, np.float32))
 
-
+# ── light on the ceiling ──────────────────────────────────────────────────────────────────
 def lay(r, mask, colour):
     """Paper on paper: where it is, what was there is gone. Added light would turn blue and brass into pink."""
     mask = np.broadcast_to(mask, (STRIPS, LEDS))[..., None]
     r.ceiling = r.ceiling * (1 - mask) + mask * colour
 
 
-def flesh(mask, hands, who, light, blow=0.0):
-    """Lit: the body in its colour, the fists in brass (the blue one's in a paler blue), and white for as long as a blow takes."""
-    out = (mask * (1 - hands))[..., None] * (INK[who] * light) + hands[..., None] * (EDGE[who] * light)
+def metal(mask, glints, who, light, blow=0.0):
+    """Lit: the ridges in their colour, the crests brighter, and hot for as long as a blow takes."""
+    out = (mask * (1 - glints))[..., None] * (INK[who] * light) + glints[..., None] * (EDGE[who] * light)
     return out + mask[..., None] * (HOT[who] * blow) if blow > .01 else out
 
 
 def ends(width=.14):
-    """The last hand's breadth of every strip: where the arms touch the walls."""
+    """The last hand's breadth of every strip, at the walls."""
     return np.clip((np.abs(ACROSS) - 1 + width) / .03, 0, 1)
 
 
 def snake(front, tail=None, soft=.10):
-    """A line that goes through all eight strips, to the right in the first, back in the second: one arm after the other. front: how far it is, in strips.
+    """A line that goes through all eight strips, to the right in the first, back in the second: one rib after the other. front: how far it is, in strips.
     What lies behind it is 1 (or, with a tail, only the last piece of it)."""
     along = np.where(ROWS % 2 == 0, ACROSS + 1, 1 - ACROSS) / 2 + ROWS
     d = front - along
@@ -382,7 +327,7 @@ def snake(front, tail=None, soft=.10):
 
 
 def elbow(at, way, thick=.62, slope=2.6):
-    """A bent arm across all strips, its elbow over the middle of the room at strip `at`, pointing to the booth (way -1) or the back wall (1)."""
+    """A right angle across all strips, its corner over the middle of the room at strip `at`, pointing to the booth (way -1) or the back wall (1)."""
     d = ROWS - at - way * (-np.abs(ACROSS) * slope)
     return np.clip((thick - np.abs(d)) / .25 + .5, 0, 1)
 
@@ -396,9 +341,9 @@ def ring(size, wide=.2):
 RING_AT = np.arctan2(ACROSS, (Z - 5.3) / 2.75).astype(np.float32)        # which way it is from the middle of the crowd
 
 
-# ── the triangle: his head, three bones and three joints ──────────────────────────────────
+# ── the triangle: three tubes and three corners ──────────────────────────────────
 def talk(r, m, ink=VERMILION, light=1.0):
-    """Every syllable is one bone of the triangle, the next syllable the next one: it opens from its middle while the last one shuts, and the voice never leaves its place dark
+    """Every syllable is one side of the triangle, the next syllable the next one: it opens from its middle while the last one shuts, and the voice never leaves its place dark
     before it has finished."""
     i, ago, long = said(m)
     if i < 0 or ago > long + .24:
@@ -413,7 +358,7 @@ def talk(r, m, ink=VERMILION, light=1.0):
 
 
 def nod(r, who, age, light=1.0, tau=.16):
-    """A hit, on all of it: the bones in his colour, the joints brighter."""
+    """A hit, on all of it: the tubes in its colour, the corners brighter."""
     x = light * fade(age, tau)
     r.triangle += x * INK[who] * .8 + (CORNER * x * 1.2)[:, None] * EDGE[who]
 
@@ -430,21 +375,21 @@ def crowd(r, dims, colours):
         h.color[i] = WHEEL[colours if len(colours) == 1 else colours[k]]
 
 
-CORNERS = "bbbbrrrrrrbb"                                   # the blue one's corner is the crowd's right, the red one's the left
+CORNERS = "bbbbrrrrrrbb"                                   # the kick's side is the crowd's right, the snare's the left
 
 
 def corners(r, mv, light=1.0):
-    """In a battle everybody stands behind his man."""
+    """Blue on one side of the room, red on the other."""
     if "movers" in r.want:
         blue = np.array([c == "b" for c in CORNERS])
         x = light * (.25 + .75 * max(mv.blow(.25), .5 * (1 - mv.soft)))
         crowd(r, np.where(blue == (mv.who == "b"), x, .0), CORNERS)
 
 
-# ── 1-8: somebody is lying in the dark ────────────────────────────────────────────────────
+# ── 1-8: a curtain in the dark ────────────────────────────────────────────────────────────
 def asleep(q, m, r):
-    """One joint a stab, from the left fingertip over the booth to the right one at the back wall. From bar 5 on one can guess who it is, and with
-    the line that climbs (6 to 8) he lifts his arms."""
+    """One place a stab, from the crowd's left over the booth to the right at the back wall: a strip flares and shrinks to one spot. From bar 5 on there are folds in the
+    dark, all through the room, and with the line that climbs (6 to 8) the light goes up in them from the back wall to the booth."""
     i, ago = since(STABS, m.pos)
     if i < 0:
         return
@@ -455,33 +400,32 @@ def asleep(q, m, r):
         if "triangle" in r.want:
             r.triangle += (CORNER * SIDES[[0, 1, 2][i % 3]] * light * .5)[:, None] * COBALT
         return
-    up = ease(m.bar, 5.6, 8.2)
-    p = POSES["stand"] + (POSES["star"] - POSES["stand"]) * up
-    b = squeezed(bones(p), pop(ago))
-    mask = cover(UPX, UPY, b, THICK_UP, .08)
-    r.ceiling += mask[..., None] * COBALT * (.10 + .38 * light * ease(m.bar, 4.6, 7.5)) + cover(UPX, UPY, fists(b), np.full(2, .08, np.float32))[..., None] * SHEEN * light * .6
+    up = float(ease(m.bar, 5.6, 8.2))
+    c = np.cos(7.5 * ACROSS / pop(ago) + .35 * np.sin(2.1 * ACROSS + .8 * ROWS) + .3 * ROWS)
+    lit = np.clip((c - .1) / .5, 0, 1) ** 1.5
+    climb = np.exp(-((ROWS - 7.5 + 7.5 * up) / 1.1) ** 2)
+    r.ceiling += lit[..., None] * COBALT * (.10 + .34 * light * ease(m.bar, 4.6, 7.5)) + (lit * climb * light)[..., None] * SHEEN * .8
     r.triangle += (.12 + .5 * light * up) * COBALT + (CORNER * light * up)[:, None] * SHEEN * .6
 
 
 def called(q, m, r):
-    """The voice cuts in, four times, in the dark; with every cut his fists close."""
+    """The voice cuts in, four times: a slit over the middle of the room, wider every time, and it burns behind it."""
     i, ago = since(CALL, m.pos)
     x = fade(ago, .09)
-    b = bones(POSES["lock"])
-    r.ceiling += cover(UPX, UPY, fists(b), np.full(2, .11, np.float32))[..., None] * VERMILION * x
+    r.ceiling += np.clip((.03 + .055 * i ** 1.4 - np.abs(ACROSS)) / .02 + .5, 0, 1)[..., None] * (VERMILION * (.25 + .75 * x) + HOT["r"] * .4 * fade(ago, .04))
     r.triangle += (SIDES[(2 * i) % 3] * x)[:, None] * VERMILION
 
 
-# ── 9-16, drop 1: one dancer ──────────────────────────────────────────────────────────────
+# ── 9-16, drop 1: the curtain is open ──────────────────────────────────────────────────────────────
 def solo(q, m, r):
-    """The kick puts him into another shape, the snare locks him: elbows out, fists together, and brass where the arms meet the walls.
-    On the hats his hands tick. In the long holds a wave goes through him. The voice is the triangle, his head."""
-    mv = SOLO.at(m.pos, "lock", ticks(m))
+    """The kick throws the light on the ribs into another form, the snare locks it into a knot over the middle, and there is brass at the walls.
+    On the hats it ticks. In the long holds a wave goes through it. The voice is the triangle."""
+    mv = SOLO.at(m.pos, "knot", ticks(m))
     if "ceiling" in r.want:
-        mask, hands = giant(mv)
-        light = .30 + .70 * body(m) if mv.age > .1 or mv.soft < .5 else 1.0
-        r.ceiling += flesh(mask, hands, "r", light, .55 * mv.blow(.05))
-        if mv.i == 0:                                      # the drop: before he opens, all of the ceiling is his chest
+        mask, glints = relief(mv)
+        light = .50 + .50 * body(m) if mv.age > .1 or mv.soft < .5 else 1.0
+        r.ceiling += metal(mask, glints, "r", light, (.55 if mv.i == 0 else .42) * mv.blow(.05) + .6 * fade(m.last("snare")[1], .07) * (m.bar < 16.6))
+        if mv.i == 0:                                      # the drop: all of the ceiling, before the forms are there
             r.ceiling += VERMILION * (.9 * mv.blow(.10))
         n, ago, _ = m.last("snare")
         lay(r, ends() * fade(ago, .11) * (.4 if m.bar > 16.6 else 1), BRASS)
@@ -497,7 +441,7 @@ def solo(q, m, r):
 
 # ── 17-20: the robot ──────────────────────────────────────────────────────────────────────
 def robot(q, m, r):
-    """The bass is a machine that takes one step an eighth: one arm at a time, one strip further, first to the back wall and home again, then (it has
+    """The bass is a machine that takes one step an eighth: one valve at a time, one strip further, first to the back wall and home again, then (it has
     gone up a third) from both ends at once."""
     if m.bar < 17.12:                                      # the last blow of drop 1 still stands
         solo(q, m, r)
@@ -528,14 +472,14 @@ def robot(q, m, r):
         crowd(r, [.5 * gate * (j in (k, 7 - k)) for j in range(12)], "b")
 
 
-# ── 20:3-24: he comes back, the drums begin to roll ───────────────────────────────────────
+# ── 20:3-24: the drums begin to roll ───────────────────────────────────────
 def roll(q, m, r):
-    """Chopped vowels on every beat and sixteenths on the drums: his steps come twice as fast, and what rolls runs along the walls."""
+    """Chopped vowels on every beat and sixteenths on the drums: the forms come twice as fast, and what rolls runs along the walls."""
     mv = SOLO.at(m.pos)
     n, ago, v = m.last("snare")
     if "ceiling" in r.want:
-        mask, hands = giant(mv)
-        r.ceiling += flesh(mask, hands, "r", .35 + .65 * body(m) if mv.age > .1 or mv.soft < .5 else 1.0, .4 * mv.blow(.05))
+        mask, glints = relief(mv)
+        r.ceiling += metal(mask, glints, "r", .55 + .45 * body(m) if mv.age > .1 or mv.soft < .5 else 1.0, .15 * mv.blow(.05))
         k = int((m.beat - 78) * 4)
         side = 1 if k % 2 else -1
         if m.bar >= 21:
@@ -550,14 +494,14 @@ def roll(q, m, r):
 
 
 def confession(q, m, r):
-    """The band stops and he goes on talking. Only his head is lit. Something low comes up from the back wall and is cut off."""
+    """The band stops and he goes on talking. Only the triangle is lit. Something low comes up from the back wall and is cut off."""
     talk(r, m)
     x = ease(m.beat, 94, 95) * (m.beat < 95.1)
     if x > 0:
         r.ceiling += np.clip((ROWS - 7.6 + 1.7 * x) / .7, 0, 1)[..., None] * VERMILION * (.35 * x) * m.level("bassline")
     _, ago, _ = m.last("kick")
     if ago < .2:
-        r.ceiling += (cover(UPX, UPY, fists(bones(POSES["crane"])), np.full(2, .1, np.float32)) * fade(ago, .08))[..., None] * VERMILION
+        r.ceiling += (ends(.3) * (np.abs(ROWS - 3.5) < 1) * fade(ago, .08))[..., None] * VERMILION
 
 
 # ── 25-26: the horns alone ────────────────────────────────────────────────────────────────
@@ -569,8 +513,8 @@ def brass(q, m, r):
     i, ago = since(HORNS, m.pos)
     kick = m.pos - T.time(25)
     if i < 0 or kick < BEAT * .4:                          # the blow that shuts everybody up
-        b = squeezed(bones(POSES["star"]), .75 * (1 - snap(kick / .2)) + .02)
-        r.ceiling += cover(UPX, UPY, b, THICK_UP)[..., None] * WHITE * fade(kick, .1)
+        size = 1 - snap(kick / .2)
+        r.ceiling += np.clip((.04 + size - np.hypot(ACROSS, (ROWS - 3.5) * .3)) / .05 + .5, 0, 1)[..., None] * WHITE * fade(kick, .1)
         r.triangle += CORNER[:, None] * WHITE * fade(kick, .12)
         return
     strip, x0 = BLOWN[i]
@@ -609,9 +553,9 @@ def horns(r, m, last=3 * BEAT):
 
 
 def battle(q, m, r):
-    """Every kick is a step of the blue one, with his head at the booth; every snare the answer of the red one, who dances with his head at the back wall. Whoever
-    is not dancing stands there, nearly dark, as he was hit. He holds as long as the bass holds."""
-    mv = BATTLE.at(m.pos, "lock", ticks(m) * .7)
+    """Every kick strikes the metal and it is blue; every snare tears it open and it is red, seen from the other end of the room. What was there before is still there underneath,
+    nearly dark, as it was struck. Each stands as long as the bass stands."""
+    mv = BATTLE.at(m.pos, "knot", ticks(m) * .7)
     falling = m.pos < T.time(27)
     n, ago = since(FALLS, m.pos)
     light = .22 + .78 * body(m) if mv.age > .09 or mv.soft < .5 else 1.0
@@ -619,14 +563,14 @@ def battle(q, m, r):
         light *= .5
     if "ceiling" in r.want:
         blow = min(1.0, m.level("music") * 1.3) * (not falling and since(HORNS, m.pos)[1] < .23)
-        mask, hands = giant(mv, mv.who == "r")
-        lit = flesh(mask, hands, mv.who, light * (1 - .88 * blow), (.75 if mv.big else .4) * mv.blow(.05))
-        if falling:                                        # the stab falls: down his whole length to the feet
+        mask, glints = relief(mv, mv.who == "r")
+        lit = metal(mask, glints, mv.who, light * (1 - .88 * blow), (.75 if mv.big else .4) * mv.blow(.05))
+        if falling:                                        # the stab falls: from the booth to the back wall
             front = 8.5 * ease(ago, .02, .19)
             lit = lit * (.25 + .75 * np.exp(-((ROWS - front) / 2.2) ** 2))[..., None] + (np.exp(-((ROWS - front) / .7) ** 2) * (ago < .2))[..., None] * INK[mv.who] * .8
         r.ceiling += lit
         if mv.i > 0 and not blow and not falling:
-            other = cover(UPX, UPY if mv.who == "r" else 1 - UPY, bones(BATTLE.pose[mv.i - 1]), THICK_UP)
+            other, _ = relief(mv._replace(p=BATTLE.form[mv.i - 1], age=9.0, wave=None), mv.who != "r")
             r.ceiling += (other * (1 - mask))[..., None] * INK[mv.old] * (.10 if mv.old != mv.who else 0)
     if "triangle" in r.want:
         nod(r, mv.who, mv.age, .06 + .94 * mv.soft)
@@ -638,9 +582,9 @@ def battle(q, m, r):
     corners(r, mv)
 
 
-# ── 43-50: elbows ─────────────────────────────────────────────────────────────────────────
+# ── 43-50: right angles ─────────────────────────────────────────────────────────────────────────
 def elbows(q, m, r):
-    """The whole room does what hands do in tutting: right angles. Kick: the elbow over us points to the back wall, snare: to the booth. From 47 on the angles
+    """Slides, and all of them in right angles. Kick: the corner over us points to the back wall, snare: to the booth. From 47 on the angles
     march, two steps a beat; in 50 every sixteenth switches one strip off."""
     n = int(m.beat)
     age = (m.beat - n) * BEAT
@@ -693,11 +637,11 @@ def elbows(q, m, r):
         crowd(r, np.array(on) * .7 * fade(age, .2), "r")
 
 
-# ── 51-66, drop 2b: the circle ────────────────────────────────────────────────────────────
+# ── 51-66, drop 2b: the iris ────────────────────────────────────────────────────────────
 def cypher(q, m, r):
-    """When it gets serious people make a circle, and the one who can do something goes into the middle. The kick throws the circle open from the spot over the
-    crowd to the walls, the snare pulls it shut. In between it holds, as long as the bass holds, and turns by one man. 51 and 59: one blow, and for six beats it opens."""
-    mv = CYPHER.at(m.pos, "lock")
+    """The iris on the screen is as big as the room up here: the kick throws a ring open from the spot over the crowd to the walls, the snare pulls it shut.
+    In between it holds, as long as the bass holds, and turns by one blade. 51 and 59: one blow, and for six beats it opens."""
+    mv = CYPHER.at(m.pos, "knot")
     who = mv.who
     alone = (52.5 <= m.bar < 53) or (60.5 <= m.bar < 61) or (66.5 <= m.bar)
     light = .15 + .85 * body(m) if mv.age > .09 or mv.soft < .5 else 1.0
@@ -714,8 +658,9 @@ def cypher(q, m, r):
     else:
         size, wide, turn = 1.35 - .95 * snap(mv.age / .16), .30, mv.i * pi / 4
         n, ago, _ = said(m)
-        if ago < min(.4, mv.age - .05) and m.bar < 66.5:   # the voice, when it gets a word in, throws it wider and closer, syllable by syllable
-            size = .40 + (.34 if n % 2 else 0) + .1 * fade(ago, .05)
+        if ago < min(.4, mv.age - .05) and m.bar < 66.5:   # the voice, when it gets a word in, opens and shuts it, syllable by syllable
+            size = .40 + (.42 if n % 2 else 0) + .1 * fade(ago, .05)
+            light = max(light, .75) + .5 * fade(ago, .06)
     if mv.wave is not None:
         turn += (pi / 4) * ease(mv.wave)
     if "ceiling" in r.want:
@@ -725,7 +670,7 @@ def cypher(q, m, r):
         if alone:
             light = min(light, .8) * mv.blow(.16)
         r.ceiling += x[..., None] * (INK[who] * light + HOT[who] * (.8 if mv.big else .4) * mv.blow(.06))
-        core = np.clip((.30 - ring(0, 0)) / .07 + .5, 0, 1)            # and who is in the middle
+        core = np.clip((.30 - ring(0, 0)) / .07 + .5, 0, 1)            # and what is behind it
         if who != "r" and not alone:
             lay(r, core * (size > .62), EDGE[who] * light * (.8 if who == "b" else 1))
         lay(r, ends(.12) * (who == "r") * mv.blow(.12), BRASS)
@@ -737,7 +682,7 @@ def cypher(q, m, r):
             r.triangle += .16 * light * INK[who]
             talk(r, m, BRASS, .9)
     r.strobe = mv.big and mv.age < .35
-    if "movers" in r.want:                                 # the spots go round with it, man by man
+    if "movers" in r.want:                                 # the spots go round with it
         if who == "g":
             at = (mv.age / BEAT * 2) % 12 if slow else (mv.i * 3) % 12
             d = np.abs((np.arange(12) - at + 6) % 12 - 6)
@@ -748,7 +693,7 @@ def cypher(q, m, r):
 
 # ── 67-74: the wave ───────────────────────────────────────────────────────────────────────
 def liquid(q, m, r):
-    """No drums. Every new chord is a wave that goes in at the fingertip over the booth and through one pair of arms after the other, slower the further it gets;
+    """No drums. Every new chord is a wave through the cloth, that goes in at one end over the booth and through one strip after the other;
     the next one comes back the other way. The bass that falls for four bars is a last warm glow at the back wall."""
     i, ago = since(CHORDS, m.pos)
     i = max(i, 0)
@@ -773,45 +718,37 @@ def liquid(q, m, r):
 
 
 def long_words(r, m):
-    """A word that is held is his whole head in brass, for as long as it is held, as loud as it is."""
+    """What is sung long is the whole triangle in brass, for as long as it is held, as loud as it is."""
     if m.sings():
         i, ago, long = said(m)
         x = min(1.0, m.level("voice", .05) * .8 + .45) * (ago < long + .3)
         r.triangle = r.triangle * (1 - x) + x * (.5 + .5 * SIDES[i % 3])[:, None] * BRASS
 
 
-# ── 75-82: bone by bone ───────────────────────────────────────────────────────────────────
+# ── 75-82: lamp by lamp ───────────────────────────────────────────────────────────────────
 CLICKS = np.array(sorted([T.time(b, x) for b in range(75, 79) for x in (1, 2, 3, 4)]))
-ORDER = [7, 9, 6, 8, 0, 1, 2, 4, 3, 5, 10]                 # from the feet to the head
-
-
 def rebuilt(q, m, r):
-    """A click on every beat, and each puts one more bone in its place, from the feet at the back wall to the head. When he is whole (79) the kick comes, and he moves:
-    only on the beat, only one shape at a time, like somebody who tries out his arms."""
+    """A click on every beat, and each lights one more piece of the ribs, from the back wall to the booth. When all of it is there (79) the kick comes, and it is played: one form a beat."""
     n, ago = since(CLICKS, m.pos)
     chord = m.pos - T.time(75)
     if m.bar < 79:
-        b, have = bones(POSES["tee"]), min(11, n + 1)
-        shut = max(0, n - 11)
-        light = .34 + .10 * shut * fade(ago, .15)
+        have = n + 1
         if "ceiling" in r.want:
-            old = ORDER[:have - 1] if n < 11 else ORDER
-            if old:
-                r.ceiling += cover(UPX, UPY, b[old], THICK_UP[old])[..., None] * COBALT * light
-            if n < 11:
-                new = [ORDER[have - 1]]
-                r.ceiling += cover(UPX, UPY, squeezed(b[new], 1.0), THICK_UP[new] * (1.8 - .8 * snap(ago / .12)))[..., None] * (SHEEN * .7 + WHITE * .5 * fade(ago, .08))
-            else:
-                lay(r, cover(UPX, UPY, fists(b), np.full(2, .09, np.float32)) * fade(ago, .2), BRASS)
-            if chord < BAR:                                # 75:1, the only big chord: he is there for a moment, all of him
+            place = (7 - ROWS) * 2 + (ACROSS > 0)           # sixteen pieces, two a strip
+            piece = np.clip((.40 - np.abs(np.abs(ACROSS) - .5)) / .02 + .5, 0, 1)
+            fresh = place == have - 1
+            r.ceiling += (piece * (place < have - 1))[..., None] * COBALT * (.30 + .12 * fade(ago, .15))
+            wide = np.clip((.40 + .12 * fade(ago, .05) - np.abs(np.abs(ACROSS) - .5)) / .02 + .5, 0, 1)
+            r.ceiling += (wide * fresh)[..., None] * (SHEEN * .7 + WHITE * .5 * fade(ago, .08))
+            if chord < BAR:                                # 75:1, the only big chord: all of it is there for a moment
                 r.ceiling += COBALT * (.40 * fade(chord, .5))
         mv = None
     else:
-        mv = CLIMB.at(m.pos, "tee")
+        mv = CLIMB.at(m.pos, "band")
         if "ceiling" in r.want:
-            mask, hands = giant(mv)
+            mask, glints = relief(mv)
             heavy = int(m.beat) % 2 == 0
-            r.ceiling += flesh(mask, hands, "b", .5 + .3 * ease(m.bar, 79, 83) + (.35 if heavy else .12) * mv.blow(.12), .35 * mv.blow(.05))
+            r.ceiling += metal(mask, glints, "b", .5 + .3 * ease(m.bar, 79, 83) + (.35 if heavy else .12) * mv.blow(.12), .35 * mv.blow(.05))
             r.ceiling += (ends(.12) * (not heavy) * mv.blow(.1))[..., None] * BRASS * .8
     if "triangle" in r.want:
         a = ago if mv is None else mv.age
@@ -823,10 +760,10 @@ def rebuilt(q, m, r):
         crowd(r, [.6 * fade(a, .22) * (j == (k * 5) % 8) for j in range(12)], "b")
 
 
-# ── 83-90: the whole crew ─────────────────────────────────────────────────────────────────
+# ── 83-90: all valves ─────────────────────────────────────────────────────────────────
 def crew(q, m, r):
-    """Now every strip is one of them. Each snare throws all arms to the other side, the odd ones left, the even ones right; the kick goes through the middle, where
-    all of them have their hearts. They reach further every two bars, blue, then red, then brass, and in 90 they pull everything to the booth."""
+    """Every strip is a valve now. Each snare throws all of them to the other side, the odd ones left, the even ones right; the kick goes through the middle.
+    They reach further every two bars, blue, then red, then brass, and in 90 everything is drawn to the booth."""
     mv = CLIMB.at(m.pos)
     k, ago, _ = m.last("kick")
     if m.bar >= 90:
@@ -842,7 +779,7 @@ def crew(q, m, r):
         return
     reach = .45 + .5 * ease(m.bar, 83, 89)
     side = 1 if mv.i % 2 else -1
-    x = ACROSS * side * np.where(ROWS % 2 == 0, 1, -1)     # 1 is where this one's hand is going
+    x = ACROSS * side * np.where(ROWS % 2 == 0, 1, -1)     # 1 is where this one is going
     long = reach * (.8 + .2 * snap(mv.age / .06))
     arm = np.clip(x / .02 + .5, 0, 1) * np.clip((long - x) / .02 + .5, 0, 1)
     hand = np.clip((.07 - np.abs(x - long + .07)) / .02 + .5, 0, 1)
@@ -865,7 +802,7 @@ def crew(q, m, r):
         crowd(r, [.45 * (j % 2 == mv.i % 2) for j in range(8)] + [0] * 4, "b" if two < 2 else "r")
 
 
-# ── 91-92 (2:32): he falls ────────────────────────────────────────────────────────────────
+# ── 91-92 (2:32): the curtain falls ────────────────────────────────────────────────────────────────
 def fallen(q, m, r):
     """The floor is gone. What was lit goes down with the bass, out over the back wall, and then there is nothing but the voice."""
     age = m.pos - T.time(91)
@@ -880,13 +817,13 @@ def fallen(q, m, r):
 
 # ── 93-95: brass ──────────────────────────────────────────────────────────────────────────
 def golden(q, m, r):
-    """The horns stand up. One blow, and he stands there in brass for a whole bar; then the line falls down eight steps and he with it, and climbs again, and
-    the kicks begin to run: sixteen to the bar, and from the back wall to the booth the room fills up behind him."""
-    mv = GOLDEN.at(m.pos, "lock")
+    """The horns stand up. One blow, and it stands there in brass for a whole bar; then the line falls down eight steps and climbs again, and
+    the kicks begin to run: sixteen to the bar, and from the back wall to the booth the room fills up."""
+    mv = GOLDEN.at(m.pos, "knot")
     light = .30 + .70 * body(m) if mv.age > .09 or mv.soft < .5 else 1.0
     if "ceiling" in r.want:
-        mask, hands = giant(mv)
-        r.ceiling += mask[..., None] * (BRASS * light + WHITE * (.9 if mv.big else .35) * mv.blow(.07)) + hands[..., None] * WHITE * .4 * light
+        mask, glints = relief(mv)
+        r.ceiling += mask[..., None] * (BRASS * light + WHITE * (.9 if mv.big else .35) * mv.blow(.07)) + glints[..., None] * WHITE * .4 * light
         if mv.i == 0:
             r.ceiling += BRASS * .8 * mv.blow(.12) + (snake(9 * (mv.age / (4 * BEAT)), 1.2) * light * .5)[..., None] * VERMILION
         if 94 <= m.bar < 95:                               # the line, in eight steps: G6 is at the booth, D4 at the back wall
@@ -935,19 +872,19 @@ def lines(r, m, ink=WHITE):
 
 GAPS = np.ones_like(ACROSS)
 for _x in (.24, .52, .80):
-    GAPS = GAPS * (1 - .75 * np.exp(-((np.abs(ACROSS) - _x) / .022) ** 2))                  # where the joints are: thin dark lines
+    GAPS = GAPS * (1 - .75 * np.exp(-((np.abs(ACROSS) - _x) / .022) ** 2))                  # thin dark lines, where the plates meet
 GAPS = GAPS.astype(np.float32)
 
 
 def through(mv):
-    """How far the wave is that starts at the left fingertip on the screen (-2 .. 0) and then goes through all eight strips (0 .. 8), and beyond."""
+    """How far the wave is that starts at the left edge of the screen (-2 .. 0) and then goes through all eight strips (0 .. 8), and beyond."""
     if mv.soft < .5:                                       # no time for it: it is there at once
         return 9.0
     return -2 + 11 * min(1.0, mv.age / min(.65 * mv.long, 1.1 * BEAT))
 
 
 def spine(r, mv, light=1.0):
-    """The moment of the blow: everybody is drawn together in the middle, from the booth to the back wall."""
+    """The moment of the blow: all light in the middle, from the booth to the back wall."""
     x = mv.blow(.055) * light
     if x > .02:
         lay(r, np.clip((.20 + .25 * (1 - snap(mv.age / .1)) - np.abs(ACROSS)) / .05 + .5, 0, 1) * x, WHITE)
@@ -955,20 +892,20 @@ def spine(r, mv, light=1.0):
 
 def finale(q, m, r):
     """Four times four bars, each a bigger idea than the last.
-      97  the wave. It starts at the left fingertip on the screen, leaves it on the right, and runs through all eight strips. Behind it the room is in the
+      97  the wave. It starts at the left edge of the screen, leaves it on the right, and runs through all eight strips. Behind it the room is in the
           colour of whoever has just been hit, before it still in that of the other one
-     101  the room is light, and he is the only thing that is dark
-     105  the body of the song is cut into eighths, and so is he: one half of him light on black, the other black on light, and every cut turns it round
-     109  all of it: the wave comes from both ends, and he stands in it
-    At 100:3.2 and 104:3.2 the band stops for the voice, and for those few beats he is what he was in the beginning: light on black."""
+     101  the room is light, and the forms are cut out of it, dark
+     105  the song is cut into eighths, and so is the ceiling: one half light on black, the other black on light, and every cut turns it round
+     109  all of it: the wave comes from both ends, and the forms stand in it
+    At 100:3.2 and 104:3.2 the band stops for the voice, and for those few beats it is light on black again."""
     part = min(3, int((m.bar - 97) // 4))
-    mv = CREW.at(m.pos, "lock", ticks(m) * .7)
+    mv = CREW.at(m.pos, "knot", ticks(m) * .7)
     light = .20 + .80 * body(m) if mv.age > .09 or mv.soft < .5 else 1.0
     ink, was = INK[mv.who], INK[mv.who if mv.big else mv.old]                    # what the wave has not reached yet is still in the old colour
-    alone = 100.55 <= m.bar < 101 or 104.55 <= m.bar < 105                          # the band stops for him: light on black again
+    alone = 100.55 <= m.bar < 101 or 104.55 <= m.bar < 105                          # the band stops: light on black again
     if "ceiling" in r.want:
         if alone:
-            r.ceiling += flesh(*giant(mv), "r", .85, .4 * mv.blow(.05))
+            r.ceiling += metal(*relief(mv), "r", .85, .2 * mv.blow(.05))
         elif mv.who == "g" and part != 2 and m.bar < 109 or m.bar >= 110.8 and mv.who == "g":                    # what falls or shouts between the steps: brass, on black
             front = 8.5 * ease(mv.age, .02, .19)
             x = np.exp(-((ROWS - front) / 1.3) ** 2) if m.bar < 99 else ends(.72) * 1.0
@@ -979,24 +916,24 @@ def finale(q, m, r):
             lay(r, snake(f), GAPS[..., None] * ink * (.66 * light))
             lay(r, snake(f + .25, .9, .06), HOT[mv.who] * max(.4, light))
         elif part == 1:
-            mask, hands = giant(mv, mv.who == "r")
+            mask, glints = relief(mv, mv.who == "r")
             r.ceiling += ((1 - mask) * GAPS)[..., None] * (ink * light * .72 + HOT[mv.who] * .35 * mv.blow(.06) * (mv.long > .6 * BEAT))
-            lay(r, hands, EDGE[mv.who] * light)
+            lay(r, glints, EDGE[mv.who] * light)
         elif part == 2:
-            mask, hands = giant(mv)
+            mask, glints = relief(mv)
             cut, ago = since(CHOPS, m.pos)
             right = (ACROSS > 0) == (cut % 2 == 0)
             one, two = (COBALT, VERMILION) if mv.who == "b" else (VERMILION, COBALT)
             r.ceiling += (mask * ~right * light * .6)[..., None] * two + ((1 - mask) * right * GAPS * light * .7)[..., None] * one
-            lay(r, hands, BRASS * light)
+            lay(r, glints, BRASS * light)
         else:
             f = through(mv) * .55 + .5
-            mask, hands = giant(mv, mv.who == "r")
-            r.ceiling += was * light * .35
+            mask, glints = relief(mv, mv.who == "r")
+            r.ceiling += ink * light * .42
             lay(r, np.maximum(snake(f), snake(f)[::-1, ::-1]), ink * (.9 * light))
             lay(r, np.maximum(snake(f + .1, .8, .06), snake(f + .1, .8, .06)[::-1, ::-1]), HOT[mv.who] * max(.4, light))
-            r.ceiling *= (1 - mask)[..., None]
-            lay(r, hands, BRASS * light)
+            r.ceiling *= (1 - .85 * mask)[..., None]
+            lay(r, glints, EDGE[mv.who] * light)
         if mv.big:
             lay(r, .95 * mv.blow(.05), WHITE * .9)
             spine(r, mv)
@@ -1012,7 +949,7 @@ def finale(q, m, r):
         corners(r, mv) if part < 3 else crowd(r, (.4 + .6 * max(mv.blow(.25), .6 * (1 - mv.soft))) * np.array([1, 1, 1, 1, 1, 1, 1, 1, .6, .6, .6, .6]) * light, "g")
 
 
-# ── 112:3-114: the last word, the last blow, the last fingertip ───────────────────────────
+# ── 112:3-114: the last word, the last blow, the last fold ───────────────────────────
 def last_word(q, m, r):
     """The band is gone. The voice has the room to itself."""
     x = fade(m.pos - T.time(112, 3), .13)
@@ -1020,22 +957,20 @@ def last_word(q, m, r):
     talk(r, m)
 
 
-LEAVE = [[10], [5, 9], [4, 8], [1, 7], [0, 6], [2]]        # which bones go with each chord; the left forearm stays
-
-
 def statue(q, m, r):
-    """The last blow, and he stands. With every chord a piece of him goes dark, until only a fingertip is left, there where it began."""
+    """The last blow, and it stands. With every chord the curtain closes a piece further, from the walls and from the back, until there is only one spot, where it began."""
     age = m.pos - T.time(113)
-    b = squeezed(bones(POSES["star"]), pop(age))
     n = max(0, since(HORNS, m.pos)[0] - (len(HORNS) - 5))
-    gone = [k for part in LEAVE[:n] for k in part]
-    stay = [k for k in range(11) if k not in gone]
     light = min(1.0, m.level("music") * 1.6 + .1) * ease(m.pos, T.seconds - .1, T.seconds - 1.0)
     if n < 4:
-        r.ceiling += cover(UPX, UPY, b[stay], THICK_UP[stay])[..., None] * BRASS * max(light, fade(age, .3)) * .8
+        f = Move(0, "g", age, 9.0, None, False, FORMS["fan"], "g", 1.0)
+        mask, glints = relief(f)
+        left = np.clip((1.05 - .27 * n - np.abs(ACROSS)) / .02 + .5, 0, 1) * (ROWS < 8 - 1.6 * n)
+        r.ceiling += metal(mask * left, glints * left, "g", max(light, fade(age, .3)) * .8)
+        r.ceiling += ((1 - left) * light * .30 * (.5 + .5 * np.cos(9 * ACROSS + .3 * ROWS)) ** 2)[..., None] * COBALT
         r.ceiling += (WHITE * .9) * fade(age, .10)
-    hand = np.concatenate([b[3, 2:], b[3, 2:]])[None]
-    lay(r, cover(UPX, UPY, hand, np.full(1, .10, np.float32)), SHEEN * light)
+    spot = np.clip((.22 - np.abs(ACROSS + 1)) / .03 + .5, 0, 1) * (ROWS == 0)
+    lay(r, spot, SHEEN * light)
     r.triangle += (.5 * fade(age, .5) + (.12 * light if n < 4 else 0)) * (BRASS if n < 3 else COBALT) + CORNER[:, None] * WHITE * fade(age, .15)
     talk(r, m, VERMILION, .7 * ease(m.bar, 115, 113))
     r.strobe = age < .3
