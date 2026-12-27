@@ -6,7 +6,8 @@
                runs through it. In pictures (SHOTS): the whole stone, coming nearer; from inside; small and far away, with its light all over the black; so near that its steps are a country at
                night; two grown together; and once more nearer and nearer. It has no outlines: a bevel is only there where it meets a lamp
     the cut    drop 2: a black lump; each blow puts a plane through it, and through every plane one looks into it
-    brilliant  the finished stone, 33 planes, with fire at the edges of its light: one long one, then four round ones, eight, and at last a wall of thirty-two
+    brilliant  the finished stone, 33 planes, the opposite of the raw one: nothing in it, faces that are white or black and change sides with every snare, fans of all colours where it splits a
+               lamp, and with each blow they shoot out over the black. One long one, then four round ones, eight, and at last a wall of thirty-two, the brightest picture of the song
 
 All of it is calculated from the same bodies, lamps and turns as the ceiling (pressure.py): what flashes here flashes up there. No text.
 """
@@ -83,6 +84,22 @@ def _scale(*stops):
 # the lamp in this stone: blue black, blue, ice, white; there is no grey. And the bass: night blue, electric, glaring
 _ice = _scale((0, (0, 0, 0)), (.10, (.002, .014, .060)), (.28, (.020, .110, .340)), (.55, (.200, .520, .900)), (.85, (.660, .900, 1)), (1.3, (1, 1, 1)))
 _volt = _scale((0, (0, 0, 0)), (.12, (0, .001, .030)), (.45, (.002, .012, .33)), (.95, (.008, .055, 1)), (1.5, (.09, .38, 1)), (2.6, (.60, .88, 1)))
+
+
+# the finished stone is cut hard: black, for a moment ice, white
+_hard = _scale((0, (0, 0, 0)), (.16, (0, .002, .012)), (.34, (.06, .24, .60)), (.52, (.52, .84, 1)), (.72, (.92, .99, 1)), (1, (1, 1, 1)))
+
+
+@lru_cache(2)
+def _fan(turned):
+    """What the edge of a lamp looks like through a cut diamond: dark, then all colours one after the other, clean, then white. 512 steps. turned: violet first instead of red."""
+    x = np.linspace(0, 1, 512)
+    hues = np.array([(0, 0, 0), (1, 0, .03), (1, .13, 0), (1, .55, 0), (.55, 1, 0), (0, 1, .12), (0, .9, 1), (.06, .22, 1), (.50, 0, 1)])
+    if turned:
+        hues = np.vstack([hues[:1], hues[:0:-1]])
+    colours = np.vstack([hues, [(.9, .98, 1), (.95, 1, 1)]])
+    at = np.r_[0, np.linspace(.06, .74, 8), .86, 1]
+    return np.stack([np.interp(x, at, colours[:, k]) for k in range(3)], 1).astype(F)
 
 
 def shade(k, scale):
@@ -301,20 +318,92 @@ def _through(stone, who, x, y, z, bounces, eye=None):
     return out
 
 
+def _crystal(stone, who, x, y, z, bounces):
+    """What one sees through the faces of the finished stone: nothing is in it, so all of this is lamps, black, fans of colour, and here and there the pure blue of the bass. Colours."""
+    n, dense, seen, size = stone.n, 2.3, [], 100000 // len(stone.n)
+    number, reach = np.arange(len(n), dtype=np.int32)[:, None], stone.c[:, None] + 1e-4
+    enter = ((n[:, 2] / dense - np.sqrt(np.maximum(1 - (1 - n[:, 2] ** 2) / dense ** 2, 0)))[:, None] * n).astype(F)
+    enter[:, 2] -= 1 / dense
+    room = np.empty((2, len(n) * size), F)
+    for first in range(0, len(x), size):
+        s = slice(first, first + size)
+        p, d = np.stack([x[s], y[s], z[s]]).astype(F), enter.T.take(who[s], 1)
+        at, left = np.arange(first, first + p.shape[1]), np.ones(p.shape[1], F)
+        for step in range(bounces):
+            k = len(n) * len(at)
+            quick, gap = room[0, :k].reshape(len(n), -1), room[1, :k].reshape(len(n), -1)
+            np.matmul(n, p, out=gap)
+            np.subtract(reach, gap, out=gap)
+            np.maximum(gap, 1e-4, out=gap)
+            np.divide(np.matmul(n, d, out=quick), gap, out=quick)
+            bits = quick.view(np.int32)
+            bits &= ~63
+            bits |= number
+            bits = bits.max(0)
+            p += d / np.maximum(bits.view(F), 1e-3)
+            m = n.T.take(bits & 63, 1)
+            c = np.einsum("ij,ij->j", m, d)
+            free = 1 - (1 - c * c) * dense * dense
+            go = np.nonzero(free > .02)[0]
+            if len(go):
+                o, cg = free[go], c[go]
+                gone = np.minimum(o * 6, 1)
+                seen.append((at[go], dense * d[:, go] + (np.sqrt(o) - dense * cg) * m[:, go], p[:, go], left[go] * gone))
+                left[go] *= 1 - gone
+            d -= 2 * c * m
+            stay = np.nonzero(left > .15)[0]
+            if len(stay) < .8 * len(at):
+                at, left, p, d = at[stay], left[stay], p[:, stay], d[:, stay]
+                if not len(at):
+                    break
+        if len(at):
+            seen.append((at, d, p, left))
+    at, d, p, much = (np.concatenate(a, -1) for a in zip(*seen))
+    out = np.zeros((len(x), 3), F)
+    ripple = .034 * np.sin(2.1 * p[0] + 1.7 * p[1]) + .016 * np.sin(4.3 * p[1] - 1.9 * p[0])           # the lamps stand near: over one facet the colours run through
+    for i, (l, w, light) in enumerate(stone.lamps):
+        c = l @ d + ripple + .05 * (l @ p) - w + .10
+        k = np.nonzero(c > 0)[0]
+        light = float(ease(light, .10, .50)) if light < .5 else light                       # colours that are hardly lit would be mud
+        if light < .02 or not len(k):
+            continue
+        fan = _fan(i % 2).take(np.minimum(c[k] * (511 / .175), 511).astype(np.int32), 0)
+        fan *= (ease(much[k], .15, .55) * light)[:, None]    # there or not there: half a white would be grey
+        for ch in range(3):
+            out[:, ch] += np.bincount(at[k], fan[:, ch], len(out))
+    strong, high = stone.bass[:2]
+    if strong > .02:
+        l = R.direction(.62, 1.5 * high - .75, stone.behind)   # from the side, so that never a whole table is blue
+        c = l @ d + .06 * p[0] * l[2] * np.clip(3 * d[0], -1, 1) + .16 * l[1] * p[1]
+        low = stone.sharp                                    # only a few facets lead to it
+        k = np.nonzero(c > low)[0]
+        u = np.clip((c[k] - low) / .30, 0, 1)
+        blue = np.bincount(at[k], (.15 + u) * much[k] * strong * 1.5, len(out)).astype(F)
+        i = np.nonzero(blue)[0]
+        out[i] += shade(blue[i], _volt) * (1 - np.minimum(out[i].max(1), 1))[:, None]
+    return np.minimum(out, 1)
+
+
 _shift = {1: (0, 0, 0, 0), 2: (0, 1, 0, 1), 4: (0, 2, 1, 3), 6: (1, 4, 2, 5), 8: (1, 5, 3, 7)}
 
 
-def _places(h, w, step, down):
-    """Where to look: every `down`-th row, in it every `step`-th column, and in each row somewhere else, so that nothing lies in steps. (rows, columns), flat."""
+def _places(h, w, step, down, even=False):
+    """Where to look: every `down`-th row, in it every `step`-th column, and in each row somewhere else, so that nothing lies in steps (even: not that). (rows, columns), flat."""
     r = np.arange(0, h, down)
-    c = np.minimum(np.arange(0, w, step)[None] + np.array(_shift[step])[np.arange(len(r)) % 4][:, None], w - 1)
+    c = np.minimum(np.arange(0, w, step)[None] + np.array((step // 2,) * 4 if even else _shift[step])[np.arange(len(r)) % 4][:, None], w - 1)
     return np.repeat(r, c.shape[1]), c.ravel()
 
 
-def _spread(a, h, w, step, down):
+def _spread(a, h, w, step, down, even=False):
     """From those places to all pixels, soft in between."""
     a = a.reshape(-(-h // down), -1, 3)
-    if step > 1:
+    if even and step > 1:
+        u = np.clip((np.arange(w) - step // 2) / step, 0, a.shape[1] - 1.001)
+        i = u.astype(np.int32)
+        wide = a.take(i, 1)
+        wide += (a.take(i + 1, 1) - wide) * (u - i).astype(F)[:, None]
+        a = wide
+    elif step > 1:
         wide = np.empty((len(a), w, 3), F)
         for k in range(4):
             u = np.clip((np.arange(w) - _shift[step][k]) / step, 0, a.shape[1] - 1.001)
@@ -330,6 +419,18 @@ def _spread(a, h, w, step, down):
         a[::2], a[1::2] = near + .25 * up, near + .25 * low
         return a
     return a.copy() if step == 1 else a
+
+
+def _calm(a, long):
+    """Takes single splinters away: the middle one of three, up and down, then sideways. long: a little softer from row to row."""
+    b = a.copy()
+    b[1:-1] = np.maximum(np.minimum(a[:-2], a[1:-1]), np.minimum(np.maximum(a[:-2], a[1:-1]), a[2:]))
+    a = b.copy()
+    a[:, 1:-1] = np.maximum(np.minimum(b[:, :-2], b[:, 1:-1]), np.minimum(np.maximum(b[:, :-2], b[:, 1:-1]), b[:, 2:]))
+    if long:
+        pair = (a[1:] + a[:-1]) * .25
+        a[1:-1] = pair[1:] + pair[:-1]
+    return a
 
 
 def coloured(k):
@@ -348,7 +449,8 @@ def _bevel(face, d, pair, here, x, y, ways, lit, uneven, much, outline=0.0, halo
         return
     q, dd, w = pair.ravel()[i], d.ravel()[i], face.shape[1]
     run = x[0].take(i % w) * ways[q, 0] + y[:, 0].take(i // w) * ways[q, 1]
-    run += .5 * uneven.ravel()[i]
+    if not isinstance(uneven, float):
+        run += .5 * uneven.ravel()[i]
     k = np.full(len(i), outline, F)
     for off, within in lit:
         u = off.take(q) + .13 * run
@@ -368,6 +470,14 @@ def _ledges():
     return out
 
 
+def _unevenness(stone, near, at, who, j, band):
+    """The skin of the faces at each pixel, -1..1. It goes where its face goes."""
+    k = np.arange(len(stone.n) + 1)
+    sx, sy = np.append(stone.n[:, 0] * stone.c, 0) * 32 * near, np.append(stone.n[:, 1] * stone.c, 0) * 32 * near
+    where = (((90 - at[1] - sy + 37 * k).astype(np.int32) & 127) * WIDE + ((-at[0] - sx + 211 * k).astype(np.int32) & 511)).astype(np.int32)
+    return matter()[1].ravel().take(where.take(who) + _raster(j, band))
+
+
 def gem(pic, stone, near=1.0, at=(0.0, 0.0), steps=0.0, edges=1.0, light=1.0, flat=1.0, part=None, rows=None, bounces=2, step=None, outline=0.0, relief=.30, inside=1.0):
     """Draws the stone and returns how much of it there is at each pixel. near: how big, at: its middle in pixels, steps: growth steps on its faces, edges: how much its bevels catch, flat: squashed to that
     height. part, rows: only these columns and rows. outline: draws all its edges, for the one moment in which there is nothing else. relief: how strongly the growth steps lean. inside: how much one sees of what lies behind the faces."""
@@ -385,8 +495,12 @@ def gem(pic, stone, near=1.0, at=(0.0, 0.0), steps=0.0, edges=1.0, light=1.0, fl
     who[rim < -.5] = none
     inner = behind * px.take(pair)                           # and from the nearest edge on it
     # through the faces
+    clear = getattr(stone, "clear", 0)                       # how far it is the finished stone: water-clear, hard, with fire
     step, down = step or (2 if w < 100 else 4 if w < 200 else 6 if none < 20 else 8), 1 if w <= 40 else 2
-    r, cols = _places(h, w, step, down)
+    if clear:                                                # its splinters have straight sides: the long one, drawn out to the sides as it is, needs every row for them, the round ones every column
+        step, down = (8, 1) if w > 200 else (1, 2)
+    even = bool(clear)
+    r, cols = _places(h, w, step, down, even)
     small = who[r, cols]
     see = small < none
     if stone.rough is not None:
@@ -395,19 +509,29 @@ def gem(pic, stone, near=1.0, at=(0.0, 0.0), steps=0.0, edges=1.0, light=1.0, fl
     deep = np.zeros((small.size, 3), F)
     if len(i):
         r, cols = r[i], cols[i]
-        deep[i] = coloured(_through(stone, small[i], x[0, cols], y[r, 0], z[r, cols], bounces))
-    out = _spread(deep, h, w, step, down)
+        places = stone, small[i], x[0, cols], y[r, 0], z[r, cols], bounces
+        if clear < 1:
+            deep[i] = coloured(_through(*places)) * (1 - clear)
+        if clear:
+            deep[i] += _crystal(*places) * clear
+    if clear:
+        deep = _calm(deep.reshape(-(-h // down), -1, 3), w > 200)
+    out = _spread(deep, h, w, step, down, even)
+    if clear == 1 and w > 200:                               # a harder edge along what lies between two places
+        k = np.maximum(np.maximum(out[..., 0], out[..., 1]), out[..., 2])
+        full_ = min(1.0, max(l[2] for l in stone.lamps[:3])) + 1e-3
+        out *= (ease(k * (1 / full_), .22, .72) * full_ / np.maximum(k, .02))[..., None]
     if inside != 1:
         out *= inside
     # on the faces: the lamps mirrored, on skin that is not quite even and in steps
-    _, skin, _ = matter()
-    sx, sy = np.append(stone.n[:, 0] * stone.c, 0) * 32 * near, np.append(stone.n[:, 1] * stone.c, 0) * 32 * near            # the skin goes where its face goes
-    where = (((90 - at[1] - sy + 37 * np.arange(none + 1)).astype(np.int32) & 127) * WIDE + ((-at[0] - sx + 211 * np.arange(none + 1)).astype(np.int32) & 511)).astype(np.int32)
-    uneven = skin.ravel().take(where.take(who) + _raster(j, band))
+    if clear == 1:                                           # polished: quite even
+        uneven = 0.0
+    else:
+        uneven = _unevenness(stone, near, at, who, j, band)
     if steps:                                                # the steps are worn: here a sharp one, there hardly any, and none where they would be finer than the lamps of the screen
         lean = _ledges().take((np.minimum(behind * (steps * 51.2) + 26 * uneven, 2048)).clip(0).astype(np.int32))
         lean *= np.clip(.45 + 1.5 * uneven, 0, 1) * np.clip(px / (4 * steps) - .8, 0, 1).take(pair)
-    face, rough_ = np.zeros((h, w), F), uneven * (.06 if stone.fire else .16)          # what is cut is polished
+    face, rough_ = np.zeros((h, w), F), uneven * (.05 * (1 - .7 * clear) if stone.fire else .16)          # what is cut is polished
     mirrored = 2 * stone.n[:, 2:3] * stone.n
     mirrored[:, 2] -= 1
     for l, wide, k in stone.lamps:
@@ -415,7 +539,8 @@ def gem(pic, stone, near=1.0, at=(0.0, 0.0), steps=0.0, edges=1.0, light=1.0, fl
         if k < .01 or c.max() < (-.40 if steps else -.16):
             continue
         u = c.take(who)
-        u += rough_
+        if clear < 1:
+            u += rough_
         u += (.07 * l[0]) * x + (.18 * l[1]) * y
         if steps:
             u += lean * ((falls @ l[:2]) * relief).astype(F).take(pair)
@@ -435,8 +560,9 @@ def gem(pic, stone, near=1.0, at=(0.0, 0.0), steps=0.0, edges=1.0, light=1.0, fl
             tone = .45 + .65 * np.clip(stone.n[:, 1] * .7 + stone.n[:, 0] * -.8 + .3, 0, 1)
             face[:, on] = np.where(rough[:, on], k * np.append(tone, 0).astype(F)[who[:, on]], face[:, on])
     for d, p in ((inner, pair), (rim, last)):
-        _bevel(face, d, p, who < none, x, y, ways, lit, uneven, edges * (.62 if stone.fire else 1), outline, .02 if stone.fire else .16)
-    out += shade(face, _ice)
+        _bevel(face, d, p, who < none, x, y, ways, lit, uneven, edges * (.62 + .25 * clear if stone.fire else 1), outline, .02 if stone.fire else .16)
+    out += shade(face, _hard if clear > .5 else _ice)
+    stone.who = who
     out *= (body * light)[..., None]
     pic[band, j] += out
     return body
@@ -522,6 +648,37 @@ def cast_out(pic, m, body, blue, white, turned, snare=9.0, n=0):
     light = _twice(_twice(light).transpose(1, 0, 2)).transpose(1, 0, 2).repeat(2, 0).repeat(2, 1)
     light *= (1 - body)[..., None]
     pic += light
+
+
+def rays(pic, m, body, at, light=1.0, few=False):
+    """The fire of the finished stone: with each blow fans of all colours shoot out of it over the black, and on the next one others."""
+    for track, ago, first in ((SNARE, .30, 0), (KICK, .26, 50)):
+        n, old = since(track, m.pos)
+        if old > ago:
+            continue
+        a = S.dice(900 + first + n, 5, 5)
+        k = light * (1 - old / ago) ** 1.5
+        x, y = X[:, ::2] - at[0], Y[::2] - at[1]
+        out = np.zeros((H // 2, W // 2, 3), F)
+        for i in range(3 if first or few else 5):
+            side = 1 if (i + n) % 2 else -1
+            turn = side * (a[0, i] - .5) * 1.1 + .25 * old * side                      # low angles: the screen is wide
+            c, q = side * np.cos(turn), np.sin(turn)
+            x0 = side * 60 * a[1, i]
+            along, across = (x - x0) * c + y * q, y * c - (x - x0) * q
+            wide = 3 + along * (.05 + .07 * a[2, i])
+            u = across / np.maximum(wide, 1) * .5 + .5
+            on = (u > 0) & (u < 1) & (along > 20)
+            far = 200 + 1700 * old
+            j = np.nonzero(on)
+            reach = np.clip((far - along[j]) / 190, 0, 1) * np.clip(1.25 - along[j] / 420, .2, 1)
+            out[j] += _bow.take((u[j] * 255).astype(np.int32), 0) * (k * (.8 + .9 * a[3, i]) * reach)[:, None]
+        out = out.repeat(2, 0).repeat(2, 1)
+        out *= (1 - body)[..., None]
+        pic += out
+
+
+_bow = np.stack([np.interp(np.linspace(0, 1, 256), np.linspace(0, 1, 9), v) for v in ((0, 1, 1, .9, .2, 0, 0, .4, 0), (0, 0, .30, .75, 1, .9, .25, 0, 0), (0, 0, 0, 0, .05, .8, 1, 1, 0))], 1).astype(F)
 
 
 def shock(pic, m, light=1.0):
@@ -648,11 +805,14 @@ def alive(s, m, much=1.0):
     """What is in the stone: a core that goes white with the kick, and the bass, a light that runs through it from end to end; a held note goes to and fro."""
     strong, high, old = bass(m)
     n = since(R.BASS_T, m.pos)[0]
-    if s.fire:
-        much *= .6
+    if len(s.n) > 30:                                        # the finished one: nothing is in it. The kick makes all its lamps flare up
+        s.clear, s.fire, s.sharp, grow = 1, 1.0, .74, (m.bar - 117) / 39
+        flare = .95 + .45 * hit(KICK, m, .10) + .30 * grow
+        i, ago = since(SNARE, m.pos)                         # and with every snare the lamps change sides: what was white goes black, what was black goes white
+        side = (1 if i % 2 else -1) * (1 - 2 * float(S.snap(ago / .11, 3)))
+        s.lamps = [(R.direction(l[0] * side, l[1], l[2]), w, k * flare) for l, w, k in R.lamps(1, True)] + s.lamps[-1:]
+        return s
     way, y = 1 if n % 2 else -1, .95 * (high - .5)
-    if len(s.lamps) > 5:
-        s.lamps.pop(4)
     if len(s.n) < 20 and s.lamps[0][2] < .5 and 69 <= m.bar < 85:
         s.lamps[:3] = R.lamps(.9)
     if len(s.n) < 20 and s.lamps[0][2] > .5:                 # the raw stone gets a small lamp more, for something to break up inside
@@ -680,6 +840,9 @@ class Walls:
         self.lamps = [(l, w, 1.0) for l, w, _ in stone.lamps]
 
 
+LATE = [(117, 121, 1.30, .92), (121, 125, 1.0, 1.9), (125, 127, 1.15, .85), (133, 137, .80, 1.5), (137, 143, 1.35, .95)]      # the finished stone alone: from bar, to bar, how near
+
+
 def cave(pic, m):
     """57-60: inside. We float in the stone, and it turns round us: walls of crystal that mirror each other, and what little of the world gets through."""
     s = alive(R.turning(m), m)
@@ -705,6 +868,50 @@ def cave(pic, m):
     pic += shade(face, _ice)
 
 
+def many(pic, m, kind, near, edges):
+    """Rows of round stones. One or two of them are real, the others are the same turned over; but each has a white face of its own, with every snare and every eighth another one, and a spark of its own."""
+    across, down, real = {"four": (4, 1, 1), "eight": (8, 1, 2), "wall": (16, 2, 2)}[kind]
+    double = 2 if down == 2 else 1                           # small ones are drawn twice as large and then made smaller, for clean edges
+    w, high, blow = W // across, bass(m)[1], since(SNARE, m.pos)
+    h, tick = (32 if down == 2 else H), int(m.beat * 2)
+    stones = []
+    for i in range(real):
+        s, big = alive(R.turning(m, .16 * i, i * 3), m), w * double
+        canvas = np.zeros((H, W, 3), F)
+        gem(canvas, s, near * double, (-256 + big / 2, 0), 0, edges, part=slice(0, big))
+        faces = np.nonzero(s.n[1:17, 2] > .35)[0] + 1
+        cells = [canvas[:, :big]] + [(s.who == f)[..., None].astype(F) for f in faces]
+        if double == 2:
+            cells = [(c[::2, ::2] + c[1::2, ::2] + c[::2, 1::2] + c[1::2, 1::2]) * .25 for c in cells]
+        stones.append((cells[0], cells[1:]))
+    grow = {"four": .92, "eight": 1.0, "wall": 1.2}[kind]
+    snare, eighth = shade(np.float32([1.1 * exp(-blow[1] / .13)]), _hard) * grow, shade(np.float32([.8 * grow * exp(-(m.beat * 2 % 1) / .5)]), _hard) * grow
+    both, flash = [], {}
+    for own, faces in stones:                                # each of them with the blue of the bass, and without
+        dry = own.copy()
+        dry[..., 2] = np.minimum(dry[..., 2], 2.6 * dry[..., 1] + dry[..., 0])
+        both.append((own * grow, dry * grow, faces))
+    white = S.dice(3000 + 97 * blow[0], across * down), S.dice(5000 + 41 * tick, across * down)
+    for i in range(across * down):
+        col, row = i % across, i // across
+        side = min(col, across - 1 - col)
+        which = (side + row) % real
+        wet, dry, faces = both[which]
+        cell = wet if .4 < high < .6 or (side >= across / 4) == (high > .5) else dry         # low notes: the outer ones are blue, high ones: the inner ones
+        for k, much in ((0, snare),) if i * 7 % 9 > 4 else ((0, snare), (1, eighth)):
+            f = int(white[k][i] * len(faces))
+            if (which, k, f) not in flash:
+                flash[which, k, f] = faces[f] * much
+            cell = cell + flash[which, k, f]
+        turned = 1 if (side % 2 == 0) == (col < across / 2) else -1
+        pic[h * row:h * row + h, w * col:w * col + w] = cell[::-1 if row or real == 1 and side % 2 else 1, ::turned]
+    np.minimum(pic, 1, out=pic)
+    for i, ago, v in zip(*m.recent("hat", .15)):
+        a = S.dice(int(i) + 700, 12)
+        for k in range(1 if kind == "four" else 2 if kind == "eight" else 3):
+            star(pic, -256 + w * (int(a[k] * across) + .5 + .5 * (a[4 + k] - .5)), 44 * (a[8 + k] - .5), 1.2 + 1.4 * a[k - 1], a[k], (.6 + .5 * v) * exp(-ago / .05))
+
+
 def groove(q, m, pic, rainbow=0.0):
     _, kind, near, k, *_ = R.phrase(m)
     kick, (n, snare), (j, old) = hit(KICK, m, .09), since(SNARE, m.pos), since(KICK, m.pos)
@@ -717,6 +924,10 @@ def groove(q, m, pic, rainbow=0.0):
         a, what, one, two, steps = SHOTS[i]
         u = float(ease((m.bar - a) / (SHOTS[i + 1][0] - a)))
         near = one * (two / one) ** u
+    elif kind == "long":
+        i = max(i for i, x in enumerate(LATE) if m.bar >= x[0] - 1e-6)
+        a, b, one, two = LATE[i]
+        near = one * (two / one) ** float(ease((m.bar - a) / (b - a)))
     if what == "inside":
         cave(pic, m)
     elif kind == "twin":                                     # two grown together: the seam in the middle opens on the high note
@@ -726,33 +937,8 @@ def groove(q, m, pic, rainbow=0.0):
         cast_out(half, m, np.pad(body, ((0, 0), (0, 256)), constant_values=1), .5 * strong, .30, turned, snare, n)
         pic += half
         pic[:, 256:] += half[:, 255::-1]
-    elif kind == "wall":                                     # thirty-two of them, side by side
-        three, blow = np.zeros((3, 32, W, 3), F), j           # three real ones, each shown several times, turned over
-        for i in range(3):
-            gem(three[i], alive(R.turning(m, .16 * i, i * 5), m, .7), near, (-240, 16), 0, edges * .8, part=slice(0, 32), rows=slice(0, 32))
-        for i in range(32):
-            col, row = i % 16, i // 16
-            one = three[(col + row + (col > 7)) % 3, :, :32]
-            wave = .45 + .75 * (.5 + .5 * sin(TAU * (abs(col - 7.5) / 9 + .5 * row - 1.5 * m.beat / 4 + .37 * blow))) ** 2
-            pic[32 * row:32 * row + 32, 32 * col:32 * col + 32] = one[::1 - 2 * row, ::1 - 2 * (col % 2)] * wave
-        for i, ago, v in zip(*m.recent("hat", .14)):
-            a = S.dice(int(i) + 700, 5)
-            star(pic, -240 + 32 * int(a[0] * 16) + 16 * (a[1] - .5), 16 - 32 * int(a[2] * 2) + 16 * (a[3] - .5), 1 + a[4], a[4], .9 * v * exp(-ago / .045))
-    elif kind in ("four", "eight"):                          # a row of round ones, each a little further round than the last: first four, at the end eight
-        n = 4 if kind == "four" else 8
-        w = W // n
-        for i in range(2):
-            s = alive(R.turning(m, .16 * i, i * 3), m, .8)
-            gem(pic, s, near, (-256 + w * (i + .5), 0), 0, edges, part=slice(w * i, w * i + w))
-        if n == 8:                                           # two real ones, and what is beside them is turned over
-            pic[:, 128:256] = pic[:, 127::-1]
-        for i in range(n // 2):                              # low notes: the outer ones shine, high ones: the inner ones
-            if not (.4 < high < .6 or (i >= n / 4) == (high > .5)):
-                pic[:, w * i:w * i + w] *= (.30, .36, .50)
-        pic[:, 256:] = pic[:, 255::-1]
-        for i, ago, v in zip(*m.recent("hat", .14)):
-            a = S.dice(int(i) + 700, 5)
-            star(pic, -256 + w * (int(a[0] * n) + .5 + .3 * (a[1] - .5)), 40 * (a[3] - .5), 1 + 1.3 * a[4], a[4], .9 * v * exp(-ago / .045))
+    elif kind in ("four", "eight", "wall"):                  # round ones side by side: four, then eight, and at last a wall of thirty-two
+        many(pic, m, kind, near, edges)
     else:
         s = alive(R.turning(m), m)
         if what == "land":                                   # 65-68: so near that it is a country at night: terraces, and one low light that wanders over them
@@ -769,7 +955,7 @@ def groove(q, m, pic, rainbow=0.0):
         if name == "raw":
             cast_out(pic, m, body, .25 + .75 * strong, .35, turned, snare, n)
         else:
-            cast_out(pic, m, body, .2 + .6 * strong, .3, turned, snare, n)
+            rays(pic, m, body, at)
         sparkle(pic, m, name, s.turn, near, at)
     if first < .16:                                          # the jaws fly apart
         half = 5 + 260 * first
@@ -790,10 +976,14 @@ def wail(q, m, pic):
         j, snare = since(SNARE, m.pos)
         s = R.Stone(R.LONG if late else R.RAW, turn, R.lamps(.45 * (1 - .5 * u)), (bass(m)[0], hi + (lo - hi) * u), float(late), plane=(j * 5, 1.2 * exp(-snare / .11)))
         alive(s, m)
-        s.inner[1:] = [((way * (-5 + 10 * u), .5 - u, 0), .10, .10, 1.1)]
+        if not late:
+            s.inner[1:] = [((way * (-5 + 10 * u), .5 - u, 0), .10, .10, 1.1)]
         at = (way * 90 * fall, 20 - 62 * fall)
         body = gem(pic, s, 1.35, at, 0 if late else 5.5, 1 + hit(KICK, m, .09))
-        cast_out(pic, m, body, .8, .3, .6 * i + 2 * fall, snare, j)
+        if late:
+            rays(pic, m, body, at, .8)
+        else:
+            cast_out(pic, m, body, .8, .3, .6 * i + 2 * fall, snare, j)
         sparkle(pic, m, "long" if late else "raw", turn, 1.35, at, .8)
     else:                                                    # the hole: a glint, where the high note is
         x = m.pos - b
@@ -805,13 +995,16 @@ def bare(q, m, pic):
     late = m.bar > 150
     fade = 1 - .55 * q.u
     s = R.turning(m)
-    s.lamps = [(l, w, k * (.03 + 1.1 * hit(KICK, m, .15) + .55 * hit(SNARE, m, .10))) for l, w, k in R.lamps()] + s.lamps[-1:]
     alive(s, m, 1.3)
+    s.lamps = [(l, w, k * (.03 + 1.1 * hit(KICK, m, .15) + .55 * hit(SNARE, m, .10))) for l, w, k in R.lamps()] + s.lamps[-1:]
     s.dust = .22 * hit(KICK, m, .16)
     near = R.phrase(m)[2]
     body = gem(pic, s, near, (0, 0), 0 if late else 5.5, 1.6 if late else 1.2, fade)
     n, snare = since(SNARE, m.pos)
-    cast_out(pic, m, body, .25 * hit(KICK, m, .2), .4 * fade * hit(KICK, m, .2) + .3 * fade * exp(-snare / .2), since(KICK, m.pos)[0] + float(S.snap(since(KICK, m.pos)[1] / .26, 5)), snare, n)
+    if late:
+        rays(pic, m, body, (0, 0), .8 * fade, True)
+    else:
+        cast_out(pic, m, body, .25 * hit(KICK, m, .2), .4 * fade * hit(KICK, m, .2) + .3 * fade * exp(-snare / .2), since(KICK, m.pos)[0] + float(S.snap(since(KICK, m.pos)[1] / .26, 5)), snare, n)
     sparkle(pic, m, "long" if late else "raw", s.turn, near, (0, 0), .8 * fade)
 
 
@@ -851,6 +1044,7 @@ def cut(q, m, pic):
     strong = bass(m)[0]
     near = .88 + .030 * max(0, n)
     s.inner = [((0, 0, 0), .10, 1.1 * exp(-ago / .10), .35 * strong)]
+    s.clear, s.sharp = {11: .35, 12: .7, 13: 1, 14: 1}.get(n, 0), .74                  # with the last three blows it clears
     body = gem(pic, s, near, (0, 1.0 * strong * sin(TAU * 12.5 * m.pos)), 0, .8 + .9 * exp(-ago / .08))
     lines = veil(m, 32, 0, .5) * (1 - body) * strong
     paint(pic, lines * .9 + .06 * (1 - body) * strong, VOLT)

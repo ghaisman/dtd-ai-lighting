@@ -5,6 +5,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import types
 import unittest
@@ -69,6 +70,16 @@ def drums(tune, a, b, rng, late=0.0, miss=0.25, extra=0.15, jitter=0.006):
             if a <= t < b and rng.random() < extra:
                 out.append(Hit(rng.uniform(a, b), kind, 0.5))
     return sorted(out, key=lambda h: h.t)
+
+
+class Start(unittest.TestCase):
+    def test_nothing_stalls_when_a_song_begins(self):
+        """What takes long to prepare is prepared while the shows load. In a process of its own: here everything is warm already."""
+        code = ("import time\nfrom choreo.songs.show import SongShow, names\nshows = [SongShow(n) for n in names()]\n"
+                "for s in shows:\n    for t in (0.0, 0.1, s.tune.seconds / 2):\n        a = time.process_time()\n"
+                "        s.draw(t, ('ceiling', 'triangle', 'movers', 'screen'))\n        k = time.process_time() - a\n        if k > .5: print(s.slug, 'at', round(t), 's takes', round(k, 1), 's')\n")
+        run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).resolve().parent.parent, timeout=100)
+        self.assertEqual((run.stdout, run.returncode), ("", 0), run.stderr[-500:])
 
 
 class Clock(unittest.TestCase):

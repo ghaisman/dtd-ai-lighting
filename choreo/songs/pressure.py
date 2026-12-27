@@ -294,7 +294,7 @@ class Stone:
         z, back, t = np.full(shape, 99, F), np.full(shape, -99, F), np.empty(shape, F)
         z2 = np.full(shape, 99, F) if second else None
         first, bits = z.view(np.int32), t.view(np.int32)
-        hidden = self.hidden(x, y) if z.size > 20000 and not second else ()
+        hidden = self.hidden(x, y) if x.shape[0] == y.shape[1] == 1 and z.size > 20000 and not second else ()       # only for a grid: a row of x, a column of y
         for i, (a, b, c) in enumerate(self.n):
             if abs(c) < .02 or i in hidden:
                 continue
@@ -1143,3 +1143,5 @@ SCENES = [(bar, with_screen(scene)) for bar, scene in [
 
 
 coal()                       # a third of a second: when the shows are loaded, not when the song begins
+
+from . import pressure_screen  # noqa: E402, F401 - it uses everything above, and its stone is cut now, not when the song begins
