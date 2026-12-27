@@ -164,6 +164,12 @@ class Lyrics(unittest.TestCase):
             self.assertEqual([x.text for x in lyrics.lines(tune)], ["LA LI LU", "END"])
             self.assertEqual(tune.at(20.9).line().text, "LA LI LU")
             self.assertIsNone(tune.at(23.0).line())
+            text = "we are la la. Going to the river of gold".split()
+            line = lyrics.Line(tuple(lyrics.Word(w.upper().strip("."), k * 0.4, k * 0.4 + 0.3, w[0].isupper()) for k, w in enumerate(text)), 0.0, 3.5)
+            got = [g.text for g in lyrics.groups(line, 14)]
+            self.assertEqual(" ".join(got), line.text)
+            self.assertTrue(any(g.startswith("GOING") for g in got), got)
+            self.assertFalse(any(g.split()[-1] in ("TO", "THE", "OF") for g in got), got)
             Path(d, "pop_off-words.txt").write_text("# corrected\n20.0 0.3 ah\n\n20.4 0.3 oh\n", encoding="utf-8")
             lyrics._lines.cache_clear()
             self.assertEqual([x.text for x in lyrics.lines(tune)], ["AH OH"])
