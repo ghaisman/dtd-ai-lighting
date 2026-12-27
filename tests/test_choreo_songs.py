@@ -115,6 +115,16 @@ class Clock(unittest.TestCase):
         self.assertTrue(c.known)
         self.assertLess(abs(got[1] - (a + t)), 0.03)
 
+    def test_a_song_that_bends_its_tempo(self):
+        t = TUNES["rising_tides"]
+        for bar, at in ((1, 1.593), (89, 149.28), (105, 175.962), (107, 179.318), (109, 182.675)):
+            self.assertAlmostEqual(t.time(bar), at, delta=0.004)
+            self.assertAlmostEqual(t.at(at).bar, bar, delta=0.003)
+        beats = [t.at(x).beat for x in np.arange(0, t.seconds, 0.05)]
+        self.assertGreater(min(np.diff(beats)), 0)
+        self.assertLess(t.at(157).bpm, 137)
+        self.assertGreater(t.at(173).bpm, 150)
+
     def test_pause_seek_and_other_songs(self):
         c = SongClock({k: SimpleNamespace(tune=t) for k, t in TUNES.items()})
         say = lambda title, artist, pos, t, on=True: c.player(PlayerInfo(title, artist, 0, pos, on, "Spotify", t))      # noqa: E731

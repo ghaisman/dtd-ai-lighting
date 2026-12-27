@@ -55,7 +55,7 @@ class SongShow:
         self.module, self.tune = importlib.import_module(f"choreo.songs.{slug}"), Tune(slug)
         self.scenes = sorted(self.module.SCENES, key=lambda s: s[0])
         self.starts = [s[0] for s in self.scenes]
-        self.end = 1 + (self.tune.seconds - self.tune.bar1) / self.tune.bar_s
+        self.end = self.tune.at(self.tune.seconds).bar
 
     def scene(self, bar: float) -> int:
         return max(0, bisect_right(self.starts, bar + 1e-6) - 1)

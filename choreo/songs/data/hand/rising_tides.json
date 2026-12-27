@@ -1,0 +1,166 @@
+{
+ "bends": [
+  [
+   149.28014380616062,
+   352
+  ],
+  [
+   150.97,
+   356
+  ],
+  [
+   152.69,
+   360
+  ],
+  [
+   154.45,
+   364
+  ],
+  [
+   156.24,
+   368
+  ],
+  [
+   158.03,
+   372
+  ],
+  [
+   159.79,
+   376
+  ],
+  [
+   161.53,
+   380
+  ],
+  [
+   163.23,
+   384
+  ],
+  [
+   164.91,
+   388
+  ],
+  [
+   166.56,
+   392
+  ],
+  [
+   168.19,
+   396
+  ],
+  [
+   169.79,
+   400
+  ],
+  [
+   171.37,
+   404
+  ],
+  [
+   172.96,
+   408
+  ],
+  [
+   175.962,
+   416
+  ],
+  [
+   179.318,
+   424
+  ]
+ ],
+ "parts": [
+  [
+   1.593,
+   "intro, voice and soft chords"
+  ],
+  [
+   15.019,
+   "verse, the sub enters"
+  ],
+  [
+   28.445,
+   "break, voice alone"
+  ],
+  [
+   41.871,
+   "groove, claps on every beat, bass chords"
+  ],
+  [
+   62.01,
+   "build, kicks"
+  ],
+  [
+   68.724,
+   "break, the bass leaves, the voice soars"
+  ],
+  [
+   75.437,
+   "build, rolls"
+  ],
+  [
+   82.15,
+   "DROP 1, one held wall, then chops"
+  ],
+  [
+   95.576,
+   "DROP 1, stutters"
+  ],
+  [
+   98.932,
+   "DROP 1, second half"
+  ],
+  [
+   109.002,
+   "break, falling sub, voice chops"
+  ],
+  [
+   122.428,
+   "verse, half-time beat with voice"
+  ],
+  [
+   135.854,
+   "verse, fuller"
+  ],
+  [
+   149.28,
+   "break: the tempo sinks to 133"
+  ],
+  [
+   159.79,
+   "build: the tempo winds up to 160"
+  ],
+  [
+   175.962,
+   "void: a boom, then nothing"
+  ],
+  [
+   179.318,
+   "DROP 2, one held wall, then chops"
+  ],
+  [
+   192.744,
+   "DROP 2, stutters"
+  ],
+  [
+   206.17,
+   "DROP 2, second half"
+  ],
+  [
+   219.596,
+   "DROP 2, stutters"
+  ],
+  [
+   222.953,
+   "DROP 2, last push"
+  ],
+  [
+   233.022,
+   "outro, falling sub, voice"
+  ],
+  [
+   253.162,
+   "tail"
+  ]
+ ]
+}
