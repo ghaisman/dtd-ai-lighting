@@ -13,6 +13,7 @@ import unittest
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -234,7 +235,17 @@ class Live(unittest.TestCase):
         self.assertGreater(x.max(), 20)
         self.assertEqual(s.named, "", "a premade show introduces itself")
 
+    def test_no_name_unless_asked_for(self):
+        self.ears.player = PlayerInfo("Some Song", "Someone", 200, 3.0, True, "Spotify", self.now)
+        for _ in range(10):
+            self.look(1)
+            self.assertIsNone(self.stage.look.screen.card)
+
     def test_the_name_is_shown_once(self):
+        with mock.patch.object(cfg, "SCREEN_TITLES", True, create=True):
+            self._name_once()
+
+    def _name_once(self):
         s = self.stage
         self.ears.player = PlayerInfo("Some Song (feat. X)", "Someone", 200, 3.0, True, "Spotify", self.now)
         cards = []

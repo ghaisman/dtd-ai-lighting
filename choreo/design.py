@@ -24,6 +24,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+import config as cfg
+
 from . import designs
 from .room import LEDS, SCREEN_COLS, SCREEN_ROWS, STRIPS, TRI, Heads
 from .screens.companion import companion
@@ -77,6 +79,8 @@ class Look:
 
     def song(self, title: str, artist: str = "") -> None:
         """Its name is known, and it has just begun."""
+        if not getattr(cfg, "SCREEN_TITLES", False):        # the owner wants no text; True in config.py brings the titles back
+            return
         from .screen import can_spell
         title = clean(title)
         if title and can_spell(title):
