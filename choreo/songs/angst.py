@@ -313,14 +313,14 @@ def shallow(q, m, r):
 
 def in_front_of_you(q, m, r):
     """"All that you see in front of you": everything holds still while he says it, and his lamp
-    burns in front of everybody: a spot on the wall over the booth, and its glow at the tip of the heart."""
-    on, say = voice(m)
+    burns in front of everybody, behind the skin on the screen. Here only its glow is left, on the ribs before it."""
+    on = voice(m)[0]
     hold = 1 - 0.75 * on
     air = max(0.6 * on, float(caught(q.beat, 3)))
     w = (0.12 + 0.34 * air) * CAGE + shiver(m, 0.016)
     r.ceiling = ribs(w, VIOLET, BLUE, (0.12 + 0.45 * air) * hold, BRUISE, 0.55 * hold, m.bar * 0.25) + lamp(m, 2)
     r.triangle = heart(pair(m) * 0.6 * hold, VIOLET, BRUISE, 0.06)
-    heads(m, r, 0, np.array([0, 0, 1, 0]) * on * (0.3 + 0.7 * say))
+    heads(m, r)
 
 
 def too_fast(q, m, r):
@@ -474,7 +474,7 @@ def release(q, m, r):
     r.ceiling = r.ceiling + VIOLET * (bass * 0.6 * (1 - first) * (SPINE < w))[..., None] + cracks(m, 0.25, 0.09, ones=False)
     r.triangle = heart(max(0.8 * swell(m), first), mix(VIOLET, SNOW, first), mix(BRUISE, SNOW, first), 0.08)
     b, c = melody(m, 0.3)
-    heads(m, r, np.maximum(b * 0.8, first), np.maximum(c, max(first, 0.7 * kick)))
+    heads(m, r, np.maximum(b * 0.8, float(fade(q.bar * T.bar_s, 0.12))), np.maximum(c, max(first, 0.7 * kick)))        # the lamps over the booth hang before the screen: short
 
 
 def rib_by_rib(q, m, r):
@@ -650,7 +650,7 @@ def catches(q, m, r):
     r.triangle = heart(max(swell(m, 0.28), first), COAL, mix(GOLD, FLARE, 0.2 + 0.8 * first), 0.1)
     b, c = melody(m, 0.4)
     kick = float(fade((m.beat % 3) * T.beat_s, 0.35))
-    heads(m, r, np.maximum(b, max(first, 0.5 * kick)), np.maximum(c, max(first, 0.9 * kick)))
+    heads(m, r, np.maximum(0.4 * b, 0.8 * float(fade(q.bar * T.bar_s, 0.12))), np.maximum(c, max(first, 0.9 * kick)))        # over the booth: out of the way of the lids
 
 
 def missed_again(q, m, r):
@@ -706,8 +706,8 @@ def everything(q, m, r):
                  + BRUISE * (0.6 * blood(bass, much, 4.5, 0.4))[..., None] + FLARE * (0.8 * shudder * (1 - 0.4 * SPINE))[..., None] + cracks(m, 0.35, 0.09, ones=False)) * (1 - 0.8 * dip)
     r.triangle = heart(max(swell(m, 0.28), first), COAL, mix(GOLD, FLARE, 0.6), 0.12) * (1 - 0.7 * dip)
     b, c = melody(m, 0.3)
-    lead = np.where(np.arange(8) % 2 == int(m.beat) % 2, float(m.pulse(0.6)), 0.0)
-    heads(m, r, np.maximum(b, lead) * (1 - dip), np.maximum(c, 0.4 + 0.6 * kick) * (1 - dip))
+    lead = np.where(np.arange(8) % 2 == int(m.beat) % 2, float(m.pulse(0.22)), 0.0)                      # short: the eyes open behind them
+    heads(m, r, np.maximum(0.4 * b, lead) * (1 - dip), np.maximum(c, 0.4 + 0.6 * kick) * (1 - dip))
 
 
 def only_him(q, m, r):
@@ -728,7 +728,7 @@ def last_opening(q, m, r):
     r.ceiling = ribs(w, mix(GOLD, FLARE, first), mix(COAL, GOLD, 0.3 + 0.5 * first), 0.42 + 0.6 * first, LAMP, 0.6, m.bar * 0.4) + GOLD * (0.6 * blood(ago, v, 6, 0.6))[..., None] + cracks(m, 0.25, 0.09, ones=False)
     r.triangle = heart(max(swell(m, 0.35), first), GOLD, mix(GOLD, FLARE, 0.4 + 0.6 * first), 0.1)
     out = 1 - float(ease(q.u, 0.7, 0.98))
-    heads(m, r, 0.8 * first * out, (0.4 + 0.6 * first) * out)
+    heads(m, r, 0.8 * float(fade(t, 0.12)), (0.4 + 0.6 * first) * out)
 
 
 def cools(q, m, r):
@@ -825,7 +825,7 @@ def last_sentence(q, m, r):
     r.triangle = heart(0.12 + 0.88 * fill, GLOW, GOLD, 0.05) * (0.25 + 0.35 * fill + 0.2 * word)
     lit = np.array([float(ease(said[min(k + 2, len(said) - 1)], 0, 0.25)) for k in range(HEADS)])
     lit = lit[np.argsort(np.array([8, 11, 9, 10, 0, 7, 1, 6, 2, 5, 3, 4]))]
-    heads(m, r, 0.55 * lit[BOOTH], 0.8 * lit[MID])
+    heads(m, r, 0.22 * lit[BOOTH], 0.8 * lit[MID])
 
 
 def one_by_one(q, m, r):
@@ -839,7 +839,7 @@ def one_by_one(q, m, r):
     off = np.zeros(HEADS)
     off[order] = np.linspace(180.3, 189.6, HEADS)
     dim = 1 - ease(t, off, off + 1.3)
-    heads(m, r, 0.55 * dim[BOOTH], 0.8 * dim[MID])
+    heads(m, r, 0.22 * dim[BOOTH], 0.8 * dim[MID])
 
 
 def one_light(q, m, r):
@@ -872,3 +872,19 @@ SCENES = [
     # act 3: the monologue
     (114, open_night), (118.4, acceptance), (147.25, last_sentence), (150.3, one_by_one), (160, one_light),
 ]
+
+
+# ══ The LED screen ════════════════════════════════════════════════════════════════════════
+SCREEN = True                                        # drawn in angst_screen.py: the same scenes, seen on the skin of this body
+
+
+def with_screen(scene):
+    def both(q, m, r):
+        scene(q, m, r)
+        if "screen" in r.want:
+            angst_screen.draw(scene.__name__, q, m, r)
+    return both
+
+
+SCENES = [(bar, with_screen(scene)) for bar, scene in SCENES]
+from . import angst_screen  # noqa: E402 - it draws with the tools of this file, so it comes last
