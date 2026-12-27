@@ -49,6 +49,7 @@ class Tune:
         self.bpm, self.beat_s, self.bar1, self.beats = d["bpm"], d["beat"], d["bar1"], d["beats"]
         self.bar_s = self.beat_s * self.beats
         self.clock = Time(self.bar1, self.beat_s, d.get("bends", ()))
+        self.lengths = d.get("lengths", {})      # of the notes of some lanes, in seconds
         self.curves = {k: np.frombuffer(base64.b64decode(v), np.uint8) for k, v in d.get("curves", {}).items()}
         self.parts, self.marks, self.phrases, self.wobble = d["parts"], d["marks"], d["phrases"], d["wobble"]
         self.lanes = {k: np.array(v, float).reshape(-1, 2).T for k, v in d["lanes"].items()}      # times, strengths 0..1
@@ -127,9 +128,16 @@ class Now:
         i = int(x)
         return float(c[i] + (c[i + 1] - float(c[i])) * (x - i)) / 255 if 0 <= x < len(c) - 1 else 0.0
 
-    def pitch(self, before: float = 0.0) -> float:
-        """The strongest note of the melody range as a MIDI number (60 = middle C), 0 where none stands out."""
-        c = self.tune.curves.get("pitch")
+    def long(self, lane: str, least: float = 0.0) -> float:
+        """Seconds the latest note of that lane lasts, 0 where it isn't known (songs taken apart into instruments only)."""
+        i = self.last(lane, least)[0]
+        c = self.tune.lengths.get(lane, ())
+        return float(c[i]) if 0 <= i < len(c) else 0.0
+
+    def pitch(self, before: float = 0.0, of: str = "pitch") -> float:
+        """The strongest note of the melody range as a MIDI number (60 = middle C), 0 where none stands out.
+        of: "voice.pitch", "bassline.pitch" or "music.pitch" for one instrument, where the song was taken apart."""
+        c = self.tune.curves.get(of)
         i = int((self.pos - before) * CURVE_FPS)
         return c[i] / 2 if c is not None and 0 <= i < len(c) else 0.0
 

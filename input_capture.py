@@ -3,6 +3,8 @@
   "system"  what the Mac plays, on speakers or headphones (mac_audio.py, macOS 13 and newer). Where that
             isn't possible: a virtual sound card (BlackHole) if there is one, else the microphone
   "mic"     the default input, also a line-in or an audio interface
+
+The show hears one channel, blocks of [HOP_SIZE]. With channels=2 the blocks are [HOP_SIZE, 2]: for learning songs.
 """
 from __future__ import annotations
 
@@ -28,7 +30,8 @@ STALL_S = 3.0               # no sound data for this long: open the device again
 
 
 class InputCapture:
-    def __init__(self, out_queue, analyzer=None, source="system"):
+    def __init__(self, out_queue, analyzer=None, source="system", channels=1):
+        self.channels = channels
         self.out_queue, self.analyzer = out_queue, analyzer
         self.source = source if source in ("system", "mic") else "system"
         self._device_name = ""
@@ -48,10 +51,10 @@ class InputCapture:
         return d["index"], d
 
     def _blocks(self, rate):
-        """A function that takes mono sound of any length at this rate and passes it on in blocks."""
+        """A function that takes sound of any length at this rate and passes it on in blocks."""
         import soxr
-        resample = soxr.ResampleStream(rate, cfg.SAMPLE_RATE, 1, dtype="float32") if rate != cfg.SAMPLE_RATE else None
-        rest = np.zeros(0, np.float32)
+        resample = soxr.ResampleStream(rate, cfg.SAMPLE_RATE, self.channels, dtype="float32") if rate != cfg.SAMPLE_RATE else None
+        rest = np.zeros((0, 2) if self.channels == 2 else 0, np.float32)
 
         def take(x):
             nonlocal rest
@@ -70,22 +73,23 @@ class InputCapture:
 
     def _open(self):
         if self.source == "system" and not self._unable:
-            self._child = subprocess.Popen(PLAYED + ["again"] * self._refused, stdout=subprocess.PIPE)
+            self._child = subprocess.Popen(PLAYED + ["again"] * self._refused + ["stereo"] * (self.channels == 2), stdout=subprocess.PIPE)
             threading.Thread(target=self._read, args=(self._child,), daemon=True, name="MacSound").start()
         else:
             self._open_input()
 
     def _read(self, child):
         """Passes on what mac_audio.py hears, and decides what to do when it ends."""
-        take, odd = self._blocks(mac_audio.RATE), b""
+        take, odd, whole = self._blocks(mac_audio.RATE), b"", 4 * self.channels
         while data := child.stdout.read1(65536):
             if self._device_name != PLAYS:
                 self._name(PLAYS)
                 log.info("Listening to %s", PLAYS)
             data = odd + data
-            n = len(data) // 4 * 4
+            n = len(data) // whole * whole
             odd = data[n:]
-            take(np.frombuffer(data[:n], np.float32))
+            x = np.frombuffer(data[:n], np.float32)
+            take(x.reshape(-1, 2) if self.channels == 2 else x)
         code = child.wait()
         if self._stopped or child is not self._child:
             return
@@ -114,7 +118,7 @@ class InputCapture:
         take = self._blocks(rate)
 
         def heard(data, frames, when, status):
-            take(data.mean(1))
+            take(data.mean(1) if self.channels == 1 else data[:, [0, -1]])
 
         self._stream = sd.InputStream(device=i, samplerate=rate, channels=channels, dtype="float32",
                                       blocksize=cfg.HOP_SIZE, latency="low", callback=heard)

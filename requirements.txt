@@ -15,3 +15,4 @@ uvicorn>=0.27
 websockets>=12.0
 requests>=2.31
 pillow>=10
+faster-whisper>=1.1          # only for learning new songs: the words that are sung (choreo/songs/words.py)

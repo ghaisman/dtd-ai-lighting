@@ -90,7 +90,7 @@ class SCStream(Thing):
     def initWithFilter_configuration_delegate_(self, f, c, d): self.c = c.set; return self
     def addStreamOutput_type_sampleHandlerQueue_error_(self, o, kind, q, e): self.outs.append((o, kind)); return True, None
     def startCaptureWithCompletionHandler_(self, f):
-        assert self.c["setCapturesAudio_"] and self.c["setSampleRate_"] == 48000 and self.c["setChannelCount_"] == 1 and len(self.outs) == 2
+        assert self.c["setCapturesAudio_"] and self.c["setSampleRate_"] == 48000 and self.c["setChannelCount_"] in (1, 2) and len(self.outs) == 2
         def go():
             call(f, None)
             for k in range(4): call(self.outs[0][0].stream_didOutputSampleBuffer_ofType_, self, array.array("f", [k / 4] * 960).tobytes(), k % 2)
@@ -154,8 +154,24 @@ class Mac(unittest.TestCase):
         x = np.frombuffer(p.stdout.read(960 * 4 * 2), np.float32)
         p.kill()
         self.assertEqual(sorted(set(x.tolist())), [0.25, 0.75], "sound only, not the picture")
+        p = subprocess.Popen([sys.executable, "-c", f"import sys; sys.path[:0] = [{str(d)!r}, {root!r}]; import mac_audio\n"
+                              "out = sys.stdout.buffer; mac_audio.listen(lambda b: (out.write(b), out.flush()), 2)"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        x = np.frombuffer(p.stdout.read(960 * 8 * 2), np.float32)
+        p.kill()
+        self.assertEqual(sorted(set(x.tolist())), [0.25, 0.75], "one channel though two were asked for: twice the same")
         two = np.r_[np.full(960, 0.2), np.full(960, 0.4)].astype(np.float32)
         self.assertTrue(np.allclose(np.frombuffer(ic.mac_audio.mono(two.tobytes(), 960), np.float32), 0.3))
+
+    def test_two_channels(self):
+        """However macOS lays them out: left before right, sample by sample, or only one."""
+        noise = np.convolve(np.random.default_rng(0).standard_normal((2, 970)).ravel(), np.ones(12) / 12, "same").reshape(2, -1)[:, 5:965]
+        for right in (noise[1], noise[0], noise[0] * 0.5, noise[0] * 0):
+            x = np.stack([noise[0], right]).astype(np.float32)
+            for raw in (x, x.T):
+                got = np.frombuffer(ic.mac_audio.stereo(np.ascontiguousarray(raw).tobytes(), 960, [0]), np.float32).reshape(-1, 2)
+                self.assertTrue(np.array_equal(got, x.T))
+        got = np.frombuffer(ic.mac_audio.stereo(x[0].tobytes(), 960, [0]), np.float32).reshape(-1, 2)
+        self.assertTrue(np.array_equal(got, np.stack([x[0], x[0]], 1)))
 
 
 class Capture(unittest.TestCase):
@@ -193,6 +209,17 @@ class Capture(unittest.TestCase):
         self.assertAlmostEqual(len(got) / 44100, 2, delta=0.05)
         peak = np.abs(np.fft.rfft(got[:44100])).argmax()
         self.assertAlmostEqual(peak, 1000, delta=1)
+
+    def test_two_channels_when_asked(self):
+        for device, want in ((HOLE, 0.5), (MIC, 1.0)):
+            sd, q = card(device), queue.Queue()
+            c = ic.InputCapture(q, channels=2)
+            c._open()
+            x = np.sin(np.arange(48000) / 10)[:, None] * np.array([1.0, 0.5])[:device["max_input_channels"]]
+            sd.opened[-1].k["callback"](x.astype(np.float32), len(x), None, None)
+            got = np.concatenate([q.get() for _ in range(q.qsize())])
+            self.assertEqual(got.shape[1], 2)
+            self.assertTrue(np.allclose(got[2000:, 1], got[2000:, 0] * want, atol=2e-3))
 
     def test_a_dead_input_is_opened_again(self):
         sd, ic.STALL_S = card(MIC, HOLE), 0.2

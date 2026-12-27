@@ -6,6 +6,7 @@ macOS 13 and newer lets a program that may record the screen also hear the sound
     python mac_audio.py test     shows for ten seconds what it hears, and what to do if it doesn't
     python mac_audio.py          writes the sound to stdout: float32, mono, 48 kHz. input_capture.py
                                  runs it like this, on its own, so that nothing here can stop the show
+    python mac_audio.py stereo   the same with two channels: left, right, left, right ...
 
 There is no way to ask for the sound alone, so the smallest and slowest picture comes with it.
 """
@@ -51,13 +52,30 @@ def mono(raw: bytes, frames: int) -> bytes:
     return x.tobytes()
 
 
-def listen(write):
+def stereo(raw: bytes, frames: int, votes: list) -> bytes:
+    """Two channels, sample by sample. macOS sends all of the left and then all of the right; should it ever
+    send them sample by sample already, that is noticed. votes: [0] at first, what the blocks until now looked like."""
+    import numpy as np
+    x = np.frombuffer(raw[:len(raw) // 4 * 4], np.float32)
+    if not frames or len(x) < 2 * frames:                       # it sent one
+        return np.repeat(x, 2).tobytes()
+    x = x[:2 * frames]
+    # neighbours in a channel are close. Woven channels: every second sample is closer than the next one, or pairs are alike
+    d = np.abs(np.diff(x[:frames]))
+    pairs, between = float(d[0::2].sum()), float(d[1::2].sum())
+    woven = min(pairs, between) < 0.4 * max(pairs, between) or np.abs(x[2:frames] - x[:frames - 2]).sum() < 0.85 * d.sum()
+    votes[0] = max(-50, min(50, votes[0] + (1 if woven else -1) * bool(d.any())))
+    return (x if votes[0] > 0 else x.reshape(2, frames).T).tobytes()
+
+
+def listen(write, channels=1):
     """Calls write(bytes) for every bit of sound until the program ends."""
     import CoreMedia as cm
     import objc
     import ScreenCaptureKit as sck
     from Foundation import NSObject
 
+    votes = [0]
     objc.options.verbose = True             # should a callback fail, say where before macOS ends us
     lost = threading.Event()
 
@@ -72,7 +90,8 @@ def listen(write):
                     return
                 wrong, data = cm.CMBlockBufferCopyDataBytes(block, 0, n, None)
                 if not wrong:
-                    write(mono(bytes(data), cm.CMSampleBufferGetNumSamples(buffer)))
+                    frames = cm.CMSampleBufferGetNumSamples(buffer)
+                    write(stereo(bytes(data), frames, votes) if channels == 2 else mono(bytes(data), frames))
             except BrokenPipeError:
                 os._exit(0)                 # nobody listens any more
             except Exception as e:  # noqa: BLE001 - an exception here would end the program without a word
@@ -111,7 +130,7 @@ def listen(write):
             c.setCapturesAudio_(True)
             c.setExcludesCurrentProcessAudio_(False)        # "this process" would mean everything the terminal started
             c.setSampleRate_(RATE)
-            c.setChannelCount_(1)
+            c.setChannelCount_(channels)
             c.setWidth_(2)
             c.setHeight_(2)
             c.setMinimumFrameInterval_(cm.CMTimeMake(1, 1))
@@ -141,12 +160,12 @@ def main() -> int:
         say(f"This needs macOS 13 or newer and: pip install -r requirements.txt  ({e})")
         return NO_SUPPORT
     if not allowed():
-        if sys.argv[1:2] != ["again"]:
+        if "again" not in sys.argv:
             say(HOW)
         return NOT_ALLOWED
     if not test:
         out = sys.stdout.buffer
-        listen(lambda b: (out.write(b), out.flush()))
+        listen(lambda b: (out.write(b), out.flush()), 2 if "stereo" in sys.argv else 1)
     import numpy as np
     heard = [0.0, 0]
 
