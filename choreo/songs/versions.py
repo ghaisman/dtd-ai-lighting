@@ -37,12 +37,12 @@ def _moved(text: str, version: str) -> str:
     """The module's text for its new place: the tools stay where they are, its own files come along."""
     text = re.sub(r"^(\s*)from \.\.(\w)", r"\1from choreo.\2", text, flags=re.M)
     text = re.sub(r"^(\s*)from \.\. import", r"\1from choreo import", text, flags=re.M)
-    text = re.sub(r"^(\s*)from \.(show|tune|guide|clock)\b", r"\1from choreo.songs.\2", text, flags=re.M)
+    text = re.sub(r"^(\s*)from \.(show|tune|guide|clock|lyrics)\b", r"\1from choreo.songs.\2", text, flags=re.M)
     return re.sub(r"\bTune\(\"(\w+)\"\)", rf'Tune("\1", "{version}")', text)
 
 
 def _back(text: str) -> str:
-    text = re.sub(r"^(\s*)from choreo\.songs\.(show|tune|guide|clock)\b", r"\1from .\2", text, flags=re.M)
+    text = re.sub(r"^(\s*)from choreo\.songs\.(show|tune|guide|clock|lyrics)\b", r"\1from .\2", text, flags=re.M)
     text = re.sub(r"^(\s*)from choreo\.(\w)", r"\1from ..\2", text, flags=re.M)
     text = re.sub(r"^(\s*)from choreo import", r"\1from .. import", text, flags=re.M)
     return re.sub(r"\bTune\(\"(\w+)\", \"\w+\"\)", r'Tune("\1")', text)

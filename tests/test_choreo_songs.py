@@ -4,6 +4,7 @@
 """
 import contextlib
 import io
+import json
 import sys
 import types
 import unittest
@@ -144,6 +145,29 @@ class Clock(unittest.TestCase):
         s = shot_of("Pop Off\tLevity\t196115\t12,5\tplaying\n")
         self.assertEqual((s.title, s.artist, s.playing, s.duration, s.position), ("Pop Off", "Levity", True, 196.115, 12.5))
         self.assertIsNone(shot_of("-\n"))
+
+
+class Lyrics(unittest.TestCase):
+    def test_words_from_the_owners_recording(self):
+        import tempfile
+        from unittest import mock
+
+        from choreo.songs import lyrics
+        tune = Tune("pop_off")
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(lyrics, "LEARNED", Path(d)):
+            lyrics._lines.cache_clear()
+            self.assertIsNone(tune.at(20.0).line(), "no recording, no words")
+            words = [[20.0, 20.3, "la", 0.9], [20.4, 20.7, "li", 0.9], [20.8, 21.0, "lu.", 0.9], [21.1, 21.3, "mumble", 0.2], [25.0, 25.4, "end", 0.95]]
+            with open(Path(d, "x.zip"), "wb") as f:
+                np.savez(f, about=np.array(json.dumps({"title": "Pop Off", "artist": "GRiZ", "duration": 193, "words": words})))
+            lyrics._lines.cache_clear()
+            self.assertEqual([x.text for x in lyrics.lines(tune)], ["LA LI LU", "END"])
+            self.assertEqual(tune.at(20.9).line().text, "LA LI LU")
+            self.assertIsNone(tune.at(23.0).line())
+            Path(d, "pop_off-words.txt").write_text("# corrected\n20.0 0.3 ah\n\n20.4 0.3 oh\n", encoding="utf-8")
+            lyrics._lines.cache_clear()
+            self.assertEqual([x.text for x in lyrics.lines(tune)], ["AH OH"])
+        lyrics._lines.cache_clear()
 
 
 class Versions(unittest.TestCase):

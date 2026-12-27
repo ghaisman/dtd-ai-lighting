@@ -45,6 +45,7 @@ class Tune:
         """saved: as this older version of the shows knew it (versions.py)."""
         folder = DATA.parent / "saved" / saved / "data" if saved else DATA
         d = json.loads((folder / f"{slug}.json").read_text(encoding="utf-8"))
+        self.saved = saved
         self.slug, self.title, self.artists, self.seconds = slug, d["title"], d["artists"], d["seconds"]
         self.bpm, self.beat_s, self.bar1, self.beats = d["bpm"], d["beat"], d["bar1"], d["beats"]
         self.bar_s = self.beat_s * self.beats
@@ -140,6 +141,11 @@ class Now:
         c = self.tune.curves.get(of)
         i = int((self.pos - before) * CURVE_FPS)
         return c[i] / 2 if c is not None and 0 <= i < len(c) else 0.0
+
+    def line(self, after: float = 0.4):
+        """What is being sung, as a lyrics.Line of Words with their times, or None: also where no words are known."""
+        from .lyrics import line_at
+        return line_at(self.tune, self.pos, after)
 
     def sings(self) -> bool:
         return any(a <= self.pos < b for a, b in self.tune.phrases)
