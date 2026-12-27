@@ -11,7 +11,7 @@ Who is who is as in postman.py, with its clock and its functions:
     kick    the airmail edge jumps on by one
     bass    how much light lies on the paper; in every hole of the sub the screen is black, because the letter is in the air
     lead    letters into pigeonholes, glints
-Words: only the song's own name, once, rolled onto the letter by the wheel of a cancelling machine where it takes off. Where it is sent back, a hand says so.
+No words anywhere: the handwriting is rhythm, the postmarks have strokes where a town would be, and where the letter is sent back a hand says so.
 """
 from __future__ import annotations
 
@@ -467,7 +467,7 @@ def sealing(q, m, c):
 
 def opened(q, m, c):
     """DROP 1. The seal breaks in two, light comes out between the halves, and they fly off to both sides. The letter is gone, over people's heads;
-    on the one it hits the back wall, and in here lands what every letter like this one carries."""
+    on the one it hits the back wall, and in here a wheel rolls over the paper and cancels it."""
     b = q.beat
     if b < 1:
         wide = 14 + 330 * (1 - exp(-b * 2.6))
@@ -477,42 +477,47 @@ def opened(q, m, c):
         for s in (-1, 1):
             wax(c, s * (wide - 14), -4 * b, 30 + 26 * b, .9 * (1 - .5 * b), s, -s * b * 1.4)
         return
-    named(q, m, c, b - 1)
+    cancelled(q, m, c, b - 1)
 
 
-NAME = ("LEVITY", 34, -139, 206, .35), ("POSTMAN", 34, 111, 262, 1.0)      # word, height, middle, width, weight
 ROLL = 1.9                      # beats the wheel needs from one end to the other: it is through on the clap
+TURNS = -165, 30, 200           # where its postmark comes down: once in every turn
 
 
-def named(q, m, c, b):
-    """Bar 17: the wheel of a cancelling machine rolls over the letter from the one to the clap and prints whose letter this is: each letter of it comes out
-    from under the wheel, wet and white, and its ink spreads. The clap strikes it, the kick shakes it, the next clap throws it up onto the ceiling."""
+def cancelled(q, m, c, b):
+    """Bar 17: the wheel of a cancelling machine rolls over the letter from the one to the clap, and out from under it come the long wavy lines and, with every
+    turn, a round postmark: wet and white first, then the ink spreads and is blue. The clap strikes them, the kick plucks them like strings, the next clap
+    throws it all up onto the ceiling."""
     ago, gone = b * BEAT, float(ease((b - 3.62) / .38)) ** 2
     wheel = -262 + 562 * b / ROLL
     kick = m.hit("kick", .10, .5) * (b > 2)
     hit = exp(-(m.pos - BAR17_CLAP) / .10) if m.pos >= BAR17_CLAP else 0.0
     c += lit(leaf(min(230, wheel), 46, 200, .34 + .7 * exp(-ago / .16) + .25 * hit + .12 * m.hit("kick", .2, .5), slip=-10 * b), "night")
     c *= 1 - gone
-    sheet_ = np.zeros((H, W), np.float32)
-    heat = np.zeros((H, W), np.float32)
-    for text, high, at, wide, weight in NAME:
-        def press(l, n):
-            t_ = b - (l.x + l.wide / 2 + 262) / 562 * ROLL                             # beats since the wheel was over it
-            if t_ < 0:
-                return None
-            wet = exp(-t_ / .16)
-            wave = 2.6 * sin(m.beat * pi / 2 + l.x / 60) + 7 * kick * (1 if l.i % 2 else -1)      # the paper is never quite still
-            return S.Move(0, wave * min(1, t_) + 74 * gone * (1 + .25 * sin(l.i * 2.3)), 1 + .10 * hit, 1 + .55 * wet + .16 * hit, .35 * wet, .05 * sin(l.x) * wet)
-        for l, part, d in S.spell(text, high, at, 0, wide, weight=weight, each=press):
-            t_ = b - (l.x + l.wide / 2 + 262) / 562 * ROLL
-            ink = S.fill(d + 1.6 * exp(-t_ / .35) - .7)                              # at first thin, then it runs into the paper
-            sheet_[part] = np.maximum(sheet_[part], ink)
-            heat[part] = np.maximum(heat[part], ink * exp(-t_ / .30))
-    rules = np.maximum(S.fill(np.abs(np.abs(Y - 74 * gone) - 27.5) - 1.8), 0) * (X < wheel) * (np.abs(X) < 248)       # its two rails, as long as it has rolled
-    ink = np.maximum(sheet_, rules * .8) * _worn(1)
-    blue = BLUE + c3(.02, .16, 0)
-    lay(c, ink * 1.1, blue)
-    shine(c, np.maximum(heat, sheet_ * max(hit, .5 * kick)) * _worn(1), WHITE)
+    age = b - (X + 262) / 562 * ROLL                                                  # beats since the wheel was there, for each column
+    since, there = np.maximum(age, 0), age > 0
+    up = 74 * gone * (1 + .25 * np.sin(X / 60))
+    pluck = 9 * kick * np.sin(X / 13 + m.pos * 60)                                    # short, fast waves on the long ones
+    y = Y - up - (6.5 + 5 * np.exp(-since / .25) + 2 * hit) * np.sin(X / 27 + m.beat * .35) - pluck
+    row = np.rint(y / 13.5)
+    thick = 2.9 + 1.5 * hit - 1.7 * np.exp(-since / .30)                              # at first thin, then it runs into the paper
+    lines = S.fill(np.abs(y - row * 13.5) - thick) * (np.abs(row) < 2.5) * there * S.fill(np.abs(X) - 249, 3)
+    ink, heat = lines, lines * np.exp(-since / .30)
+    for k, x in enumerate(TURNS):
+        t_ = b - (x + 26 + 262) / 562 * ROLL
+        if t_ < 0:
+            continue
+        s = 1 + .35 * exp(-t_ / .12) + .10 * hit + .10 * kick
+        yy = 74 * gone * (1 + .25 * sin(x / 60)) + 7 * kick * (1 if k % 2 else -1)
+        round_ = S.disc(x, yy, 0)
+        clear = 1 - S.fill(round_ - 31 * s)
+        mark = cancel(x, yy, 26 * s, 5.5)
+        ink = np.maximum(ink * clear, mark)
+        heat = np.maximum(heat * clear, mark * exp(-t_ / .30))
+        lay(c, 1 - clear, P.BLACK)
+    worn = _worn(1)
+    lay(c, ink * worn * 1.1, BLUE + c3(.02, .16, 0))
+    shine(c, np.maximum(heat, ink * max(hit, .5 * kick)) * worn, WHITE)
     shine(c, .8 * exp(-ago / .035) * _tooth(), WHITE)
     if wheel < 300:
         lay(c, S.fill(S.disc(wheel, 0, 33)), P.BLACK)
@@ -1241,7 +1246,7 @@ PICTURES = [
     (-1, writing),              # a pen, a lamp, and the paper nearer with every line
     (9, stamping),              # an envelope; one stamp a bar
     (16, sealing),              # the flap over the whole width, wax
-    (P.at(27.1029), opened),    # DROP 1: the seal breaks; the song's name rolled onto the letter on the one
+    (P.at(27.1029), opened),    # DROP 1: the seal breaks; a wheel rolls postmarks and waves onto the letter from the one
     (18, delivery),             # the airmail edge runs, the address is written in light
     (20.75, crossing),          # two lanes, blue out, red home
     (P.at(38.6911), postmark),  # red wavy lines, round postmarks
