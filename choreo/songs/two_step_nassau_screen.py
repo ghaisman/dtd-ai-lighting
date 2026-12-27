@@ -7,14 +7,14 @@ On land there is a night road out there. At the great silence the road ends, and
     kick     a bar of light on the road, that reaches the bumper on the beat; at sea the slap of a wave
     snare    chrome: the two pillars left and right of the glass
     brass    headlights that come the other way and hit the glass, one chord each; at sea they have become the sun
-    riff     the horns in every second bar: a row of cars on land, gulls at sea, and at the very end the six letters of the word
+    riff     the horns in every second bar: a row of cars on land, gulls at sea, and at the very end the letters of the title, two a note
     growl    the neon of the street, bent over the glass in arcs, that jumps on with every cut, in the colour of its note; at sea the water itself
     hats     cat's eyes on the road, one pair each, that light up and shoot past; at sea glints on the crests
     voice    a pair of neon lips as wide as the glass
     the doll on the dashboard: at the fake-out alone, before the last four bars with a partner, at the end when the engine is off
 
-One word in the whole song: NASSAU, on a road sign before the road goes out over the sea (bar 48), and at the last drop
-standing in the water, or rather the water stands in it.
+The only words are the title, all of it, twice: 2-STEP NASSAU on a neon sign that hangs over the road before it goes out over the sea
+(bars 47 and 48), and at the last drop as high as the glass, doing the two-step, with the sea inside its letters.
 Lengths are pixels, x from the middle, y up, as in choreo/screen.py. A letter in the scores below is a sixteenth.
 """
 from __future__ import annotations
@@ -62,7 +62,12 @@ def patch(x, y, rx, ry):
 
 
 def put(c, mask, colour, at=slice(None)):
-    c[at] += mask[..., None] * colour
+    """Light through a mask, on what is there. Channel by channel: three times as fast. A colour may be one for each pixel."""
+    colour, part = np.asarray(colour, np.float32), c[at]
+    for k in range(3):
+        light = colour[..., k]
+        if light.ndim or light:
+            part[..., k] += mask * light
 
 
 def table(*stops):
@@ -797,7 +802,7 @@ def tail_lights(c, x, y, size, light, colour):
 
 def harbour(q, m, c, r):
     """The groove comes back in gold, and it has found a partner: in front of us drives a car that does the two-step too, the other
-    way round. In the last two bars the sign comes: where this road goes."""
+    way round. In the last two bars the neon sign comes: where this road goes."""
     x, k, ago = two_step(m)
     n, on = since(NOTES, m)
     beat = math.exp(-on / .065)
@@ -808,29 +813,55 @@ def harbour(q, m, c, r):
     cone(c, v, .05 + .70 * beat, GOLD, .7 + .09 * long)
     crossing(c, v, m, GOLD, .8)
     eyes(c, v, m, light=.8, start=12)
-    if q.bar < 2.75:
+    if q.bar < 2:
         a, b = v.at(-x * 118, 3)
-        gone = float(ease(q.bar, 2.2, 2.75))
+        gone = float(ease(q.bar, 1.5, 2))
         tail_lights(c, a, b + 5 * math.exp(-ago / .08), 17 * (1 - .75 * gone), (.7 + .3 * math.exp(-ago / .15)) * (1 - gone), CORAL)
-    else:                                                 # over the glass and gone, on the one of bar 49
-        z = max(.02, 4 - q.bar + .12)
-        h = 9.5 / z ** .92
-        a, b = v.at(-26 * x / z ** .5, -h * .95 + 6)
-        board(c, a, b, h, float(ease(q.bar, 2.75, 3.0)))
+    else:
+        neon_sign(c, m, q.bar - 2, x, beat)
     brass(c, m, .8, size=12)
     pillars(c, m, 1.0)
 
 
-def board(c, x, y, h, light):
-    """A road sign: NASSAU, and nothing else."""
-    if y - h > 34 or h > 150:
+TITLE = "2-STEP NASSAU"                                  # twelve signs: 2 - S T E P, N A S S A U
+
+
+def neon_sign(c, m, bar, x, beat):
+    """The title on a sign that hangs on two chains over the road and comes to us for two bars. Its tubes catch one after the other, a
+    sixteenth each; it swings with every step of the car; for the last beats all of it is lit, and on the one of bar 49 it is over the glass and gone."""
+    size = 7.8 * math.exp(.88 * min(bar, 1.74)) * math.exp(5.0 * max(0.0, bar - 1.74))      # the height of its letters
+    k, ago = since(STEP, m)
+    side = -1 if k % 4 < 2 else 1
+    swing = side * .05 * math.sin(ago * TAU / .86) * math.exp(-ago / .7)
+    wide, high = size * 8.4, size * 1.65
+    top = max(34.0, high)                                 # where the chains are fixed, over the glass
+    drop = top - (4 + 2.5 * math.exp(-ago / .1) * math.sin(ago * 14)) - 1.2 * max(0.0, size - 32)
+    if size > 34:                                         # and up it goes
+        drop = top - 4 - (size - 34) * 1.6
+    ax, co, si = -30 * x * min(1.0, size / 24), math.cos(swing), math.sin(swing)
+    at = lambda px, py: (ax + px * co - py * si, top + px * si + py * co)  # noqa: E731 - from the sign, measured from where it hangs, to the glass
+    if top - drop - high / 2 > 33:
         return
-    width = 5.0 * h
-    d = S.box(x, y, width, h * 1.55, h * .25)
-    w = max(1.6, h * .09)
-    put(c, light * S.stroke(d + w, w), GOLD)
-    if h >= 9:
-        put(c, light * S.fill(S.letters("NASSAU", h * .92, x, y, width=width * .84)), CHROME)
+    xy = S.turn(swing, ax, top)
+    d = S.box(0, -drop, wide, high, size * .3, xy=xy)
+    tube = max(1.5, size * .075)
+    lit = float(ease(bar, 0, .12))
+    c *= 1 - .92 * S.fill(d)[..., None] * lit
+    for e in (-1, 1):
+        put(c, np.clip(1.6 - S.line(e * wide * .36, 2, e * wide * .36, -drop + high / 2, xy=xy), 0, 1) * .5 * lit, GOLD)
+    put(c, lit * (S.stroke(d + tube, tube) * (.75 + .25 * beat) + .30 * np.clip(1 - np.abs(d + tube) / (size * .45), 0, 1) ** 2), GOLD)
+
+    def hang(l, n):
+        mid = l.x + l.wide / 2
+        a, b = at(mid, -drop)
+        return S.Move(a - mid, b, 1, 1, 0, swing)
+    s = bar * 16 - 3                                      # the first tube catches on the and of one
+    for l, part, e in S.spell(TITLE, size, 0, 0, width=wide * .90, each=hang):
+        on = (s - l.i) * SIX
+        colour = CORAL if l.i > 5 else GOLD
+        glow = .10 if on < 0 else (1.0 if on > .13 or on < .03 or .06 < on < .09 else .25) * (.82 + .18 * beat + .5 * math.exp(-on / .06))
+        put(c, S.fill(e) * lit * min(1.2, glow), colour * .45 + CHROME * .55 if on >= 0 else colour, part)
+        put(c, .45 * glow * lit * np.clip(1 - np.maximum(e, 0) / (size * .3), 0, 1) ** 2, colour, part)
 
 
 # ── 1:22 the road goes out over the sea ───────────────────────────────────────────────────
@@ -1122,41 +1153,65 @@ def dancers(q, m, c, r):
 
 
 # ── 2:24 the last time around ─────────────────────────────────────────────────────────────
-WORD = "NASSAU"
+HIGH_AS = 50                                             # pixels: how tall the title is
+WIDE_AS = 424                                            # and how wide, which leaves it room to dance
+
+
+def dancing(m):
+    """How the letters of the title move, for S.spell: all of them do the two-step of the car, two steps left, two steps right. The kick makes
+    them squat, one after the other, and every cut of the growl lets every second one hop, then the others."""
+    p = glide(*car.CAR, m)[0]
+    k, kick = since(KICKS, m)
+    i, cut = since(WOBBLE, m)
+    lean = float(np.clip(p[1], -1.2, 1.2))
+    up = 7 * math.sin(math.pi * min(1.0, cut / .15))
+
+    def each(l, n):
+        t = kick - .018 * (l.i if k % 2 else n - 1 - l.i)
+        squat = .20 * math.exp(-t / .07) if t > 0 else 0.0
+        return S.Move(lean * 30, (up if (l.i + i) % 2 else 0) - 2 - squat * HIGH_AS / 2, 1 + squat * .15, 1 - squat)
+    return each, p, lean * .14
+
+
+def title(m):
+    """(how far every pixel is from the title, which letter it is nearest to). All letters lean the same, so they are drawn upright and pushed over
+    together: that takes half the time."""
+    each, _, lean = dancing(m)
+    d, who = S.field(99.0), np.full((H, W), -1, np.int8)
+    for l, at, e in S.spell(TITLE, HIGH_AS, 0, 0, width=WIDE_AS, each=each):
+        who[at] = np.where(e < d[at], l.i, who[at])
+        d[at] = np.minimum(d[at], e)
+    u = np.arange(W, dtype=np.float32)[None] - lean * Y
+    i = np.clip(np.floor(u), 0, W - 2).astype(np.int32)
+    k = np.arange(H, dtype=np.int32)[:, None] * W + i
+    a = d.ravel().take(k)
+    return a + (d.ravel().take(k + 1) - a) * (u - i), who.ravel().take(k)
 
 
 def nassau(q, m, c, r, out=0.0):
-    """Six letters as high as the glass, and the sea is in them: the word is the glass now, and the growls slap the waterline up and down
-    inside it. The kick lets them hop, one after the other, as cars do. Every snare is land: all of it coral, and then the water comes back."""
+    """The title as high as the glass, and the sea is in it: 2-STEP NASSAU does the two-step, and the growls slap the waterline up and down inside
+    its letters. Every snare is land: all of it coral, and then the water comes back. When the horns play their six notes, each lights two letters."""
     p = glide(*car.CAR, m)[0]
     s, snare = since(SNARES, m)
     i, ago = since(WOBBLE, m)
-    k = int(np.searchsorted(KICKS, m.pos + 1e-4, "right"))
-
-    def hops(l, n):
-        t = m.pos - KICKS[k - 1] - .022 * (l.i if k % 2 else n - 1 - l.i)
-        up = 0.0 if t < 0 else 13 * math.exp(-t / .16) * abs(math.sin(t * TAU / .42))
-        return S.Move(0, up - 1, 1, 1, float(np.clip(p[1], -1.2, 1.2)) * .16)
-    d = S.letters(WORD, 53, 0, 0, width=486, each=hops)
+    d, who = title(m)
     land = float(ease(snare, .15, .30)) if q.bar > .4 and snare < .5 else 1.0      # 0: coral, 1: the sea is back
-    y = surface(m, float(np.clip(-p[0] * 14, -14, 14)) + 1, float(np.clip(p[1], -1.2, 1.2)) * .05, 9 * (1 + .6 * math.exp(-ago / .1)), 210)
+    y = surface(m, float(np.clip(-p[0] * 13, -13, 13)) + 1, float(np.clip(p[1], -1.2, 1.2)) * .05, 8 * (1 + .6 * math.exp(-ago / .1)), 210)
     y = y * land - 40 * (1 - land)
-    inside, tube = S.fill(d), S.stroke(d - .5, 3.6)
+    inside, tube = S.fill(d), S.stroke(d - .5, 2.8)
     sea = S.dark()
     water(sea, y, 1.0, sung(WATERS, m), foam=1.2)
     c += sea * inside[..., None]
     if land < 1:
         put(c, inside * (1 - np.clip(y[None] - Y, 0, 1)) * (.45 + .55 * (snare < .15)) * (1 - .6 * land), rgb(1, .15, .05))
     put(c, tube * .95, FOAM * land + CHROME * (1 - land))
-    put(c, S.glow(d, 5) * (d > 0) * (.30 + .3 * math.exp(-ago / .1)), TURQ * land + CORAL * (1 - land))
-    glints(c, m, np.full(W, 22, np.float32), light=1)
-    brass(c, m, .8, 12, 14)
+    put(c, S.glow(d, 4) * (d > 0) * (.25 + .3 * math.exp(-ago / .1)), TURQ * land + CORAL * (1 - land))
+    glints(c, m, np.full(W, 24, np.float32), light=.8)
     i, on = since(RIFF, m)
-    if on < .16:                                          # the horns have six notes, and the word has six letters
-        for l, at, e in S.spell(WORD, 53, 0, 0, width=486, each=hops):
-            if l.i == i % 6:
-                x = math.exp(-max(0, on - .05) / .05)
-                c[at] = c[at] * (1 - x * S.fill(e))[..., None] + (S.fill(e) * x)[..., None] * (GOLD + (CHROME - GOLD) * math.exp(-on / .03))
+    if on < .16:
+        x = math.exp(-max(0, on - .05) / .05)
+        gold = (inside * x * (who // 2 == i % 6))[..., None]
+        c[:] = c * (1 - gold) + gold * (GOLD + (CHROME - GOLD) * math.exp(-on / .03))
     pillars(c, m, 1.0, SPRAY, cold=TURQ)
     first = m.pos - T.time(85)
     if first < .4:
@@ -1164,26 +1219,20 @@ def nassau(q, m, c, r, out=0.0):
 
 
 def last_dive(q, m, c, r):
-    """The siren falls for the last time. The word stands there for a moment, then the wipers come, once, and the glass is clean."""
+    """The siren falls for the last time. The title takes its last two steps while the water runs out of it, then the wipers come, once, and the glass is clean."""
     s = six(m)
     x = float(np.clip((s - 8) / 7.2, 0, 1))
     y = np.full(W, 6 - 44 * x, np.float32) + 3 * np.sin(X[0] / 30 + s)
-    d = S.letters(WORD, 53, 0, 0, width=486)
+    d, _ = title(m)
     sea = S.dark()
     water(sea, y, 1.0, foam=1)
     c += sea * S.fill(d)[..., None]
-    put(c, S.stroke(d - .5, 3.6) * .9, FOAM)
-    a = math.radians(172 - 164 * float(ease(x, 0, 1)))    # two wipers, side by side, from left to right
-    for at in (-190, 66):
-        px, py = X - at, Y + 58
-        ang = np.arctan2(py, px)
-        rad = np.sqrt(px * px + py * py)
-        wiped = ((ang > a) if at < 0 else (ang > a)) & (rad < 262)
-        c *= np.where(wiped, 0, 1)[..., None]
-    for at in (-190, 66):
-        dist = np.abs((X - at) * math.sin(a) - (Y + 58) * math.cos(a))
-        ok = ((X - at) * math.cos(a) + (Y + 58) * math.sin(a) > 30)
-        put(c, np.clip(3.4 - dist, 0, 1) * ok * (1 if x < 1 else 0), CHROME)
+    put(c, S.stroke(d - .5, 2.8) * .9 * float(1 - ease(x, .55, .85)), FOAM)
+    a = math.radians(174 - 88 * float(ease(x)))           # two wipers with their hinges in the middle, from the outside in: the title goes from both ends
+    px, py = 12 - np.abs(X), Y + 58
+    c *= (np.arctan2(py, px) < a)[..., None]
+    blade = np.clip(3.4 - np.abs(px * math.sin(a) - py * math.cos(a)), 0, 1) * (px * math.cos(a) + py * math.sin(a) > 30)
+    put(c, blade * (x < 1), CHROME)
     if s > 15.2:
         c *= 0
 
@@ -1220,5 +1269,5 @@ def through_the_glass(scenes):
     """The table of the show, by bar, with this screen in it: every scene there has one of the same name here."""
     for name in SIGNS:                                    # what takes long the first time is done before the song begins
         _tube(name)
-    S.letters(WORD, 53)
+    S.letters(TITLE, HIGH_AS)
     return [(b, windscreen(f, globals()[f.__name__])) for b, f in scenes]

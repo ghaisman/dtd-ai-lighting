@@ -525,7 +525,7 @@ def returned(q, m, r):
         words_on_flap(r.triangle, m, PAPER)
         lay(r.triangle, (TRI_SIDE == 0) * clapped(m, .15), WHITE)
     post(r, m)
-    if q.bar < 2:                                                                     # nothing shines into the eyes while there is something to read
+    if q.bar < 2:                                                                     # nothing shines into the eyes while the hand on the screen points back
         r.heads.dim[BOOTH] *= exp(-q.beat * 2)
 
 

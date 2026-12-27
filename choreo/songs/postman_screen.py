@@ -11,7 +11,7 @@ Who is who is as in postman.py, with its clock and its functions:
     kick    the airmail edge jumps on by one
     bass    how much light lies on the paper; in every hole of the sub the screen is black, because the letter is in the air
     lead    letters into pigeonholes, glints
-Words: AIR MAIL where it takes off, RETURN TO SENDER where the show turns red. Once each, as rubber stamps.
+Words: only the song's own name, once, rolled onto the letter by the wheel of a cancelling machine where it takes off. Where it is sent back, a hand says so.
 """
 from __future__ import annotations
 
@@ -300,27 +300,11 @@ def stamp(c, x, y, w, h, k, colour, ago=9.0, keep=.6, cool=.5, turn=0.0, force=1
     c[at] += (col - c[at]) * here[..., None]
 
 
-@lru_cache(8)
-def _rubber(text, height, width, tilt, seed):
-    """A rubber stamp: letters in a frame, a little askew, the ink thick at the rims and missing where the rubber didn't touch. 1 = ink."""
-    d = S.letters(text, height, width=width, weight=1.0)
-    f = S.box(0, 0, width + 26, height + 17, 5)
-    d = np.minimum(d, np.abs(f + 2.5) - 2.5)
-    body = S.fill(d) * (.70 + .30 * np.exp(-np.abs(d + 1) / 1.6))
-    worn = S.clouds(X / 52, Y / 30, 0, 40 + seed)                                      # how well it touched, and there the paper's tooth shows through
+@lru_cache(4)
+def _worn(seed):
+    """Where rubber touches paper and where it doesn't quite: 1 = ink."""
     grain = S.noise(X / 3.4, Y / 3.0, 0, 60 + seed) * .7 + S.noise(X / 8, Y / 6, 0, 70 + seed) * .3
-    touch = np.clip((grain - .57 + worn * .95) / .13, 0, 1)
-    return S.slide(body * (.10 + .90 * touch), dy=X[0] * tilt)
-
-
-AIR_MAIL, RETURN = ("AIR MAIL", 38, 392, -.022, 1), ("RETURN TO SENDER", 34, 462, .016, 2)
-
-
-def pressed(text, height, width, tilt, seed, ago):
-    """That stamp coming down: too big for an instant."""
-    mask = _rubber(text, height, width, tilt, seed)
-    s = 1 + .55 * exp(-ago / .03)
-    return S.zoom(mask, s) if s > 1.01 else mask
+    return (.12 + .88 * np.clip((grain - .57 + S.clouds(X / 52, Y / 30, 0, 40 + seed) * .95) / .13, 0, 1)).astype(np.float32)
 
 
 def cancel(x, y, r, w=4.0):
@@ -399,6 +383,9 @@ def jag(seed, coarse=5.0):
 def struck(m, seconds=.5):
     """The claps since the last hole: what was on the screen before the dark doesn't come back after it."""
     return clap(m, max(0.0, min(seconds, landed(m)[0] * BEAT + .03)))
+
+
+BAR17_CLAP = P.BAR1 + 66 * BEAT
 
 
 def home(m):
@@ -490,12 +477,53 @@ def opened(q, m, c):
         for s in (-1, 1):
             wax(c, s * (wide - 14), -4 * b, 30 + 26 * b, .9 * (1 - .5 * b), s, -s * b * 1.4)
         return
-    ago = (b - 1) * BEAT
-    jolt = clapped(m, .06) if b > 2 else 0.0
-    c += lit(leaf(-160 + 90 * b, 50, 210, .26 + .5 * exp(-ago / .25) + .12 * m.hit("kick", .2, .5)), "night")
-    mask = pressed(*AIR_MAIL, ago)
-    colour = BLUE * 1.0 + c3(.02, .16, 0)
-    lay(c, mask * 1.15, colour + (WHITE - colour) * min(1, exp(-ago / .09) + .8 * jolt))
+    named(q, m, c, b - 1)
+
+
+NAME = ("LEVITY", 34, -139, 206, .35), ("POSTMAN", 34, 111, 262, 1.0)      # word, height, middle, width, weight
+ROLL = 1.9                      # beats the wheel needs from one end to the other: it is through on the clap
+
+
+def named(q, m, c, b):
+    """Bar 17: the wheel of a cancelling machine rolls over the letter from the one to the clap and prints whose letter this is: each letter of it comes out
+    from under the wheel, wet and white, and its ink spreads. The clap strikes it, the kick shakes it, the next clap throws it up onto the ceiling."""
+    ago, gone = b * BEAT, float(ease((b - 3.62) / .38)) ** 2
+    wheel = -262 + 562 * b / ROLL
+    kick = m.hit("kick", .10, .5) * (b > 2)
+    hit = exp(-(m.pos - BAR17_CLAP) / .10) if m.pos >= BAR17_CLAP else 0.0
+    c += lit(leaf(min(230, wheel), 46, 200, .34 + .7 * exp(-ago / .16) + .25 * hit + .12 * m.hit("kick", .2, .5), slip=-10 * b), "night")
+    c *= 1 - gone
+    sheet_ = np.zeros((H, W), np.float32)
+    heat = np.zeros((H, W), np.float32)
+    for text, high, at, wide, weight in NAME:
+        def press(l, n):
+            t_ = b - (l.x + l.wide / 2 + 262) / 562 * ROLL                             # beats since the wheel was over it
+            if t_ < 0:
+                return None
+            wet = exp(-t_ / .16)
+            wave = 2.6 * sin(m.beat * pi / 2 + l.x / 60) + 7 * kick * (1 if l.i % 2 else -1)      # the paper is never quite still
+            return S.Move(0, wave * min(1, t_) + 74 * gone * (1 + .25 * sin(l.i * 2.3)), 1 + .10 * hit, 1 + .55 * wet + .16 * hit, .35 * wet, .05 * sin(l.x) * wet)
+        for l, part, d in S.spell(text, high, at, 0, wide, weight=weight, each=press):
+            t_ = b - (l.x + l.wide / 2 + 262) / 562 * ROLL
+            ink = S.fill(d + 1.6 * exp(-t_ / .35) - .7)                              # at first thin, then it runs into the paper
+            sheet_[part] = np.maximum(sheet_[part], ink)
+            heat[part] = np.maximum(heat[part], ink * exp(-t_ / .30))
+    rules = np.maximum(S.fill(np.abs(np.abs(Y - 74 * gone) - 27.5) - 1.8), 0) * (X < wheel) * (np.abs(X) < 248)       # its two rails, as long as it has rolled
+    ink = np.maximum(sheet_, rules * .8) * _worn(1)
+    blue = BLUE + c3(.02, .16, 0)
+    lay(c, ink * 1.1, blue)
+    shine(c, np.maximum(heat, sheet_ * max(hit, .5 * kick)) * _worn(1), WHITE)
+    shine(c, .8 * exp(-ago / .035) * _tooth(), WHITE)
+    if wheel < 300:
+        lay(c, S.fill(S.disc(wheel, 0, 33)), P.BLACK)
+        p = patch(wheel, 0, 80, 80, -wheel / 31)                                      # it really rolls: as far round as it goes along
+        if p:
+            at_, gx, gy = p
+            r, a = np.hypot(gx, gy), np.arctan2(np.broadcast_to(gy, np.broadcast_shapes(gx.shape, gy.shape)), np.broadcast_to(gx, np.broadcast_shapes(gx.shape, gy.shape)))
+            teeth = np.maximum(np.abs(r - 23) - 3.5, (np.abs((a / (2 * pi) * 14) % 1 - .5) - .28) * 10)
+            spoke = np.maximum(np.minimum(np.abs(gx), np.abs(gy)) - 2.2, r - 17)
+            shine_ = np.clip(.5 - np.minimum(np.minimum(np.abs(r - 30) - 2.4, teeth), np.minimum(spoke, r - 6)), 0, 1)
+            c[at_] += shine_[..., None] * (WHITE * .9)
 
 
 def delivery(q, m, c):
@@ -604,19 +632,80 @@ def night_mail(q, m, c):
 
 # ── bars 41..49: drop 1B, returned to sender ──────────────────────────────────────────
 
+@lru_cache(1)
+def _hand():
+    """The hand that is stamped on every letter that has to go back: an arm from the right edge, and one finger that points left. Distances in pixels."""
+    def bone(r, *points):                                                             # thinner toward its end
+        d = 1e9
+        for (a, b), (e, f) in zip(points, points[1:]):
+            d = np.minimum(d, S.line(a, b, e, f))
+        x0, x1 = points[0][0], points[-1][0]
+        return d - r * (.80 + .20 * np.clip((X - x1) / (x0 - x1), 0, 1))
+    palm = np.minimum((np.hypot((X - 84) / 44, (Y + 3) / 26) - 1) * 26, S.box(118, -3, 46, 34, 6))
+    d = np.minimum(palm, bone(9, (70, 9), (18, 10), (-48, 7)))
+    for part in (bone(6.6, (84, -7), (34, -6)), bone(6.0, (84, -16), (38, -17)), bone(5.0, (88, -24), (46, -26)), bone(6.4, (92, 14), (60, 22), (22, 23))):
+        d = np.minimum(np.maximum(d, 2.6 - part), part)                               # each finger lies on the hand, with a dark line round it
+    cuff = S.box(153, -2, 22, 52, 4)
+    d = np.minimum(np.maximum(d, 3.0 - cuff), cuff)
+    cloth = np.minimum(np.abs((Y + 2) / 9.5 - np.rint((Y + 2) / 9.5)) * 9.5 - 2.6, X - 202 + 0 * Y)                   # hatched, as such stamps are cut
+    sleeve = np.maximum(np.maximum(S.box(230, -2, 124, 60, 3), cloth), 5.5 - np.minimum(S.disc(186, 12, 0), S.disc(186, -14, 0)))
+    return np.minimum(d, sleeve).astype(np.float32)
+
+
+@lru_cache(1)
+def _bleed():
+    """When red ink that soaks into the paper gets to each place, in seconds: along the fibres, in bays."""
+    n = S.clouds(X / 30, Y / 13, 0, 91, 3)
+    return (np.maximum(_hand(), 0) / 30 + (n - .30) * 2.6).astype(np.float32)
+
+
+def refused(q, m, c):
+    """DROP 1B, two bars, and the show is red. The same letter, its address, and with the sub a red hand is stamped over it that points back the way it
+    came. The clap strikes the address out, the kicks jab, the ink soaks through the paper, and the second clap throws the whole letter out to the left."""
+    b = q.beat
+    ago = b * BEAT
+    clap1, clap2 = b - 2.0, b - 6.0
+    v, wrote, red, blue = _envelope(m.tune)
+    since = m.last("kick", .5)[1]
+    jab = exp(-since / .10) if b > .5 else 0.0
+    here = S.fill(X + 66, 10)                                                         # the address, left of the finger
+    wrote = np.concatenate([wrote[:, 34:], np.zeros((H, 34), np.float32)], 1) * here
+    # the sheet stays pale: in a red room red ink is only seen on paper
+    c += (v * (.34 + .10 * here + .40 * exp(-ago / .22) + .12 * throb(m, .2)))[..., None] * c3(1, .80, .56)
+    rim = .22 + .5 * exp(-ago / .3)
+    lay(c, red, RED * rim)
+    lay(c, blue, BLUE * rim * .6)
+    soaked = np.clip((ago - .5 - _bleed()) * 3, 0, 1)
+    c *= (1 - .94 * wrote)[..., None]
+    lay(c, soaked * .34 * (1 - .6 * wrote), (RED * .50) * _tooth()[..., None])
+    if clap1 >= 0:                                                                    # struck out: twice, one stroke after the other
+        for way, late in ((1, 0.0), (-1, .16)):
+            along = (X + 158) * way
+            run = np.clip(((clap1 - late) * 900 - along - 86) / 16, 0, 1) * S.fill(np.abs(X + 158) - 86, 6)
+            d = np.abs(Y - way * (X + 158) * .22 - 1.5 * np.sin(X / 19)) - 4.6 - 1.1 * np.sin(X / 13 + way)
+            lay(c, S.fill(d) * run, RED + (WHITE - RED) * exp(-max(0, clap1 - late) * BEAT / .12))
+    s = 1 + .8 * exp(-ago / .035)
+    d = _hand()
+    mask = S.fill(d) * (.45 + .55 * _worn(2))
+    dark = S.fill(d - 5) * .8
+    if s > 1.01:
+        mask, dark = S.zoom(mask, s, 160, 0), 0 * mask
+    n = int(round(22 * jab))
+    if n:                                                                             # it jabs to the left, and the arm follows from the edge
+        mask, dark = (np.concatenate([f[:, n:], np.repeat(f[:, -1:], n, 1)], 1) for f in (mask, dark))
+    lay(c, dark, P.BLACK)
+    lay(c, mask, RED * (.72 + .28 * exp(-ago / .6)) + (WHITE - RED) * min(1, exp(-ago / .10) + .40 * jab))
+    if clap2 >= 0:                                                                    # and out
+        x = min(1.0, clap2 / 1.7)
+        z = 1 - .42 * float(ease(x * 1.6))
+        c[:] = S.slide(S.zoom(c, z), dx=-620 * x ** 2.2 + 26 * sin(min(1, x * 5) * pi), dy=(X[0] + 620 * x ** 2.2) * .09 * float(ease(x * 2)))
+        shine(c, exp(-clap2 * BEAT / .05) * .5 * np.ones((H, W), np.float32), RED)
+
+
 def returned(q, m, c):
-    """The show turns red. The sentence nobody wants to read comes down with the sub, and for two bars it hangs there; the claps strike it again. Then
-    everything points in here, from both sides: the letter comes home."""
-    ago = q.beat * BEAT
+    """The show turns red: the letter is refused (above). Then everything points in here, from both sides: it comes home."""
     if q.bar < 2:
-        out = float(ease((q.bar - 1.94) / .06))
-        c += lit(leaf(170, 50, 230, .20 + .55 * exp(-ago / .3) + .12 * m.pulse(.5), crease=.5), "blood")
-        hit = min(1, exp(-ago / .09) + .85 * clapped(m, .07) * (q.beat > 1))
-        mask = pressed(*RETURN, ago)
-        if hit > .05 and q.beat > 1:
-            mask = S.zoom(mask, 1 + .10 * hit)
-        lay(c, mask * 1.2 * (1 - out), RED + (WHITE - RED) * hit)
-        return
+        return refused(q, m, c)
     late = q.bar >= 4
     u = (np.abs(X) - np.abs(Y) * 1.5) / (92 if late else 150) + kicks(m) / (2 if late else 4) * 1.0
     c += (S.stripes(u, .5) * (.35 + .45 * throb(m, .3)))[..., None] * RED
@@ -1152,13 +1241,13 @@ PICTURES = [
     (-1, writing),              # a pen, a lamp, and the paper nearer with every line
     (9, stamping),              # an envelope; one stamp a bar
     (16, sealing),              # the flap over the whole width, wax
-    (P.at(27.1029), opened),    # DROP 1: the seal breaks; AIR MAIL on the one
+    (P.at(27.1029), opened),    # DROP 1: the seal breaks; the song's name rolled onto the letter on the one
     (18, delivery),             # the airmail edge runs, the address is written in light
     (20.75, crossing),          # two lanes, blue out, red home
     (P.at(38.6911), postmark),  # red wavy lines, round postmarks
     (P.at(45.3115), sorting),   # pigeonholes
     (P.at(54.0013), night_mail),  # moonlight, one amber window
-    (P.at(67.2422), returned),  # DROP 1B: RETURN TO SENDER; everything points home, crossed out
+    (P.at(67.2422), returned),  # DROP 1B: the stamped hand, thrown back; everything points home, crossed out
     (P.at(80.4926), rewriting),  # crumpled, written again, struck out
     (57, counting),             # sixteen stamps, sixteen cancelled, closer with every hit
     (P.at(106.1563), falling),  # VOID
@@ -1182,7 +1271,7 @@ STARTS = [p[0] for p in PICTURES]
 @lru_cache(2)
 def _ready(tune):
     """Whatever takes longer than a frame to make is made in the first dark moment, a fifth of a second in all: nothing may stutter on a drop."""
-    _tooth(), _creases(), _burnt(), _lots(), _envelope(tune), _signature(tune), _row(0), _row(1), _rubber(*AIR_MAIL), _rubber(*RETURN), S.shards(*SHEET)
+    _tooth(), _creases(), _burnt(), _lots(), _envelope(tune), _signature(tune), _row(0), _row(1), _worn(1), _worn(2), _hand(), _bleed(), S.shards(*SHEET)
 
 
 def picture(m, r):

@@ -8,13 +8,14 @@
     from below      Drop 2: shafts of light fall through the surface; the snares tear it open, and it is she who shines in.
     through it      The last push: we come up, and her light was the sun.
 
-Two words, half a song apart: RISING fills with water in the climb before the storm runs out, TIDES in the same climb at the end, and both drain
-as fast as the sub falls. Same clock, same tables, same places as rising_tides.py: a metre in the room is 200 pixels here. Rows of the ceiling
-are heights here too: far is up. Black in every hole.
+The title is there twice, half a song apart, and is made of the water each time. In the climb before the storm runs out it is eleven hulls that the water
+lifts off the ground, rocks and lets sink; in the same climb at the end it is sunlight on the sea, seen from above, that the tide carries off. If the
+owner's recording knows her words, they lie in her light where she is alone (carried); the picture doesn't need them.
+Same clock, same tables, same places as rising_tides.py: a metre in the room is 200 pixels here. Rows of the ceiling are heights here too: far is up.
+Black in every hole.
 """
 from __future__ import annotations
 
-from functools import lru_cache
 from math import cos, exp, pi, sin
 
 import numpy as np
@@ -156,6 +157,7 @@ def mirror(q, m, pic):
     pic += dye(water(d, m.pos * .5, .3 + .3 * rise, .12) + foam(d, 2.5) * (.10 + .7 * rise ** 2), JADE)
     rings(pic, m.pos, 1.0, 2.2, 250)
     reflection(pic, m.pos, 1.0, 1.25, .05)
+    carried(pic, m)
     hiss(pic, m.pos)
 
 
@@ -233,6 +235,7 @@ def soar(q, m, pic):
     put(pic, k, AMBER)
     pic += (CANDLE - AMBER) * np.clip(k - .6, 0, 1)[..., None] * 1.8
     rings(pic, t, .6, 1.8, 230)
+    carried(pic, m)
 
 
 def gather(q, m, pic):
@@ -433,24 +436,92 @@ def rolling(q, m, pic):
     crumbs(pic, m, c, STORM, 0)
 
 
-@lru_cache(4)
-def poster(word):
-    return S.letters(word, 54, y=0, width=480, weight=1.0)
+TITLE = "RISING TIDES"
+SINK = (7, 2, 9, 0, 5, 10, 3, 8, 1, 6, 4)                   # which letter goes when: never so that half the title is left standing
 
 
-def written(pic, word, level, t, sea, gain=1.0):
-    """A word that stands in the water: what is under the line is full of light, what is above it is only an edge. level 0..1"""
-    d = poster(word)
-    line = -30 + 60 * level + 2.2 * np.sin(X * .05 + 6 * t) + 1.3 * np.sin(X * .13 - 8 * t)
-    under = S.fill(Y - line, 1.5)
-    h = S.fill(d) * under * (.80 + .32 * seams(t * 2, 1.4) + .10 * (Y + 32) / 64) + S.stroke(d, 2.2) * (1 - under) * .42
-    h = np.maximum(h, S.fill(d - 3) * np.clip(2.2 - np.abs(Y - line), 0, 1) * 1.28)
-    pic *= 1 - S.fill(d - 5, 4)[..., None] * min(1, gain * 1.5)
-    pic += dye(h * gain, sea)
+def moored(t, x, level):
+    """Every letter is a hull. On the ground it stands upright; once the water is up to it, it bobs and leans with the waves; when the water goes it keels over, and one after another they sink. x: beats since the climb began."""
+    up = min(1.0, max(0.0, (level - .45) / .3))
+
+    def move(l, n):
+        c = l.x + l.wide / 2
+        a = max(0.0, (x - 5.0 - .5 * SINK[l.i]) * T.beat_s)                                   # seconds since it began to sink
+        side = 1 if SINK[l.i] % 2 else -1
+        roll = up * (.07 * sin(2.6 * t + c * .021) + .05 * sin(4.3 * t - c * .034))
+        keel = side * .13 * ease(x, 4, 9) * (1 - .5 * up)
+        dy = up * (2.4 * sin(3.1 * t + c * .03) + 1.6 * sin(5.0 * t - c * .017) + 1.5) - 3 * (1 - up) - 26 * a - 90 * a * a
+        return None if a > 1.0 else S.Move(dx=up * 2.0 * sin(1.7 * t + c * .05) + 9 * side * a, dy=dy, lean=.5 * roll, turn=roll + keel + side * .9 * a)
+    return move
+
+
+def afloat(pic, m, bar):
+    """RISING TIDES in the climb before the storm runs out: eleven hulls on dry ground. The sub climbs, the water runs through all of them, takes them off the ground and rocks them; the sub falls, and it leaves them."""
+    x, t = m.beat - (bar - 1) * 4 - 2, m.pos
+    level = x / 2 if x < 2 else R.low_tide(m, bar + 1)
+    line = -34 + 52 * level + (1 + 1.6 * level) * (1.6 * np.sin(X * .031 + 4.2 * t) + 1.1 * np.sin(X * .083 - 6.1 * t))
+    d = S.letters(TITLE, 47, y=-1, width=490, each=moored(t, x, level))
+    gone = 1 - ease(x, 10.2, 11.8)
+    wet, light = S.fill(Y - line, 1.5), seams(t * 2, 1.4)
+    skin = np.clip(2.3 - np.abs(Y - line), 0, 1)
+    sea = (wet * (.10 + .24 * light) + .8 * skin) * (1 - S.fill(d - 5, 4))                    # the water between them, dark, so that they stand out
+    hull = S.fill(d) * wet * (.82 + .36 * light) + S.stroke(d, 2.4) * (1 - wet) * (.72 + .5 * exp(-x * T.beat_s / .12))
+    hull = np.maximum(hull, S.fill(d - 2) * skin * 1.3)
+    pic += dye(np.maximum(sea * ease(level, 0, .15), hull) * gone, STORM)
+
+
+def on_water(pic, d, t, calm, sea=0.0, gain=1.0):
+    """Letters that are nothing but light lying on the water, seen from above: every row of them is pushed aside by a ripple. calm 1: one can read them, 0: broken to glitter. sea: how much lit water there is round them."""
+    rough = 1 - calm
+    push = (2.0 + 34 * rough) * (.62 * np.sin(Y[:, 0] * .33 + 3.1 * t) + .38 * np.sin(Y[:, 0] * .87 - 5.3 * t))
+    at = np.clip(np.arange(W) - np.rint(push).astype(int)[:, None], 0, W - 1)
+    d = np.take_along_axis(d, at, 1)
+    k = np.clip(1.05 - d * .55, 0, 1) + .32 * np.clip(1 - d * .16, 0, 1) ** 2 * (d > 0)
+    dash = .5 + .5 * np.sin(Y * .82 - 4.2 * t + .9 * np.sin(X * .045 + 1.3 * t))
+    k = k * np.clip(1 - (.22 + 1.5 * rough) * dash, 0, 1) * gain
+    if sea > 0:
+        pic += dye((.10 + .46 * seams(t * 1.4, 1.2)) * (1 - np.minimum(1, k * 1.8)) * sea, GOLD)
+    k = np.minimum(1, k)[..., None]
+    pic *= 1 - k
+    pic += k * (AMBER + (CANDLE - AMBER) * np.clip(-.1 - d * .25, 0, 1)[..., None])
+
+
+def sunlit(pic, m, bar):
+    """RISING TIDES once more, half a song later, and now it is no fleet but light: the sun lays it on the sea, and we look down on it. In the climb it comes together out of the glitter; then the tide takes it along, letter from letter, and it is glitter again."""
+    x, t = m.beat - (bar - 1) * 4 - 2, m.pos
+    calm = ease(x, 0, 1.1) * (1 - ease(x, 4.8, 10))
+    away = max(0.0, x - 3.0)
+
+    def drift(l, n):
+        c = l.i - 5
+        return S.Move(dx=-22 + 8 * x + .55 * c * away ** 1.5, dy=4 * sin(1.9 * t + l.i * .8) + .16 * away ** 2 + (l.i % 3 - 1) * .5 * away, sy=1 - .03 * away)
+    here = 1 - ease(x, 8.5, 11.5)
+    on_water(pic, S.letters(TITLE, 42, width=424, each=drift), t, calm, ease(x, .1, .8) * here, here)
+    glint = np.exp(-((X - 420 * (x / 2.2) + 260 + Y * .8) / 26) ** 2)                # the sun runs over it once
+    if x < 3:
+        pic *= 1 + .5 * glint[..., None]
+
+
+def carried(pic, m, gain=1.0):
+    """If the owner's recording knows what she sings, the word lies in her light for as long as she sings it, at the place of her note, and the next ring takes it away. Without words: nothing."""
+    x = m.line(.25)
+    if x is None:
+        return 0.0
+    w = next((w for w in reversed(x.words) if w.start <= m.pos), None)
+    if w is None or m.pos > w.end + .22 or not S.can_spell(w.text):
+        return 0.0
+    calm = ease(m.pos - w.start, -.05, .12) * (1 - ease(m.pos, w.end, w.end + .22))
+    last = S.layout(w.text, 40, align=0, wide=.5)[0][-1]
+    wide = min(460.0, last.x + last.wide)
+    here = float(np.clip(at100(LAMP_X, m.pos) * PX, wide / 2 - 246, 246 - wide / 2))
+    sway = lambda l, n: S.Move(dy=2.5 * sin(3 * m.pos + l.i), turn=.05 * sin(2.3 * m.pos + 1.1 * l.i))  # noqa: E731
+    pic *= 1 - .75 * calm * gain
+    on_water(pic, S.letters(w.text, 40, here, width=wide, each=sway), m.pos, calm, 0, .85 * gain * calm)
+    return calm
 
 
 def brink(q, m, pic):
-    """The chord opens like an eye, in three blinks. Then the sub climbs, and it climbs through a word."""
+    """The chord opens like an eye, in three blinks. Then the sub climbs, and it takes the title off the ground."""
     b, (k, kick), (n, crack) = R.drop(m)
     c, sub = Chop(m.beat), m.level("sub")
     if b < 58:
@@ -461,7 +532,7 @@ def brink(q, m, pic):
         h = S.fill(d, 1.5) * (lid > .5) * (v * .95 if not isinstance(v, float) else 0) + np.clip(2.4 - np.abs(d), 0, 1) * (lid > .5) * bool(c.kind)
         pic += dye(np.maximum(h, S.fill(Y - LOW - 34 * exp(-kick / .1)) * exp(-kick / .12)), STORM)
     elif c.kind == "r":
-        written(pic, "RISING", min(1.0, (b - 62) / 2), m.pos, STORM)
+        afloat(pic, m, 64)
     else:
         pic += flood(m, c, surface(m, 6, kick), sub, STORM)
     strike(pic, n + 9, crack, 1.1 if b < 62 else .7, low=0)
@@ -472,6 +543,8 @@ def brink(q, m, pic):
 
 def pools(pic, m, gain=1.0, live=1.2):
     """Pools on the sand, seen from above: the same notes as on the strips, near ones low, far ones high. The new one is full of light, of the ones before only the edge is left."""
+    if gain <= 0:
+        return
     out = np.zeros((H, W), np.float32)
     for i, row, x, a, left in R.pools_of(m.pos, live)[-4:]:
         cx, cy, w = x * PX, -22 + row * 6.2, 24 + 46 * ease(a, 0, .6)
@@ -486,11 +559,10 @@ def pools(pic, m, gain=1.0, live=1.2):
 
 
 def ebb(q, m, pic):
-    """The word runs empty as the sub falls. What is left on the sand is hers."""
+    """The water goes as the sub falls, and the hulls sink one after another. What is left on the sand is hers."""
     b = q.beat
-    level = R.low_tide(m, 65)
-    if b < 11:
-        written(pic, "RISING", level, m.pos, STORM, 1 - ease(b, 8.4, 10.5))
+    if b < 10:
+        afloat(pic, m, 64)
     pools(pic, m, ease(b, 6, 11))
     i, a = since(m.beat, R.FAR_KICKS)
     k = exp(-a / .24) * ease(b, 8, 26) * (1 - ease(b, 31.2, 31.9))
@@ -801,7 +873,7 @@ def breath(q, m, pic):
 
 def sunrise(q, m, pic):
     """We break through the surface, and there it is: a sun as wide as the picture is high, half in the sea, and it rises for six bars. It is made of the eight voices, ring in ring, each trembling at its own speed;
-    and every time they cut the chord, it is eclipsed: a black disc with a burning edge. Kicks run out of it as rings of heat, on the snares it is all one sees. In the last climb of the sub the sea comes up once more, gold, through the second word."""
+    and every time they cut the chord, it is eclipsed: a black disc with a burning edge. Kicks run out of it as rings of heat, on the snares it is all one sees. In the last climb of the sub it lays the title on the sea."""
     b, (k, kick), (n, crack) = R.drop(m)
     c, b, sub, t = Chop(m.beat), b - 104, m.level("sub"), m.pos
     y = -44 + 36 * ease(b, 0, 21)
@@ -847,7 +919,7 @@ def sunrise(q, m, pic):
     crumbs(pic, m, c, GOLD, -13, GLARE)
     if b >= 22:
         pic *= 1 - ease(b, 22, 22.35)
-        written(pic, "TIDES", min(1.0, (b - 22) / 2), t, GOLD)
+        sunlit(pic, m, 138)
     elif crack < .34:                                                          # the flare: from edge to edge along the water, and gone
         z = 1 - ease(crack, .1, .34)
         put(pic, soft((330 * z - np.abs(X)) / 90) * np.exp(-np.abs(Y - y) / (5 + 30 * z)) * z, AMBER)
@@ -855,10 +927,10 @@ def sunrise(q, m, pic):
 
 
 def last_ebb(q, m, pic):
-    """The second word runs empty, and nobody is afraid of it. Then her pools again, in the first light."""
+    """The tide takes the title along until it is only glitter, and nobody is afraid of it. Then her pools again, in the first light."""
     b = q.beat
-    if b < 11:
-        written(pic, "TIDES", R.low_tide(m, 139), m.pos, GOLD, 1 - ease(b, 8.4, 10.5))
+    if b < 10:
+        sunlit(pic, m, 138)
     pools(pic, m, ease(b, 6, 11), 1.6)
     pulse(pic, m, .6 * ease(b, 9, 12))
 
@@ -886,6 +958,7 @@ def wet_sand(q, m, pic):
     if flow > 0:
         rings(pic, t, .9 * flow, 2.2, 250)
         reflection(pic, t, flow, 1.3)
+        carried(pic, m, flow)
     pulse(pic, m, .8)
 
 
@@ -908,4 +981,4 @@ SCENES = {
     R.under: under, R.pressure: pressure, R.undertow: undertow, R.nine: nine, R.daybreak: daybreak, R.breath: breath, R.sunrise: sunrise,
     R.last_ebb: last_ebb, R.pools: wet_sand, R.alone: alone,
 }
-poster("RISING"), poster("TIDES")                                             # cut now, not in the middle of a drop
+S.letters(TITLE, 47, width=490), S.letters(TITLE, 42, width=424)                                             # cut now, not in the middle of a drop
