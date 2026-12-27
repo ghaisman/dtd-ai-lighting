@@ -99,7 +99,7 @@ class Second(threading.Thread):
     def tell(self, stage) -> dict:
         now, leads = stage._premade(), stage.leads(stage.effect)
         why = "" if now and leads else "Something from the old dashboard has the lights." if not leads else "No song with a premade show is playing."
-        return {**(now or {}), "why": why}
+        return {**(now or {}), "why": why, "ghost": bool(leads and stage.song and self.haunts(stage.song[0]))}
 
     def listen(self, stage, wait: float) -> bool:
         """Waits so long for a word, less if one comes. True if something was changed."""
@@ -157,6 +157,13 @@ class Second(threading.Thread):
         may = may or stage.desk.on("strobe") or stage.desk.on("strobe_fast")
         send(wire(self.guard(light, now, may), cfg.MATRIX_BRIGHTNESS * (stage.master(f) if f is not None else 1.0)), self.to_screen)
 
+    def haunts(self, slug: str) -> bool:
+        """Are there pictures for the ghost in this song?"""
+        if slug not in self.ghosts:
+            name = f"choreo.songs.{slug}_ghost"
+            self.ghosts[slug] = importlib.import_module(name).draw if importlib.util.find_spec(name) else None
+        return self.ghosts[slug] is not None
+
     def ghost(self, stage, now: float) -> None:
         from choreo.live import LEAD
         from choreo.screens.output import send, wire
@@ -164,10 +171,7 @@ class Second(threading.Thread):
         if song is None or not stage.leads(stage.effect) or (f is not None and f.blackout):
             return                            # the visualizer sees the silence
         slug, at = song
-        if slug not in self.ghosts:
-            name = f"choreo.songs.{slug}_ghost"
-            self.ghosts[slug] = importlib.import_module(name).draw if importlib.util.find_spec(name) else None
-        if self.ghosts[slug]:
+        if self.haunts(slug):
             light = self.ghosts[slug](at + now - stage.song_t + LEAD["screen"])
             send(wire(light, stage.master(f) if f is not None else 1.0), (rx.HOST, rx.GHOST_PORT))
 

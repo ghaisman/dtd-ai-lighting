@@ -82,7 +82,7 @@ def serve(view_only: bool, port: int, browser: bool, choreo: list) -> int:
     import uvicorn
 
     from .receiver import Receiver
-    from .server import make_app
+    from .server import make_app, stamp
 
     rx = Receiver()
     rx.start()
@@ -91,7 +91,7 @@ def serve(view_only: bool, port: int, browser: bool, choreo: list) -> int:
     print(f"\nVisualizer: {url}\nDashboard:  http://localhost:8765\n"
           "Nothing is sent to the real lights. Ctrl+C stops both.\n")
     if browser:
-        threading.Timer(1.5, webbrowser.open, (url,)).start()
+        threading.Timer(1.5, webbrowser.open, (f"{url}/?v={stamp()}",)).start()
     try:
         uvicorn.run(make_app(rx), host="127.0.0.1", port=port, log_level="warning",
                     ws_per_message_deflate=False)       # it never leaves this computer: squeezing the screen costs more than it saves

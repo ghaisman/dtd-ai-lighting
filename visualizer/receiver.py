@@ -136,7 +136,7 @@ class Receiver:
         self.screen = DDPFrame(room["screen"]["rows"] * room["screen"]["cols"])     # RGB, row by row from the top left
         self.line = Line(self.ceiling.size + self.triangle.size + self.dmx.size)
         self.second_screen = DDPFrame(self.screen.size // 3)
-        self.ghost = DDPFrame(self.screen.size // 3)               # an idea for a new light, only here: see second.py
+        self.ghost = DDPFrame(room["ghost"]["rows"] * room["ghost"]["cols"])              # an idea for a new light, only here: see second.py
         self.started = threading.Event()       # set when render's audio begins
         self.start_time = 0.0
         self._stop = threading.Event()

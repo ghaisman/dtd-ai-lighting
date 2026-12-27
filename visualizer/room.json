@@ -16,6 +16,12 @@
     "strips": 8, "leds_per_strip": 200, "strip_length": 3.33,
     "y": 2.95, "z_first": 1.7, "z_last": 8.3, "first_led_at_dj_left": true, "row_flip": [false, false, false, false, false, false, false, false]
   },
+  "ghost": {
+    "about": "Only an idea so far: a Pepper's ghost on the booth, along its front edge. An LED panel this wide (metres) lies flat, a pane leans over it at 45 degrees: it is as deep as it is high.",
+    "rows": 32,
+    "cols": 512,
+    "width": 2.56
+  },
   "triangle": {
     "leds": 1014,
     "corners": [[1.12, 2.87, 1.72], [-1.32, 2.87, 1.72], [-0.1, 2.86, 3.83]],

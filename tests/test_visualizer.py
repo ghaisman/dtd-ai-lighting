@@ -57,6 +57,10 @@ for key, cls, colors, gobos, onset in (
     check(f"{key} wheels match config", (p["colors"], p["gobos"], p["strobe_onset"]) == (colors, gobos, onset))
 check("screen size matches config", (ROOM["screen"]["rows"], ROOM["screen"]["cols"]) == (cfg.MATRIX_ROWS, cfg.MATRIX_COLS) == recording.SCREEN[:2])
 first, count = ROOM["dmx_window"]["first"], ROOM["dmx_window"]["count"]
+from choreo.songs.ignition_ghost import draw as _ghost  # noqa: E402
+from visualizer import server as _server  # noqa: E402
+check("the ghost's pictures fit its panel", _ghost(33.0).shape == (ROOM["ghost"]["rows"], ROOM["ghost"]["cols"], 3))
+check("the page asks for today's files", all(f"{f}?v={_server.stamp()}" in _server.page() for f in ("main.js", "stage.js", "ghost.js", "style.css")))
 check("DMX window covers every mover", all(
     first <= m["address"] and m["address"] + 11 <= first + count for m in ROOM["movers"]))
 

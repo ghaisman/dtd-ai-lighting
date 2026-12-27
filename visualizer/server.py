@@ -6,13 +6,14 @@ import json
 import time
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import notes, recording
 from .receiver import ROOM_PATH, Receiver
 
+WEB = ROOM_PATH.with_name("web")
 SEND_HZ = 60
 MAX_TAKE_S = 15 * 60
 
@@ -20,6 +21,26 @@ MAX_TAKE_S = 15 * 60
 def same_page(conn: Request | WebSocket) -> bool:
     origin = conn.headers.get("origin", "")
     return not origin or origin.split("//")[-1] == conn.headers.get("host")
+
+
+def stamp() -> str:
+    """Another one after every update. Browsers keep files they know; a new name makes them ask for the new ones."""
+    return format(max(f.stat().st_mtime_ns for f in WEB.iterdir() if f.is_file()), "x")
+
+
+def page() -> str:
+    v, html = stamp(), (WEB / "index.html").read_text(encoding="utf-8")
+    names = "".join(f'"./{f.name}":"./{f.name}?v={v}",' for f in sorted(WEB.glob("*.js")))
+    return html.replace('{"imports":{', '{"imports":{' + names).replace('src="main.js"', f'src="main.js?v={v}"').replace('href="style.css"', f'href="style.css?v={v}"')
+
+
+class Fresh(StaticFiles):
+    """Files the browser may keep, but has to ask about each time."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
 
 
 def make_app(rx: Receiver) -> FastAPI:
@@ -30,6 +51,11 @@ def make_app(rx: Receiver) -> FastAPI:
     leds = (rx.ceiling.size // 3, rx.triangle.size // 3)
     state: dict = {"recorder": None}
     recording.RECORDINGS.mkdir(exist_ok=True)
+
+    @app.get("/")
+    @app.get("/index.html")
+    def index():
+        return HTMLResponse(page(), headers={"Cache-Control": "no-store"})
 
     @app.get("/room.json")
     def room():
@@ -194,5 +220,5 @@ def make_app(rx: Receiver) -> FastAPI:
         return shelf()
 
     app.mount("/recordings", StaticFiles(directory=recording.RECORDINGS))
-    app.mount("/", StaticFiles(directory=ROOM_PATH.with_name("web"), html=True))
+    app.mount("/", Fresh(directory=WEB))
     return app

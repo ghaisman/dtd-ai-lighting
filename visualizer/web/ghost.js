@@ -4,12 +4,12 @@
 import * as THREE from 'three';
 
 const BRIGHT = 0.95;             // beside the LED screen's 1.7: a bright panel in a pane with a thin mirror film
-const LIP = 0.045;               // hides the panel from the crowd
+const LIP = 0.03;                // hides the panel from the crowd
 
 export class Ghost {
   constructor(room, lit, front) {
-    const { rows, cols } = room.screen, { booth } = room, [x0, x1] = booth.x, z1 = booth.z[1], mid = (x0 + x1) / 2;
-    const wide = 2.56, deep = (wide * rows) / cols, y = booth.top + 0.012, foot = z1 - deep;       // where the pane stands
+    const { rows, cols, width: wide } = room.ghost, { booth } = room, [x0, x1] = booth.x, z1 = booth.z[1], mid = (x0 + x1) / 2;
+    const deep = (wide * rows) / cols, y = booth.top + 0.012, foot = z1 - deep;       // where the pane stands
     this.front = front;
     this.group = new THREE.Group();
     this.group.visible = false;
@@ -44,11 +44,17 @@ export class Ghost {
     const edge = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.02, 0.006, 0.006), new THREE.MeshBasicMaterial({ color: 0x1a2426 }));
     edge.position.set(mid, y + deep, foot + deep);
     const dark = lit([0.016, 0.016, 0.018], new THREE.Vector3(mid, y, z1 + 0.05));
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, LIP, 0.012), dark);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.03, LIP, 0.012), dark);
     lip.position.set(mid, booth.top + LIP / 2, z1 + 0.004);
     const bed = new THREE.Mesh(new THREE.BoxGeometry(wide, 0.012, deep), dark);
     bed.position.set(mid, booth.top + 0.006, foot + deep / 2);
     this.group.add(show, pane, edge, lip, bed);
+    const side = (x1 - x0 - wide) / 2 - 0.02;                    // left and right of it the booth keeps its glass
+    if (side > 0.05) for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(side, 0.24), front.material);
+      p.position.set(mid + (s * (x1 - x0 - side)) / 2, booth.top + 0.12, z1 - 0.03);
+      this.group.add(p);
+    }
   }
 
   on(yes) { this.group.visible = yes; this.front.visible = !yes; }

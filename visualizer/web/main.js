@@ -215,7 +215,11 @@ async function start() {
     stage.ghost.on(on);
     if (source instanceof Live) source.haunt(on && !document.hidden);
   }
-  $('ghost').onclick = () => { haunt(!settings.ghost); $('ghost').blur(); };
+  function ghost() {
+    haunt(!settings.ghost);
+    if (settings.ghost && !(source instanceof Live && source.plays?.ghost)) notes.say('The ghost is on. It has pictures for Ignition only: play that song to see it.');
+  }
+  $('ghost').onclick = () => { ghost(); $('ghost').blur(); };
   function setWay(way) { settings.way = way; save(); arrange(); }
   function mark(id) { marked = marked === id ? null : id; signs(); notes.meant(); }
   // Which one the notes are about.
@@ -419,7 +423,7 @@ async function start() {
     else if (n) setView(n);
     else if (k === 'c') compare();
     else if (k === 'v') flip();
-    else if (k === 'p') haunt(!settings.ghost);
+    else if (k === 'p') ghost();
     else if (k === 's' && two) setWay(settings.way === 'line' ? 'sides' : 'line');
     else if (notes.key(k)) { /* done */ }
     else return;
