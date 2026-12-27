@@ -38,3 +38,5 @@ songbrain/vibe_centroids.json
 docs/shows/*.anchors.npz
 suites*_done.flag
 learned/
+# what the lights know of the songs that were played here (know/)
+known/

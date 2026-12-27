@@ -100,14 +100,20 @@ class Claim:
 
 
 class SongTracker:
-    def __init__(self, db_path):
-        self.lib = Library(db_path)
-        self.votes = [Votes(self.lib, 1.0, False)] + [Votes(self.lib, r, k) for r in RATES for k in (False, True)]
+    def __init__(self, db_path, learned=None):
+        """learned: the folder of songs that know/ has learned; `relearn` reads it again."""
+        self.where = db_path, learned
+        self._read()
         self._news = deque()                # from the player's thread
         self.info, self.hint = None, []     # the player's latest news, songs it could mean
         self.left = None                    # (claim, time) that the player has just left
         self.changed = -1e9                 # when the player last changed tracks
         self._start()
+
+    def _read(self):
+        self.lib = Library(*self.where)
+        self.votes = [Votes(self.lib, 1.0, False)] + [Votes(self.lib, r, k) for r in RATES for k in (False, True)]
+        self._relearn = False
 
     def _start(self):
         self.ear = Ear()
@@ -126,11 +132,23 @@ class SongTracker:
     def relock(self):
         self._relock = True
 
+    def relearn(self):
+        """There are new songs to know. They are taken in while none is being followed, which takes a moment."""
+        self._relearn = True
+
     def player(self, info):
         self._news.append(info)
 
     # audio in
     def push(self, x, t):
+        if self._relearn and (self.on is None or not self.lib.keys):
+            self._read()
+            self.info, self.hint, self.left = None, [], None        # row numbers have changed
+            self._start()
+        if not self.lib.keys:
+            self._news.clear()
+            self.song = Song(t=t)
+            return
         if self._relock:
             self._start()
         while self._news:

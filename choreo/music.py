@@ -19,12 +19,47 @@ DECIDED = 3.0        # beats a different "one" must be heard before the bar move
 
 
 @dataclass(slots=True)
+class Story:
+    """What is known of the whole song that plays, as of now. Lengths are in beats; inf: never, or not known."""
+    id: str = ""                 # which song
+    exact: bool = False          # its place is known to the millisecond; else to about half a second
+    drops: int = 0               # in the whole song
+    number: int = 0              # of the latest one, 0 = none yet
+    size: float = 1.0            # of the drop that is on, else of the next one: 0.3..1 next to the song's biggest
+    sizes: tuple = ()            # of all of them
+    part: str = "groove"         # "intro", "groove", "break", "build", "drop" or "outro"
+    turn: int = 0                # number of this part in the song
+    since: float = 0.0           # it began
+    left: float = math.inf       # it ends
+    energy: float = 0.5          # of this bar, 0..1 within the whole song
+    hole: float = math.inf       # until the music stops for a moment; below 0: it has
+    back: float = math.inf       # until it goes on after that
+    ends: float = math.inf       # the song does
+
+    @property
+    def last(self) -> bool:
+        """No bigger thing comes: this drop, or the next one, is the song's last."""
+        return self.number >= self.drops if self.part == "drop" else self.number >= self.drops - 1
+
+    @property
+    def dark(self) -> bool:
+        """In a hole right now."""
+        return self.hole <= 0 < self.back
+
+    def later(self, beats: float, scale: float = 1.0) -> "Story":
+        """The same some beats later; scale: how many beats to count for each of these."""
+        move = lambda x: x * scale - beats        # noqa: E731
+        return replace(self, since=self.since * scale + beats, left=move(self.left), hole=move(self.hole), back=move(self.back), ends=move(self.ends))
+
+
+@dataclass(slots=True)
 class Heard:
     grid: Grid = field(default_factory=Grid)
     levels: Levels = field(default_factory=Levels)
     section: Section = field(default_factory=Section)
     hits: tuple = ()             # new listen.types.Hit since the last reading
     to_drop: float = math.inf    # beats until a drop that is known to come (songs in the library)
+    story: Story | None = None   # the whole song, if it has been learned (know/)
 
 
 @dataclass(slots=True)
@@ -46,6 +81,7 @@ class Music:
     since_drop: float = NEVER    # beats since the last drop
     drops: int = 0               # how many so far
     to_drop: float = math.inf    # beats until a drop known in advance; inf for unknown songs
+    story: Story | None = None   # the whole song, if it has been learned: what comes when, and how big it is
     since: dict = field(default_factory=lambda: dict(kick=NEVER, snare=NEVER, hat=NEVER, thump=NEVER))     # seconds since the last one; a thump is a kick that is not part of a roll
     strength: dict = field(default_factory=lambda: dict(kick=0.0, snare=0.0, hat=0.0, thump=0.0))         # and how hard it was, 0..1
 
@@ -67,6 +103,7 @@ class Music:
         beats = seconds * self.bpm / 60
         return replace(self, t=self.t + seconds, dt=dt, beat=self.beat + beats, bar=self.bar + beats / 4,
                        since_drop=self.since_drop + beats, to_drop=max(0.0, self.to_drop - beats),
+                       story=self.story and self.story.later(beats),
                        since={k: v + seconds for k, v in self.since.items()}, strength=dict(self.strength))
 
     def phase(self, beats: float = 1.0) -> float:
@@ -116,6 +153,9 @@ class Reader:
                 if h.grid.bar_confidence < 0.8:      # drops fall on the one
                     self._one(round(m.beat - m.since_drop))
             self.drop_t = drop_t
+        m.story = h.story and h.story.later(0.0, 2 if self.half else 1)
+        if m.story and m.story.exact and m.story.number and drop_t >= 0:
+            m.since_drop = max(0.0, t - drop_t) * m.bpm / 60          # also when we came in in the middle of it
         return m
 
     def _beat(self, m, g):
@@ -138,7 +178,7 @@ class Reader:
                     self._one(here)
                     self.found = True
                 self.moved = self.moved + step * g.bar_confidence if (here - self.first) % 4 else 0.0
-                if self.moved > DECIDED and m.beat > self.told + TOLD:
+                if self.moved > (0 if g.source == "known" else DECIDED) and m.beat > self.told + TOLD:
                     self._one(here)
         m.beat += step
         m.bar = max(m.bar, (m.beat - self.first) / 4)

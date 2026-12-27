@@ -226,7 +226,8 @@ function show(now = performance.now()) {
   css(document.documentElement, "--on-show", bright(s.swatch[0]) > .32 ? "#0b0a09" : "#fff");
   const sure = s.lock > .5 && !s.silent, building = s.held.includes("build");
   text($("#section"), s.silent && s.mood === "rest" ? "Silence" : s.mood === "calm" && s.section === "breakdown" ? "Breakdown" : MOODS[s.mood] || cap(s.mood));
-  text($("#song"), s.premade?.on ? `${s.premade.title}${version(s) || ", its own show"}` : s.song?.title || (s.since_drop >= 8 && s.since_drop < 400 && s.mood !== "drop" ? `Last drop ${Math.floor(s.since_drop / 4)} bars ago` : ""));
+  text($("#song"), s.premade?.on ? `${s.premade.title}${version(s) || ", its own show"}` : s.know?.title || s.song?.title || (s.since_drop >= 8 && s.since_drop < 400 && s.mood !== "drop" ? `Last drop ${Math.floor(s.since_drop / 4)} bars ago` : ""));
+  text($("#known"), s.premade?.on || s.authored ? "" : s.know?.text || "");
   const known = s.lock > .2 && !s.silent;
   text($("#bpm"), known ? s.bpm.toFixed(0) : "");
   text($(".tempo span"), known ? "BPM" : s.silent ? "" : "No beat yet");
@@ -297,6 +298,10 @@ function setup(s) {
   const device = s.sound.device ? `Listening to ${s.sound.device}. ` : "";
   text($("#ear-text"), device + (s.silent ? "Nothing to hear. Start the music, or try the other source." : "Sound is coming in."));
   text($("#beat-text"), s.lock > .5 ? `The beat is found: ${s.bpm.toFixed(1)} BPM.` : s.silent ? "No beat without music." : "Still looking for the beat. Tap along to help.");
+  const songs = s.know?.songs;
+  text($("#songs-text"), !s.know ? "Learning songs is switched off in config.py." : (songs === 1 ? "One song is" : (songs || "No") + " songs are") + " known. A song that plays to its end while the lights run is known the next time: its drops, builds and breaks.");
+  $("#forget").hidden = !s.know?.id;
+  text($("#forget small"), s.know?.title || "");
   const key = JSON.stringify([s.health, s.apc]);
   if (key === healthWas) return;
   healthWas = key;
@@ -309,6 +314,7 @@ function setup(s) {
   }));
 }
 $("#open-setup").onclick = () => { $("#setup").showModal(); show(); };
+$("#forget").onclick = () => send("forget", S.know?.id);
 $("#open-keys").onclick = () => $("#keys").showModal();
 $$("dialog").forEach(d => d.addEventListener("click", e => (e.target === d || e.target.closest(".close")) && d.close()));
 $$("nav button").forEach(b => b.onclick = () => document.body.dataset.tab = b.dataset.tab);

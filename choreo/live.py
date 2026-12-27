@@ -12,6 +12,9 @@ The show steps back whenever an authored show plays or a person takes over a sur
 A premade show may have older versions (songs/versions.py): `prefer` says which one a song gets, from the very next
 frame on, and `beside` draws the other one of the two for somebody who compares them. Nothing in this program sends that
 one anywhere: only the visualizer asks for it (visualizer/second.py).
+
+Every other song is learned while it plays (know/). From its second time on the conductor and the designs get its own
+beat, parts and drops in place of what is heard live, as long as the sound proves that we are where we think we are.
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ import base64
 import copy
 import logging
 import math
+import os
 import threading
 import time
 from dataclasses import replace
@@ -44,6 +48,7 @@ from .songs.versions import versions
 log = logging.getLogger("choreo")
 LEAD = {"ceiling": cfg.TRANSPORT_LATENCY_S, "triangle": cfg.TRIANGLE_BEAT_LEAD_S, "movers": cfg.MOVER_BEAT_LEAD_S, "screen": cfg.TRANSPORT_LATENCY_S}
 BEGUN_S = 25                  # a song this far in, or further, no longer needs to be introduced by name
+EARLY = min(LEAD.values())    # a known drop has to leave here this long before it is heard; what is slower gets it as soon as the others
 TICK_S = 0.008                # the music is read at most this often
 HAND_BEATS = 16               # a drop fired by hand in a premade show is the design's, for this long
 AUTO = "auto"                 # in place of a version: leave the song to the design
@@ -79,8 +84,9 @@ def _older(slug: str) -> dict:
 
 
 class Stage:
-    def __init__(self, listener, director=None):
-        self.ears, self.director = listener, director
+    def __init__(self, listener, director=None, know=None):
+        """know: know.knower.Knower, or None: songs aren't learned."""
+        self.ears, self.director, self.know = listener, director, know
         self.lock = threading.Lock()
         self.reader, self.conductor = Reader(), Conductor(seed=int(time.time()))
         self.music, self.score = self.reader.m, self.conductor.s
@@ -140,7 +146,31 @@ class Stage:
         if new:
             self.hit_t = max(h.t for h in new)
             self.clock.hear(new)
-        return Heard(g, self.ears.levels, sec, tuple(new), to_drop)
+        return self._recall(now, f, Heard(g, self.ears.levels, sec, tuple(new), to_drop))
+
+    def _recall(self, now, f, h) -> Heard:
+        """What is known of the song that plays, in place of what is only heard. Should that ever fail, the show hears live."""
+        if self.know is None:
+            return h
+        try:
+            return self._known(now, f, copy.copy(h))
+        except Exception:  # noqa: BLE001 - the lights must not stop
+            log.exception("What is known of songs can't be used any more until the next start.")
+            self.know = None
+            return h
+
+    def _known(self, now, f, h) -> Heard:
+        place = self.know.place(now + EARLY) if not (f is not None and f.timecode == "HARD") else None
+        if place is None:
+            return h
+        from know.story import tell
+        h = tell(place, now + EARLY, h)
+        if place.exact:
+            self.due = None
+            by_hand = getattr(self.director, "_manual_drop_t", 0.0)
+            if by_hand > h.section.drop_t:
+                h.section = replace(h.section, drop_t=by_hand)
+        return h
 
     def _where(self, now) -> None:
         """Is one of our songs playing, and where is it?"""
@@ -162,19 +192,21 @@ class Stage:
             dt = min(0.25, now - self.drawn[surface]) if self.drawn[surface] else 0.0
             self.drawn[surface] = now
             m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
-            s, show, at = self._plays(surface, now, self.version(self.song[0]) if self.song else AUTO)
+            s, show, at = self._plays(surface, now, self.version(self.song[0]) if self.song else AUTO, m)
             if at is None and surface == "screen":
                 self._name(now)
             if surface != "screen":
                 return self._sent(surface, *self._light(surface, m, s, show or self.look, at))
         return self._sent(surface, *self._light(surface, m, s, show or self.look, at))      # it takes longest: the others mustn't wait for it
 
-    def _plays(self, surface, now, version):
+    def _plays(self, surface, now, version, m=None):
         """(score, show, seconds in it) for a surface of a room that gets this version of the song; no show: the design has it."""
         by_hand = self.desk.on("build") or 0 <= now - self.desk.drop_t < HAND_BEATS * 60 / self.music.bpm
         if self.song and version != AUTO and not by_hand:
             return Score(colors=self.score.colors), self.show(self.song[0], version), self.song[1] + now - self.song_t + LEAD[surface]
         s = copy.copy(self.score)
+        if m is not None and m.story and m.story.exact and m.to_drop >= 1.15 and not by_hand:
+            s.hush = float(m.story.dark)             # to the hundredth of a second, for each surface at its own time
         self.desk.score(s)
         return s, None, None
 
@@ -247,7 +279,7 @@ class Stage:
             if song is None or not self.leads(self.effect):
                 return None
             m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
-            s, show, at = self._plays(surface, now, self.other(song[0]))
+            s, show, at = self._plays(surface, now, self.other(song[0]), m)
         if show is None:
             if self.twin is None or self.twin[0] != self.pick:
                 self.twin = self.pick, design.Look(self.pick)
@@ -317,7 +349,7 @@ class Stage:
         return self.desk.state() | {
             "screen": self.screen is not None,
             "on": self.leads(self.effect), "authored": bool(f is not None and f.timecode == "HARD"),
-            "premade": self._premade(),
+            "premade": self._premade(), "know": self._knows(),
             "designs": parts, "colors": s.colors.name, "swatch": [_css(c) for c in (s.colors.main, s.colors.second, s.colors.accent)],
             "mood": s.mood, "turn": s.turn, "phrase": min(1.0, max(0.0, s.turned / 32)), "level": round(s.level, 2),
             "beat": round(m.beat % 4096, 3), "bar": round(m.bar % 1024, 4), "bpm": round(m.bpm, 1), "lock": round(m.lock, 2),
@@ -326,6 +358,12 @@ class Stage:
             "bass": round(m.bass, 2), "mid": round(m.mid, 2), "high": round(m.high, 2), "loud": round(m.loud, 2),
             "song": {"title": song.title, "position": round(song.at(time.perf_counter()), 1), "sure": round(song.confidence, 2)} if song.key else None,
             "master": round(float(f.operator_master), 3) if f is not None else 1.0, "blackout": black, "picture": self._picture(gain)}
+
+    def _knows(self) -> dict | None:
+        """What the desk says about learning songs: a few words, and whether there is something to forget."""
+        know = self.know
+        k = know.state() if know is not None else None
+        return k and {"text": k["text"], "id": k["id"], "songs": k["songs"], "title": k.get("title", "")}
 
     def _premade(self) -> dict | None:
         """The song with a premade show that plays, and which of its versions has the lights."""
@@ -402,10 +440,27 @@ def stop() -> None:
         current.screen.stop()
 
 
+def _knower(listener):
+    """Learns songs, unless config.py says no or a part of it is missing."""
+    if not getattr(cfg, "LEARN_SONGS", True) or not hasattr(listener, "attach"):
+        return None
+    try:
+        from know.book import FOLDER
+        from know.knower import Knower
+        elsewhere = os.environ.get("KNOWN_SONGS_DIR", "")           # for tests, which mustn't touch what is known
+        know = Knower(listener, elsewhere or None, None if elsewhere else FOLDER.parent / "learned")
+        listener.attach(know)
+        log.info("Songs are learned while they play; %d are known.", len(know.book.songs))
+        return know
+    except Exception:  # noqa: BLE001 - the show hears live, as before
+        log.exception("Songs can't be learned.")
+        return None
+
+
 def start(listener, director, effects: dict) -> str:
     """Adds every design to the effects list. Returns the one config.py asks for, "" for none."""
     global current
-    current = Stage(listener, director)
+    current = Stage(listener, director, _knower(listener))
     want = str(getattr(cfg, "CHOREO", "") or "").replace(" ", "")
     NAMES.update({n: n for n in design.names() if n != "plain" or want == "plain"})
     if cfg.MATRIX_IP:

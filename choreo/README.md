@@ -20,10 +20,15 @@ the ceiling, unless a fourth name says otherwise.
 
 ## How it works
 
+Every song is learned while it plays (`../know/README.md`). The first time the show hears drops when they come, and misses some. From the
+second time on it has the whole song in front of it: it builds up to the drop, holds its breath just before it and in every hole, gives
+each drop colours of its own and holds back in the smaller ones for the biggest. `LEARN_SONGS = False` in `config.py` turns that off.
+
 `music.py` turns what listen/ hears into a beat that never stumbles, bars, hits and the time since and
 until the drop. `score.py` conducts: mood, how much light fits, colours (`colors.py`), when a new phrase
 starts, and when strobing is allowed (only in drops). When nobody recognised a drop but the bass comes back
-all at once, the whole room answers with light and new colours, without strobe. A design in `designs/` draws the three surfaces from
+all at once, the whole room answers with light and new colours, without strobe. When the song is known,
+`m.story` says which part it is in, how long that lasts, how big the next drop is and when the music stops for a moment. A design in `designs/` draws the three surfaces from
 those two and nothing else, which is why designs can be mixed. `room.py` knows where every light is and
 applies the limits no design can get around: heads stay out of people's eyes, no strobe outside drops,
 wheels turn in the dark. `live.py` plugs it all into soundserver.py.

@@ -114,6 +114,11 @@ CHOREO = "forge"
 # song tracker says that such a song plays.
 SONG_SHOWS = True
 
+# Every song that plays while the lights run is learned once: next time the show knows from its first seconds when the
+# drops, builds and breaks come (know/README.md). Its sound stays in memory and is gone when it has been measured; what is
+# kept is a small file per song in the folder known/ on this computer. False = always listen as if for the first time.
+LEARN_SONGS = True
+
 # The LED matrix over the booth (512 x 64), as one DDP stream of RGB pixels, row by row from the top left.
 # "" = there is no controller to send to yet: only the visualizer shows it.
 MATRIX_IP = ""

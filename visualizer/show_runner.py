@@ -4,6 +4,8 @@
     python -m visualizer.show_runner song.wav   plays a file through it instead
     ... --choreo tide                           with this choreography (see config.CHOREO)
     ... --playing pop_off                       as if Spotify said that this song plays (choreo/songs)
+    ... a.wav b.wav a.wav --told                one after the other, as if Spotify said that these play ("Artist - Title.wav"):
+                                                 the second time a song comes, the show knows it (know/)
 """
 from __future__ import annotations
 
@@ -11,6 +13,7 @@ import socket
 import sys
 import threading
 import time
+from pathlib import Path
 
 import config as cfg
 
@@ -29,17 +32,24 @@ cfg.LASER_ARM_ON_START = False
 class FileCapture:
     """Drop-in for soundserver.AudioCapture that feeds a file in real time."""
 
-    path = ""
+    path = ""                   # or several
     playing = ""
+    told = False
 
     def __init__(self, out_queue, analyzer=None, source="system") -> None:
         import soundfile as sf
         import soxr
-        audio, rate = sf.read(self.path, dtype="float32", always_2d=True)
-        mono = audio.mean(axis=1)
-        if rate != cfg.SAMPLE_RATE:
-            mono = soxr.resample(mono, rate, cfg.SAMPLE_RATE)
-        self._audio, self.out_queue, self.source = mono, out_queue, source
+        import numpy as np
+        songs, self._starts, at = [], [], 0             # (first sample, name, seconds)
+        for path in [self.path] if isinstance(self.path, str) else self.path:
+            audio, rate = sf.read(path, dtype="float32", always_2d=True)
+            mono = audio.mean(axis=1)
+            if rate != cfg.SAMPLE_RATE:
+                mono = soxr.resample(mono, rate, cfg.SAMPLE_RATE)
+            songs.append(mono)
+            self._starts.append((at, Path(path).stem, len(mono) / cfg.SAMPLE_RATE))
+            at += len(mono)
+        self._audio, self.out_queue, self.source = np.concatenate(songs), out_queue, source
         self._device_name, self._stopped = "file", False
 
     def set_source(self, source: str) -> bool:
@@ -60,6 +70,8 @@ class FileCapture:
             from listen.types import PlayerInfo
             tune = Tune(self.playing)
             live.current.ears.player = PlayerInfo(tune.title, tune.artists[0], tune.seconds, 0.2, True, "Spotify", t0)      # as inexact as the real one
+        if self.told:
+            threading.Thread(target=self._tell, args=(t0,), daemon=True).start()
         for i in range(len(self._audio) // hop):
             due = t0 + (i + 1) * hop / cfg.SAMPLE_RATE   # a hop exists once played
             wait = due - time.perf_counter()
@@ -72,6 +84,19 @@ class FileCapture:
                 self.out_queue.put_nowait(chunk)
             except queue.Full:
                 pass
+
+    def _tell(self, t0) -> None:
+        """What Spotify would say, as inexact as the real one."""
+        from choreo import live
+        from listen.types import PlayerInfo
+        while not self._stopped:
+            now = time.perf_counter()
+            at = (now - t0) * cfg.SAMPLE_RATE
+            first, name, seconds = [s for s in self._starts if s[0] <= max(at, 0)][-1]
+            artist, _, title = name.rpartition(" - ")
+            pos = (at - first) / cfg.SAMPLE_RATE
+            live.current.ears._on_player(PlayerInfo(title, artist or "Nobody", seconds, pos + 0.2, pos < seconds, "Spotify", now))
+            time.sleep(0.4)
 
     def stop(self) -> None:
         self._stopped = True
@@ -86,6 +111,9 @@ def main() -> int:
         i = sys.argv.index("--playing")
         FileCapture.playing = sys.argv.pop(i + 1)
         sys.argv.pop(i)
+    if "--told" in sys.argv:
+        FileCapture.told = True
+        sys.argv.remove("--told")
     import soundserver
 
     # There is no WLED web server behind the loopback addresses to probe.
@@ -101,7 +129,7 @@ def main() -> int:
     from .second import Second
     Second().start()                         # tells the visualizer what plays, and draws the other version for it
     if len(sys.argv) > 1:
-        FileCapture.path = sys.argv[1]
+        FileCapture.path = sys.argv[1:]
         soundserver.AudioCapture = FileCapture
     return soundserver.main()
 

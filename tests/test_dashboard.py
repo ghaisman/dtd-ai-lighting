@@ -9,6 +9,7 @@ are checked.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -203,7 +204,7 @@ def main() -> None:
         code = (f"import sys, config; config.DASHBOARD_PORT = {port}; sys.argv = ['x', {str(tmp / 't.wav')!r}]\n"
                 "from visualizer import show_runner; show_runner.main()")
         with open(tmp / "log", "w") as log:
-            show = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=log, stderr=log)
+            show = subprocess.Popen([sys.executable, "-c", code], cwd=ROOT, stdout=log, stderr=log, env=os.environ | {"KNOWN_SONGS_DIR": str(tmp / "known")})
         try:
             for _ in range(80):
                 try:

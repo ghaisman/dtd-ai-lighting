@@ -43,8 +43,8 @@ main[data-away] #picture { opacity: .12; } main[data-away] :is(.where, .tempo, #
 .where, .tempo { position: absolute; bottom: 38px; text-shadow: 0 0 12px #000, 0 0 3px #000; }
 .where { left: 14px; max-width: 40%; } .tempo { right: 14px; text-align: right; }
 #section { font-size: clamp(1.7rem, 3.1vw, 3.4rem); font-weight: 640; font-stretch: 112%; line-height: 1.05; letter-spacing: -.01em; }
-#song, #turn { color: var(--soft); min-height: 1.25em; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#song { max-width: 34ch; }
+#song, #known, #turn { color: var(--soft); min-height: 1.25em; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#song, #known { max-width: 40ch; } #known:empty { display: none; }
 #bpm { font-size: clamp(1.7rem, 3.1vw, 3.4rem); font-weight: 640; font-stretch: 112%; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .tempo span { color: var(--soft); }
 .tempo.unsure b { color: var(--soft); }

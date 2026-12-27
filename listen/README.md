@@ -18,6 +18,9 @@ If a listener can't run, the old one takes its place by itself.
 **Setup:** `pip install -r requirements.txt`. The song tracker uses the same index as
 before (`songbrain/db.npz`). After adding songs to it, restart the sound server.
 
+**Songs without setup:** `../know` learns every song that plays, and hands its spectral peaks to the song tracker, so
+that it is recognised by ear the next time, without `music/` and without `db.npz`.
+
 **Line-in:** the player news is only a hint. With a mixer on the line input everything
 works from the sound alone.
 

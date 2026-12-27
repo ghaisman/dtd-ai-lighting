@@ -78,15 +78,37 @@ class Listener:
         self.recent = deque(maxlen=64)          # latest hits, for whoever polls slower
         self.beats = Worker(["beats"], self._on_grid)
         self.songs = Worker(["song", str(song_db)], self._on_song) if song_db else None
+        self.know = None                        # know.knower.Knower, if songs are learned while they play
+        self.watcher = None                     # tells what players say, when the song process doesn't
+
+    def attach(self, know):
+        """Before start(). know: gets all sound and news, and its songs are recognised by ear."""
+        self.know = know
+        if self.songs is not None:
+            self.songs.args.append(str(know.book.folder))
+
+    def relearn(self, told=False):
+        """The songs that know/ has learned have changed. told: a music app says what plays."""
+        if self.songs is not None:
+            self.songs.call("relearn")
+        elif not told and self.know is not None and self.watcher is not None:       # until now nobody had to recognise songs by ear
+            songs = Worker(["song", "", str(self.know.book.folder), "told"], self._on_song)
+            songs.start()
+            self.songs = songs
 
     def start(self):
         if self.songs is None:                  # else that process passes on what players say
-            PlayerWatcher(self._on_song).start()
+            self.watcher = PlayerWatcher(self._on_player)
+            self.watcher.start()
+        if self.know is not None:
+            self.know.start()
         for w in (self.beats, self.songs):
             if w is not None:
                 w.start()
 
     def stop(self):
+        if self.know is not None:
+            self.know.stop()
         for w in (self.beats, self.songs):
             if w is not None:
                 w.stop()
@@ -94,10 +116,18 @@ class Listener:
     def _on_grid(self, g):
         self._grid = (g, self.clock.t)
 
+    def _on_player(self, info):
+        """From a watcher of our own."""
+        self._on_song(info)
+        if self.songs is not None and self.clock.offset is not None:
+            self.songs.call("player", dataclasses.replace(info, t=info.t - self.clock.offset))
+
     def _on_song(self, s):
         """From the song process: the song, or what a player says."""
         if isinstance(s, PlayerInfo):
             self.player = s
+            if self.know is not None:
+                self.know.player(s)
             track = s.app, s.title, s.artist
             if s.playing and s.title and track != self._track:
                 if self._track:
@@ -118,6 +148,8 @@ class Listener:
             t = self.clock.fill(len(x))
         else:
             t = self.clock.block(now, len(x))
+        if self.know is not None:
+            self.know.sound(x, t)
         self.beats.send(x, t)
         if self.songs is not None:
             self.songs.send(x, t)

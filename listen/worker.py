@@ -1,6 +1,6 @@
 """Runs one heavy listener in its own process, so it can never stall the lights.
 
-Child side:   python -m listen.worker beats | song DB_PATH
+Child side:   python -m listen.worker beats | song DB_PATH [LEARNED_FOLDER [told]]
 Parent side:  Worker(["beats"], on_result) with .send(audio, t) and .call(name, args)
 
 The child reads commands and writes results as length-prefixed pickles over its own
@@ -150,13 +150,14 @@ def main(argv):
 
         from .player import PlayerWatcher
         from .song import SongTracker
-        engine = SongTracker(argv[1])
+        engine = SongTracker(argv[1], *argv[2:3])
         answer = lambda t: engine.song  # noqa: E731
 
         def news(info):                     # the player's clock is not the audio's
             say(info)                       # the beat tracker wants to know too
             engine.player(dataclasses.replace(info, t=heard[0] + time.perf_counter() - heard[1]))
-        PlayerWatcher(news).start()
+        if "told" not in argv[3:]:          # else the parent hears it and passes it on
+            PlayerWatcher(news).start()
 
     say("ready")
     last, said = None, 0.0

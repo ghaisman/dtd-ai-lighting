@@ -7,7 +7,10 @@
 """
 from __future__ import annotations
 
+import json
+import logging
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 
@@ -17,6 +20,7 @@ from songbrain.match import DB
 from .song_ear import FRAME
 from .song_titles import Titles
 
+log = logging.getLogger("listen")
 NB, NDT = fp.NBANDS, fp.NDT
 GAP = 1500                  # empty frames between songs on the common time line
 MAXPOST = 200               # hashes more common than this say nothing
@@ -33,13 +37,50 @@ MID = np.array([(b[0] + b[-1]) / 2 if len(b) else -99.0 for b in _bins])
 HALF = np.array([(b[-1] - b[0]) / 2 if len(b) else 0.0 for b in _bins])
 
 
+class Learned:
+    """The songs in a folder that know/ has written, in the form of a songbrain index; `base` is one to add them to."""
+
+    def __init__(self, folder, base=None):
+        self.song_keys, self.files, durs, keys, sid, tim = [], [], [], [], [], []
+        if base is not None and base.song_keys:
+            self.song_keys, self.files, durs = list(base.song_keys), list(base.files), [float(d) for d in base.durs]
+            keys, sid, tim = [np.repeat(np.arange(len(base.offs) - 1), np.diff(base.offs))], [base.sid.astype(np.int32)], [base.tim.astype(np.int32)]
+        for p in sorted(Path(folder).glob("*.json")) if folder and Path(folder).is_dir() else ():
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                with np.load(p.with_suffix(".npz")) as z:
+                    k, t = fp.make_hashes(z["peaks_t"].astype(np.int32), z["peaks_k"].astype(np.int32))
+                if not len(k):
+                    continue
+                name, seconds = (f"{d['artist']} - " if d["artist"] else "") + d["title"], float(d["seconds"])
+            except Exception as e:  # noqa: BLE001 - half written, or spoilt by hand: the others still count
+                log.warning("%s: %s", p.name, e)
+                continue
+            keys.append(k.astype(np.int64))
+            tim.append(t.astype(np.int32))
+            sid.append(np.full(len(k), len(self.song_keys), np.int32))
+            self.song_keys.append(f"known:{d['id']}")
+            self.files.append(name)
+            durs.append(seconds)
+        self.durs = np.array(durs, float)
+        keys, sid, tim = (np.concatenate(x) if x else np.zeros(0, np.int64) for x in (keys, sid, tim))
+        order = np.argsort(keys, kind="stable")
+        self.sid, self.tim = sid[order], tim[order]
+        self.offs = np.r_[0, np.cumsum(np.bincount(keys.astype(np.int64), minlength=NB * NB * NDT))]
+
+
 class Library:
-    def __init__(self, path):
-        db = DB(str(path))
-        if not db.song_keys:
+    def __init__(self, path, learned=None):
+        """path: songbrain's index, or "" for none. learned: a folder of songs that know/ has learned."""
+        db = DB(str(path)) if path else None
+        if db is not None and not db.song_keys:
             raise ValueError(f"{path} has no song keys; rebuild it with songbrain/build_db.py")
+        if learned or db is None:
+            db = Learned(learned, db)
         self.keys, self.files, self.durs = db.song_keys, db.files, np.asarray(db.durs, float)
         self.titles = Titles(self.files, self.durs)
+        if not self.keys:
+            return                      # nothing to recognise: SongTracker doesn't even listen
         self.offs, self.count = db.offs, np.diff(db.offs)
         frames = np.ceil(self.durs / FRAME).astype(np.int64) + GAP
         self.start = np.concatenate(([0], np.cumsum(frames)))     # song -> frame on the common line

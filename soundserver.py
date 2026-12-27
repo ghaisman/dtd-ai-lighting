@@ -3009,6 +3009,9 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
         if do == "one":
             stage.one()
             return ok()
+        if do == "forget":              # the learned song that plays, or the one with this id
+            wrong = stage.know.forget(str(value or "")) if stage.know is not None else "songs aren't learned"
+            return err(wrong) if wrong else ok()
         if do == "source":
             return ok() if capture.set_source(str(value)) else err("unknown sound source %r" % (value,))
         wrong = stage.desk.do(do, value, on, who)
