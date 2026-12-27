@@ -40,6 +40,26 @@ nav { position: absolute; left: 20px; bottom: 16px; }
 .tabs button { padding: 0 12px; color: var(--dim); }
 .tabs button[aria-pressed=true] { background: #ffffff1f; color: var(--ink); }
 #choose { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: auto; }
+#compare[aria-pressed=true] { background: var(--ink); color: #131112; }
+#why { background: #131112cc; border-radius: 10px; padding: 8px 14px; max-width: 34ch; text-align: right; color: var(--dim); }
+.two h1, .two #note { display: none; }
+.two header > div:first-child:has(#credit[hidden]) { display: none; }
+.two #choose { margin-left: auto; }
+.who { position: absolute; left: 0; top: 0; display: flex; gap: 2px; align-items: center; background: #131112d9; border-radius: 10px; padding: 3px; }
+.who select { height: 40px; border: 0; background: none; font-weight: 600; padding: 0 6px 0 10px; max-width: 190px; }
+.who select option { background: var(--ground); font-weight: 400; }
+.who button { height: 40px; padding: 0 12px; color: var(--dim); font-size: 14px; }
+.who button[aria-pressed=true] { background: var(--ink); color: #131112; }
+#line { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; cursor: ew-resize; touch-action: none; }
+#line::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: #fffc; box-shadow: 0 0 0 1px #0006; }
+#line i { position: absolute; left: 0; top: 68%; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px #0006; }
+#line i::before, #line i::after { content: ""; position: absolute; top: 17px; border: 5px solid transparent; }
+#line i::before { left: 7px; border-right: 7px solid #131112; border-left: 0; }
+#line i::after { right: 7px; border-left: 7px solid #131112; border-right: 0; }
+#line:focus-visible { outline: none; }
+#line:focus-visible i { outline: 2px solid var(--ink); outline-offset: 2px; }
+#keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 10px 0 4px; font-size: 13px; color: var(--dim); }
+#keys dt { color: var(--ink); } #keys dd { margin: 0; }
 #mix { display: grid; gap: 4px; background: #131112cc; border-radius: 10px; padding: 8px 8px 8px 14px; }
 #mix label { display: grid; grid-template-columns: 70px 120px; align-items: center; color: var(--dim); }
 aside { position: absolute; right: 20px; bottom: 16px; max-height: calc(100% - 32px); overflow-y: auto; width: min(280px, calc(100vw - 32px)); background: var(--ground); border: 1px solid var(--edge); border-radius: 12px; padding: 10px 16px 14px; }
@@ -99,6 +119,10 @@ input[type=text] { font: inherit; font-size: 16px; color: var(--ink); background
   .tabs button { flex: 1; white-space: nowrap; }
   #mix label { grid-template-columns: 70px 1fr; }
   .tabs button { padding: 0 9px; }
+  .two header { padding-bottom: 0; }
+  .who select { font-size: 14px; max-width: 128px; padding: 0 2px 0 6px; } .who button { padding: 0 8px; font-size: 13px; }
+  #ways button { flex: 1; }
+  #why { max-width: none; text-align: left; }
   nav { left: 12px; right: 12px; bottom: 12px; justify-content: space-between; }
   nav button { padding: 0 2px !important; font-size: 13px; flex: 1 1 auto !important; }
   #notes { left: 12px; right: 12px; bottom: 68px; }

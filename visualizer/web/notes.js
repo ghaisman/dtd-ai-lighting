@@ -9,8 +9,9 @@ const plural = (n) => `${n} ${n === 1 ? 'note' : 'notes'}`;
 export class Notes {
   // where(): the moment in a saved show, { song, show, at, part, seconds }, or null when live.
   // delay(): how late the live picture is shown. seek(s): go there.
-  constructor({ where, delay, seek }) {
-    Object.assign(this, { where, delay, seek, songs: [], file: '', moment: null, on: false });
+  // about(): which of two compared versions is meant, { show, short }, or null for the one there is.
+  constructor({ where, delay, seek, about = () => null }) {
+    Object.assign(this, { where, delay, seek, about, songs: [], file: '', moment: null, on: false });
     for (const b of $('notes').querySelectorAll('[data-key]')) b.onclick = () => { b.blur(); this.quick(b.dataset.key); };
     $('noteopen').onclick = () => { $('noteopen').blur(); this.write(); };
     $('notecount').onclick = () => { $('notecount').blur(); this.toggle(); };
@@ -66,9 +67,12 @@ export class Notes {
     $('said').hidden = true;
     $('notetext').value = text;
     $('noteat').textContent = '';
-    m.then((w) => { if (this.moment === m) $('noteat').textContent = w.at == null ? '' : clock(w.at); });
+    m.then((w) => { if (this.moment === m) { this.at = w.at == null ? '' : clock(w.at); this.meant(); } });
     $('notetext').focus();
   }
+
+  // Another version is meant: said in the open line.
+  meant() { $('noteat').textContent = [this.at, this.about()?.short].filter(Boolean).join('  '); }
 
   close() { $('noteline').hidden = true; $('notetext').blur(); this.moment = null; }
 
@@ -78,15 +82,15 @@ export class Notes {
 
   async send(text, kind = '') {
     if (!text.trim() && !kind) return this.close();
-    const line = this.moment, moment = line || this.now();
+    const line = this.moment, moment = line || this.now(), about = this.about();
     this.close();                      // at once, so that the next key is a key again
     const m = await moment;
     try {
-      const d = await this.ask('notes/add', { song: m.song, at: m.at, show: m.show, part: m.part, text, kind });
+      const d = await this.ask('notes/add', { song: m.song, at: m.at, show: about?.show || m.show, part: m.part, text, kind });
       this.file = d.added.file;
       this.take(d);
       const { id, time } = d.added.note;
-      this.say(`${cap(kind || 'Noted')} at ${time}`, async () => this.take(await this.ask('notes/delete', { file: d.added.file, id })));
+      this.say(`${cap(kind || 'Noted')} at ${time}${about ? `, ${about.short}` : ''}`, async () => this.take(await this.ask('notes/delete', { file: d.added.file, id })));
     } catch (e) {
       if (line && !this.moment) this.write(line, text);        // what was typed is not lost
       this.say(e instanceof TypeError ? 'Not saved: the visualizer is not running' : e.message);

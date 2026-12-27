@@ -5,9 +5,12 @@
 from __future__ import annotations
 
 import json
+import shutil
 import socket
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -180,5 +183,96 @@ with tempfile.TemporaryDirectory() as tmp:
         except ValueError:
             check(f"{bad} is refused", True)
 
+# ── two versions of a show, live, in a real page (needs node with playwright) ──
+PAGE = r"""
+const { chromium } = require("playwright");
+const check = (name, ok, detail) => console.log(JSON.stringify([name, !!ok, detail === undefined ? "" : JSON.stringify(detail)]));
+(async () => {
+  const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const p = await b.newPage({ viewport: { width: 700, height: 420 } }), wrong = [], wait = ms => p.waitForTimeout(ms);
+  p.on("pageerror", e => wrong.push(e.message));
+  let note;
+  await p.route("**/notes/add", r => { note = JSON.parse(r.request().postData()); r.fulfill({ json: { songs: [], added: { file: "x", note: { id: 1, time: "0:01.0" } } } }); });
+  await p.goto(process.argv[2]);
+  await p.waitForFunction(() => window.viz?.cast(), null, { timeout: 40000 });
+  // The colour of each room: today's is red, the first one green. The room's own light tells, not only the lamps.
+  const seen = () => p.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    viz.composer.renderer.getContext().finish();
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    return await new Promise(ok => requestAnimationFrame(() => {
+      const v = document.querySelector("#view"); c.width = v.width; c.height = v.height; g.drawImage(v, 0, 0);
+      const who = (x0, x1) => { const d = g.getImageData(x0 * c.width | 0, 0, (x1 - x0) * c.width | 0, c.height).data; let r = 0, q = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; q += d[i + 1]; } return r > 1.5 * q ? "red" : q > 1.5 * r ? "green" : `${r} ${q}`; };
+      ok([who(0, 0.45), who(0.55, 1)].join());
+    }));
+  });
+  const until = async want => { let s; for (let i = 0; i < 40; i++) { s = await seen(); if (s === want) break; await wait(100); } return s; };
+  const is = async (name, want) => { const s = await until(want); check(name, s === want, s); };
+  await is("one room, today's version", "red,red");
+  check("a choice of two", (await p.locator("#designs button:visible").allTextContents()).join() === "First version,Today's");
+  await p.keyboard.press("v"); await is("V: the other one", "green,green");
+  await p.keyboard.press("v"); await is("and back", "red,red");
+  await p.keyboard.press("c"); await is("C: both, side by side", "red,green");
+  await p.keyboard.press("s"); await is("S: one picture with a line", "red,green");
+  check("the line is there", await p.isVisible("#line"));
+  await p.keyboard.press("v"); await is("V: they change places", "green,red");
+  await p.keyboard.press("s"); await is("side by side again", "green,red");
+  const noted = async () => { for (let i = 0; i < 40 && !note; i++) await wait(100); const n = note; note = null; return n || {}; };
+  await p.keyboard.press("g"); note = await noted();
+  check("a note is about both", note.show === "First version and Today's, compared", note); note = null;
+  await p.mouse.click(660, 230); await wait(300); await p.keyboard.press("t"); note = await noted();
+  check("or about the one that was clicked", note.show === "Today's", note);
+  await p.setViewportSize({ width: 420, height: 800 }); await wait(800);
+  const s = await p.evaluate(() => [viz.camera.aspect, document.querySelectorAll(".who")[1].getBoundingClientRect().top]);
+  check("over each other in a tall window", s[0] > 1 && s[1] > 150, s);
+  await p.setViewportSize({ width: 700, height: 420 });
+  await p.keyboard.press("c"); await is("C: one room again", "green,green");
+  await fetch(process.argv[2] + "/version", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ against: "over" }) });      // the song is over
+  await p.waitForFunction(() => !viz.cast());
+  await p.keyboard.press("c"); await wait(200);
+  check("without a premade song it says why", /No song with a premade show/.test(await p.textContent("#said")), await p.textContent("#said"));
+  check("no errors in the page", !wrong.length, wrong);
+  await b.close();
+})().catch(e => { check("the page ran to its end", false, e.message.slice(0, 400)); process.exit(1); });
+"""
+
+
+def compared() -> None:
+    node = shutil.which("node")
+    if not node or subprocess.run([node, "-e", "require('playwright')"], capture_output=True).returncode:
+        print("SKIP  comparing in the page: needs node with playwright")
+        return
+    import uvicorn
+
+    from visualizer.server import make_app
+    rx = receiver.Receiver(ROOM)                   # not started: the lighting software is played here
+    plays, asked = {"version": "", "other": "first", "on": True}, []
+    room = {v: bytes(c * 2614) + bytes(count) for v, c in (("", (200, 0, 0)), ("first", (0, 200, 0)))}
+    rx.snapshot = lambda: room[plays["version"]]
+    rx.line.lights = lambda: room[plays["other"]] if {"watch": True} in asked else None
+    rx.line.state = lambda: {"song": "pop_off", "title": "Pop Off", **plays, "why": "", "versions": [["first", "First version"], ["", "Today's"], ["auto", "Automatic"]]} if plays["on"] else {"why": "No song with a premade show is playing."}
+
+    def say(what):
+        asked.append(what)
+        if what.get("against") == "over":
+            plays["on"] = False
+        elif what.get("version", "") is None:
+            plays.update(version=plays["other"], other=plays["version"])
+        return True
+    rx.line.say = say
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(make_app(rx), host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        (Path(tmp) / "page.js").write_text(PAGE, encoding="utf-8")
+        with subprocess.Popen([node, str(Path(tmp) / "page.js"), f"http://127.0.0.1:{port}"], stdout=subprocess.PIPE, text=True, encoding="utf-8") as run:
+            for line in run.stdout:
+                check(*json.loads(line))
+    server.should_exit = True
+
+
+compared()
 print(f"\n{'ALL PASS' if not fails else f'{fails} FAILED'}")
 sys.exit(bool(fails))

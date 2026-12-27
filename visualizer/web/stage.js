@@ -53,7 +53,10 @@ export class Stage {
     this.scene.background = new THREE.Color(0x000000);
     this.labels = [];
     this.placeLeds();
-    this.movers = room.movers.map((m) => new Mover(m, room.profiles[m.profile], room.dmx_window.first));
+    // Two rooms at most, to compare: everything is shared but what changes with the light. Each is brought up to
+    // date with update() right before it is drawn.
+    this.sides = [this.side(), this.side()];
+    this.movers = this.sides[0].movers;
     this.rgb = new Float32Array(this.nLeds * 3);
     this.shared = {
       spotCount: { value: 0 }, ambient: { value: 0.0025 },
@@ -80,6 +83,14 @@ export class Stage {
     ], lamps, this.objects.map((o) => ({ c: o.at })));
     this.buildRoom();
   }
+
+  side() {
+    const { room } = this;
+    return { movers: room.movers.map((m) => new Mover(m, room.profiles[m.profile], room.dmx_window.first)), rgb: new Float32Array(this.nLeds * 3), glow: undefined, late: false };
+  }
+
+  // What was left is on the right now, heads and all.
+  swap() { this.sides.reverse(); this.screen.swap(); }
 
   vectors() { return Array.from({ length: MAX_SPOTS }, () => new THREE.Vector3()); }
 
@@ -272,21 +283,26 @@ export class Stage {
       m.lensAt = m.spec.profile === 'mid11' ? 0.09 : 0.112;
       this.scene.add(base, m.yoke, m.head, m.lens);
       this.labels.push({ text: m.spec.name, at: m.position.clone().add(V([0, -0.28, 0])) });
-      m.end = new THREE.Vector3();
-      m.reach = null;
     }
+    for (const side of this.sides) side.movers.forEach((m, i) => {
+      const { yoke, head, lens, lensAt } = this.movers[i];
+      Object.assign(m, { yoke, head, lens, lensAt, end: new THREE.Vector3(), reach: null });
+    });
     this.look = new THREE.Vector3();
   }
 
   // bytes: one frame, or null for darkness. dt: show time. soft: smooth flashes.
   // picture: what is on the LED screen (see screen.js), null for darkness, undefined to leave it.
-  update(bytes, dt, { jump = false, soft = false, picture = null } = {}) {
-    const { rgb, movers, nLeds } = this;
+  // side: which of the two rooms.
+  update(bytes, dt, { jump = false, soft = false, picture = null, side: which = 0 } = {}) {
+    const { nLeds } = this, side = this.sides[which], { rgb, movers } = side;
     const keep = soft && !jump ? Math.exp(-dt / 0.3) : 0, add = (1 - keep) / 255;
     for (let i = 0, n = nLeds * 3; i < n; i++) rgb[i] = rgb[i] * keep + (bytes ? bytes[i] * add : 0);
+    this.rgb.set(rgb);
     this.ledColor.needsUpdate = true;
-    if (picture !== undefined) this.screen.show(picture, this.late ? 0 : keep);      // one that had to load comes at once
-    this.late = picture === undefined;
+    this.screen.side(which);
+    if (picture !== undefined) this.screen.show(picture, side.late ? 0 : keep);      // one that had to load comes at once
+    side.late = picture === undefined;
 
     const dmx = bytes ? bytes.subarray(nLeds * 3) : this.noDmx ??= new Uint8Array(this.room.dmx_window.count);
     const u = this.shared;
@@ -326,6 +342,8 @@ export class Stage {
     u.spotCount.value = k;
     for (; k < MAX_SPOTS; k++) this.beams[k].visible = false;
 
+    side.glow ??= new Float32Array(this.light.glow.length);
+    this.light.glow = side.glow;
     this.light.update(rgb, LED_POWER, movers, SPOT_POWER * Math.PI * Math.tan((2.6 * Math.PI) / 180) ** 2);
     this.objects.forEach((o, i) => this.light.around(i, o.around));
     const near = this.objects[0].around[4];              // the booth's glass shows only as much as there is light

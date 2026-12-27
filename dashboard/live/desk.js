@@ -99,7 +99,7 @@ listen({
   key(e, repeated) {                                // a hold to start, "" for done, null for not ours
     if (e.code === "Escape" && $("dialog[open]")) return null;
     const hold = { KeyB: "build", KeyS: e.shiftKey ? "strobe_fast" : "strobe", KeyW: "white", KeyD: "dark", KeyF: "freeze" }[e.code];
-    const once = { Space: () => { if (send("drop")) lit($("#drop")); }, KeyN: () => { if (send("next")) lit($("#next")); }, Escape: dark }[e.code]
+    const once = { Space: () => { if (send("drop")) lit($("#drop")); }, KeyN: () => { if (send("next")) lit($("#next")); }, KeyV: turnVersion, Escape: dark }[e.code]
       || (/^(Digit|Numpad)[1-4]$/.test(e.code) && (() => choose(designs[e.code.at(-1) - 1]?.name, "all")));
     if (repeated) return hold || once ? "" : null;
     if (hold) return hold;
@@ -135,7 +135,7 @@ function yours(s) {
 let mine = [], chipsWere = "";
 function showYours(s) {
   mine = yours(s);
-  const key = JSON.stringify([mine, s.blackout, s.authored, s.on, s.premade?.title, s.premade?.on]);
+  const key = JSON.stringify([mine, s.blackout, s.authored, s.on, s.premade?.title, s.premade?.on, s.premade?.version]), next = nextVersion(s);
   if (key === chipsWere) return;
   chipsWere = key;
   $("#chips").replaceChildren(...mine.map(m => {
@@ -147,12 +147,21 @@ function showYours(s) {
   }));
   $("#alone").hidden = mine.length > 0;
   text($("#alone"), s.blackout ? "Blackout is on. Behind it, the show runs by itself." : s.authored ? "An authored show is playing" : !s.on ? "The old dashboard has the room"
-    : s.premade?.on ? `Premade show for ${s.premade.title}` : "The show runs by itself");
+    : s.premade?.on ? `Premade show for ${s.premade.title}${version(s)}` : "The show runs by itself");
+  $("#version").hidden = !next;
+  $("#version").textContent = next ? `Use ${low(next[1])}` + (/version/i.test(next[1]) ? "" : " version") : "";
   $("#premade").hidden = !s.premade?.on || mine.length > 0;
   $("#premade").textContent = `Use ${title(mostly(s)) || "the design"} instead`;
   $("#handback").hidden = !mine.length;
   $("#handback").textContent = "Back to the show";
 }
+// Older versions of a premade show (choreo/songs/versions.py). The button and V go to the next one.
+const low = s => s[0].toLowerCase() + s.slice(1);
+const kept = s => s.premade?.on ? s.premade.versions.filter(v => v[0] !== "auto") : [];
+function nextVersion(s) { const all = kept(s); return all.length > 1 ? all[(all.findIndex(v => v[0] === s.premade.version) + 1) % all.length] : null; }
+function version(s) { const all = kept(s); return all.length > 1 && s.premade.version ? `, ${low(all.find(v => v[0] === s.premade.version)[1])}` : ""; }
+const turnVersion = () => { const n = nextVersion(S); if (n) send("version", n[0]); };
+$("#version").onclick = turnVersion;
 $("#premade").onclick = () => send("premade", null, false);
 $("#handback").onclick = () => mine.forEach(m => send(...m.undo));
 
@@ -217,7 +226,7 @@ function show(now = performance.now()) {
   css(document.documentElement, "--on-show", bright(s.swatch[0]) > .32 ? "#0b0a09" : "#fff");
   const sure = s.lock > .5 && !s.silent, building = s.held.includes("build");
   text($("#section"), s.silent && s.mood === "rest" ? "Silence" : s.mood === "calm" && s.section === "breakdown" ? "Breakdown" : MOODS[s.mood] || cap(s.mood));
-  text($("#song"), s.premade?.on ? `${s.premade.title}, its own show` : s.song?.title || (s.since_drop >= 8 && s.since_drop < 400 && s.mood !== "drop" ? `Last drop ${Math.floor(s.since_drop / 4)} bars ago` : ""));
+  text($("#song"), s.premade?.on ? `${s.premade.title}${version(s) || ", its own show"}` : s.song?.title || (s.since_drop >= 8 && s.since_drop < 400 && s.mood !== "drop" ? `Last drop ${Math.floor(s.since_drop / 4)} bars ago` : ""));
   const known = s.lock > .2 && !s.silent;
   text($("#bpm"), known ? s.bpm.toFixed(0) : "");
   text($(".tempo span"), known ? "BPM" : s.silent ? "" : "No beat yet");

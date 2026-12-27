@@ -98,6 +98,8 @@ def main() -> int:
         if self._label == "triangle":
             self._ddp_target = (rx.HOST, rx.TRIANGLE_PORT)
     soundserver.WLEDController.__init__ = on_its_own_port
+    from .second import Second
+    Second().start()                         # tells the visualizer what plays, and draws the other version for it
     if len(sys.argv) > 1:
         FileCapture.path = sys.argv[1]
         soundserver.AudioCapture = FileCapture

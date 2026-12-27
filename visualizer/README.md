@@ -16,6 +16,32 @@ The view opens at http://localhost:8767 and the usual dashboard at :8765.
 Drag to look around, scroll to zoom. Space plays, the arrow keys skip 5 s,
 1-5 change the viewpoint; 5 is close to the booth and the screen.
 
+## Two versions of a show
+
+Some songs have an older version of their premade show beside today's. To see which one is better, play the song in Spotify and:
+
+- **V** gives the lights to the other version at once, at the same moment of the song. Once more goes back. The two are also
+  buttons at the top right; they are only there when the song has more than one version.
+- **C**, or the button Compare, shows both at the same time: two rooms side by side, over each other in a tall window. You look at
+  them from the same place, so dragging and 1-5 move both.
+- **S** changes between two rooms and one picture with a line in it: left of the line is one version, right of it the
+  other. Drag the round handle.
+- While you compare, V lets the two change places. The names say which is which; a click on a name chooses another
+  version, or "Automatic": the show that songs without a premade one get.
+- Notes are about both, until you click on a room (or on Notes beside its name): then they are about that one. Click again for both.
+- C once more goes back to one room, the first of the two.
+
+A song with only one version is compared with the automatic show. If nothing can be compared, it says why.
+The version you leave on stays on for that song until you close the program; next time it is today's again. The left (or
+upper) room is the one the lights get. The usual dashboard can switch versions too, with the button "Use first version" or V.
+
+Saved shows of the same song are compared with the same keys. To save both versions of one, without music:
+
+    python -m choreo.songs render ignition
+    python -m choreo.songs render ignition --version first
+
+The second room takes a little more of the computer, only while you compare. If it is short of time, the second room moves less smoothly first.
+
 ## Notes
 
 While a show plays, live or saved, press **N**, type what you think and press Enter: the note keeps the moment
@@ -64,8 +90,9 @@ which it points straight out across the dance floor); the mid heads' is a guess.
 
 `receiver.py` takes the packets in, `recording.py` saves shows (lossless PNG, 40 fps; the screen as WebP, which
 loses a little), `notes.py` keeps the notes,
-`show_runner.py` starts the lighting software safely, `server.py` serves the page.
+`show_runner.py` starts the lighting software safely, `second.py` draws the second version for comparing (it goes to the
+visualizer only, never to a lamp), `server.py` serves the page.
 In `web/`, `room.js` builds the room, `movers.js` turns DMX into beams, `light.js` works out light bouncing round
-the room, `stage.js` draws it, `screen.js` the LED screen, and `main.js` is the player.
+the room, `stage.js` draws it, `rooms.js` puts one or two of them in the window, `screen.js` the LED screen, and `main.js` is the player.
 The screen's picture comes as DDP on port 4052: 512 x 64 pixels RGB, row by row from the crowd's top left.
 Check with `python tests/test_visualizer.py`.

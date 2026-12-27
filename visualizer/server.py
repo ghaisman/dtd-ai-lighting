@@ -66,14 +66,18 @@ def make_app(rx: Receiver) -> FastAPI:
             await ws.close(1008)
             return
         await ws.accept()
-        last, before, t_stats = b"", rx.counts(), time.perf_counter()
+        last, before, t_stats, told = b"", rx.counts(), time.perf_counter(), -1.0
         try:
             while True:
                 frame = rx.snapshot()
                 if frame != last:
                     await ws.send_bytes(frame)
                     last = frame
-                now = time.perf_counter()
+                now, says = time.perf_counter(), rx.line.state()
+                key = says and [v for k, v in says.items() if k != "position"]
+                if key != told:                          # which song, which version: at once
+                    told = key
+                    await ws.send_text(json.dumps({"plays": says}))
                 if now - t_stats >= 1.0:
                     counts = rx.counts()
                     rates = [round((b - a) / (now - t_stats))
@@ -88,10 +92,47 @@ def make_app(rx: Receiver) -> FastAPI:
         except (WebSocketDisconnect, RuntimeError):
             pass
 
+    @app.websocket("/live/second")
+    async def second(ws: WebSocket):
+        """The other version of the show, for the second room. It is drawn only while a page listens here."""
+        if not same_page(ws):
+            await ws.close(1008)
+            return
+        await ws.accept()
+        last, asked, sent = None, 0.0, 0.0
+        try:
+            while True:
+                now, frame = time.perf_counter(), rx.line.lights()
+                if now - asked > 0.4:
+                    asked = now
+                    rx.line.say({"watch": True})
+                if frame != last or now - sent > 1:      # again now and then: that is how a closed page is noticed
+                    await ws.send_bytes(frame or b"")
+                    last, sent = frame, now
+                await asyncio.sleep(1 / SEND_HZ)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    @app.post("/version")
+    def version(data: dict, request: Request):
+        """Which version of the premade show has the lights: {"version": name, null for the other of the two; "against": to compare with}."""
+        if not same_page(request):
+            raise HTTPException(403)
+        if not all(v is None or isinstance(v, str) for v in data.values()):
+            raise HTTPException(400)
+        return {"ok": rx.line.say({"version": data.get("version"), "against": data.get("against")})}
+
     @app.websocket("/live/screen")
     async def screen(ws: WebSocket):
         """The LED screen's pictures on a line of their own: twelve times the bytes of all other lights together,
         so they must never queue in front of them. A slow page gets fewer pictures, always the newest."""
+        await pictures(ws, rx.screen)
+
+    @app.websocket("/live/second/screen")
+    async def second_screen(ws: WebSocket):
+        await pictures(ws, rx.second_screen)
+
+    async def pictures(ws: WebSocket, of):
         if not same_page(ws):
             await ws.close(1008)
             return
@@ -99,7 +140,7 @@ def make_app(rx: Receiver) -> FastAPI:
         seen, dark, said = -1, False, time.perf_counter()
         try:
             while True:
-                now, n, picture = time.perf_counter(), rx.screen.count, rx.picture()
+                now, n, picture = time.perf_counter(), of.count, rx.picture(of)
                 if picture is None:
                     if not dark or now - said > 1:      # again now and then: that is how a closed page is noticed
                         await ws.send_bytes(b"")

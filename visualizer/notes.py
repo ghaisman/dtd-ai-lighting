@@ -64,7 +64,9 @@ def playing() -> dict:
     if s.get("on") is False:                   # one of the old effects has the lights
         show = str(s.get("effect", ""))
     elif premade.get("on"):
-        show = "premade show"
+        titles = dict(premade.get("versions") or [])
+        show = titles.get(premade.get("version"), "") if len(titles) > 2 else ""      # today's and the automatic one are always there
+        show = show or "premade show"
     else:
         d = s.get("designs") or {}
         names = [str(n).capitalize() for n in d.values()]

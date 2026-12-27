@@ -2,6 +2,7 @@
 
     python -m choreo.songs list
     python -m choreo.songs render pop_off [--from S] [--to S] [--out FOLDER]    for the visualizer, and checked
+                         ... --version first                                    an older version (versions.py), to compare there
     python -m choreo.songs chart pop_off out.png [--from S] [--to S]            as one picture
     python -m choreo.songs contact pop_off out.png [--from S] [--to S] [--count N]    the LED screen: pictures one after the other,
                                                                                 as they are, and as they look from 4 metres
@@ -17,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from .show import ALL, SongShow, names
+from .versions import versions
 
 FPS = 40
 MOODS = (("drop", "drop"), ("hook", "drop"), ("build", "build"), ("riser", "build"), ("starve", "build"), ("void", "rest"), ("kill", "rest"), ("full stop", "rest"),
@@ -73,6 +75,7 @@ def main():
     ap.add_argument("--from", dest="start", type=float, default=0.0)
     ap.add_argument("--to", dest="end", type=float)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--version", default="", help="an older version of the show, see versions.py")
     ap.add_argument("--count", type=int, default=14)
     a = ap.parse_args()
     if a.what == "list":
@@ -82,7 +85,10 @@ def main():
 
         from .tune import Tune
         return sf.write(a.to, __import__("choreo.songs.guide", fromlist=["sound"]).sound(Tune(a.song)), 44100, subtype="PCM_16")
-    show = SongShow(a.song)
+    kept = dict(versions(a.song))
+    if a.version and a.version not in kept:
+        ap.error(f"{a.song} has no version {a.version!r}, only: {', '.join(kept) or 'none'}")
+    show = SongShow(a.song, a.version)
     if a.what == "contact":
         from ..chart import Contact
         times = np.linspace(a.start, min(a.end or show.tune.seconds, show.tune.seconds), a.count, endpoint=False)
@@ -103,9 +109,11 @@ def main():
     from ..check import report
     frames = [r["ceiling"][i].tobytes() + r["triangle"][i].tobytes() + r["dmx"][i].tobytes() for i in range(len(r["dmx"]))]
     root = a.out or recording.RECORDINGS
-    shutil.rmtree(root / recording.slug(a.song), ignore_errors=True)
+    name = f"{a.song} {a.version}".strip()
+    shutil.rmtree(root / recording.slug(name), ignore_errors=True)
     marks = [[round(max(0.0, t - a.start), 2), n[:28]] for t, n in show.tune.parts if (a.end or 1e9) > t >= a.start]
-    print("saved", recording.save(frames, a.song, (1600, 1014), sections=marks, root=root, note=show.module.ABOUT, **{"screen": pictures} if pictures else {}))
+    print("saved", recording.save(frames, name, (1600, 1014), sections=marks, root=root, note=show.module.ABOUT,
+                                  song=show.tune.title, design=kept.get(a.version, "Today's"), **{"screen": pictures} if pictures else {}))
     report(r)
     on = np.array([x[7] for x in r["log"]])
     print(f"strobing allowed for {on.sum() / FPS:.1f} s of {len(on) / FPS:.0f}")

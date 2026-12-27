@@ -3001,8 +3001,11 @@ def make_app(shared: SharedState, runner: EffectRunner, wled: WLEDController,
             analyzer.register_tap()
             return ok()
         if do == "premade":
-            stage.own = on
+            stage.premade(on)
             return ok()
+        if do == "version":             # of the premade show that plays: a name, "" today's, "auto" the design; none: the other of the two
+            wrong = stage.prefer(None if value is None else str(value))
+            return err(wrong) if wrong else ok()
         if do == "one":
             stage.one()
             return ok()

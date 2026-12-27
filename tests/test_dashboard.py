@@ -163,6 +163,23 @@ const is = async (name, want, show) => { const s = await until(want); check(name
   await q.waitForSelector("body:not(.away)", { timeout: 4000 });
   check("it comes back by itself", await q.locator("#note").isHidden());
 
+  // ── a premade show with an older version (the track here has none, so the show's words are changed on the way) ──
+  const v = await (await browser.newContext()).newPage(), asked = [];
+  let has = "";
+  await v.routeWebSocket(/ws\/desk/, ws => {
+    const s = ws.connectToServer();
+    s.onMessage(m => { const d = JSON.parse(m); if (d.designs) d.premade = { song: "pop_off", title: "Pop Off", position: 9, on: has !== "auto", version: has, other: "first", versions: [["first", "First version"], ["", "Today's"], ["auto", "Automatic"]] }; ws.send(JSON.stringify(d)); });
+    ws.onMessage(m => { const d = JSON.parse(m); if (d.do === "version") { asked.push(d.value); has = d.value; } else s.send(m); });
+  });
+  await v.goto(url); await v.waitForSelector("#version:visible");
+  check("the older version is offered", await v.textContent("#version") === "Use first version", await v.textContent("#version"));
+  await v.click("#version"); await v.waitForFunction(() => /today/.test(document.querySelector("#version").textContent));
+  check("and it says which one plays", /first version/.test(await v.textContent("#alone")), await v.textContent("#alone"));
+  await v.keyboard.press("v"); await wait(200);
+  check("V goes back", asked.join() === "first,", asked);
+  const no = await (await fetch(url + "/desk", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ do: "version", value: "first" }) })).json();
+  check("without such a song nothing changes", !no.ok && /no song/.test(no.error), no);
+
   for (const [w, h] of [[1280, 720], [1920, 1080], [1024, 768], [820, 1180], [390, 844], [375, 667], [844, 390]]) {
     await p.setViewportSize({ width: w, height: h }); await wait(120);
     const bad = await p.evaluate(() => [...(document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth ? ["scrolls"] : []),

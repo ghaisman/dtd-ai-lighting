@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Notes } from './notes.js';
+import { RoomPass, places } from './rooms.js';
 import { Live, Mix, Recording } from './source.js';
 import { Stage } from './stage.js';
 
@@ -14,7 +14,7 @@ const json = async (url) => { const r = await fetch(url); if (!r.ok) throw new E
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const KEY = 'viz-settings';
-const settings = { delay: 0, haze: 0, exposure: 0, soft: matchMedia('(prefers-reduced-motion: reduce)').matches, people: true, names: false, work: false, view: 'floor' };
+const settings = { delay: 0, haze: 0, exposure: 0, soft: matchMedia('(prefers-reduced-motion: reduce)').matches, people: true, names: false, work: false, view: 'floor', way: 'sides', line: 0.5 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage may be blocked */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* same */ } };
 
@@ -40,23 +40,27 @@ async function start() {
   const composer = new EffectComposer(renderer, target);
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.75);
   bloom.highPassUniforms.smoothWidth.value = 0.35;     // sets in softly: the screen has large even areas
-  composer.addPass(new RenderPass(stage.scene, camera));
+  const rooms = new RoomPass(stage.scene, camera);
+  composer.addPass(rooms);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
+  let two = false, spots = [];         // are there two rooms, and where each picture goes
   function resize() {
     const w = $('room').clientWidth, h = Math.max(1, $('room').clientHeight), r = Math.min(devicePixelRatio, 1.5);
+    spots = places(w, h, two, settings.way);
     renderer.setPixelRatio(r); renderer.setSize(w, h, false);
-    composer.setPixelRatio(r); composer.setSize(w, h);
-    camera.aspect = w / h;
+    composer.setPixelRatio(r); composer.setSize(spots[0][2], Math.max(1, spots[0][3]));
+    camera.aspect = spots[0][2] / Math.max(1, spots[0][3]);
     setFov();
+    signs();
   }
   // Views are framed for a wide window; a tall one opens up to keep the same width.
   function setFov() {
     const v = views[settings.view], wide = Math.tan((v.fov * Math.PI) / 360);
     camera.fov = Math.min(100, (Math.atan(wide * Math.max(1, 1.15 / camera.aspect)) * 360) / Math.PI);
     camera.updateProjectionMatrix();
-    stage.ledUniforms.scale.value = ($('room').clientHeight * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    stage.ledUniforms.scale.value = (spots[0][3] * renderer.getPixelRatio()) / (2 * Math.tan((camera.fov * Math.PI) / 360));
   }
   function setView(name) {
     settings.view = views[name] ? name : 'floor';
@@ -73,12 +77,14 @@ async function start() {
     b.textContent = v.label; b.dataset.view = id; b.onclick = () => setView(id);
     $('views').append(b);
   }
+  let source = null;                 // what is shown: a saved show, a mix or the live feed
+  let rival = null;                  // what the second room shows
+  let comparing = false;             // somebody wants to
+  let marked = null;                 // the version that notes are about, null for both
   const fit = new ResizeObserver(resize);
   fit.observe($('room'));
-  resize();
+  spots = places(1, 1);
   setView(settings.view);
-
-  let source = null;                 // what is shown: a saved show, a mix or the live feed
 
   // ── Settings ───────────────────────────────────────────────────────
   const labels = stage.labels.map((l) => { const s = document.createElement('span'); s.textContent = l.text; $('labels').append(s); return { ...l, el: s }; });
@@ -99,7 +105,10 @@ async function start() {
   // ── Player ─────────────────────────────────────────────────────────
   let shelf = [];                    // what is saved
   let writable = false;              // there is a server that keeps notes
-  let audio = null, playing = false, t = 0, jump = true, opening = 0;
+  let audio = null, playing = false, t = 0, opening = 0;
+  let shown = [null, null];          // the latest light of each room
+  let mixing = false;                // the mix of designs is open
+  let jump = [true, true];           // the next picture of each room comes at once
   const isRec = () => source instanceof Recording || source instanceof Mix;
 
   function setPlaying(on) {
@@ -114,36 +123,187 @@ async function start() {
   function seek(s) {
     if (!isRec()) return;
     t = Math.min(source.seconds, Math.max(0, s));
-    jump = true;
+    jump = [true, true];
     if (audio) audio.currentTime = t;
   }
 
   // Shows of the same song in different designs: change what the lights do, not the music.
-  let family = [], chosen = [];
+  let family = [], chosen = [];      // chosen: the design of each surface
+  let against = [];                  // the same for the second room
   const picks = [...$('mix').querySelectorAll('select')];        // ceiling, triangle, heads, screen
   const title = (d) => d[0].toUpperCase() + d.slice(1);
+  const idOf = (a) => (new Set(a).size === 1 ? a[0] : 'mix');
+  const all = (d) => [d, d, d, d];
   function choose(design) {
-    const mix = design === 'mix';
-    if (!mix) chosen = [design, design, design, design];
-    for (const b of $('designs').children) b.setAttribute('aria-pressed', b.dataset.design === design);
-    $('mix').hidden = !mix;
-    picks.forEach((s, i) => { s.value = chosen[i]; });
+    const mix = design === 'mix', was = chosen;
+    chosen = mix ? [...chosen] : all(design);
+    if (!mix && design !== idOf(was) && (!comparing || design === idOf(against))) against = was;      // V goes back
     return dress();
   }
-  async function dress() {
-    const turn = opening;
-    const shows = await Promise.all(chosen.map(async (d) => { const r = family.find((x) => x.design === d); return (r.show ??= await Recording.open(r.id)); }));
-    if (turn !== opening) return;
-    const one = new Set(chosen).size === 1, m = shows[0].meta;
-    source = one ? shows[0] : new Mix(shows, room.ceiling.strips * room.ceiling.leds_per_strip * 3, room.triangle.leds * 3);
-    $('note').textContent = one ? m.note || m.title : `${title(chosen[0])} on the ceiling, ${title(chosen[1])} on the triangle, ${title(chosen[2])} for the heads${$('mixscreen').hidden ? '' : `, ${title(chosen[3])} on the screen`}`;
-    $('overview').src = shows[0].base + 'overview.png';
-    jump = true;
+  async function wear(designs) {
+    const shows = await Promise.all(designs.map(async (d) => { const r = family.find((x) => x.design === d); return (r.show ??= await Recording.open(r.id)); }));
+    return new Set(designs).size === 1 ? shows[0] : new Mix(shows, room.ceiling.strips * room.ceiling.leds_per_strip * 3, room.triangle.leds * 3);
   }
+  let dressing = 0;
+  async function dress() {
+    const turn = opening, last = ++dressing;
+    const [one, other] = await Promise.all([wear(chosen), comparing ? wear(against) : null]);
+    if (turn !== opening || last !== dressing) return;
+    source = one; rival = other;
+    jump = [true, true];
+    captions();
+    arrange();
+  }
+  function captions() {
+    const m = source.meta;
+    $('note').textContent = source instanceof Recording ? m.note || m.title : `${title(chosen[0])} on the ceiling, ${title(chosen[1])} on the triangle, ${title(chosen[2])} for the heads${$('mixscreen').hidden ? '' : `, ${title(chosen[3])} on the screen`}`;
+    $('overview').src = (source.shows?.[0] ?? source).base + 'overview.png';
+  }
+
+  // ── Compare ────────────────────────────────────────────────────────
+  // What can be compared here: { choices: [[id, title]], left, right }. Left, or alone, is what has the lights.
+  function cast() {
+    if (source instanceof Live) { const p = source.plays; return p?.versions && !p.why ? { choices: p.versions, left: p.version, right: p.other } : null; }
+    if (!isRec() || family.length < 2) return null;
+    const left = idOf(chosen), right = idOf(against), names = family.map((r) => r.design);
+    return { choices: [...names, ...(left === 'mix' || right === 'mix' ? ['mix'] : [])].map((d) => [d, title(d)]), left, right };
+  }
+  const whyNot = () => (source instanceof Live ? source.plays?.why || (source.plays ? 'No song with a premade show is playing.' : 'The lighting software is not running.') : 'There is only one version of this saved show.');
+  const called = (c, id) => c.choices.find(([k]) => k === id)?.[1] ?? '';
+  const who = [...document.querySelectorAll('.who')];
+
+  async function change(data) {      // live: the program decides, and says so on the line
+    try {
+      const r = await fetch('version', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      if (!r.ok || !(await r.json()).ok) throw new Error();
+    } catch { notes.say('The lighting software does not answer'); }
+  }
+  function flip() {                  // the other of the two, same moment
+    const c = cast();
+    if (!c) return notes.say(whyNot());
+    if (source instanceof Live) {
+      if (!comparing && c.choices.length < 3 && c.left !== 'auto') return notes.say(`${source.plays.title} has one version so far. Compare puts it beside the automatic show.`);
+      return change({ version: null });
+    }
+    [chosen, against] = [against, chosen];
+    mixing = idOf(chosen) === 'mix';
+    if (!rival) return dress().catch(fail);
+    [source, rival] = [rival, source];
+    stage.swap(); shown.reverse();
+    captions();
+    arrange();
+  }
+  function pick(side, id) {
+    const c = cast();
+    if (!c || id === (side ? c.right : c.left)) return;
+    if (id === (side ? c.left : c.right) && comparing) return flip();
+    if (source instanceof Live) return change(side ? { version: null, against: id } : { version: id, against: comparing ? null : c.left });
+    if (!side) return choose(id).catch(fail);
+    against = all(id);
+    dress().catch(fail);
+  }
+  function compare(on = !comparing) {
+    if (on && !cast()) return notes.say(`Nothing to compare. ${whyNot()}`);
+    comparing = on;
+    if (source instanceof Live) { source.compare(on && !document.hidden); arrange(); } else if (family.length > 1) dress().catch(fail); else arrange();
+  }
+  document.addEventListener('visibilitychange', () => { if (source instanceof Live) { source.compare(comparing && !document.hidden); arrange(); } });
+  function setWay(way) { settings.way = way; save(); arrange(); }
+  function mark(id) { marked = marked === id ? null : id; signs(); notes.meant(); }
+  // Which one the notes are about.
+  function about() {
+    const c = two && cast();
+    if (!c) return null;
+    const [l, r] = [called(c, c.left), called(c, c.right)], one = marked === c.left ? l : marked === c.right ? r : '';
+    return one ? { show: one, short: one } : { show: `${l} and ${r}, compared`, short: 'both' };
+  }
+
+  // Everything that depends on what is compared, after any change of it.
+  function arrange() {
+    const live = source instanceof Live, c = cast();
+    if (live) rival = source.second;
+    const now = !!(comparing && c && rival);
+    if (now !== two) jump = [true, true];
+    two = now;
+    // One room: tabs to choose. Live only where there is a choice.
+    const tabs = !c || comparing ? [] : live ? c.choices.filter(([id]) => id !== 'auto' || c.left === 'auto') : [...family.map((r) => [r.design, title(r.design)]), ['mix', 'Mix']];
+    $('designs').hidden = tabs.length < 2;
+    if ($('designs').dataset.are !== JSON.stringify(tabs)) {
+      $('designs').dataset.are = JSON.stringify(tabs);
+      $('designs').replaceChildren(...tabs.map(([id, name]) => {
+        const b = document.createElement('button');
+        b.textContent = name; b.dataset.design = id; b.title = live ? 'V' : '';
+        b.onclick = () => { b.blur(); if (!live) { mixing = id === 'mix'; choose(id).catch(fail); } else pick(0, id); };
+        return b;
+      }));
+    }
+    const on = !live && mixing ? 'mix' : c?.left;
+    for (const b of $('designs').children) b.setAttribute('aria-pressed', b.dataset.design === on);
+    $('mix').hidden = live || comparing || !c || !mixing;
+    if (!live) picks.forEach((s, i) => { s.value = chosen[i]; });
+    $('compare').setAttribute('aria-pressed', comparing);
+    for (const b of $('ways').querySelectorAll('[data-way]')) { b.hidden = !two; b.setAttribute('aria-pressed', b.dataset.way === settings.way); }
+    $('why').hidden = !comparing || !!c;
+    if (!c) $('why').textContent = whyNot();
+    document.body.classList.toggle('two', two);
+    if (two) who.forEach((el, k) => {
+      const s = el.querySelector('select'), key = JSON.stringify(c.choices);
+      if (s.dataset.are !== key) { s.dataset.are = key; s.replaceChildren(...c.choices.map(([id, name]) => new Option(name, id))); }
+      s.value = k ? c.right : c.left;
+    });
+    resize();
+  }
+  who.forEach((el, k) => {
+    const s = el.querySelector('select');
+    s.onchange = () => { pick(k, s.value); s.blur(); };
+    el.querySelector('button').onclick = (e) => { e.target.blur(); const c = cast(); if (c) mark(k ? c.right : c.left); };
+  });
+  $('compare').onclick = () => { $('compare').blur(); compare(); };
+  for (const b of $('ways').querySelectorAll('[data-way]')) b.onclick = () => { b.blur(); setWay(b.dataset.way); };
+
+  // The names of the rooms and the line, where they belong.
+  function signs() {
+    const line = two && settings.way === 'line', w = $('room').clientWidth, h = $('room').clientHeight, x = settings.line * w, c = two && cast();
+    $('line').hidden = !line;
+    $('line').style.left = `${x}px`;
+    $('line').setAttribute('aria-valuenow', Math.round(settings.line * 100));
+    const busy = $('choose').getBoundingClientRect(), top = $('room').getBoundingClientRect().top;
+    who.forEach((el, k) => {
+      el.hidden = !c;
+      if (!c) return;
+      el.querySelector('button').hidden = !notes.on;
+      el.querySelector('button').setAttribute('aria-pressed', marked === (k ? c.right : c.left));
+      const wide = el.offsetWidth, high = el.offsetHeight;
+      let left, y;
+      if (line) { left = k ? x + 30 : x - 30 - wide; y = h * 0.68 - high / 2; left = Math.min(w - wide - 8, Math.max(8, left)); }       // at the handle
+      else {
+        const [rx, ry] = spots[k];
+        left = rx + (w < 640 ? 12 : 20); y = ry + 16;
+        if (left + wide > busy.left - 8 && y < busy.bottom - top + 8) y = busy.bottom - top + 8;
+        if (!k && !$('credit').hidden) y = Math.max(y, $('credit').parentElement.getBoundingClientRect().bottom - top + 8);
+      }
+      el.style.transform = `translate(${Math.round(left)}px, ${Math.round(y)}px)`;
+    });
+  }
+  const drag = (x) => { settings.line = Math.min(0.98, Math.max(0.02, (x - $('room').getBoundingClientRect().left) / $('room').clientWidth)); signs(); };
+  $('line').onpointerdown = (e) => { $('line').setPointerCapture(e.pointerId); e.preventDefault(); };
+  $('line').onpointermove = (e) => { if ($('line').hasPointerCapture(e.pointerId)) drag(e.clientX); };
+  $('line').onpointerup = save;
+  $('line').onkeydown = (e) => { const d = { ArrowLeft: -0.02, ArrowRight: 0.02 }[e.key]; if (d) { settings.line = Math.min(0.98, Math.max(0.02, settings.line + d)); signs(); save(); e.stopPropagation(); e.preventDefault(); } };
+  // A click on a room, not a turn of the camera: this one is meant.
+  let press = null;
+  $('view').addEventListener('pointerdown', (e) => { press = [e.clientX, e.clientY, e.timeStamp]; });
+  $('view').addEventListener('pointerup', (e) => {
+    if (!press || !two || e.button || Math.hypot(e.clientX - press[0], e.clientY - press[1]) > 5 || e.timeStamp - press[2] > 500) return;
+    const b = $('room').getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, c = cast();
+    const right = settings.way === 'line' ? x > settings.line * b.width : spots.findIndex(([l, u, w, h]) => x >= l && x < l + w && y >= u && y < u + h) === 1;
+    if (c) mark(right ? c.right : c.left);
+  });
 
   // ── Notes ──────────────────────────────────────────────────────────
   const part = () => source.meta.sections.filter(([at]) => at <= t).at(-1)?.[1] ?? '';
   const notes = new Notes({
+    about,
     where: () => (isRec() ? { song: source.meta.song || source.meta.title, show: source instanceof Mix ? `${chosen.join(', ')} (mixed)` : source.meta.design ? title(source.meta.design) : 'saved show', at: t, part: part(), seconds: source.seconds } : null),
     delay: () => settings.delay,
     seek,
@@ -161,16 +321,14 @@ async function start() {
     credit(null);
     const me = shelf.find((r) => r.id === id);
     family = me?.song ? shelf.filter((r) => r.song === me.song) : [];
-    $('designs').hidden = family.length < 2;
-    $('mix').hidden = true;
     $('error').hidden = true;
     setPlaying(false);
     if (source instanceof Live) source.close();
-    source = null; audio = null; t = 0; jump = true;
+    source = rival = null; audio = null; t = 0; jump = [true, true];
     const live = id === 'live';
     for (const e of ['play', 'track', 'time']) $(e).hidden = live;
     for (const e of ['status', 'record']) $(e).hidden = !live;
-    if (live) { source = new Live(status); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; notes.open(); return; }
+    if (live) { source = new Live(status, changed); source.compare(comparing); arrange(); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; notes.open(); return; }
     const rec = await Recording.open(id);
     if (turn !== opening) return;
     source = rec;
@@ -189,22 +347,26 @@ async function start() {
     seek(m.open_at || 0);
     if (family.length > 1) {
       const names = family.map((r) => r.design);
-      $('designs').replaceChildren(...[...names, 'mix'].map((d) => {
-        const b = document.createElement('button');
-        b.textContent = title(d); b.dataset.design = d;
-        b.onclick = () => { choose(d).catch(fail); };
-        return b;
-      }));
       $('mixscreen').hidden = !family.some((r) => r.screen);
       picks.forEach((s, i) => {
         s.replaceChildren(...names.map((d) => new Option(title(d), d)));
-        s.onchange = () => { chosen[i] = s.value; dress().catch(fail); s.blur(); };
+        s.onchange = () => { chosen = chosen.map((d, j) => (j === i ? s.value : d)); dress().catch(fail); s.blur(); };
       });
       me.show = rec;
       const keep = chosen.length === 4 && chosen.every((d) => names.includes(d));       // the same lights to the next song
-      await choose(!keep ? me.design : new Set(chosen).size > 1 ? 'mix' : chosen[0]);
-    }
+      if (!keep) chosen = all(me.design);
+      mixing = idOf(chosen) === 'mix';
+      if (against.length !== 4 || !against.every((d) => names.includes(d)) || idOf(against) === idOf(chosen)) against = all(names.find((d) => d !== idOf(chosen)));
+      await dress();
+    } else arrange();
     if (writable && turn === opening) notes.open();
+  }
+
+  // Live: another song, or another version has the lights.
+  function changed(now, was) {
+    if (two && now && was && now.song === was.song && now.version === was.other && now.other === was.version && now.version !== was.version) { stage.swap(); shown.reverse(); }      // each picture stays with its room
+    if (now?.song !== was?.song) marked = null;
+    arrange();
   }
 
   let recording = false;
@@ -245,8 +407,11 @@ async function start() {
     if (k === ' ' && !e.target.matches('button')) setPlaying(!playing);
     else if (k === 'arrowleft') seek(t - 5);
     else if (k === 'arrowright') seek(t + 5);
-    else if (k === 'd' && family.length > 1) { const b = [...$('designs').children], i = b.findIndex((x) => x.getAttribute('aria-pressed') === 'true'); b[(i + 1) % (b.length - 1)].click(); }
+    else if (k === 'd' && family.length > 1 && !comparing) { const b = [...$('designs').children], i = b.findIndex((x) => x.getAttribute('aria-pressed') === 'true'); b[(i + 1) % (b.length - 1)].click(); }
     else if (n) setView(n);
+    else if (k === 'c') compare();
+    else if (k === 'v') flip();
+    else if (k === 's' && two) setWay(settings.way === 'line' ? 'sides' : 'line');
     else if (notes.key(k)) { /* done */ }
     else return;
     e.preventDefault();
@@ -254,7 +419,18 @@ async function start() {
 
   // ── Frame loop ─────────────────────────────────────────────────────
   const p = new THREE.Vector3();
-  let last = performance.now(), shown = null;
+  let last = performance.now();
+  // Gives what lights room k for this picture, null if it stays as it is.
+  function light(src, k, step) {
+    let bytes = src ? src.frame(t) : null;
+    const held = isRec() && !bytes;                     // still loading: hold the picture
+    if (held && !two) return null;
+    if (held) bytes = shown[k];
+    const how = { jump: jump[k], soft: settings.soft, side: k, picture: held ? undefined : src ? src.screen(t) : null };
+    if (!held) jump[k] = false;
+    shown[k] = bytes;
+    return () => stage.update(bytes, held ? 0 : step, how);
+  }
   function tick(now) {
     requestAnimationFrame(tick);
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -273,18 +449,23 @@ async function start() {
       const secs = source.meta.sections;
       [...$('sections').children].forEach((s, i) => s.classList.toggle('now', t >= secs[i][0] && t < (secs[i + 1]?.[0] ?? Infinity)));
     }
-    let bytes = source ? source.frame(t) : null;
-    stage.roomLights(settings.work ? 1 : isRec() || bytes ? 0 : 0.25);
-    if (isRec() && !bytes) bytes = shown;               // still loading: hold the picture
-    else if (bytes || !isRec()) { stage.update(bytes, step, { jump, soft: settings.soft, picture: source ? source.screen(t) : null }); jump = false; }
-    shown = bytes;
+    const lit = (two ? [source, rival] : [source]).map((src, k) => light(src, k, step));
+    stage.roomLights(settings.work ? 1 : isRec() || shown[0] ? 0 : 0.25);
     controls.update();
     if (settings.names) for (const l of labels) {
       p.copy(l.at).project(camera);
       l.el.hidden = p.z > 1;
-      l.el.style.transform = `translate(${((p.x + 1) / 2) * $('room').clientWidth}px, ${((1 - p.y) / 2) * $('room').clientHeight}px) translate(-50%, -50%)`;
+      l.el.style.transform = `translate(${((p.x + 1) / 2) * spots[0][2]}px, ${((1 - p.y) / 2) * spots[0][3]}px) translate(-50%, -50%)`;
     }
-    composer.render(dt);
+    rooms.cut = settings.line;
+    const draw = (which) => { rooms.lit = which.map((f) => f ?? (() => {})); composer.render(dt); };
+    if (spots.length < 2) draw(lit);
+    else spots.forEach(([x, y, w, h], k) => {
+      const place = [x, $('room').clientHeight - y - h, w, h];
+      renderer.setViewport(...place); renderer.setScissor(...place); renderer.setScissorTest(true);       // each clears its own part only
+      draw([lit[k]]);
+      renderer.setScissorTest(false);
+    });
   }
 
   await fill();
@@ -295,7 +476,7 @@ async function start() {
   if (first) await open(first); else $('note').textContent = 'No saved shows yet';
   requestAnimationFrame(tick);
   const look = (eye, at, fov = camera.fov) => { camera.position.set(...eye); controls.target.set(...at); camera.fov = fov; camera.updateProjectionMatrix(); controls.update(); };
-  window.viz = { look, stage, composer, renderer, camera, seek, play: setPlaying, view: setView, settings, apply, live: () => source, ready: () => !!shown || source instanceof Live };   // for automated checks
+  window.viz = { look, stage, composer, renderer, camera, seek, play: setPlaying, view: setView, settings, apply, compare, flip, setWay, pick, mark, notes, live: () => source, rival: () => rival, cast, ready: () => !!shown[0] || source instanceof Live };   // for automated checks
 }
 
 start().catch(fail);

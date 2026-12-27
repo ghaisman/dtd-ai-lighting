@@ -51,17 +51,10 @@ export class LedScreen {
       return g;
     };
 
-    this.data = new Uint8Array(rows * cols * 4);
-    const map = this.map = new THREE.DataTexture(this.data, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.magFilter = THREE.LinearFilter;
-    map.minFilter = THREE.LinearMipmapLinearFilter;
-    map.generateMipmaps = true;
-    map.anisotropy = 8;
-    map.needsUpdate = true;
     const body = lit([0.016, 0.016, 0.018], this.middle.clone().addScaledVector(half.n, 0.05));
+    this.map = { value: null };
     const face = new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, around: body.uniforms.around, size: { value: new THREE.Vector2(cols, rows) } },
+      uniforms: { map: this.map, around: body.uniforms.around, size: { value: new THREE.Vector2(cols, rows) } },
       vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
         void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }`,
       fragmentShader: `uniform sampler2D map; uniform vec2 size; uniform vec3 around[6]; varying vec2 vUv; varying vec3 vN, vV;
@@ -102,22 +95,43 @@ export class LedScreen {
     const mids = Array.from({ length: PARTS }, (_, i) => pts[Math.round(((i + 0.5) / PARTS) * steps)]);
     this.light = { count: PARTS, offset: 0, run: 1, power: POWER / PARTS, rgb: new Float32Array(PARTS * 3), normals: mids.map((p) => p.n),
       points: Float32Array.from(mids.flatMap((p) => at(p.face.clone().addScaledVector(p.n, 0.01), (y0 + y1) / 2))) };
-    this.shown = null;
+    this.sides = [];
+    this.side(0);
   }
+
+  // Each of two compared rooms has its picture. From here on it is about this one.
+  side(k) {
+    const { rows, cols } = this;
+    if (!this.sides[k]) {
+      const data = new Uint8Array(rows * cols * 4), map = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.magFilter = THREE.LinearFilter;
+      map.minFilter = THREE.LinearMipmapLinearFilter;
+      map.generateMipmaps = true;
+      map.anisotropy = 8;
+      map.needsUpdate = true;
+      this.sides[k] = { data, map, shown: null, slow: undefined, rgb: new Float32Array(PARTS * 3) };
+    }
+    const s = this.now = this.sides[k];
+    this.map.value = s.map;
+    this.light.rgb.set(s.rgb);
+  }
+
+  swap() { this.side(1); this.sides.reverse(); }
 
   // keep: 0 shows it at once, towards 1 it follows slowly.
   show(px, keep = 0) {
-    if (px === this.shown && !keep) return;
-    this.shown = px;
-    const { data, rows, cols, light } = this;
+    const { rows, cols, light, now } = this, { data } = now;
+    if (px === now.shown && !keep) return;
+    now.shown = px;
     if (keep) {
-      const slow = this.slow ??= Float32Array.from(data);
+      const slow = now.slow ??= Float32Array.from(data);
       for (let i = 0; i < data.length; i++) data[i] = slow[i] = slow[i] * keep + (px ? px[i] : 0) * (1 - keep);
     } else {
-      this.slow = undefined;
+      now.slow = undefined;
       if (px) data.set(px); else data.fill(0);
     }
-    this.map.needsUpdate = true;
+    now.map.needsUpdate = true;
     const wide = cols / PARTS, n = (wide / 4) * (rows / 2);
     for (let part = 0; part < PARTS; part++) {
       let r = 0, g = 0, b = 0;
@@ -127,5 +141,6 @@ export class LedScreen {
       }
       light.rgb[part * 3] = r / n; light.rgb[part * 3 + 1] = g / n; light.rgb[part * 3 + 2] = b / n;
     }
+    now.rgb.set(light.rgb);
   }
 }

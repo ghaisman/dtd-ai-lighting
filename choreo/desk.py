@@ -138,15 +138,15 @@ class Desk:
         """Last word on the conductor's copy for one surface."""
         s.level = min(1.0, max(0.0, s.level + (self.level["energy"] - 0.5) * 0.8))
 
-    def paint(self, surface: str, light, m, s):
-        """light: linear LEDs, or Heads. Returns what is really sent."""
+    def paint(self, surface: str, light, m, s, room: str = ""):
+        """light: linear LEDs, or Heads. Returns what is really sent. room: "" the real one; another keeps its own frozen light."""
         with self.lock:
             hits = [(w, m.beat - b) for w, b in self.hits if 0 <= m.beat - b < 4]
             hold = {k for k in HOLDS if self.on(k)}
             level, off = dict(self.level), set(self.off)
         only = {k[5:] for k in hold if k.startswith("only_")}
         if "freeze" in hold:
-            light = self.frozen.setdefault(surface, light)
+            light = self.frozen.setdefault(room + surface, light)
         if surface == "movers":
             return self._heads(light, m, s, hits, hold, only, level, off)
         x = light

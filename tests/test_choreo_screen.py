@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import itertools
 import socket
 import sys
 import unittest
@@ -59,12 +60,13 @@ def go_with(name):
     else:
         surfaces = ("ceiling", "triangle", "screen")
     for a in (0.3, 0.62):
-        p, log = Pictures(), []
+        p, log, white = Pictures(), [], []
         for k in range(200):
             t = show.tune.seconds * a + k / 40
             r = show.draw(t, surfaces)
             p.add(r.screen, t, r.strobe)
             log.append(r.strobe)
+            white.append(float(r.screen.min(2).mean()) > 0.7)
             if "ceiling" in surfaces:
                 room = max(r.ceiling.max(), r.triangle.max())
                 if r.screen.max() > room + 1e-5:
@@ -72,7 +74,11 @@ def go_with(name):
         y = np.array(p.level)
         if ((check._flashes(y, 40) > 3.5) & (np.convolve(log, np.ones(40), "same") == 0)).any():
             bad.append("flashes")
-        if y.max() > 0.6:
+        if "ceiling" not in surfaces:           # a show with pictures of its own may have a bright moment, but no long white
+            run = max((len(list(g)) for w, g in itertools.groupby(white) if w), default=0)
+            if run > 13:
+                bad.append(f"white for {run / 40:.2f} s")
+        elif y.max() > 0.6:
             bad.append(f"too bright {y.max():.2f}")
         if (show.draw(t, ("screen",)).screen != r.screen).any():
             bad.append("it isn't the same when started in the middle")

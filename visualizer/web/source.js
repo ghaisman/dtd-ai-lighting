@@ -131,7 +131,10 @@ class Feed {
     this.ws.onmessage = (e) => {
       if (typeof e.data === 'string') return this.onText(JSON.parse(e.data));
       this.data = this.read(new Uint8Array(e.data));
-      if (this.live.delay) this.past.push([performance.now(), this.data]);
+      if (!this.live.delay) return;
+      const now = performance.now();
+      this.past.push([now, this.data]);
+      while (this.past.length > 1 && this.past[1][0] < now - 1000) this.past.shift();      // nobody asks while the page is in the background
     };
     this.ws.onclose = () => {
       if (this.closed) return;
@@ -154,14 +157,31 @@ class Feed {
 }
 
 export class Live {
-  constructor(onStatus) {
+  // onPlays: another song or another version of its show has the lights, see `plays`.
+  constructor(onStatus, onPlays = () => {}) {
     this.delay = 0;               // seconds behind, for headphones that play late
-    this.lights = new Feed('live', this, (b) => b, onStatus);
+    this.plays = null;            // { song, title, version, other, versions: [[name, title]], why }, null without the program
+    this.second = null;           // the room beside this one, while somebody compares
+    const text = (s) => {
+      if (s && !('plays' in s)) return onStatus(s);
+      if (!s) onStatus(null);
+      const say = () => { const was = this.plays; this.plays = s && s.plays; onPlays(this.plays, was); };
+      if (this.delay && s) setTimeout(say, this.delay * 1000); else say();      // with the picture it belongs to
+    };
+    this.lights = new Feed('live', this, (b) => b, text);
     this.pictures = new Feed('live/screen', this, (b) => (b.length ? picture(b) : null));
+  }
+
+  // The program draws the other version only while this line is open.
+  compare(on) {
+    if (on === !!this.second) return;
+    if (!on) { this.second.close(); this.second = null; return; }
+    const lights = new Feed('live/second', this, (b) => (b.length ? b : null)), pictures = new Feed('live/second/screen', this, (b) => (b.length ? picture(b) : null));
+    this.second = { frame: () => lights.now(), screen: () => pictures.now(), close() { lights.close(); pictures.close(); } };
   }
 
   get data() { return this.lights.data; }
   frame() { return this.lights.now(); }
   screen() { return this.pictures.now(); }
-  close() { this.lights.close(); this.pictures.close(); }
+  close() { this.lights.close(); this.pictures.close(); this.compare(false); }
 }

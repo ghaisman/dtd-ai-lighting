@@ -8,6 +8,10 @@ light at its own rate, a little ahead of the music to make up for the way to the
     LED screen             its own thread (screens/output.py), if config.MATRIX_IP says where to
 
 The show steps back whenever an authored show plays or a person takes over a surface.
+
+A premade show may have older versions (songs/versions.py): `prefer` says which one a song gets, from the very next
+frame on, and `beside` draws the other one of the two for somebody who compares them. Nothing in this program sends that
+one anywhere: only the visualizer asks for it (visualizer/second.py).
 """
 from __future__ import annotations
 
@@ -35,25 +39,43 @@ from .screens.output import Guard, Screen, wire
 from .songs.clock import SongClock
 from .songs.show import SongShow
 from .songs.show import names as song_names
+from .songs.versions import versions
 
 log = logging.getLogger("choreo")
 LEAD = {"ceiling": cfg.TRANSPORT_LATENCY_S, "triangle": cfg.TRIANGLE_BEAT_LEAD_S, "movers": cfg.MOVER_BEAT_LEAD_S, "screen": cfg.TRANSPORT_LATENCY_S}
 BEGUN_S = 25                  # a song this far in, or further, no longer needs to be introduced by name
 TICK_S = 0.008                # the music is read at most this often
 HAND_BEATS = 16               # a drop fired by hand in a premade show is the design's, for this long
+AUTO = "auto"                 # in place of a version: leave the song to the design
+TODAY, AUTOMATIC = "Today's", "Automatic"          # what people read for "" and AUTO
 MIX = "mix"                   # effect name for cfg.CHOREO with different designs per surface
 current: "Stage | None" = None
 
 
 def _shows() -> dict:
-    """The premade shows. A broken one must not keep the others from playing."""
+    """The premade shows. A broken one must not keep the others from playing, and its song gets the newest version that works."""
     shows = {}
     for n in song_names() if getattr(cfg, "SONG_SHOWS", True) else ():
         try:
             shows[n] = SongShow(n)
         except Exception:  # noqa: BLE001
             log.exception("The premade show %s can't be used.", n)
+            older = list(_older(n).values())
+            if older:
+                shows[n] = older[-1][1]
+                log.warning("%s: playing its %s instead.", n, older[-1][0].lower())
     return shows
+
+
+def _older(slug: str) -> dict:
+    """version -> (title, SongShow), oldest first. All are read when the program starts: reading one while the lights run would stall them."""
+    out = {}
+    for name, title in versions(slug):
+        try:
+            out[name] = title, SongShow(slug, name)
+        except Exception:  # noqa: BLE001
+            log.exception("The version %s of %s can't be used.", name, slug)
+    return out
 
 
 class Stage:
@@ -73,6 +95,10 @@ class Stage:
         self.song = None              # (which, seconds in it at self.song_t) while one plays
         self.song_t = 0.0
         self.own = True               # play them; False: leave these songs to the design too
+        self.older = {slug: _older(slug) for slug in self.clock.shows}
+        self.choice = {}              # song -> version, "" or AUTO, until the program ends; not in it: today's
+        self.against = {}             # song -> the one it was, or is, compared with
+        self.twin = None              # a design of its own for the second room: they remember what they drew
         self.due = None               # when a drop we know of will land
         self.landed = -1.0            # when the last known one did
         self.moved = 0.0
@@ -136,34 +162,97 @@ class Stage:
             dt = min(0.25, now - self.drawn[surface]) if self.drawn[surface] else 0.0
             self.drawn[surface] = now
             m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
-            by_hand = self.desk.on("build") or 0 <= now - self.desk.drop_t < HAND_BEATS * 60 / self.music.bpm
-            song = self.song if self.own and not by_hand else None
-            s = Score(colors=self.score.colors) if song else copy.copy(self.score)
-            if song:
-                job = self.clock.shows[song[0]], song[1] + now - self.song_t + LEAD[surface]
-            else:
-                self.desk.score(s)
-                job = self.look, None
-                if surface == "screen":
-                    self._name(now)
+            s, show, at = self._plays(surface, now, self.version(self.song[0]) if self.song else AUTO)
+            if at is None and surface == "screen":
+                self._name(now)
             if surface != "screen":
-                return self._light(surface, m, s, *job)
-        return self._light(surface, m, s, *job)      # it takes longest: the others mustn't wait for it
+                return self._sent(surface, *self._light(surface, m, s, show or self.look, at))
+        return self._sent(surface, *self._light(surface, m, s, show or self.look, at))      # it takes longest: the others mustn't wait for it
 
-    def _light(self, surface, m, s, show, at):
-        """show: a SongShow, `at` seconds in it, or a Look."""
+    def _plays(self, surface, now, version):
+        """(score, show, seconds in it) for a surface of a room that gets this version of the song; no show: the design has it."""
+        by_hand = self.desk.on("build") or 0 <= now - self.desk.drop_t < HAND_BEATS * 60 / self.music.bpm
+        if self.song and version != AUTO and not by_hand:
+            return Score(colors=self.score.colors), self.show(self.song[0], version), self.song[1] + now - self.song_t + LEAD[surface]
+        s = copy.copy(self.score)
+        self.desk.score(s)
+        return s, None, None
+
+    def _sent(self, surface, light, strobe):
+        if surface == "screen":
+            self.may = strobe
+        else:
+            self.strobe = strobe
+        self.sent[surface] = light
+        return light
+
+    def _light(self, surface, m, s, show, at, room=""):
+        """(light, may it flash fast). show: a SongShow, `at` seconds in it, or a Look. Changes nothing of the real room."""
         if at is None:
             light = show.draw(surface, m, s)
         else:
-            room = show.draw(at, (surface,))
-            s.strobe = room.strobe
-            light = {"movers": room.heads, "ceiling": room.ceiling, "triangle": room.triangle, "screen": room.screen}[surface]
-        if surface == "screen":
-            self.may = s.strobe
-        else:
-            self.strobe = s.strobe
-        light = self.sent[surface] = self.desk.paint(surface, light, m, s)
-        return light
+            r = show.draw(at, (surface,))
+            s.strobe = r.strobe
+            light = {"movers": r.heads, "ceiling": r.ceiling, "triangle": r.triangle, "screen": r.screen}[surface]
+        return self.desk.paint(surface, light, m, s, room), s.strobe
+
+    # ── versions of a premade show ────────────────────────────────────
+    def show(self, slug: str, version: str) -> SongShow:
+        return self.older[slug][version][1] if version else self.clock.shows[slug]
+
+    def choices(self, slug: str) -> list[tuple[str, str]]:
+        """(version, what people read), oldest first; the last is the design."""
+        return [(v, title) for v, (title, _) in self.older.get(slug, {}).items()] + [("", TODAY), (AUTO, AUTOMATIC)]
+
+    def version(self, slug: str) -> str:
+        """Which one the song gets."""
+        return self.choice.get(slug, "") if self.own else AUTO
+
+    def other(self, slug: str) -> str:
+        """The one to compare it with: chosen, or today's with the newest before it, or with the design."""
+        now, all_ = self.version(slug), [v for v, _ in self.choices(slug)]
+        order = [self.against.get(slug), "", *all_[-3::-1], AUTO]
+        return next(v for v in order if v in all_ and v != now)
+
+    def prefer(self, version: str | None = None, against: str | None = None) -> str:
+        """Another version for the song that plays, from the next frame on; without a name the two of the comparison change places.
+        against: what to compare with. Returns what is wrong, "" if nothing is."""
+        with self.lock:
+            if self.song is None:
+                return "no song with a premade show is playing"
+            slug = self.song[0]
+            now, other, all_ = self.version(slug), self.other(slug), [v for v, _ in self.choices(slug)]
+            if version is None:
+                version = other if against is None or against == now else now
+            if version not in all_ or against not in (None, *all_):
+                return "no such version of this song"
+            self.against[slug] = now if version == other and against is None else other if against in (None, version) else against
+            self.choice[slug] = version
+            if version != AUTO:
+                self.own = True
+        log.info("%s: %s", self.clock.shows[slug].tune.title, dict(self.choices(slug))[version])
+        return ""
+
+    def premade(self, on: bool) -> None:
+        with self.lock:
+            self.own = on
+            if on and self.song and self.choice.get(self.song[0]) == AUTO:
+                del self.choice[self.song[0]]
+
+    def beside(self, surface: str, now: float, dt: float):
+        """(light, may it flash fast) of the version that is not playing, at the same moment and with the same hand on the desk.
+        None if there is nothing to compare."""
+        with self.lock:
+            song = self.song
+            if song is None or not self.leads(self.effect):
+                return None
+            m = self.music.ahead(max(0.0, now - self.music.t) + LEAD[surface], dt)
+            s, show, at = self._plays(surface, now, self.other(song[0]))
+        if show is None:
+            if self.twin is None or self.twin[0] != self.pick:
+                self.twin = self.pick, design.Look(self.pick)
+            show = self.twin[1]
+        return self._light(surface, m, s, show, at, "beside")
 
     def _name(self, now) -> None:
         """Tells the design what the song is called, once, and only while it begins."""
@@ -228,7 +317,7 @@ class Stage:
         return self.desk.state() | {
             "screen": self.screen is not None,
             "on": self.leads(self.effect), "authored": bool(f is not None and f.timecode == "HARD"),
-            "premade": {"title": self.clock.shows[self.song[0]].tune.title, "position": round(self.song[1], 1), "on": self.own} if self.song else None,
+            "premade": self._premade(),
             "designs": parts, "colors": s.colors.name, "swatch": [_css(c) for c in (s.colors.main, s.colors.second, s.colors.accent)],
             "mood": s.mood, "turn": s.turn, "phrase": min(1.0, max(0.0, s.turned / 32)), "level": round(s.level, 2),
             "beat": round(m.beat % 4096, 3), "bar": round(m.bar % 1024, 4), "bpm": round(m.bpm, 1), "lock": round(m.lock, 2),
@@ -237,6 +326,16 @@ class Stage:
             "bass": round(m.bass, 2), "mid": round(m.mid, 2), "high": round(m.high, 2), "loud": round(m.loud, 2),
             "song": {"title": song.title, "position": round(song.at(time.perf_counter()), 1), "sure": round(song.confidence, 2)} if song.key else None,
             "master": round(float(f.operator_master), 3) if f is not None else 1.0, "blackout": black, "picture": self._picture(gain)}
+
+    def _premade(self) -> dict | None:
+        """The song with a premade show that plays, and which of its versions has the lights."""
+        with self.lock:
+            if self.song is None:
+                return None
+            slug, at = self.song
+            v = self.version(slug)
+            return {"song": slug, "title": self.clock.shows[slug].tune.title, "position": round(at, 1), "on": v != AUTO,
+                    "version": v, "other": self.other(slug), "versions": self.choices(slug)}
 
     def _picture(self, gain) -> dict:
         """The lights as they are, in few pixels: 8 x 24 ceiling and 48 round the triangle as base64 RGB."""
