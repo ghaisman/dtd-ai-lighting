@@ -9,8 +9,10 @@ m is the song at this moment (tune.Now), q where we are in the scene, r the room
 
     r.ceiling  (8, 200, 3)  r.triangle (1014, 3)   linear light 0..1, black to begin with
     r.heads    room.Heads, all dark to begin with
+    r.screen   (64, 512, 3), the LED screen over the booth: row 0 on top, column 0 the crowd's left. Only shown when
+               the module says SCREEN = True; else a companion made from the show's own colours fills it
     r.strobe = True         allows flashing faster than the beat while it is set; spend it on drops
-    r.want                  the surfaces needed now ("ceiling", "triangle", "movers"): skip work for others
+    r.want                  the surfaces needed now ("ceiling", "triangle", "movers", "screen"): skip work for others
 
 A scene must be a pure function of m and q (no memory, no random without a fixed seed): people skip and seek.
 """
@@ -23,10 +25,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ..room import LEDS, STRIPS, TRI, Heads
+from ..room import LEDS, SCREEN_COLS, SCREEN_ROWS, STRIPS, TRI, Heads
 from .tune import DATA, Tune
 
-ALL = ("ceiling", "triangle", "movers")
+ALL = ("ceiling", "triangle", "movers")          # and "screen", which costs more and is asked for by name
 
 
 @dataclass(slots=True)
@@ -42,6 +44,7 @@ class Room:
         self.want = want
         self.ceiling, self.triangle = np.zeros((STRIPS, LEDS, 3), np.float32), np.zeros((TRI, 3), np.float32)
         self.heads, self.strobe = Heads(), False
+        self.screen = np.zeros((SCREEN_ROWS, SCREEN_COLS, 3), np.float32) if "screen" in want else None
 
 
 def names() -> list[str]:

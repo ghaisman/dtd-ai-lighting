@@ -38,6 +38,12 @@ TRI_RING = (np.arange(TRI) / TRI).astype(np.float32)       # 0..1 all the way ro
 TRI_X = TRI_XYZ[:, 0]
 TRI_TIP = ((TRI_XYZ[:, 2] - _corner[0, 2]) / (_corner[2, 2] - _corner[0, 2])).astype(np.float32)     # 0 at the booth edge .. 1 at the tip
 
+# ── the LED screen over the booth, which everybody faces: the only light here that can show a picture
+#    or a word. A frame is (64, 512, 3), linear light 0..1; row 0 is the top, column 0 the crowd's left ──
+SCREEN_ROWS, SCREEN_COLS = ROOM["screen"]["rows"], ROOM["screen"]["cols"]
+SCREEN_X = np.broadcast_to(np.linspace(-1, 1, SCREEN_COLS, dtype=np.float32), (SCREEN_ROWS, SCREEN_COLS))                  # -1 crowd's left .. 1 right
+SCREEN_Y = np.broadcast_to(np.linspace(1, -1, SCREEN_ROWS, dtype=np.float32)[:, None] * SCREEN_ROWS / SCREEN_COLS, (SCREEN_ROWS, SCREEN_COLS))    # the same scale: +-0.125
+
 # ── heads ──
 _m = ROOM["movers"]
 HEADS = len(_m)

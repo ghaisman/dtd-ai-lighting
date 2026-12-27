@@ -21,6 +21,10 @@
     "corners": [[1.12, 2.87, 1.72], [-1.32, 2.87, 1.72], [-0.1, 2.86, 3.83]],
     "facing": [0, -1, 0]
   },
+  "screen": {
+    "about": "LED matrix over the booth, 5 mm pitch, bent like the wall it hangs on (seen in the photos: the ends come toward the room). Row 0 is the top, column 0 the crowd's left, so that text reads right. Where it is: shell.led_screen.",
+    "rows": 64, "cols": 512
+  },
   "booth": { "x": [-1.46, 1.13], "z": [2.0, 2.9], "top": 1.57, "dj_floor": 0.45, "logo": [-0.988, 0.602, 0.638, 1.55] },
   "people": [[1.3, 4.0], [-0.75, 4.1], [0.4, 4.9], [-2.2, 4.8], [1.95, 5.5], [-0.85, 5.8], [1.05, 6.6], [-1.7, 6.9]],
   "profiles": {

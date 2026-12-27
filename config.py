@@ -114,6 +114,14 @@ CHOREO = "forge"
 # song tracker says that such a song plays.
 SONG_SHOWS = True
 
+# The LED matrix over the booth (512 x 64), as one DDP stream of RGB pixels, row by row from the top left.
+# "" = there is no controller to send to yet: only the visualizer shows it.
+MATRIX_IP = ""
+MATRIX_PORT = 4048
+MATRIX_COLS, MATRIX_ROWS = 512, 64
+MATRIX_FPS = 40
+MATRIX_BRIGHTNESS = 0.5       # it is bright and right above the DJ
+
 # ── Audio source selection ───────────────────────────────────────────
 # "system" = WASAPI loopback on this machine's default output (default —
 #            you hear your own music and the LEDs react to it).
