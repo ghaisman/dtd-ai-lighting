@@ -13,5 +13,13 @@ What the app says is off by up to a second; the drums heard are laid over the dr
     python -m choreo.songs chart pop_off out.png  the show as one picture
     python tests/test_choreo_songs.py             limits of every show, and finding the place in the song
 
+## Another song
+
+    python -m choreo.songs.learn "rising tides"      then play it once in the Spotify app, from its beginning
+
+It listens along (on a Mac to what the Mac plays, also on headphones) and writes `learned/<song>.zip`: drum hits, beats, loudness
+and pitch over time, not the sound. An audio file works too: `python -m choreo.songs.learn song.wav`. `python -m choreo.songs.understand`
+turns that into `data/<name>.json`; the show itself is then made by hand.
+
 A show is `<name>.py` (its scenes, see show.py) and `data/<name>.json` (the notes of the song, see tune.py), made by convert.py
 from a measured timeline in docs/shows. `SONG_SHOWS = False` in config.py turns all of them off.

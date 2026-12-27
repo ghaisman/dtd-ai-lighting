@@ -18,6 +18,8 @@ from __future__ import annotations
 import asyncio
 import atexit
 import logging
+import os
+import signal
 import sys
 import threading
 import time
@@ -135,11 +137,12 @@ async def _open_windows():
 # Spotify on a Mac answers questions from scripts. One script that keeps asking is far cheaper
 # than one for each question. macOS asks once whether the terminal may control Spotify.
 ASK_SPOTIFY = """
+set sep to tab
 repeat
   if application id "com.spotify.client" is running then
     tell application id "com.spotify.client"
       try
-        log (name of current track) & tab & (artist of current track) & tab & (duration of current track) & tab & (player position) & tab & (player state as text)
+        log (name of current track) & sep & (artist of current track) & sep & (duration of current track) & sep & (player position) & sep & (player state as text)
       on error number n
         if n is -1743 then log "no permission"
         log "-"
@@ -164,7 +167,16 @@ def shot_of(line: str):
 async def _open_mac():
     script = await asyncio.create_subprocess_exec("osascript", "-e", ASK_SPOTIFY, stdin=asyncio.subprocess.DEVNULL,
                                                   stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
-    atexit.register(lambda: script.returncode is None and script.kill())
+
+    def close():
+        atexit.unregister(close)
+        if script.returncode is None:
+            try:
+                os.kill(script.pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    atexit.register(close)
 
     async def read():
         line = await script.stderr.readline()
@@ -174,6 +186,7 @@ async def _open_mac():
             raise RuntimeError("allow it in System Settings > Privacy & Security > Automation: your terminal app, Spotify")
         return shot_of(line.decode("utf-8", "replace"))
 
+    read.close = close
     return read
 
 
@@ -215,8 +228,14 @@ class PlayerWatcher(threading.Thread):
                 if failed in (4, 40):
                     log.warning("no news from music apps: %r", e)
                 if failed >= 4:
+                    _close(read)
                     read = None                         # start over
             await asyncio.sleep(min(POLL_S * 2 ** failed, 30))
+        _close(read)
+
+
+def _close(read) -> None:
+    getattr(read, "close", lambda: None)()
 
 
 async def _within(call, seconds):

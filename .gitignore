@@ -37,3 +37,4 @@ songbrain/vibe_centroids.json
 # — a copy from another machine would only ever be rejected as stale.
 docs/shows/*.anchors.npz
 suites*_done.flag
+learned/
