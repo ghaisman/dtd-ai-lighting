@@ -1,24 +1,31 @@
 """GRiZ, "2-step Nassau": a night drive to the Bahamas in a lowrider, and the car can dance.
 
-The ceiling is the car's bonnet, from the booth (its nose) to the back, and there is light lying on it like
-water in a tray. Hydraulics tip the tray: the light runs to the nose, to the back, two steps left, two steps right.
-It is always the same amount of light, so the room never blinks: it leans. The wobble is what moves the waves on it:
-every wobble pushes them on by one step, and while the bass holds its note they stand still.
+The ceiling is the car's bonnet, from the booth (its nose) to the back, and there is light lying on it like water in a tray. Hydraulics
+tip the tray: the light runs to the nose, to the back, two steps left, two steps right. The LED screen is the windscreen: the same car,
+the same tilt, and the road that comes at us (two_step_nassau_screen.py). On land the light is coral neon and the brass is gold. Then the
+car drives out over the sea (bar 49), under it (the muffled part), and at the big silence the road ends: from there on everything is turquoise.
 
-On land the light is coral neon, and the brass is gold: every stab switches on one lamp, in one place.
-Then the car drives off the end of the pier (bar 49), under water (the muffled part), and comes up in Nassau:
-from the big silence on the room is turquoise, the only time all of it is full.
+The score, as the listening desk hears it (places are bar:beat, a bar is 1.714 s)
 
-    kick     the nose hits the road: a line of light that runs from the booth to the back
-    snare    chrome: both long sides of the car, all eight strips' ends
-    bass     the light on the bonnet, tipped by the drums and pushed by the wobble
-    brass    gold, one place a stab
-    voices   a mouth across the ceiling
-    step     two left, two right: beats 1 and 3, so once around in two bars; the indicators on the triangle do it too
+    kick     one, and the and of two in every second bar. A line of light from the booth to the back, that comes down the road before
+    snare    three, always. Chrome: both long sides of the car, and the frame of the windscreen
+    clap     two, three and four in the brass breaks: the same chrome, short
+    hats     sixteenths with holes in them. Cat's eyes: on the road, and a spark on each side of the triangle, that is as far down as the bar is
+    hey      two and four, all through the grooves and drops: an open hat with a shout in it, that opens a tenth of a second later. The two sides of the triangle
+    brass    1-7 a chord on every beat that opens like a mouth, a quarter second long. 17-20 and 59-62: chords between the claps, short, short,
+             short, always in pairs round a clap: so two steps left, two steps right. 21, 22, 63, 64 the same between the kicks. Gold, one lamp a chord
+    growl    chords cut into sixteenths (25-35, 37-43). It has three heights: high in the first half of a phrase, then middle, then low, middle again.
+             In the second half of the drop it is lazy: long, long, then a run. Every cut throws the light over to the other four strips; its height is its colour
+    drone    from 67:3 one long low growl that plays a tune: D, B, A, B, G sharp. The higher, the brighter the sea. Its cuts throw the light from side to side
+    riff     a bright horn line in the second half of every second bar of both drops (30, 34, 38, 42, 74, 78, 82, 86): a gold spark round the triangle, up and down with it
+    voice    28 and 66 five syllables; 41:2 two, 76:4 and 84:4 two: the neon lips on the screen
+    drips    53-58: under water somebody knocks, twelve times a bar, with silence around each knock. One lamp each
+    shriek   72:2.3: six strokes a beat, not four
+    glides   18, 20, 60, 62 a line climbs an octave in three beats; 81 the drone slides down one; 36, 44, 88 a siren falls
+    holes    in the brass breaks between all chords (0.09 s) and before every third bar (0.33 s); 67:1.25 to 67:3, 0.73 s; before 73: 0.1 s
 
-Swagger is a number here: LATE. Each strip does everything a few hundredths after the one before it, so whatever
-crosses the room leans back like a driver with one hand on the wheel. The hits themselves are on time.
-The hand-made score of the drums and the wobble below was read off the spectrum; bars are 1.714 s, a letter a sixteenth.
+Swagger is a number here: LATE. Each strip does everything a few hundredths after the one before it, so whatever crosses the room leans
+back like a driver with one hand on the wheel. The hits themselves are on time.
 """
 from __future__ import annotations
 
@@ -40,7 +47,7 @@ LATE = 0.017                                             # seconds from one stri
 rgb = lambda *c: np.array(c, np.float32)  # noqa: E731
 GOLD, CHROME = rgb(1, .43, .03), rgb(1, .80, .52)        # brass; what it does when it is hit
 CORAL, EMBER, FLAMINGO = rgb(1, .15, .055), rgb(.62, .03, .012), rgb(1, .035, .20)
-TURQ, FOAM, DEEP = rgb(0, .86, .74), rgb(.16, 1, .92), rgb(0, .12, .60)
+TURQ, FOAM, DEEP, SPRAY = rgb(0, .86, .74), rgb(.16, 1, .92), rgb(0, .12, .60), rgb(.62, 1, .93)
 
 # ── places ────────────────────────────────────────────────────────────────────────────────
 # Left and right are the crowd's, who face the booth: -1 left .. 1 right.
@@ -53,6 +60,7 @@ EDGE = TRI_SIDE == 0                                     # the side of the trian
 TUBES = [np.where((~EDGE) & (TRI_U < 0), 1, 0), np.where(EDGE & (TRI_U < 0), 1, 0),
          np.where(EDGE & (TRI_U >= 0), 1, 0), np.where((~EDGE) & (TRI_U >= 0), 1, 0)]      # four straight tubes: left, left, right, right
 TUBES = [t.astype(np.float32) for t in TUBES]
+KEYS = [(EDGE & (np.abs(TRI_U - x) < .23)).astype(np.float32) for x in (-.27, -.77, .27, .77)]      # and the one over the booth in four: near left, far left, near right, far right
 
 
 # ── the score ─────────────────────────────────────────────────────────────────────────────
@@ -121,12 +129,69 @@ STABS = score("""
     18,20,60,62              B...B...B.......
     21,22,63,64              ....B...B...B...
 """)["B"]
+BRASS = score("""
+    17,19,59,61              ...B.B.B.B.B.B.B
+    18,20,60,62              ...B.B.B.B.B....
+    21,22,63,64              ...B.B.B...B.B.B
+""")["B"]
+CLAPS = score("""
+    17,18,19,20,59,60,61,62  ....C...C...C...
+""")["C"]
+_h = score("""
+    1                                                       ...hh.h.h..hh.h.
+    2,4                                                     h..hh.h.h..hh...
+    3                                                       h..hh.h.h..hh.h.
+    5                                                       h.hh..h.h.hh..h.
+    6                                                       h.hhh.h.h.......
+    7                                                       ..hh..h.h..hh.h.
+    9,13,45,49                                              ....h.hh...hH.hh
+    10                                                      ..hhH.hh.hhhH..h
+    11,15,47,51                                             ..hhH.hh...hH.hh
+    12,14,16,46,48,50,52                                    ..hhH.hh..hhH..h
+    27                                                      h...h...h...h...
+    28,66                                                   ........H..h..h.
+    29,30,31,32,33,34,35,38,39,42,43,73,75,76,78,79,84,86   ..hhH.hh..hhH.hh
+    40,80                                                   ..hhH.h..hhhH.hh
+    36                                                      ....H.....hh..hh
+    37                                                      ....h.....hhH.hh
+    41                                                      .hhh......hhH.hh
+    44                                                      ..hhH.....hh..hh
+    70                                                      ......h...H...H.
+    74,82,83                                                ..hhH.h...hhH.h.
+    77,81,85,87                                             ..hhH.h...HhH.hh
+    88                                                      ..hhH......hH.h.
+""")
+HATS = np.sort(np.r_[_h["h"], _h["H"]])                  # every hat; LOUD: which of them are open
+LOUD = np.isin(HATS, _h["H"])
+HEYS = _h["H"]
+RIFF = score("""
+    30,34,38,42,74,78,82,86  .........1.23425
+""")
+_r = np.array(sorted((t, int(c)) for c, ts in RIFF.items() for t in ts))
+RIFF, HIGH = _r[:, 0], (_r[:, 1] - 1) / 4                # when, and how high (0..1)
+NOTES = score("""
+    9,13,45,49               n...n....n..n...
+    11,15,47,51              nn..n....n..n...
+    10,12,14,16,46,48,50,52  nn.......n......
+""")["n"]
+DRIPS = score("""
+    53                       ....d...d.ddDdD.
+    54                       ddd..d..d.dd.dd.
+    55                       ....dd..d.d.Ddd.
+    56                       d....d..d.dd.dd.
+    57                       ...dDd..ddd.Ddd.
+    58                       d.d.....d.dd.Dd.
+""")
+DRIPS = np.sort(np.r_[DRIPS["d"], DRIPS["D"]])
+COUGHS = score("""
+    8                        c.c.cc.cc.......
+""")["c"]
 PLUCKS = score("""
     5,7                      p.....p.p.....p.
     6                        p.....p.p...p...
 """)["p"]
 KICKS, SNARES = DRUMS["K"], DRUMS["S"]
-SYLLABLES = ((0.0, 3.6, .55), (4.1, 7.7, .95), (8.0, 10.2, .7), (10.7, 12.8, .95), (14.0, 15.7, .6))      # talking fills: from, to (sixteenths), width
+SYLLABLES = ((0.4, 3.6, .55), (4.1, 7.8, .95), (8.4, 10.4, .7), (11.0, 13.0, .95), (14.2, 15.8, .6))      # talking fills: from, to (sixteenths), width
 
 
 def since(track, m, late=0.0):
@@ -219,6 +284,51 @@ def pushed(m, step=math.pi / 2):
     return step * (i + float(ease(ago / .11)))
 
 
+def thrown(m, step=math.pi / 2):
+    """The same for what is stiffer than water: a push is over in 50 ms, and then it stands until the next."""
+    i, ago = since(WOBBLE, m)
+    return step * (i + 1 - (1 - min(1.0, ago / .05)) ** 2)
+
+
+# the tune of the growl and of the drone: (bar, sixteenth, height 0..1, seconds it takes to get there)
+_tune = [(25, 1, 1, .02), (25, 7, .5, .22), (26, 10, 0, .22), (27, 3, .5, .03)]
+for _b in (29, 33):
+    _tune += [(_b, 1, 1, .02), (_b, 7, .75, .1), (_b, 9, .5, .02), (_b + 1, 10, 0, .1), (_b + 2, 3, .5, .02)]
+for _b in (37, 41):
+    _tune += [(_b, 0, .3, .02), (_b, 9, 1, .02), (_b, 15, .75, .1), (_b + 1, 0, .5, .02), (_b + 1, 10, 0, .1), (_b + 2, 4, .5, .02)]
+_tune += [(67, 8, 1, .01), (67, 14, .62, .3), (68, 7, .4, .3), (69, 0, .62, .1)]
+for _b in (73, 81):
+    _tune += [(_b, 0, .25, .01), (_b, 9, 1, .02), (_b, 13, .62, .4), (_b + 1, 9, .4, .1), (_b + 2, 1, .62, .15), (_b + 2, 9, .22, .02), (_b + 4, 0, .22, .02), (_b + 4, 9, 1, .02), (_b + 4, 14, .62, .2), (_b + 5, 9, .4, .1), (_b + 6, 1, .62, .15)]
+_tune = np.array(sorted(_tune, key=lambda x: x[0] * 16 + x[1]), float)
+TUNE_T, TUNE_V, TUNE_S = T.time(1) + ((_tune[:, 0] - 1) * 16 + _tune[:, 1]) * SIX, _tune[:, 2], _tune[:, 3]
+
+
+def tune(m):
+    """How high the growl sings right now, 0..1."""
+    i = int(np.searchsorted(TUNE_T, m.pos + 1e-4, "right")) - 1
+    if i < 1:
+        return .5
+    return float(TUNE_V[i - 1] + (TUNE_V[i] - TUNE_V[i - 1]) * ease((m.pos - TUNE_T[i]) / TUNE_S[i]))
+
+
+def shaken(m, much=.5):
+    """The growl on the strips: every cut throws the light over to the other four, and as long as it rings it comes to rest. The room stays as bright as it is."""
+    i, ago = since(WOBBLE, m)
+    return 1 + much * math.exp(-ago / .30) * np.where((ROW.astype(int) + i) % 2 == 0, 1.0, -1.0).astype(np.float32)
+
+
+def swung(m, much=.45):
+    """The same for the drone, which is as wide as the sea: from side to side."""
+    i, ago = since(WOBBLE, m)
+    return 1 + much * math.exp(-ago / .45) * (1 if i % 2 else -1) * np.clip(ACROSS * 2.5, -1, 1)
+
+
+def thrown_over(light, much):
+    """Light with shaken() or swung() on it, and exactly as much of it as before: the growl moves the light, it doesn't blink it."""
+    out = light * much[..., None]
+    return out * np.float32(light.sum() / max(1e-6, float(out.sum())))
+
+
 def ramp(*stops):
     """Depth 0..1.6 to colour, as a table."""
     x = np.linspace(0, 1.6, 400)
@@ -229,8 +339,23 @@ def ramp(*stops):
 
 # light on a car: the edge of the pool shines, the depth has the colour
 NEON = ramp((0, 0 * CORAL), (.10, .85 * rgb(1, .30, .05)), (.28, CORAL), (.8, .62 * CORAL), (1.6, .8 * EMBER))
+NEONS = (ramp((0, 0 * CORAL), (.10, .9 * rgb(1, .06, .02)), (.28, rgb(1, .05, .025)), (.8, .7 * rgb(1, .03, .02)), (1.6, .8 * EMBER)), NEON,      # low, middle, high
+         ramp((0, 0 * CORAL), (.10, rgb(1, .52, .10)), (.28, rgb(1, .30, .06)), (.8, .7 * rgb(1, .22, .05)), (1.6, .8 * CORAL)))
 PINK = ramp((0, 0 * CORAL), (.10, .8 * rgb(1, .10, .10)), (.28, rgb(1, .05, .16)), (.8, .75 * FLAMINGO), (1.6, .5 * FLAMINGO))
+PINKS = (ramp((0, 0 * CORAL), (.10, .8 * rgb(1, .02, .16)), (.28, rgb(.90, 0, .24)), (.8, rgb(.62, 0, .24)), (1.6, .5 * FLAMINGO)), PINK,
+         ramp((0, 0 * CORAL), (.10, rgb(1, .24, .12)), (.28, rgb(1, .12, .15)), (.8, .8 * rgb(1, .06, .16)), (1.6, .5 * FLAMINGO)))
 SEA = ramp((0, 0 * TURQ), (.10, FOAM), (.26, TURQ), (.8, rgb(0, .66, .80)), (1.6, rgb(0, .32, .80)))
+SEAS = (ramp((0, 0 * TURQ), (.10, rgb(.05, .75, 1)), (.26, rgb(0, .46, .95)), (.8, rgb(0, .30, .95)), (1.6, rgb(0, .13, .75))), SEA,
+        ramp((0, 0 * TURQ), (.10, rgb(.40, 1, .92)), (.26, rgb(.08, 1, .72)), (.8, rgb(0, .92, .74)), (1.6, rgb(0, .62, .86))))
+
+
+def by_tune(looks, m, h):
+    """Depth to colour, the colour of the note that sounds."""
+    n = 2 * tune(m)
+    low, high, x = (looks[0], looks[1], n) if n <= 1 else (looks[1], looks[2], n - 1)
+    return low(h) if x < .02 else high(h) if x > .98 else low(h) * np.float32(1 - x) + high(h) * np.float32(x)
+
+
 NIGHTSEA = ramp((0, 0 * TURQ), (.12, rgb(0, .17, .48)), (.35, rgb(0, .075, .42)), (1.0, rgb(0, .03, .32)), (1.6, rgb(.02, .01, .22)))
 
 
@@ -238,14 +363,14 @@ NIGHTSEA = ramp((0, 0 * TURQ), (.12, rgb(0, .17, .48)), (.35, rgb(0, .075, .42))
 def bumper(r, m, light, colour=GOLD, run=.34):
     """The kick: the nose hits the road, and the line of light runs to the back."""
     i, ago = since(KICKS, m)
-    if ago < .6:
+    if ago < .45:
         x = ago / run
-        r.ceiling += (light * math.exp(-ago / .16) * bump(BACK - x * .9, .13 + .10 * x))[..., None] * colour
+        r.ceiling += (light * math.exp(-ago / .13) * bump(BACK - x * .9, .13 + .10 * x))[..., None] * colour
 
 
-def chrome(r, m, light, colour=CHROME, wide=.12, decay=.13):
+def chrome(r, m, light, colour=CHROME, wide=.12, decay=.09, track=None):
     """The snare: the two long sides of the car, all of them at once."""
-    s = hit(SNARES, m, decay)
+    s = hit(SNARES if track is None else track, m, decay)
     if s > .02:
         r.ceiling += (light * s * np.clip((np.abs(ACROSS) - (1 - wide - .10 * s)) * 14, 0, 1))[..., None] * colour
 
@@ -255,10 +380,39 @@ def lamp(c, row, u, light, colour, wide=.24, deep=.95):
     c += (light * np.clip(1.5 - 1.5 * np.sqrt(((ACROSS - u) / wide) ** 2 + ((ROW - row) / deep) ** 2), 0, 1))[..., None] * colour
 
 
+def cats_eyes(r, m, light=.8, colour=GOLD, wide=.035):
+    """The hats: a spark on each side of the triangle, one place further down with every sixteenth, at the tip when the bar is over."""
+    i, ago = since(HATS, m)
+    if ago < .11 and not LOUD[i]:
+        at = ((HATS[i] - T.time(1)) / SIX + .5) % 16 // 1 / 16
+        r.triangle += (light * math.exp(-ago / .045) * bump(TIP - .05 - .9 * at, wide) * ~EDGE)[:, None] * (colour + (CHROME - colour) * math.exp(-ago / .02))
+
+
+def hey(r, m, light=1.0, colour=GOLD):
+    """Two and four: the open hat, a stroke down both sides of the triangle, and the shout in it, which opens a tenth of a second later."""
+    i, ago = since(HEYS, m)
+    if ago < .30:
+        shout = float(ease(ago, .05, .13) * (1 - ease(ago, .17, .27)))
+        r.triangle += (light * ~EDGE * (math.exp(-ago / .045) + .6 * shout * bump(TIP - .5, .02 + .10 * shout)))[:, None] * colour
+
+
+def riff(r, m, light=1.0, colour=GOLD):
+    """The horn line: one gold spark, high at the booth corners, low at the tip, and a spot over the booth for each note."""
+    i, ago = since(RIFF, m)
+    if ago < .22:
+        x = light * math.exp(-ago / .09)
+        side = 1 if i % 2 else -1
+        r.triangle += (x * bump(TIP - (1 - HIGH[i]) * .8 - .08, .13) * (TRI_U * side > 0) * ~EDGE)[:, None] * (colour + (CHROME - colour) * math.exp(-ago / .03))
+        r.triangle += (x * .8 * bump(TRI_U - side * (.2 + .6 * HIGH[i]), .10) * EDGE)[:, None] * colour
+        r.heads.aim(MID, [[z * .7, 2.43, -.3] for z in (2.4, .9, -.9, -2.4)])
+        r.heads.dim[8 + i % 4] = x
+        r.heads.paint(MID, "orange")
+
+
 def indicator(t, side, x, light, colour=GOLD):
-    """The turn signal of this car: it fills from the middle to one side. x: 0..1 how far"""
+    """The turn signal of this car, on the edge over the booth: it fills from the middle to one side. x: 0..1 how far"""
     s = TRI_U * side
-    t += (light * np.clip((x * 1.15 - s) * 9, 0, 1) * (s > .03) * (.35 + .65 * np.clip(s, 0, 1)))[:, None] * colour
+    t += (light * np.clip((x * 1.15 - s) * 9, 0, 1) * (s > .03) * (.35 + .65 * np.clip(s, 0, 1)) * EDGE)[:, None] * colour
 
 
 # ── heads: where they point is decided once, and changed only while they are dark ─────────
@@ -301,8 +455,8 @@ def side_of(bar, first):
 
 # ── 0:00 on the curb ──────────────────────────────────────────────────────────────────────
 def switched_on(ago):
-    """A lamp for a brass stab: on, a third of a second, off; then the stab's quiet echo."""
-    return float(np.clip(ago / .012, 0, 1) * np.clip(1 - (ago - .15) / .07, 0, 1) + .16 * np.clip((ago - .214) / .02, 0, 1) * np.clip(1 - (ago - .34) / .08, 0, 1))
+    """A lamp for a brass stab: on, and it opens as the chord does, a quarter second, off; then the chord's quiet echo."""
+    return float(np.clip(ago / .012, 0, 1) * (1 - .25 * ease(ago, .02, .06) + .25 * ease(ago, .08, .16)) * np.clip(1 - (ago - .19) / .05, 0, 1) + .12 * np.clip((ago - .26) / .02, 0, 1) * np.clip(1 - (ago - .36) / .05, 0, 1))
 
 
 CURB = [("tube", 0), ("tube", 1), ("tube", 2), ("tube", 2), ("tube", 3),                                            # the car
@@ -325,6 +479,7 @@ def on_the_curb(q, m, r):
             lamp(r.ceiling, *at, x, GOLD + (CHROME - GOLD) * math.exp(-ago / .05), .38, 1.9)
         else:
             beams[at] = .9 * x
+    cats_eyes(r, m, .30, CORAL)
     if int(m.bar) in (2, 4) and six(m) > 13.6:           # the yelp
         x = (six(m) - 13.6) / 2.4
         r.triangle += (bump(TRI_U - (1.8 * x - .9), .13) * EDGE * (1 - x) ** .5)[:, None] * CORAL
@@ -350,6 +505,7 @@ def neon_street(q, m, r):
             frame(r.ceiling, row, -.52 if left else .52, strike * math.exp(-max(0, ago - .32) / .25), CORAL if left else FLAMINGO, 1.0, .42)
     i, ago = since(STABS, m)
     r.triangle += (switched_on(ago) * TUBES[int((m.beat + .1) % 4)])[:, None] * GOLD
+    cats_eyes(r, m, .45, CORAL)
     if q.bar > 1.5:                                       # a truck comes the other way, loud and only air
         x = float((q.bar - 1.5) / .75)
         r.ceiling += (.30 * bump(BACK - 1.5 * x + .25, .20) * bump(ACROSS - .5, .5) * (x < 1.2))[..., None] * CHROME
@@ -360,9 +516,10 @@ def ignition(q, m, r):
     On the kick (12.96 s) the engine catches: headlights. Two pumps on the gas, and dark for one breath."""
     s = six(m)
     if s < 10:
-        turn = (s * .11 + .07 * math.sin(s * TAU / 1.0)) * (1 + s * .05)
+        i, ago = since(COUGHS, m)                        # six coughs, and each gets it a bit further round
+        turn = .16 * (i + 1 - math.exp(-ago / .07))
         d = (np.arange(TRI) / TRI - turn) % 1
-        r.triangle += ((.30 + .05 * s) * np.exp(-d * 7) * (.8 + .2 * np.sin(d * 40)))[:, None] * GOLD
+        r.triangle += ((.12 + .75 * math.exp(-ago / .09)) * np.exp(-d * 7) * (.8 + .2 * np.sin(d * 40)))[:, None] * GOLD
         r.ceiling[0] += (.45 * np.clip((s / 9 * 2.0 - (ACROSS[0] + 1)) * 12, 0, 1) * (np.abs((ACROSS[0] * 8) % 1 - .5) < .33))[:, None] * CORAL
     elif s < 15.2:
         ago = (s - 10) * SIX
@@ -410,7 +567,7 @@ def cruise(q, m, r):
     hop = hit(KICKS, m, .12) if since(KICKS, m)[1] < ago - .1 else 0.0         # the extra kick on two-and: a hop on the spot
     long = deep_bass(m)
     p = panel(m, .27 + .07 * hop, long)
-    glow = .72 + .28 * math.exp(-ago / .2) + .2 * hop
+    glow = .52 + .24 * math.exp(-ago / .12) + .2 * hop + .48 * hit(NOTES, m, .08)
     r.ceiling += (glow * p)[..., None] * CORAL
     if again:
         for n in (1, 2):                                 # where it stood before
@@ -419,7 +576,9 @@ def cruise(q, m, r):
     x = m.phase(4)                                       # a street lamp passes over us, once a bar, on the free side
     side = -np.sign(PLACE[k, 0])
     r.ceiling += (.20 * bump(BACK - 1.3 * x + .15, .10) * np.clip((ACROSS * side - .15) * 5, 0, 1))[..., None] * GOLD
-    chrome(r, m, .55 if again else .35, GOLD)
+    chrome(r, m, .85 if again else .7)
+    hey(r, m, .75 if again else .6, CORAL)
+    cats_eyes(r, m, .7 if again else .55)
     s = -1 if k % 4 < 2 else 1
     indicator(r.triangle, s, min(1, ago / .22), (.8 if again else .6) * max(.12, 1 - max(0, ago - .3) / .35))
     d = np.zeros(8)
@@ -431,59 +590,72 @@ def cruise(q, m, r):
 # ── 0:27 brass ────────────────────────────────────────────────────────────────────────────
 def chevron(u, way, x):
     """An arrow over the whole ceiling, to the left or right."""
-    return np.clip(1.4 - np.abs((ACROSS - u) * way - x + np.abs(ROW - 3.5) * .17) * 7.5, 0, 1)
+    return np.clip(1.4 - np.abs((ACROSS - u) * way - x + np.abs(ROW - 3.5) * .17) * 11, 0, 1)
 
 
-def sign(bar, beat, x):
-    """The neon signs of the brass, one for each stab, (8, 200). They get bigger every bar."""
-    side = -1 if beat < 2 else 1
-    far = beat in (1, 3)
-    if bar == 0:                                         # lamps: one, over there
-        return np.clip(1.6 - 1.6 * np.sqrt(((ACROSS - side * (.68 if far else .28)) / .46) ** 2 + ((ROW - (4.4 if far else 1.6)) / 2.6) ** 2), 0, 1)
-    if bar == 1:                                         # arrows
-        return np.maximum(chevron(side * (.45 if far else .1), side, .25), chevron(side * (.45 if far else .1), side, 0))
-    if bar == 2:                                         # quarters of the room
-        return ((ACROSS * side > .04) & (ROW > 3.5 if far else ROW < 3.5)) * (.35 + .65 * (np.abs((ACROSS * 6) % 1 - .5) < .3))
-    return np.clip((.16 - np.abs(ACROSS - (-.75, -.25, .25, .75)[beat])) * 20, 0, 1)      # pillars from the nose to the back
+def sign(bar, n, x):
+    """The gold of the brass, one for each chord, (8, 200): n 0..3 is near left, far left, near right, far right. They change shape every bar."""
+    side = -1 if n < 2 else 1
+    far = n in (1, 3)
+    if bar == 0:                                         # a lamp
+        return np.clip(1.6 - 1.6 * np.sqrt(((ACROSS - side * (.70 if far else .26)) / .30) ** 2 + ((ROW - (4.6 if far else 1.6)) / 2.2) ** 2), 0, 1)
+    if bar == 1:                                         # an arrow
+        return chevron(side * (.45 if far else .05), side, .2)
+    if bar == 2:                                         # two lamps, front and back
+        return np.clip(1.5 - 1.5 * np.sqrt(((ACROSS - side * (.74 if far else .30)) / .22) ** 2 + ((np.abs(ROW - 3.5) - 2.4) / 1.4) ** 2), 0, 1)
+    return np.clip((.095 - np.abs(ACROSS - (-.28, -.78, .28, .78)[n])) * 26, 0, 1)      # pillars from the nose to the back
 
 
-def brass_band(q, m, r, home=0):
-    """Only the brass and one kick a bar, and nothing under them: black, and gold signs that switch on, one a stab,
-    left, left, right, right. The little stab before each one lights the tube on the triangle, the big one the sign.
-    At the end of every second bar the band breathes in: nothing at all, but for one pilot light."""
-    bar, s = int(q.bar) % 4, six(m)
-    beat = int(s // 4)
-    ago = (s - 4 * beat) * SIX
-    rest = bar % 2 == 1 and s >= 13.4
-    if bar % 2 == 1 and s >= 12:
-        beat, ago = 3, (s - 12) * SIX
-    if not rest:
-        x = float(np.clip(1 - (ago - .13) / .16, 0, 1))
-        light = GOLD + (CHROME - GOLD) * math.exp(-ago / .07)
-        r.ceiling += (.95 * x * sign((bar + home) % 4, beat, x))[..., None] * light
-        if s % 4 > 2.95:                                 # the pickup
-            r.triangle += (.8 * TUBES[(beat + 1) % 4])[:, None] * GOLD
-        elif beat:
-            r.triangle += (.9 * x * TUBES[beat])[:, None] * light
-    else:
-        r.triangle += (.35 * bump(1 - TIP, .06))[:, None] * CORAL
-    k = m.pos - T.time(int(m.bar))                       # the kick on the one: the nose comes down
-    if beat == 0 or k < 1:
-        light = math.exp(-k / .22)
-        r.ceiling += ((.25 if home else .8) * light * bump(BACK - .9 * k, .16 + .2 * k))[..., None] * (CORAL if not home else rgb(0, .25, .9))
-        r.triangle += (.9 * light) * (CORAL if not home else rgb(0, .25, .9))
+WALK = {3: 0, 5: 1, 7: 2, 9: 3, 11: 0, 13: 1, 15: 2}     # the chords are pairs round a clap: two steps left, two steps right
+
+
+def chord(m):
+    """(where in WALK, seconds ago, how much light) of the brass chord that sounds. Two of them are twice as long, and between all of them is nothing."""
+    i, ago = since(BRASS, m)
+    s = round((BRASS[i] - T.time(1)) / SIX) % 16 if i >= 0 else 0
+    long = .17 if s in (5, 13) else .085
+    return WALK.get(s, 3), ago, float(np.clip(1 - (ago - long) / .03, 0, 1)) if i >= 0 else 0.0
+
+
+def headlights(r, m, n, x):
+    """Two of the eight heads for each chord, on the side where it is."""
     d = np.zeros(8)
-    if beat and not rest:                                # land: its own headlights, two at a time; Nassau: the walls beside us
-        d[[7 - 2 * beat, 6 - 2 * beat] if not home else (LEFT if beat < 2 else RIGHT)] = .8 * float(np.clip(1 - (ago - .1) / .15, 0, 1))
+    d[[[5, 4], [7, 6], [3, 2], [1, 0]][n]] = .55 * x
     heads(r, m, d, "orange")
 
 
+def brass_band(q, m, r, home=0):
+    """One kick a bar, three claps, and gold: every chord switches on one lamp, near left, far left, near right, far right, and when it
+    is over it is black. The claps are chrome. In every second bar a line climbs from the booth to the back under all that, and then
+    the band breathes in: nothing at all, but for one pilot light."""
+    bar, s = int(q.bar) % 4, six(m)
+    n, ago, x = chord(m)
+    if x > 0 and s < 15.99:
+        light = GOLD + (CHROME - GOLD) * math.exp(-ago / .03)
+        r.ceiling += (.95 * x * sign((bar + home) % 4, n, x))[..., None] * light
+        r.triangle += (.95 * x * KEYS[n])[:, None] * light
+    headlights(r, m, n, x)
+    chrome(r, m, .9, CHROME, .16, .05, CLAPS)
+    if bar % 2 == 1:
+        if 1 < s < 12.6:                                 # an octave in three beats
+            y = 7.4 * float(ease(s, 1, 12.6)) ** 1.2
+            r.ceiling += ((.16 + .20 * y / 7) * np.clip(1.1 - np.abs(ROW - y), 0, 1) * (np.abs(ACROSS) < .16 + .10 * y))[..., None] * (CORAL if not home else rgb(0, .35, 1))
+        if s >= 13.1:
+            r.triangle += (.35 * bump(1 - TIP, .06))[:, None] * CORAL
+    k = m.pos - T.time(int(m.bar))                       # the kick on the one: the nose comes down
+    if k < .5:
+        colour = CORAL if not home else rgb(0, .25, .9)
+        r.ceiling += ((.25 if home else .8) * math.exp(-k / .13) * bump(BACK - .9 * k, .16 + .2 * k))[..., None] * colour
+        r.triangle += (.9 * math.exp(-k / .10)) * colour
+
+
 def nassau_band(q, m, r):
-    """The brass again, but now it stands on the water: every sign has a reflection that swims, and the kick is blue."""
+    """The brass again, but now it stands on the water: every lamp has a reflection that swims, and the kick is blue."""
     brass_band(q, m, r, 2)
-    s, gold = six(m), r.ceiling.max(2)
-    swim = np.roll(gold[::-1], int(6 * math.sin(m.beat * TAU / 2)), 1) * (.5 + .5 * np.sin(ROW * 2.4 + m.beat * TAU))
-    r.ceiling += (.20 * swim * (s % 4 < 3))[..., None] * rgb(0, .14, .75) * (1 - np.clip(gold, 0, 1)[..., None])
+    if chord(m)[2] > 0:
+        gold = r.ceiling.max(2)
+        swim = np.roll(gold[::-1], int(6 * math.sin(m.beat * TAU / 2)), 1) * (.5 + .5 * np.sin(ROW * 2.4 + m.beat * TAU))
+        r.ceiling += (.22 * swim)[..., None] * rgb(0, .14, .75) * (1 - np.clip(gold, 0, 1)[..., None])
 
 
 # ── 0:34 the first build ──────────────────────────────────────────────────────────────────
@@ -495,13 +667,13 @@ def jacks(q, m, r):
         side = -1 if k % 4 < 2 else 1
         came = float(spring((q.beat - k) * T.beat_s, .10, .40)) if k == n else 1.0
         on = np.clip((came * 2 - (1 + side * ACROSS[0]) + .02) * 12, 0, 1)
-        light = (.20 + .30 * q.u) * (1 + (1.6 * math.exp(-x / .3) if k == n else .25 * math.exp(-x / .25)))
+        light = (.20 + .30 * q.u) * (1 + (1.6 * math.exp(-x / .16) if k == n else .25 * math.exp(-x / .10)))
         r.ceiling[k] += (light * on)[:, None] * (EMBER * 1.4 * (1 - q.u) + CORAL * q.u)
-    s = six(m)
-    if since(STABS, m)[1] < .3:
-        r.triangle += (switched_on(since(STABS, m)[1]) * TUBES[int(s // 4)])[:, None] * GOLD
-    r.triangle += (.5 * math.exp(-x / .2) * EDGE)[:, None] * CORAL
-    heads(r, m, 0, "orange")
+    c, ago, light = chord(m)                             # between the kicks the brass goes on
+    if light:
+        r.triangle += (.95 * light * KEYS[c])[:, None] * (GOLD + (CHROME - GOLD) * math.exp(-ago / .03))
+    r.triangle += (.28 * math.exp(-x / .1) * EDGE)[:, None] * CORAL
+    headlights(r, m, c, light)
 
 
 def pumps(q, m, r):
@@ -547,10 +719,11 @@ def dashboard(q, m, r):
         spots = (0, -.27, -.54, .27, .54)
         a = spots[k] if k else (0 if b < 4 else .54)
         x = a + (spots[k + 1] - a) * f
-    hula(r.ceiling, x, sway, .85)
+    if b >= 0:                                           # in the first bar she is alone, down on the dashboard: that is the screen
+        hula(r.ceiling, x, sway, .45 + .55 * math.exp(-ago / .05))
     if b >= 4:
         for n, side in enumerate((-1, 1)):
-            hula(r.ceiling, x + side * .42, -sway, .5 * float(ease(b - 4 - n, 0, .3)), 4)
+            hula(r.ceiling, x + side * .42, -sway, (.25 + .5 * math.exp(-ago / .05)) * float(ease(b - 4 - n, 0, .3)), 4)
         s = -1 if b % 4 < 2 else 1
         indicator(r.triangle, s, min(1, (b % 1) * T.beat_s / .2), .7 * float(np.clip(1.5 - (b % 1) * 2.2, 0, 1)))
     heads(r, m, 0, "orange")
@@ -579,7 +752,7 @@ def talks(q, m, r):
     if w:
         k, x, wide = w
         o = math.sin(math.pi * min(1, .15 + x * .95)) ** .7 * (.55, 1, .5, .9, .7)[k]
-        mouth(r.ceiling, o, wide, .9 * (1 - .4 * x) * (1, 1, .5, 1, .5)[k], CORAL)
+        mouth(r.ceiling, o, wide, .25 * (1 - .4 * x) * (1, 1, .5, 1, .5)[k], CORAL)      # the lips themselves are on the screen
         r.triangle += (.8 * (1, 1, 0, 1, 0)[k] * np.clip((o * 1.1 - (1 - TIP)) * 8, 0, 1))[:, None] * CORAL
     heads(r, m, 0, "orange")
 
@@ -594,16 +767,25 @@ def first_beat(r, m, at, colour, light=1.0):
 
 
 def bounce(q, m, r):
-    """The tray. Kick: the nose goes down and all the light runs to the booth. Snare: it comes up and the light runs over
-    our heads to the back; two hits leaning left, two leaning right. Each wobble pushes the waves on it by one step."""
-    h = tray(m, .14, 1.05, .60, .15, .9, .35)
-    r.ceiling += NEON(h)
-    r.triangle += .8 * NEON(tri_tray(m, .18, .5, .5))
-    bumper(r, m, .7 if six(m) < 6 else .3)
-    chrome(r, m, .85)
+    """The tray. Kick: the nose goes down and all the light runs to the booth. Snare: it comes up and the light runs over our heads to
+    the back; two hits leaning left, two leaning right. Every cut of the growl throws the light over to the other four strips, and its
+    colour is its note: gold at the start of a phrase, coral, red at the end. In every second bar the horns answer, round the triangle."""
+    h = tray(m, .26, 1.0, .55, .12, .9, .35)
+    r.ceiling += 1.15 * thrown_over(by_tune(NEONS, m, h), shaken(m, .42))
+    drums_and_horns(r, m, .7 if six(m) < 6 else .4, GOLD)
     first_beat(r, m, 29, rgb(1, .34, .12))
     walls(r, m, side_of(m.bar, 29), .8, "orange")
-    shelf(r, .6 * hit(KICKS, m, .15))
+
+
+def drums_and_horns(r, m, kick, colour, hats=.8, horns=1.0):
+    """What is the same in all drops: who plays what. At sea all of it has the colour of the sea, and only the horns are gold."""
+    sea = m.bar > 67
+    bumper(r, m, kick, colour)
+    chrome(r, m, 1.0, SPRAY if sea else CHROME)
+    if not (m.bar % 4 >= 1.99 and m.bar % 1 >= .56 and since(RIFF, m)[1] < .3):
+        cats_eyes(r, m, hats, FOAM if sea else GOLD)      # while the horns play the hats are on the road only
+    hey(r, m, .9, FOAM if sea else GOLD)
+    riff(r, m, horns)
 
 
 def brass_answer(q, m, r):
@@ -622,13 +804,10 @@ def brass_answer(q, m, r):
 def lean(q, m, r):
     """The same riff, and now the car only rolls: hard left, harder left, hard right, harder right.
     From the floor half of the room is coral and the other half is night, and they change places."""
-    h = tray(m, .10, 1.0, 1.15, .20, .5, 1.0)
-    r.ceiling += NEON(h)
-    r.triangle += .9 * NEON(tri_tray(m, .10, .3, 1.0))
-    bumper(r, m, .7)
-    chrome(r, m, .9)
+    h = tray(m, .20, 1.0, 1.15, .14, .5, 1.0)
+    r.ceiling += 1.15 * thrown_over(by_tune(NEONS, m, h), shaken(m, .45))
+    drums_and_horns(r, m, .7, GOLD)
     walls(r, m, side_of(m.bar, 29), 1, "orange")
-    shelf(r, .6 * hit(KICKS, m, .15))
 
 
 def dive(q, m, r, look=NEON, colour=GOLD, wheel="orange"):
@@ -637,7 +816,8 @@ def dive(q, m, r, look=NEON, colour=GOLD, wheel="orange"):
     s = six(m)
     if s < 8.2:
         r.ceiling += .85 * look(tray(m, .20, .8, .4, .15, .9))
-        r.triangle += .8 * look(tri_tray(m, .15))
+        hey(r, m, .8, colour)
+        cats_eyes(r, m, .7, colour)
         bumper(r, m, .8)
     else:
         x = (s - 8.2) / 7.8
@@ -651,13 +831,14 @@ def dive(q, m, r, look=NEON, colour=GOLD, wheel="orange"):
 
 def three_wheels(q, m, r):
     """61.60 s. One held hit, and the car stands on three wheels: the room cut from corner to corner, light on one side,
-    night on the other, and nothing moves but the creak in the springs. At bar 41 it does it again on the other corner."""
+    night on the other, and nothing moves but the creak in the springs. At bar 41 it does it again on the other corner, for one beat only."""
     way = 1 if m.bar < 39 else -1
     ago = q.beat * T.beat_s
     tilt = float(spring(ago, .10, .30))
     d = (BACK - .5) * 1.15 + ACROSS * way * (.25 + .75 * tilt) * .8 + .012 * math.sin(ago * 60) * math.exp(-ago / .3)
     r.ceiling += (.80 + .20 * math.exp(-ago / .15)) * PINK(d * 1.3 + .12)
-    r.ceiling += (np.clip(1 - np.abs(d) / .085, 0, 1) * (.75 + .25 * math.exp(-ago / .1)))[..., None] * CHROME
+    glint = hit(HATS, m, .08) if ago > .3 else 0.0
+    r.ceiling += (np.clip(1 - np.abs(d) / (.085 + .05 * glint), 0, 1) * (.75 + .25 * math.exp(-ago / .1)))[..., None] * CHROME
     t = TRI_U * way + .5 * (TIP - .5)
     r.triangle += (.95 * np.clip(t * 9, 0, 1))[:, None] * FLAMINGO + (np.clip(1 - np.abs(t) / .10, 0, 1))[:, None] * CHROME
     first_beat(r, m, m.bar - q.bar, rgb(1, .20, .12), .9)
@@ -666,16 +847,29 @@ def three_wheels(q, m, r):
     heads(r, m, d, "magenta")
 
 
+def vowels(m):
+    """(which, 0..1 how far) of the two vowels on this beat: open, shut, open, shut. (41:2, 76:4, 84:4)"""
+    x = (m.beat % 1) * 2
+    return int(x), max(0.0, (x % 1 - .14) / .80)
+
+
+def interrupts(q, m, r):
+    """68.9 s. The car says something: two vowels, and the room holds its breath for them."""
+    k, x = vowels(m)
+    if x < 1:
+        o = math.sin(math.pi * x) ** .7
+        r.triangle += (.9 * np.clip((o * 1.15 - (1 - TIP)) * 8, 0, 1))[:, None] * FLAMINGO
+        mouth(r.ceiling, o, .9 if k else .6, .3, FLAMINGO)
+    heads(r, m, 0, "magenta")
+
+
 def slow_roll(q, m, r):
-    """The wobble gets lazy: long pulls, then a run, then long ones. So the waves get big, two across the room, and roll
+    """The growl gets lazy: long pulls, then a run, then long ones. So the waves get big, two across the room, and roll
     from side to side under the two-step. The night has turned from coral to flamingo."""
-    h = tray(m, .14, .62, .75, .34, .35, .8)
-    r.ceiling += .95 * PINK(h * 1.15)
-    r.triangle += .9 * PINK(tri_tray(m, .12, .4, .9))
-    bumper(r, m, .75)
-    chrome(r, m, .95)
+    h = tray(m, .22, .62, .75, .28, .35, .8)
+    r.ceiling += .95 * thrown_over(by_tune(PINKS, m, h * 1.15), shaken(m, .5))
+    drums_and_horns(r, m, .75, rgb(1, .30, .16))
     walls(r, m, (side_of(m.bar, 38) if m.bar < 41 else side_of(m.bar, 42)) if m.bar % 41 > .99 else (1 if m.bar > 41 else -1), 1, "magenta")
-    shelf(r, .6 * hit(KICKS, m, .15))
 
 
 def horns_hit(q, m, r, sea=False):
@@ -711,8 +905,10 @@ def harbour(q, m, r):
     hop = hit(KICKS, m, .12) if since(KICKS, m)[1] < ago - .1 else 0.0
     p = panel(m, .29 + .07 * hop, None, True)
     lit = np.where(ROW < deep_bass(m), 1, .4)
-    r.ceiling += ((.82 + .3 * math.exp(-ago / .2) + .2 * hop) * p * lit)[..., None] * np.where(ROW[..., None] > 3.5, rgb(1, .30, .02), rgb(1, .47, .03))
-    chrome(r, m, .7)
+    hey(r, m, .8)
+    cats_eyes(r, m, .75)
+    r.ceiling += ((.56 + .26 * math.exp(-ago / .12) + .2 * hop + .46 * hit(NOTES, m, .08)) * p * lit)[..., None] * np.where(ROW[..., None] > 3.5, rgb(1, .30, .02), rgb(1, .47, .03))
+    chrome(r, m, .95)
     s = -1 if k % 4 < 2 else 1
     x, fade = min(1, ago / .22), max(.12, 1 - max(0, ago - .3) / .35)
     indicator(r.triangle, s, x, .85 * fade)
@@ -731,7 +927,10 @@ def off_the_pier(q, m, r):
     h = sea + 1.0 * x * ACROSS + .22 * np.cos(TAU * (1.2 * BACK + .5 * ACROSS) - m.beat * TAU / 4) + .10 * np.cos(TAU * (2.1 * ACROSS - .7 * BACK) + m.beat * TAU / 8)
     r.ceiling += (1.15 - .25 * q.u) * NIGHTSEA(h + .12)
     bumper(r, m, .35, rgb(0, .32, .8), .7)
-    chrome(r, m, .30, rgb(.10, .40, .8))
+    chrome(r, m, .8, rgb(.15, .50, 1))
+    chrome(r, m, .45, rgb(0, .32, .9), .10, .06, NOTES)
+    hey(r, m, .7, rgb(0, .40, 1))
+    cats_eyes(r, m, .7, rgb(0, .40, 1))
     r.triangle += (.55 * bump(1 - TIP, .10) * (.7 + .3 * hit(SNARES, m, .3)))[:, None] * GOLD + .16 * NIGHTSEA(.3 + TRI_U * float(x[0, 0]))
     k, ago = since(STEP, m)
     d = np.zeros(8)
@@ -740,26 +939,32 @@ def off_the_pier(q, m, r):
 
 
 # ── 1:29 under water ──────────────────────────────────────────────────────────────────────
+def drip_at(n):
+    """Where the n-th knock lands, -1 .. 1: the screen has it at the same place."""
+    return ((n * .618) % 1) * 1.6 - .8
+
+
 def under_water(q, m, r):
     """The music goes dull because we are under the surface. Light from above, in slow nets; the kicks, in pairs, are
-    pressure: a ring from the middle that takes its time. What is left of the melody are bubbles on their way to the back."""
+    pressure: a ring from the middle that takes its time. And somebody knocks on the hull, twelve times a bar, each time a lamp somewhere else."""
     t = m.beat
     a = np.sin(3.1 * ACROSS + 2.2 * BACK + t * .35) + np.sin(5.3 * ACROSS - 3.0 * BACK - t * .28) + np.sin(2.0 * ACROSS + 6.0 * BACK + t * .21)
     net = np.exp(-(a / .42) ** 2)
     up = .6 + .4 * q.u
-    r.ceiling += ((.10 + .30 * net) * up)[..., None] * (DEEP + (rgb(0, .50, .62) - DEEP) * (.15 + .55 * q.u))
+    r.ceiling += ((.06 + .13 * net) * up)[..., None] * (DEEP + (rgb(0, .50, .62) - DEEP) * (.15 + .55 * q.u))
     k = np.searchsorted(KICKS, m.pos + 1e-4, "right")
     dist = np.sqrt((ACROSS * 1.65) ** 2 + ((ROW - 3.5) * .94 / 2) ** 2)
     for at in KICKS[max(0, k - 3):k]:
         ago = m.pos - at
-        r.ceiling += (.75 * math.exp(-ago / .40) * bump(dist - .2 - ago * 1.9, .24 + .25 * ago))[..., None] * rgb(0, .34, .80)
-    n, ago, v = m.recent("lead", 2.2)
-    for i, a_ in zip(n, ago):
-        if T.lanes["lead"][0][i] >= T.time(53) + .5:
-            u = ((i * .618) % 1) * 1.7 - .85 + .06 * math.sin(a_ * 5 + i)
-            lamp(r.ceiling, 7.4 * a_ / 2.2, u, .55 * math.exp(-a_ / 1.0) * float(ease(a_, 0, .05)), TURQ, .07, .8)
-    r.triangle += (.10 + .25 * np.exp(-((np.sin(9 * np.arange(TRI) / TRI * TAU / 3 + t * .5) + np.sin(5 * np.arange(TRI) / TRI * TAU - t * .37)) / .4) ** 2))[:, None] * DEEP
-    r.triangle += (.7 * math.exp(-(m.pos - KICKS[k - 1]) / .35)) * rgb(0, .20, .6)
+        r.ceiling += (1.0 * math.exp(-ago / .28) * bump(dist - .1 - ago * 2.1, .34 + .25 * ago))[..., None] * rgb(0, .34, .80)
+    i = int(np.searchsorted(DRIPS, m.pos + 1e-4, "right"))
+    for n in range(max(0, i - 3), i):                    # somebody knocks: a lamp each, from the booth to the back in five knocks
+        ago = m.pos - DRIPS[n]
+        if ago < .5:
+            lamp(r.ceiling, (n * 2) % 7 + .5, drip_at(n), 1.0 * math.exp(-ago / .08), FOAM * up + TURQ * (1 - up), .34 + .5 * ago, 1.7)
+    r.triangle += (.7 * hit(DRIPS, m, .06) * bump(TIP - (m.beat * .19) % 1, .10) * ~EDGE)[:, None] * TURQ
+    r.triangle += (.06 + .12 * np.exp(-((np.sin(9 * np.arange(TRI) / TRI * TAU / 3 + t * .5) + np.sin(5 * np.arange(TRI) / TRI * TAU - t * .37)) / .4) ** 2))[:, None] * DEEP
+    r.triangle += (.8 * math.exp(-(m.pos - KICKS[k - 1]) / .16)) * rgb(0, .20, .6)
     d = np.zeros(8)                                      # one lamp up there, looking for us
     x = 3.5 + 3.5 * math.sin(m.beat * TAU / 24)
     for i in range(8):
@@ -790,11 +995,11 @@ def tide_out(q, m, r):
     ripple = .72 + .28 * np.cos(TAU * (1.5 * ACROSS * (-1) ** n + .4 * ROW) + q.beat * TAU / 2)
     r.ceiling += (high * on * ripple * (.55 + .45 * np.exp(-ROW / 3)) * (1 + .5 * math.exp(-x / .2)))[..., None] * (rgb(0, .22, .85) * (1 - q.u) + rgb(0, .62, .82) * q.u)
     r.ceiling += (.8 * np.clip(1 - np.abs(ROW - left + .5) / .8, 0, 1) * math.exp(-x / .35))[..., None] * rgb(.05, .7, 1)     # its edge as it pulls
-    ago = since(STABS, m)[1]
-    if ago < .3:
-        r.triangle += (switched_on(ago) * TUBES[int(six(m) // 4)])[:, None] * GOLD
+    c, ago, light = chord(m)
+    if light:
+        r.triangle += (.95 * light * KEYS[c])[:, None] * (GOLD + (CHROME - GOLD) * math.exp(-ago / .03))
     r.triangle += (.35 * q.u * EDGE)[:, None] * TURQ
-    heads(r, m, 0, "orange")
+    headlights(r, m, c, light)
 
 
 def tower(q, m, r):
@@ -821,7 +1026,7 @@ def talks_again(q, m, r):
         n, x, wide = w
         o = math.sin(math.pi * min(1, .15 + x * .95)) ** .7 * (.6, 1, .6, 1, .8)[n]
         arc = np.sqrt(np.clip(1 - (ACROSS / wide) ** 2, 0, 1))
-        for middle, on in ((1.5, n % 2 == 0 or n == 4), (5.5, n % 2 == 1 or n == 4)):
+        for middle, on in ((1.5, .2 * (n % 2 == 0 or n == 4)), (5.5, n % 2 == 1 or n == 4)):      # in front the screen speaks
             y = np.abs(ROW - middle)
             r.ceiling += (.9 * (1 - .35 * x) * on * np.clip(1.2 - np.abs(y - .3 - 1.3 * o * arc) / .6, 0, 1) * (arc > 0))[..., None] * TURQ
         r.triangle += (.8 * np.clip((o * 1.1 - (1 - TIP)) * 8, 0, 1) * (n % 2 == 0))[:, None] * TURQ
@@ -856,14 +1061,14 @@ def hopping(q, m, r):
     """A kick on every beat, eight of them, and the car hops on the water: nose, tail, nose, tail; two leaning left, two
     right, each higher than the last. The gulls (the chirps, on eighths) are gold sparks along the triangle, more each beat."""
     h = tray(m, .34 - .08 * q.u, .9 + .5 * q.u, .8, .12, 1.0, .3)
-    r.ceiling += .92 * SEA(h)
+    r.ceiling += .85 * by_tune(SEAS, m, h) * (1 + .14 * math.exp(-((m.beat * 2) % 1) / .3) * np.where((ROW.astype(int) + int(m.beat * 2)) % 2 == 0, 1.0, -1.0))[..., None].astype(np.float32)
     bumper(r, m, .7 + .3 * q.u, FOAM, .30)
-    r.triangle += .7 * SEA(tri_tray(m, .25, .5, .6))
+    r.triangle += (.35 * EDGE)[:, None] * SEA(tri_tray(m, .25, .5, .6))
     n = int(q.beat * 2)
     if n >= 2:
-        for j in range(1 + n // 5):
+        for j in range(1 + n // 9):
             x = ((n * .382 + j * .31) % 1) * 1.8 - .9
-            r.triangle += (bump(TRI_U - x, .07) * math.exp(-(q.beat * 2 - n) / .6))[:, None] * GOLD * 1.6
+            r.triangle += (bump(TRI_U - x, .07) * math.exp(-(q.beat * 2 - n) / .4))[:, None] * GOLD * 1.1
     k = int(q.beat)
     d = np.full(8, .12)
     d[LEFT if k % 4 < 2 else RIGHT] = math.exp(-(q.beat % 1) / .35)
@@ -872,7 +1077,7 @@ def hopping(q, m, r):
 
 def gasps(q, m, r):
     """Three times the bottom falls out: a breath in, the whole sea, that shrinks to a line in the middle and is gone.
-    The third one doesn't come back; what screams on is a thread of light over the booth that runs up in sixteenths.
+    The third one doesn't come back; what screams on is a thread of light over the booth that runs up, six strokes a beat.
     One kick, one line of gold down the car, and black before the one."""
     s = q.bar * 16
     n = min(2, int(s // 8))
@@ -889,8 +1094,8 @@ def gasps(q, m, r):
         if n < 2:
             r.triangle += (.25 * bump(1 - TIP, .05))[:, None] * TURQ
         elif s < 28:
-            k = s - 21
-            where = (int(k) * .39) % 1 * 1.7 - .85       # the shriek: another place every sixteenth
+            k = max(0.0, s - 21.3)
+            where = (int(k * 1.5) * .39) % 1 * 1.7 - .85      # the shriek: six strokes a beat, another place each
             size = .05 + .02 * k
             r.ceiling[0] += (.9 * bump(ACROSS[0] - where, size))[:, None] * FOAM
             r.ceiling[1] += (.5 * bump(ACROSS[0] + where, size))[:, None] * TURQ
@@ -904,11 +1109,10 @@ def gasps(q, m, r):
 def big_sea(q, m, r):
     """123.32 s, the main drop. The tray of drop 1 is an ocean now: the light goes from wall to wall, twice as deep, and runs
     booth to back and back again under every kick and snare. While the bass holds, the wave holds, over your head."""
-    h = tray(m, .30, 1.45, .70, .30, .8, .15)
-    r.ceiling += SEA(h * .95)
-    r.triangle += .95 * SEA(tri_tray(m, .35, .7, .6))
-    bumper(r, m, .9, FOAM)
-    chrome(r, m, 1.0, CHROME, .14)
+    h = tray(m, .32, 1.45, .70, .24, .8, .15)
+    r.ceiling += thrown_over(by_tune(SEAS, m, h * .95), swung(m))
+    r.triangle += (.5 * EDGE)[:, None] * by_tune(SEAS, m, tri_tray(m, .35, .7, .6))
+    drums_and_horns(r, m, .9, FOAM, .7)
     ago = m.pos - T.time(73)
     if ago < .43:                                        # the first beat: four white flashes, the only ones so far
         r.strobe = True
@@ -918,25 +1122,23 @@ def big_sea(q, m, r):
     d = np.full(8, .30)
     d[np.arange(8) % 2 == i % 2] = .95
     heads(r, m, np.maximum(d, hit(SNARES, m, .2)), "cyan", 5 * math.sin(m.beat * TAU / 32))
-    shelf(r, .8 * hit(KICKS, m, .2), "cyan", .7)
 
 
 def horns_at_sea(q, m, r):
     """The horns stop the sea: half a bar of gold, wall to wall, in turquoise water. Then the car has the last word."""
     s = six(m)
     ago = (s - 8) * SIX
-    if s < 12.8:
+    if s < 12:
         light = GOLD + (CHROME - GOLD) * math.exp(-ago / .10)
         p = .30 + .70 * np.clip((np.abs(((ACROSS + 1) * 2) % 1 - .5) - .14) * 12, 0, 1)
         r.ceiling += (p * (.85 + .15 * math.exp(-ago / .1)))[..., None] * light
         r.triangle += light
         heads(r, m, 0, "cyan")
     else:
-        x = (s - 12.8) / 3.2
-        o = abs(math.sin(TAU * x)) ** .6 * (1 if x < .5 else .75)
-        if x < .94:
-            mouth(r.ceiling, o, .95 if x < .5 else .7, .95, TURQ, .3)
-            r.triangle += (.9 * (x < .5) * np.clip((o * 1.1 - (1 - TIP)) * 8, 0, 1))[:, None] * TURQ
+        k, x = vowels(m)
+        o = math.sin(math.pi * min(1, x)) ** .6 * (1 if k == 0 else .75)
+        if x < 1:
+            mouth(r.ceiling, o, .95 if k == 0 else .7, .5, TURQ, .3)
         heads(r, m, 0, "cyan")
     chrome(r, m, 1.0)
 
@@ -949,11 +1151,10 @@ def horns_and_hole(q, m, r):
 def swell(q, m, r):
     """Now the wobble pulls in eighths, and the sea comes from the side: the car rolls as far as it goes, left, left,
     right, right, and with every pull a swell as wide as half the room moves on under it."""
-    h = tray(m, .30, .5, 1.15, .42, .25, .55)
-    r.ceiling += SEA(h * .95)
-    r.triangle += .95 * SEA(tri_tray(m, .30, .4, 1.1))
-    bumper(r, m, .9, FOAM)
-    chrome(r, m, 1.0, CHROME, .14)
+    h = tray(m, .32, .5, 1.15, .34, .25, .55)
+    r.ceiling += thrown_over(by_tune(SEAS, m, h * .95), swung(m, .4))
+    r.triangle += (.5 * EDGE)[:, None] * by_tune(SEAS, m, tri_tray(m, .30, .4, 1.1))
+    drums_and_horns(r, m, .9, FOAM, .7)
     side = side_of(m.bar, 77)
     d = np.full(8, .15)
     i, ago = since(WOBBLE, m)
@@ -961,7 +1162,6 @@ def swell(q, m, r):
     d[who] = .35
     d[who[i % 4]] = 1
     heads(r, m, d, "cyan", 4 * math.sin(m.beat * TAU / 32))
-    shelf(r, .8 * hit(KICKS, m, .2), "cyan", .7)
 
 
 def slide(q, m, r):
@@ -981,16 +1181,15 @@ def dancers(q, m, r):
     k, ago = since(STEP, m)
     hop = hit(KICKS, m, .12) if since(KICKS, m)[1] < ago - .1 else 0.0
     p = panel(m, .44 + .07 * hop, None, True)
-    run = .74 + .26 * np.cos(TAU * .5 * BACK - pushed(m))
-    r.ceiling += ((1 + .3 * math.exp(-ago / .2)) * p * run)[..., None] * np.where(ROW[..., None] > 3.5, rgb(0, .30, 1), TURQ)
-    chrome(r, m, 1.0, CHROME, .14)
+    run = (.70 + .22 * np.cos(TAU * .5 * BACK - thrown(m))) * shaken(m, .35)
+    r.ceiling += ((1 + .3 * math.exp(-ago / .12)) * p * run)[..., None] * np.where(ROW[..., None] > 3.5, rgb(0, .30, 1), (1 - tune(m)) * TURQ + tune(m) * rgb(.12, 1, .74))
+    drums_and_horns(r, m, 0, TURQ, .7)
     s = -1 if k % 4 < 2 else 1
     indicator(r.triangle, s, min(1, ago / .2), .95 * max(.25, 1 - max(0, ago - .3) / .35), TURQ)
     d = np.zeros(8)
     who = LEFT if s < 0 else RIGHT
     d[who] = .4 + .6 * math.exp(-ago / .3)
     heads(r, m, d, "cyan")
-    shelf(r, .8 * hit(KICKS, m, .2), "cyan", .7)
 
 
 def nassau(q, m, r):
@@ -1000,13 +1199,15 @@ def nassau(q, m, r):
     s, snare = since(SNARES, m)
     i, ago = since(WOBBLE, m)
     gone = float(ease(snare, .12, .34)) * 1.25 if q.bar > .4 else 9.0          # the sea comes back in from the nose
-    r.ceiling += SEA(h * .9)
-    r.triangle += SEA(tri_tray(m, .50, .6, .9))
+    r.ceiling += thrown_over(by_tune(SEAS, m, h * .9), swung(m, .35))
+    r.triangle += (.6 * EDGE)[:, None] * by_tune(SEAS, m, tri_tray(m, .50, .6, .9))
     bumper(r, m, 1.0, FOAM)
+    hey(r, m, 1.0, FOAM)
+    riff(r, m, 1.0)
     if gone < 1.25:
         r.ceiling = np.where((BACK >= gone - .1)[..., None], rgb(1, .13, .05), r.ceiling)
         r.triangle = np.where((TIP >= gone * 1.6)[:, None], rgb(1, .13, .05), r.triangle)
-        chrome(r, m, 1.0, CHROME, .16, .08)
+        chrome(r, m, 1.0, SPRAY, .16, .08)
     d = np.full(8, .35)
     d[(np.arange(8) + i) % 4 < 2] = 1
     if snare < .30 and q.bar > .4:
@@ -1014,7 +1215,6 @@ def nassau(q, m, r):
         d[:] = 1
         r.heads.strobe[BOOTH] = .5
     heads(r, m, d, "cyan", 6 * math.sin(m.beat * TAU / 32))
-    shelf(r, .9 * hit(KICKS, m, .25), "cyan", .7)
 
 
 def last_dive(q, m, r):
@@ -1056,6 +1256,7 @@ SCENES = [
     (37.5, slow_roll),           # 1:02  second half: lazy wobble, big waves, flamingo
     (40.5, horns_hit),           # 1:08  horns, a hole, the sub comes back
     (41, three_wheels),          # 1:08  the other corner
+    (41.25, interrupts),         # 1:09  the car interrupts itself: two vowels
     (41.5, slow_roll),
     (44, dive),                  # 1:14
     (45, harbour),               # 1:15  groove in gold, with a partner
@@ -1081,3 +1282,8 @@ SCENES = [
     (88.5, last_dive),           # 2:30
     (89, parked),                # 2:31  engine off
 ]
+
+SCREEN = True                                            # what is seen through the windscreen: two_step_nassau_screen.py
+from .two_step_nassau_screen import through_the_glass  # noqa: E402 - it uses the hydraulics and the score from above
+
+SCENES = through_the_glass(SCENES)
