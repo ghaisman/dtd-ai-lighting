@@ -132,15 +132,23 @@ def make_app(rx: Receiver) -> FastAPI:
     async def second_screen(ws: WebSocket):
         await pictures(ws, rx.second_screen)
 
-    async def pictures(ws: WebSocket, of):
+    @app.websocket("/live/ghost")
+    async def ghost(ws: WebSocket):
+        """The ghost over the booth. It is drawn only while a page listens here."""
+        await pictures(ws, rx.ghost, {"ghost": True})
+
+    async def pictures(ws: WebSocket, of, ask: dict | None = None):
         if not same_page(ws):
             await ws.close(1008)
             return
         await ws.accept()
-        seen, dark, said = -1, False, time.perf_counter()
+        seen, dark, said, asked = -1, False, time.perf_counter(), 0.0
         try:
             while True:
                 now, n, picture = time.perf_counter(), of.count, rx.picture(of)
+                if ask and now - asked > 0.4:
+                    asked = now
+                    rx.line.say(ask)
                 if picture is None:
                     if not dark or now - said > 1:      # again now and then: that is how a closed page is noticed
                         await ws.send_bytes(b"")

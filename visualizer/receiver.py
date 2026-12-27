@@ -16,7 +16,7 @@ from pathlib import Path
 ROOM_PATH = Path(__file__).with_name("room.json")
 HOST = "127.0.0.1"                     # the only loopback address a Mac has
 DDP_PORT, TRIANGLE_PORT, SCREEN_PORT, ARTNET_PORT = 4048, 4050, 4052, 6454
-LINE_PORT, SECOND_SCREEN_PORT = 4054, 4056          # the second room, when two versions of a show are compared: see second.py
+LINE_PORT, SECOND_SCREEN_PORT, GHOST_PORT = 4054, 4056, 4058          # the second room, when two versions of a show are compared: see second.py
 CONTROL = ("127.0.0.1", 4049)          # render uses this to mark "audio starts now"
 STALE_S = 2.0                          # WLED also drops realtime mode after 2 s
 
@@ -136,6 +136,7 @@ class Receiver:
         self.screen = DDPFrame(room["screen"]["rows"] * room["screen"]["cols"])     # RGB, row by row from the top left
         self.line = Line(self.ceiling.size + self.triangle.size + self.dmx.size)
         self.second_screen = DDPFrame(self.screen.size // 3)
+        self.ghost = DDPFrame(self.screen.size // 3)               # an idea for a new light, only here: see second.py
         self.started = threading.Event()       # set when render's audio begins
         self.start_time = 0.0
         self._stop = threading.Event()
@@ -149,6 +150,7 @@ class Receiver:
             ("dmx", (HOST, ARTNET_PORT), self.dmx.feed),
             ("line", (HOST, LINE_PORT), None),
             ("second-screen", (HOST, SECOND_SCREEN_PORT), self.second_screen.feed),
+            ("ghost", (HOST, GHOST_PORT), self.ghost.feed),
             ("control", CONTROL, self._control),
         ):
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

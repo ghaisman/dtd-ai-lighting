@@ -4,6 +4,7 @@ import { RoomLight } from './light.js';
 import { Mover } from './movers.js';
 import { KIND, shellGLSL } from './room.js';
 import { LedScreen } from './screen.js';
+import { Ghost } from './ghost.js';
 
 const MAX_SPOTS = 36;            // 12 heads, three beams each through a prism
 const LED_POWER = 0.055;         // relative brightness, set by eye
@@ -71,6 +72,8 @@ export class Stage {
     this.buildMovers();
     this.screen = new LedScreen(room, (tone, at) => this.lit(tone, at));
     this.scene.add(...this.screen.meshes);
+    this.ghost = new Ghost(room, (tone, at) => this.lit(tone, at), this.fronts);
+    this.scene.add(this.ghost.group);
     this.labels.push({ text: 'Screen', at: this.screen.middle.clone().add(V([0, -0.22, 0])) });
     // Two ceiling fixtures and the downlights round the edge
     const down = V([0, -1, 0]), lamps = [];
@@ -217,6 +220,7 @@ export class Stage {
       const g = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.24), glass);
       g.position.set(x, booth.top + 0.12, z); g.rotation.y = ry;
       this.scene.add(g);
+      if (!ry) this.fronts = g;             // the ghost takes its place
     }
     const black = [0.022, 0.022, 0.024];
     add3(new THREE.BoxGeometry(0.36, 0.66, 0.36), black, shell.x[0] + 0.62, 1.88, 0.75, 0.6);        // speaker on its stand

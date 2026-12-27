@@ -22,6 +22,8 @@ Some songs have an older version of their premade show beside today's. To see wh
 
 - **V** gives the lights to the other version at once, at the same moment of the song. Once more goes back. The two are also
   buttons at the top right; they are only there when the song has more than one version.
+- **P**, or the button Ghost, shows an idea for a new light: a Pepper's ghost on the booth, a clear pane that leans over an LED panel. So far only
+  "Ignition" has pictures for it (choreo/songs/ignition_ghost.py). It exists only in this 3D room; switched off, everything is as it was.
 - **C**, or the button Compare, shows both at the same time: two rooms side by side, over each other in a tall window. You look at
   them from the same place, so dragging and 1-5 move both.
 - **S** changes between two rooms and one picture with a line in it: left of the line is one version, right of it the

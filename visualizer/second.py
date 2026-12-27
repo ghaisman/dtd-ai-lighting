@@ -8,10 +8,13 @@ One line in both directions, small packets on this computer:
                           b"L" + ceiling, triangle, DMX window: the second room, only while somebody compares
                           its LED screen goes to a port of its own, as DDP like the first one's
     visualizer -> here    JSON: {"watch": true}, again and again while somebody compares
+                          {"ghost": true}, the same while somebody looks at the ghost over the booth: a light that isn't built yet,
+                          drawn from choreo/songs/<song>_ghost.py where there is one, and sent to a port of its own
                           {"version": .., "against": ..}, see Stage.prefer in choreo/live.py
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import socket
@@ -42,12 +45,14 @@ class Second(threading.Thread):
         self.window = slice(window["first"] - 1, window["first"] - 1 + window["count"])
         self.halt = threading.Event()
         self.watched = 0.0                    # somebody compares until then
+        self.haunted = 0.0                    # somebody looks at the ghost until then
+        self.ghosts: dict = {}                # song -> its draw(seconds), or None
         self.guard = None
         self.shows = None                     # which song and version the rig below belongs to
         self.drawn = dict.fromkeys(("ceiling", "triangle", "movers", "screen"), 0.0)
 
     def run(self) -> None:
-        lights = screen = told = trouble = 0.0
+        lights = screen = ghost = told = trouble = 0.0
         while not self.halt.is_set():
             now, stage = time.perf_counter(), self.stage()
             wait = TELL_S
@@ -64,6 +69,11 @@ class Second(threading.Thread):
                             self.screen(stage, now)
                             screen = self._next(screen, SCREEN_HZ, now)
                         wait = min(told, lights, screen) - time.perf_counter()
+                    if now < self.haunted:
+                        if now >= ghost:
+                            self.ghost(stage, now)
+                            ghost = self._next(ghost, SCREEN_HZ, now)
+                        wait = min(wait, ghost - time.perf_counter(), told - time.perf_counter())
                 if self.listen(stage, max(0.001, wait)):
                     told = 0.0                                 # a change is told at once
             except OSError:
@@ -100,6 +110,8 @@ class Second(threading.Thread):
             return False
         if said.get("watch"):
             self.watched = time.perf_counter() + WATCHED_S
+        if said.get("ghost"):
+            self.haunted = time.perf_counter() + WATCHED_S
         if stage is not None and "version" in said:
             wrong = stage.prefer(said["version"], said.get("against"))
             if wrong:
@@ -144,6 +156,20 @@ class Second(threading.Thread):
         self.guard = self.guard or Guard()
         may = may or stage.desk.on("strobe") or stage.desk.on("strobe_fast")
         send(wire(self.guard(light, now, may), cfg.MATRIX_BRIGHTNESS * (stage.master(f) if f is not None else 1.0)), self.to_screen)
+
+    def ghost(self, stage, now: float) -> None:
+        from choreo.live import LEAD
+        from choreo.screens.output import send, wire
+        song, f = stage.song, stage._frame()
+        if song is None or not stage.leads(stage.effect) or (f is not None and f.blackout):
+            return                            # the visualizer sees the silence
+        slug, at = song
+        if slug not in self.ghosts:
+            name = f"choreo.songs.{slug}_ghost"
+            self.ghosts[slug] = importlib.import_module(name).draw if importlib.util.find_spec(name) else None
+        if self.ghosts[slug]:
+            light = self.ghosts[slug](at + now - stage.song_t + LEAD["screen"])
+            send(wire(light, stage.master(f) if f is not None else 1.0), (rx.HOST, rx.GHOST_PORT))
 
     def stop(self) -> None:
         self.halt.set()

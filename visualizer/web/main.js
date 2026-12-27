@@ -14,7 +14,7 @@ const json = async (url) => { const r = await fetch(url); if (!r.ok) throw new E
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const KEY = 'viz-settings';
-const settings = { delay: 0, haze: 0, exposure: 0, soft: matchMedia('(prefers-reduced-motion: reduce)').matches, people: true, names: false, work: false, view: 'floor', way: 'sides', line: 0.5 };
+const settings = { delay: 0, haze: 0, exposure: 0, soft: matchMedia('(prefers-reduced-motion: reduce)').matches, people: true, names: false, work: false, view: 'floor', way: 'sides', line: 0.5, ghost: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage may be blocked */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* same */ } };
 
@@ -207,7 +207,15 @@ async function start() {
     comparing = on;
     if (source instanceof Live) { source.compare(on && !document.hidden); arrange(); } else if (family.length > 1) dress().catch(fail); else arrange();
   }
-  document.addEventListener('visibilitychange', () => { if (source instanceof Live) { source.compare(comparing && !document.hidden); arrange(); } });
+  document.addEventListener('visibilitychange', () => { if (source instanceof Live) { source.compare(comparing && !document.hidden); haunt(); arrange(); } });
+  // A light that isn't built yet: a Pepper's ghost over the booth. Off: the room as it is.
+  function haunt(on = settings.ghost) {
+    settings.ghost = on; save();
+    $('ghost').setAttribute('aria-pressed', on);
+    stage.ghost.on(on);
+    if (source instanceof Live) source.haunt(on && !document.hidden);
+  }
+  $('ghost').onclick = () => { haunt(!settings.ghost); $('ghost').blur(); };
   function setWay(way) { settings.way = way; save(); arrange(); }
   function mark(id) { marked = marked === id ? null : id; signs(); notes.meant(); }
   // Which one the notes are about.
@@ -328,7 +336,7 @@ async function start() {
     const live = id === 'live';
     for (const e of ['play', 'track', 'time']) $(e).hidden = live;
     for (const e of ['status', 'record']) $(e).hidden = !live;
-    if (live) { source = new Live(status, changed); source.compare(comparing); arrange(); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; notes.open(); return; }
+    if (live) { source = new Live(status, changed); source.compare(comparing); haunt(); arrange(); source.delay = settings.delay; status(null); $('note').textContent = 'Live: the packets your lights would receive right now'; notes.open(); return; }
     const rec = await Recording.open(id);
     if (turn !== opening) return;
     source = rec;
@@ -411,6 +419,7 @@ async function start() {
     else if (n) setView(n);
     else if (k === 'c') compare();
     else if (k === 'v') flip();
+    else if (k === 'p') haunt(!settings.ghost);
     else if (k === 's' && two) setWay(settings.way === 'line' ? 'sides' : 'line');
     else if (notes.key(k)) { /* done */ }
     else return;
@@ -457,6 +466,7 @@ async function start() {
       l.el.hidden = p.z > 1;
       l.el.style.transform = `translate(${((p.x + 1) / 2) * spots[0][2]}px, ${((1 - p.y) / 2) * spots[0][3]}px) translate(-50%, -50%)`;
     }
+    if (settings.ghost && source?.ghost) stage.ghost.show(source.ghost());
     rooms.cut = settings.line;
     const draw = (which) => { rooms.lit = which.map((f) => f ?? (() => {})); composer.render(dt); };
     if (spots.length < 2) draw(lit);

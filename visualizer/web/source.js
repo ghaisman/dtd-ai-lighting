@@ -162,6 +162,7 @@ export class Live {
     this.delay = 0;               // seconds behind, for headphones that play late
     this.plays = null;            // { song, title, version, other, versions: [[name, title]], why }, null without the program
     this.second = null;           // the room beside this one, while somebody compares
+    this.ghosts = null;           // the ghost over the booth, while somebody wants to see it
     const text = (s) => {
       if (s && !('plays' in s)) return onStatus(s);
       if (!s) onStatus(null);
@@ -180,8 +181,15 @@ export class Live {
     this.second = { frame: () => lights.now(), screen: () => pictures.now(), close() { lights.close(); pictures.close(); } };
   }
 
+  haunt(on) {
+    if (on === !!this.ghosts) return;
+    if (on) this.ghosts = new Feed('live/ghost', this, (b) => (b.length ? picture(b) : null)); else { this.ghosts.close(); this.ghosts = null; }
+  }
+
+  ghost() { return this.ghosts && this.ghosts.now(); }
+
   get data() { return this.lights.data; }
   frame() { return this.lights.now(); }
   screen() { return this.pictures.now(); }
-  close() { this.lights.close(); this.pictures.close(); this.compare(false); }
+  close() { this.lights.close(); this.pictures.close(); this.compare(false); this.haunt(false); }
 }
