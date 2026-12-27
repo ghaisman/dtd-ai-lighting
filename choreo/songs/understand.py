@@ -376,12 +376,17 @@ def curves(d):
     return {k: base64.b64encode(v.astype(np.uint8).tobytes()).decode() for k, v in out.items()}
 
 
+def ear(d):
+    """The kicks and snares as the live ear heard them, for finding the place in the song (clock.py)."""
+    return {name: [round(float(t), 3) for t, k, _ in d["hits"] if int(k) == i and t >= 0] for i, name in enumerate(("kick", "snare"))}
+
+
 def understand(d, title, artists, bpm=None, bar1=None, bends=()):
     bpm, beat0 = grid(d, bpm)
     first, clear = bar(d, bpm, beat0) if bar1 is None else (bar1, 1.0)
     clock = Clock(first, 60 / bpm, bends)
     out = {"title": title, "artists": artists, "seconds": round(d["about"].get("duration") or d["about"]["seconds"], 3), "bpm": bpm, "beat": 60 / bpm, "bar1": round(float(first), 4),
-           "beats": 4, "parts": parts(d, bpm, first), "marks": [], "phrases": [], "wobble": [], "bends": bends, "curves": curves(d)}
+           "beats": 4, "parts": parts(d, bpm, first), "marks": [], "phrases": [], "wobble": [], "bends": bends, "curves": curves(d), "ear": ear(d)}
     if not {"bass", "vocals", "other", "drums"} <= set(d.get("stem", ())):          # only the mix was measured
         return out | {"lanes": notes(d, clock)}, clear
     lanes, lengths = heard(d, clock)

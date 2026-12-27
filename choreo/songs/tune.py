@@ -54,6 +54,8 @@ class Tune:
         self.curves = {k: np.frombuffer(base64.b64decode(v), np.uint8) for k, v in d.get("curves", {}).items()}
         self.parts, self.marks, self.phrases, self.wobble = d["parts"], d["marks"], d["phrases"], d["wobble"]
         self.lanes = {k: np.array(v, float).reshape(-1, 2).T for k, v in d["lanes"].items()}      # times, strengths 0..1
+        # what the live ear (listen.hits) heard in the recording, mistakes and all: it hears the same again next time
+        self.ear = {k: np.array(v, float) for k, v in d.get("ear", {}).items()} or {k: self.lanes[k][0] for k in ("kick", "snare")}
 
     def at(self, pos: float) -> "Now":
         return Now(self, pos)

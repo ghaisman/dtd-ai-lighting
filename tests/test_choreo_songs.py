@@ -63,9 +63,9 @@ def drums(tune, a, b, rng, late=0.0, miss=0.25, extra=0.15, jitter=0.006):
     """What the listeners would report between two places in the song."""
     out = []
     for kind in ("kick", "snare"):
-        for t, v in tune.lanes[kind].T:
+        for t in tune.ear[kind]:
             if a <= t < b and rng.random() > miss:
-                out.append(Hit(t + rng.normal(late, jitter), kind, v))
+                out.append(Hit(t + rng.normal(late, jitter), kind, 0.8))
             if a <= t < b and rng.random() < extra:
                 out.append(Hit(rng.uniform(a, b), kind, 0.5))
     return sorted(out, key=lambda h: h.t)
@@ -83,12 +83,12 @@ class Clock(unittest.TestCase):
         self.assertFalse(ok("angst", "Angst", "Rammstein", 220))
 
     def test_finds_the_place_from_the_drums(self):
-        """The app is off by up to a second and a half; the drums put it right."""
+        """The app is off by up to half a second; the drums put it right."""
         rng, off = np.random.default_rng(3), []
         for slug, tune in TUNES.items():
             busy = [a for a in np.arange(10, tune.seconds - 30, 7) if min(len(drums(tune, a, a + 12, rng, miss=0, extra=0)), 60) >= 40]
             for a in busy[:: max(1, len(busy) // 6)]:
-                wrong = rng.uniform(-1.4, 1.4)
+                wrong = rng.uniform(-0.5, 0.5)
                 c = SongClock({slug: SimpleNamespace(tune=tune)})
                 c.player(PlayerInfo(tune.title, tune.artists[0], tune.seconds, a + wrong, True, "Spotify", 1000.0))
                 hits = drums(tune, a, a + 14, rng)
@@ -104,10 +104,10 @@ class Clock(unittest.TestCase):
 
     def test_through_the_real_ears(self):
         """The stand-in soundtrack through the real drum detector, with Spotify 0.3 s off."""
-        tune = TUNES["pop_off"]
-        x, ears, c = sound(tune), HitDetector(), SongClock({"pop_off": SimpleNamespace(tune=tune)})
-        a = 45.0
-        c.player(PlayerInfo("Pop Off", "GRiZ, Levity", 196, a + 0.3, True, "Spotify", 0.0))
+        tune = TUNES["postman"]
+        x, ears, c = sound(tune), HitDetector(), SongClock({"postman": SimpleNamespace(tune=tune)})
+        a = 30.0
+        c.player(PlayerInfo("Postman", "Levity", 191, a + 0.3, True, "Spotify", 0.0))
         for k in range(int(12 * SR / HOP)):
             t = (k + 1) * HOP / SR
             i = int(a * SR) + k * HOP

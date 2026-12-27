@@ -19,6 +19,8 @@ REACH_S = 1.6           # how wrong the app may be
 STEP_S = 0.005
 SHARP_S = 0.018         # how well a heard drum has to sit
 ENOUGH = 10             # drums needed
+NEAR_S = 0.3             # how wrong the app usually is, at most
+AGAIN = 3                # so often in a row another place must win once we know ours
 CLEAR = 1.12            # how much better the best place must be than any other
 LOOK_S = 0.7            # how often to look
 SEEK_S = 0.8            # the app says something else by more than this: it was moved
@@ -43,6 +45,7 @@ class SongClock:
         self.slug, self.off, self.known = "", 0.0, False       # off: what to add to the app's position; known: from the drums
         self.drums = deque(maxlen=200)
         self.looked = 0.0
+        self.elsewhere, self.other = 0, 0.0         # how often in a row the drums fitted another place, and which
 
     # ── what is reported ──────────────────────────────────────────────
     def player(self, info) -> None:
@@ -51,7 +54,7 @@ class SongClock:
         slug = next((k for k, t in self.shows.items() if same_song(t.tune, info.title, info.artist, info.duration)), "")
         moved = old is not None and old.position >= 0 and info.position >= 0 and abs(info.position - (old.position + (info.t - old.t) * old.playing)) > SEEK_S
         if slug != self.slug or moved:
-            self.slug, self.off, self.known = slug, 0.0, False
+            self.slug, self.off, self.known, self.elsewhere = slug, 0.0, False, 0
             self.drums.clear()
 
     def hear(self, hits) -> None:
@@ -85,14 +88,15 @@ class SongClock:
         fit = np.zeros(len(reach))
         for kind in ("kick", "snare"):
             mine = np.array([d[1] == kind for d in self.drums])
-            notes = tune.lanes[kind][0]
+            notes = tune.ear[kind]
             if not mine.any() or len(notes) < 2:
                 continue
             at = t[mine][None] + reach[:, None]
             i = np.clip(np.searchsorted(notes, at), 1, len(notes) - 1)
             away = np.minimum(np.abs(at - notes[i - 1]), np.abs(at - notes[i]))
             fit += (np.exp(-0.5 * (away / SHARP_S) ** 2) * np.array([d[2] for d in self.drums])[mine]).sum(1)
-        fit *= 1 - 0.12 * np.abs(reach - self.off) / REACH_S               # when in doubt, where we are
+        # when in doubt, where we are: beats look alike, and the app is rarely off by a whole one
+        fit *= 0.6 + 0.4 * np.exp(-0.5 * ((reach - self.off) / (0.08 if self.known else NEAR_S)) ** 2)
         best = int(fit.argmax())
         rival = fit[np.abs(reach - reach[best]) > 0.06].max()
         if fit[best] < 0.35 * len(self.drums) or fit[best] < CLEAR * rival:
@@ -100,5 +104,11 @@ class SongClock:
         near = slice(max(0, best - 4), best + 5)
         to = float((reach[near] * fit[near] ** 4).sum() / (fit[near] ** 4).sum())
         gap = to - self.off
-        self.off += gap if not self.known or abs(gap) > 0.08 else np.clip(gap, -0.01, 0.01)       # glide unless it is plainly wrong
+        if self.known and abs(gap) > 0.08:                  # plainly elsewhere: believed when it stays so
+            self.elsewhere = self.elsewhere + 1 if abs(to - self.other) < 0.03 else 1
+            self.other = to
+            if self.elsewhere < AGAIN:
+                return
+        self.elsewhere = 0
+        self.off += gap if not self.known or abs(gap) > 0.08 else np.clip(gap, -0.01, 0.01)       # else glide
         self.known = True
