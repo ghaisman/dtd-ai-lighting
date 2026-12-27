@@ -11,6 +11,8 @@
     thrown        the last drop: the same sheets as the smoke, but of liquor, and the cuts of the glass show pieces of it; from 123 the glass flies apart
 
 There are no words here. Same clock, tables and colours as liquor_cigarettes.py.
+
+A picture in here is three planes, (3, 64, 512), red, green and blue: a plane times a mask is five times as quick as pixels times a mask. drawn() puts them together at the end.
 """
 from __future__ import annotations
 
@@ -21,11 +23,43 @@ import numpy as np
 
 from .. import screen as S
 from . import liquor_cigarettes as R
-from .liquor_cigarettes import AMBER, CHAMPAGNE, CHOP, GOLD, HAT, ICE, KICK, SIX, SNARE, STAB, TOM, Pour, along, breath, call, ease, since, sings, six, table, when
+from .liquor_cigarettes import AMBER, CHAMPAGNE, CHOP, GOLD, HAT, ICE, KICK, SIX, SNARE, STAB, TOM, Pour, along, breath, call, ease, sings, six, table, when
 
 X, Y, W, H = S.X, S.Y, S.W, S.H
 TAU = 2 * pi
-GRAIN = ((S.dice(5, H, W) - .5) * (1.6 / 255))[..., None]
+GRAIN = np.float32(0)                                    # liquor_cigarettes.py adds this; it is done in drawn() now
+_GRAIN = ((S.dice(5, H, W) - .5) * (1.6 / 255)).astype(np.float32)
+rgb = lambda c: np.asarray(c, np.float32)[:, None, None]  # noqa: E731     a colour, for three planes
+planes = lambda t: np.ascontiguousarray(np.asarray(t, np.float32).T)  # noqa: E731
+LIQUOR, EMPTY = planes(R.LIQUOR), planes(R.EMPTY)
+AMBER, CHAMPAGNE, GOLD, ICE = rgb(AMBER), rgb(CHAMPAGNE), rgb(GOLD), rgb(ICE)
+
+
+def since(track, pos):
+    """As in liquor_cigarettes.py, but plain numbers: one of numpy's own would make every field it touches twice as wide and half as quick."""
+    i, ago = R.since(track, pos)
+    return i, float(ago)
+
+
+def paint(v, colours):
+    """0..1 to light, by one of the tables."""
+    return colours.take((np.clip(v, 0, 1) * 511).astype(np.int32), 1)
+
+
+@lru_cache(16)
+def _soften(n, step, r):
+    """A matrix that makes n lights out of n / step, soft by about r. Outside there is none."""
+    sigma = sqrt(max(.3, r * r - (step * step - 1) / 12))
+    d = (np.arange(n) + .5)[:, None] - (np.arange(n // step) + .5) * step
+    m = np.exp(-.5 * (d / sigma) ** 2) / (sigma * sqrt(TAU))
+    return np.where(m > 1e-5, m, 0).astype(np.float32)       # numbers next to nothing take a processor ten times as long as nothing
+
+
+def soft(d, rx, ry=0.0, sx=2, sy=2):
+    """Softer, by about rx and ry pixels. What is soft anyway is added up over sx x sy pixels first: that is nearly the whole work saved."""
+    if ry:
+        d = _soften(H, sy, ry) @ (sum(d[k::sy] for k in range(1, sy)) + d[::sy])
+    return (sum(d[:, k::sx] for k in range(1, sx)) + d[:, ::sx]) @ _soften(W, sx, rx).T
 
 
 # ── cut glass ─────────────────────────────────────────────────────────────────────────────
@@ -58,12 +92,19 @@ def _bar(kind):
         out = np.clip(light * 1.5, 0, 2.2)[..., None] * np.exp(-deep[..., None] * R.SWALLOW)
     else:
         out = R.EMPTY.take((np.clip(light * .62 * np.exp(-.5 * deep), 0, 1) * 511).astype(np.int32), 0)
-    return np.clip(out, 0, 1.3).astype(np.float32).reshape(-1, 3)
+    return np.pad(np.clip(out, 0, 1.3).reshape(-1, 3).astype(np.float32), ((0, 0), (0, 1)))          # pixels of four: one look into memory each, not three
+
+
+def behind(u, v, full=True):
+    """What stands behind the glass at (u, v), three planes."""
+    c = _bar("liquor" if full else "empty").take((v.astype(np.int32) & (BH - 1)) * BW + (u.astype(np.int32) & (BW - 1)), 0)
+    return np.stack([c[..., 0], c[..., 1], c[..., 2]])
 
 
 @lru_cache(8)
 def _cut(kind):
-    """The cuts: for each pixel where it looks (u, v), which way its facet is turned (nx, ny), how far the next edge is, and a number that belongs to the facet."""
+    """The cuts: for each pixel where it looks (u, v), which way its facet is turned (nx, ny), how far the next edge is, and a number that belongs to the facet;
+    what is wanted together lies together: (nx, ny, edge, number), (u, v), (how far aside it looks in a picture, across and up)."""
     high = CH if kind == "star" else 128                     # only the star is ever seen from far away
     x = np.arange(CW, dtype=np.float32)[None] - CW / 2 + .5
     y = high / 2 - .5 - np.arange(high, dtype=np.float32)[:, None]
@@ -121,45 +162,49 @@ def _cut(kind):
     r = np.random.default_rng(12).random((4096, 3), np.float32)[who % 4096]
     if kind == "flute":
         r = r * .3 + .35
-    return tuple(np.ascontiguousarray(z, dtype=np.float32).ravel() for z in (
-        u + nx * 70 + (r[..., 0] - .5) * 170, v + ny * 38 + (r[..., 1] - .5) * 90, nx + (r[..., 0] - .5) * .7, ny + (r[..., 1] - .5) * .7, e, r[..., 2], nx * 46 + (r[..., 0] - .5) * 60, ny * 16 + (r[..., 1] - .5) * 22))
+    a = [z.astype(np.float32).ravel() for z in np.broadcast_arrays(
+        u + nx * 70 + (r[..., 0] - .5) * 170, v + ny * 38 + (r[..., 1] - .5) * 90, nx + (r[..., 0] - .5) * .7, ny + (r[..., 1] - .5) * .7, e, r[..., 2], nx * 46 + (r[..., 0] - .5) * 60, ny * 16 + (r[..., 1] - .5) * 22)]
+    return np.stack([a[2], a[3], a[4], a[5]], 1), np.stack(a[:2], 1), np.stack(a[6:], 1)
 
 
 def facets(kind, turn=0.0, lift=0.0, lamp=0.0, cx=0.0, cy=0.0, zoom=1.0, gain=1.0, glare=1.0, deep=0.0, full=1.0, gap=0.0, src=None, at=slice(None)):
     """Cut glass before the screen. turn, lift: where the things behind it stand; lamp: the angle it shines from; cx, cy, zoom: where the middle of the cut is and how near;
     deep: more liquor before the light, darker and redder; full 0: empty and cold; gap: the facets come apart, that many pixels; src: a picture to look at instead of the bar."""
     x, y = X[0, at], Y[:, 0]
+    turned_, looks, aside = _cut(kind)
+    high = len(turned_) // CW
     i = np.clip((x - cx) / zoom + CW / 2, 0, CW - 1).astype(np.int32)
-    u, v, nx, ny, e, own, dx, dy = _cut(kind)
-    high = len(u) // CW
     j = np.clip(high / 2 - (y - cy) / zoom, 0, high - 1).astype(np.int32)
     k = j[:, None] * CW + i[None]
-    e = e.take(k) * zoom
+    f = turned_.take(k, 0)
     if src is None:
-        at_ = ((v.take(k) + lift).astype(np.int32) & (BH - 1)) * BW + ((u.take(k) + turn).astype(np.int32) & (BW - 1))
-        c = _bar("liquor" if full > .5 else "empty").take(at_, 0)
+        q = looks.take(k, 0)
+        c = behind(q[..., 0] + turn, q[..., 1] + lift, full > .5)
     else:
-        col = W - 1 - np.abs(W - 1 - np.abs(np.arange(W)[at][None] + dx.take(k) + turn)).astype(np.int32)       # beyond the ends it goes back
-        row = H - 1 - np.abs(H - 1 - np.abs(np.arange(H)[:, None] + dy.take(k) + lift)).astype(np.int32)
-        c = src.reshape(-1, 3).take(row * W + col, 0)
+        q = aside.take(k, 0)
+        col = W - 1 - np.abs(W - 1 - np.abs(np.arange(W, dtype=np.float32)[at][None] + q[..., 0] + turn)).astype(np.int32)       # beyond the ends it goes back
+        row = H - 1 - np.abs(H - 1 - np.abs(np.arange(H, dtype=np.float32)[:, None] + q[..., 1] + lift)).astype(np.int32)
+        c = src.reshape(3, -1).take(row * W + col, 1)
+    e = f[..., 2] * zoom
+    s = np.clip((1 - 1.5 * 1.21) - 1.5 * (f[..., 0] * (f[..., 0] - 2.2 * cos(lamp)) + f[..., 1] * (f[..., 1] - 2.2 * sin(lamp))), 0, 1)           # how near its slope is to the lamp's
+    s = s * s * s * (.35 + .65 * f[..., 3]) * glare
+    line = np.clip(1.4 - e, 0, 1)
+    lit_ = 1 - .8 * line
     if gain != 1 or deep:
         if full > .5:
             deep = deep + .45 * max(0.0, 1 - gain)               # less light is redder light
-        c = c * (gain * np.exp(-deep * R.SWALLOW)).astype(np.float32)
-    s = np.clip(1 - ((nx.take(k) - 1.1 * cos(lamp)) ** 2 + (ny.take(k) - 1.1 * sin(lamp)) ** 2) * 1.5, 0, 1)
-    s = s * s * s * (.35 + .65 * own.take(k)) * glare
-    line = np.clip(1.4 - e, 0, 1)
-    c = c * (1 - .8 * line)[..., None]
-    c += R.paint(np.sqrt(s) * .95 + line * (.16 * gain + .3 * s), R.LIQUOR if full > .5 else R.EMPTY) * (.25 + .75 * np.minimum(1, s + line))[..., None]
+        c *= rgb(gain * np.exp(-deep * R.SWALLOW))
+    c *= lit_
+    c += paint(np.sqrt(s) * .95 + line * (.16 * gain + .3 * s), LIQUOR if full > .5 else EMPTY) * (.25 + .75 * np.minimum(1, s + line))
     if gap:
-        c *= np.clip(e - gap * np.clip((np.abs(x[None] - cx) + 2 * np.abs(y[:, None] - cy)) / 170, .12, 1), 0, 1)[..., None]
+        c *= np.clip(e - gap * np.clip((np.abs(x[None] - cx) + 2 * np.abs(y[:, None] - cy)) / 170, .12, 1), 0, 1)
     return c
 
 
 def dimmed(c, f):
     """Less light in liquor is redder light: gold goes out through amber and brown fire, never through olive."""
     f = np.asarray(f, np.float32)
-    return c * np.stack([f, f ** 1.55, f ** 2], -1)
+    return np.stack([c[0] * f, c[1] * (f * np.sqrt(f)), c[2] * (f * f)])
 
 
 def rosette(pic, x, size, a, m, full=1.0, seed=0, stay=1.0, zoom=.42):
@@ -171,10 +216,12 @@ def rosette(pic, x, size, a, m, full=1.0, seed=0, stay=1.0, zoom=.42):
     c = facets("star", 300 * seed + 70 * (1 - exp(-a / .15)), 40 * seed, 1.3 * seed + 9 * a, x, 0, zoom, 1.25 + 1.1 * flash, 1.0 + .8 * flash, 0, full, at=at)
     d = np.sqrt((X[:, at] - x) ** 2 + Y ** 2) - size
     shine = CHAMPAGNE if full > .5 else ICE
-    c += R.paint(.8 * flash * np.exp(-((d + size) / (.6 * size)) ** 2), R.LIQUOR if full > .5 else R.EMPTY)
+    c += paint(.8 * flash * np.exp(-((d + size) / (.6 * size)) ** 2), LIQUOR if full > .5 else EMPTY)
     on = np.clip(.5 - d, 0, 1)
     ring = np.clip(1.6 - np.abs(d + 1.5), 0, 1) + .45 * np.clip(1.2 - np.abs(d + 6), 0, 1)
-    pic[:, at] = pic[:, at] * (1 - on * stay)[..., None] + (c * on[..., None] + ring[..., None] * shine * (.55 + .45 * flash)) * stay
+    part = pic[:, :, at]
+    part *= 1 - on * stay
+    part += (c * on + ring * shine * (.55 + .45 * flash)) * stay
 
 
 # ── smoke, and later liquor: sheets, and specks of light on them ──────────────────────────
@@ -182,16 +229,45 @@ NU, NV = 600, 50
 _j = S.dice(4, 2, NV, NU)
 _U = ((np.arange(NU, dtype=np.float32) + _j[0]) / NU).astype(np.float32)
 _V = ((np.arange(NV, dtype=np.float32)[:, None] + _j[1]) / NV * 2 - 1).astype(np.float32)
-_SIN = np.sin(np.arange(4096) * TAU / 4096).astype(np.float32)
+GU, GV = 181, 21                                         # the sheet itself is bent at so many places; the specks lie on it between them
+_GRID = np.linspace(0, 1, GU, dtype=np.float32)[None], np.linspace(-1, 1, GV, dtype=np.float32)[:, None]
+
+
+def _between(at, n):
+    """A matrix: a line known at n places, read at `at` (0..1)."""
+    x = at * (n - 1)
+    i = np.minimum(x.astype(int), n - 2)
+    m = np.zeros((len(at), n), np.float32)
+    m[np.arange(len(at)), i], m[np.arange(len(at)), i + 1] = 1 - (x - i), x - i
+    return m
+
+
+@lru_cache(4)
+def _specks(few):
+    """How to get from the places of the sheet to the specks: they lie in rows, each pushed a little out of its place, or one would see the rows. And what of their light never changes."""
+    u = _U[:, ::few]
+    return (_between((np.arange(NV) + .5) / NV, GV), _between((np.arange(0, NU, few) + .5) / NU, GU).T, (_j[0][:, ::few] - .5) / few, _j[1][:, ::few] - .5,
+            u, ((1.38 - .90 * u) * few) * np.clip(u * 30, 0, 1))
+
+
+def scatter(place, few):
+    """One coordinate of all the specks, from that of the sheet's own places."""
+    down, across, ju, jv, _, _ = _specks(few)
+    p = down @ (place @ across)
+    out_ = p.copy()
+    out_[:, :-1] += (p[:, 1:] - p[:, :-1]) * ju[:, :-1]
+    out_[:-1] += (p[1:] - p[:-1]) * jv[:-1]
+    return out_
 
 
 def _sn(x):
-    return _SIN.take((x * 4096).astype(np.int32) & 4095)
+    """A wave, x in turns."""
+    return np.sin(x * np.float32(TAU))
 
 
 def land(x, y, light=None):
     """Counts the specks at each pixel, a little out of focus."""
-    k = np.clip(H / 2 - y + 8, 0, H + 15).astype(np.int32) * (W + 32) + np.clip(x + W / 2 + 16, 0, W + 31).astype(np.int32)
+    k = np.clip(H // 2 + 8 - y, 0, H + 15).astype(np.int32) * (W + 32) + np.clip(x + (W // 2 + 16), 0, W + 31).astype(np.int32)
     p = np.bincount(k.ravel(), None if light is None else light.ravel(), (H + 16) * (W + 32)).reshape(H + 16, W + 32)[7:-7, 15:-15].astype(np.float32)
     p = p[:-2] + 2 * p[1:-1] + p[2:]
     return (p[:, :-2] + 2 * p[:, 1:-1] + p[:, 2:]) * (1 / 16)
@@ -201,7 +277,7 @@ def veil(m, x0, x1, y0=0.0, wide=16.0, wild=1.0, seed=0, calm=.10, flow=.16, tea
     """One sheet of smoke, from x0, where it is a thread, to x1. calm: how much of the way it stays a thread; flow: how fast it goes; tear: how much the kicks do to it;
     few: 2 with half as many specks, for what lies behind another."""
     r = S.dice(300 + seed, 8)
-    t, u, v = m.pos, _U[:, ::few], _V[:, ::few]
+    t, (u, v) = m.pos, _GRID
     g = np.clip((u - calm) / (1 - calm), 0, 1)
     far = g
     g = g * (1.6 - .6 * g) * wild
@@ -221,14 +297,14 @@ def veil(m, x0, x1, y0=0.0, wide=16.0, wild=1.0, seed=0, calm=.10, flow=.16, tea
                 at = 200 * float(S.dice(90 + i, 1)[0]) - 100 + (x0 + x1) / 2
                 s = x - at - 30 * _sn(.017 * y + r[5]) - 11 * _sn(.047 * y + r[6] + .2 * v)      # never a clean cut
                 far = np.abs(s)
-                push = tear * KICK[1][i] * 56 * (1 - exp(-ago / .03)) * exp(-ago / .32) * np.exp(-far / 66)
+                push = tear * float(KICK[1][i]) * 56 * (1 - exp(-ago / .03)) * exp(-ago / .32) * np.exp(-far / 66)
                 x = x + push * s / (far + 5)
                 y = y + (.034 * push) * y * _sn(.013 * s + r[5]) + .20 * push * _sn(.021 * s + 1.3 * v + r[7])
-    light = np.clip((grown - u) * 9, 0, 1) * ((1.38 - .90 * u) * few) * np.clip(u * 30, 0, 1)
-    return land(x, y, light)
+    u, light = _specks(few)[4:]
+    return land(scatter(x, few), scatter(y, few), light if grown > 1.11 else light * np.clip((grown - u) * 9, 0, 1))
 
 
-SMOKY = table((0, np.float32([0, 0, 0])), (.12, np.float32([.008, .016, .045])), (.40, np.float32([.07, .13, .29])), (.72, np.float32([.34, .50, .80])), (1, np.float32([.88, .95, 1])))
+SMOKY = planes(table((0, np.float32([0, 0, 0])), (.12, np.float32([.008, .016, .045])), (.40, np.float32([.07, .13, .29])), (.72, np.float32([.34, .50, .80])), (1, np.float32([.88, .95, 1]))))
 
 
 def ray(m, x=60.0, lean=.9, wide=70.0):
@@ -238,7 +314,7 @@ def ray(m, x=60.0, lean=.9, wide=70.0):
     return .13 + .87 * np.clip(1.6 - d * 1.5, 0, 1)
 
 
-FIRE = table((0, np.float32([0, 0, 0])), (.14, np.float32([.05, .002, 0])), (.34, np.float32([.42, .022, 0])), (.60, np.float32([1, .13, .008])), (.82, np.float32([1, .42, .05])), (1, np.float32([1, .86, .48])))
+FIRE = planes(table((0, np.float32([0, 0, 0])), (.14, np.float32([.05, .002, 0])), (.34, np.float32([.42, .022, 0])), (.60, np.float32([1, .13, .008])), (.82, np.float32([1, .42, .05])), (1, np.float32([1, .86, .48]))))
 
 
 def show_smoke(pic, dens, beam, light=1.0, ember=None):
@@ -248,8 +324,8 @@ def show_smoke(pic, dens, beam, light=1.0, ember=None):
     if ember:
         d = np.sqrt((X - ember[0]) ** 2 + (1.3 * Y) ** 2)
         cold = cold * np.clip((d - 34) / 90, 0, 1)         # red next to the fire, cold away from it, and between them it is dark: the two never mix to pink
-        pic += R.paint(v * np.exp(-np.maximum(d - 22, 0) / 40) * (.35 + .75 * ember[1]), FIRE) * light
-    pic += R.paint(v * (.25 + .75 * beam), SMOKY) * cold[..., None]
+        pic += paint(v * np.exp(np.minimum(22 - d, 0) / 40) * (.35 + .75 * ember[1]), FIRE) * light
+    pic += paint(v * (.25 + .75 * beam), SMOKY) * cold
 
 
 PATH = [(1, -196), (33, -150), (49, -128), (66, -70), (80, -10), (81, 0), (89, 0), (90, 40), (105, 104), (120, 150), (133, 178), (136, 196)]
@@ -262,7 +338,7 @@ def where(m):
 
 @lru_cache(2)
 def _ash(n=150):
-    """Flakes: which one, how far from its edge, two random numbers each. 128 x 128."""
+    """Flakes, 128 x 768: two random numbers that belong to each, and for each pixel how near the crack between them is, and how flat the flake there."""
     r = np.random.default_rng(8)
     at = r.random((n, 2)) * 128
     round_ = lambda d: (d + 64) % 128 - 64                                       # it goes on for ever, without a seam  # noqa: E731
@@ -276,7 +352,8 @@ def _ash(n=150):
     two = np.sort(d, 2)[..., :2]
     who = d.argmin(2)
     q = r.random((n, 3), np.float32)
-    return who, (two[..., 1] - two[..., 0]).astype(np.float32), q
+    gap = (two[..., 1] - two[..., 0]).astype(np.float32)
+    return [np.tile(z, (1, 6)) for z in (q[who, 0], q[who, 1], np.exp(-gap / 1.2), np.clip((gap - .9) * .9, 0, 1))]
 
 
 def coal(pic, m, x, y=0.0, wide=17.0, light=1.0, b=None, ash=1.0, both=False):
@@ -288,54 +365,59 @@ def coal(pic, m, x, y=0.0, wide=17.0, light=1.0, b=None, ash=1.0, both=False):
     i0, i1 = max(0, int(x + 256 - 112)), min(W, int(x + 256 + (112 if both else 40)))
     if i1 - i0 < 3:
         return
-    who, gap, q = _ash()
     px = X[:, i0:i1] - x
     t = m.pos
-    cell = (np.arange(H) + int(y)) % 128, (np.arange(i0, i1) + 32) % 128
-    w, g = who[np.ix_(*cell)], gap[np.ix_(*cell)]
-    own, own2 = q[w, 0], q[w, 1]
+    own, own2, crackline, flat = (z[int(y):int(y) + H, i0 + 32:i1 + 32] for z in _ash())
     rag = 5 * np.sin(Y * .13 + 1 + .11 * t) + 3.2 * np.sin(Y * .37 + 2.1) + 1.6 * np.sin(Y * .83 + .2 * t) + 7 * (own - .5) - .010 * Y * Y       # the front, bent, and it follows the flakes
     d = px - rag                                             # 0 at the front, negative behind it
     if both:
-        d = -np.maximum(np.abs(px + np.where(px > 0, -.9, .9) * rag) - wide * (.15 + .5 * b), 0) - wide * .25 * (1 - b)
+        d = -np.maximum(np.abs(px + -.9 * np.sign(px) * rag) - wide * (.15 + .5 * b), 0) - wide * .25 * (1 - b)
         ahead = np.zeros_like(px)
     else:
         ahead = np.clip(d, 0, None)
     back = np.clip(-d, 0, None)
     live = .5 + .5 * np.sin(t * (2.5 + 5 * own2) + own * 40)
     deep = wide * (.55 + 1.25 * b)
-    core = np.exp(-(np.maximum(back - wide * .25, 0) / deep) ** 1.5)
-    crackline = np.exp(-g / 1.2)
+    core = np.maximum(back - wide * .25, 0) / deep
+    core = np.exp(-core * np.sqrt(core))
     heat = core * (.24 + .46 * b + .30 * (own - .5) + .14 * live) * (1 - .30 * np.clip(back / (deep + 8), 0, 1)) + crackline * (.13 + .30 * core * (.5 + b) + .16 * np.exp(-back / 34) * (.4 + live) * (.6 + b))
-    grey = np.clip((own2 - .15 - 1.5 * core * (.35 + b)) * 5, 0, 1) * np.clip((g - .9) * .9, 0, 1) * ash
+    grey = np.clip((own2 - .15 - 1.5 * core * (.35 + b)) * 5, 0, 1) * flat * ash
     on = (ahead < .5) * light
     tail = np.exp(-back / 46) * np.clip((98 - back) / 24, 0, 1)
-    c = R.paint(heat * (1 - .85 * grey) * np.minimum(1, tail * 3), FIRE)
-    c += (grey * tail * (.045 + .06 * own))[..., None] * np.float32([.86, .90, 1])
-    pic[:, i0:i1] = pic[:, i0:i1] * (1 - on * np.minimum(1, 2 * tail))[..., None] + c * on[..., None]
+    c = paint(heat * (1 - .85 * grey) * np.minimum(1, tail * 3), FIRE)
+    c += (grey * tail * (.045 + .06 * own)) * rgb([.86, .90, 1])
+    part = pic[:, :, i0:i1]
+    part *= 1 - on * np.minimum(1, 2 * tail)
+    part += c * on
     if not both:                                             # what it throws ahead
         f = np.exp(-ahead / (4 + 9 * b)) * np.clip(1.6 - ahead / 26, 0, 1) * (ahead > 0)
-        pic[:, i0:i1] += R.paint(f * (.34 + .40 * b), FIRE) * light
+        part += paint(f * (.34 + .40 * b), FIRE) * light
 
 
 # ── what light does on the table, and what stands in the glass ────────────────────────────
 _PX = ((np.arange(-W * .625 - 40, W * .625 + 40, dtype=np.float32) + .5) / 1.25)[None]
 _PY = ((np.arange(-H * .625 - 17, H * .625 + 17, dtype=np.float32) + .5) / 1.25)[:, None]
 _JX, _JY = S.dice(71, _PY.shape[0], _PX.shape[1]) * .8 - .4, S.dice(72, _PY.shape[0], _PX.shape[1]) * .8 - .4
+_WAVES = ((.052, .030, 0, 1.0), (-.034, .062, 1.1, .85), (.021, -.075, 2.3, .8), (.094, .021, 3.2, .42))
 
 
 def burning(m, lean=0.0, gather=1.0, drift=0.0, few=1):
     """Light that has fallen through cut glass and lies on the table: it gathers in curved lines and knots. gather: how sharp. The cuts are long waves here, crossed. few: 2 counts half as many specks."""
-    x, y = (_PX + _JX)[:, ::few], (_PY + _JY)[:, ::few]
-    t = m.pos
-    gx = gy = 0
-    for a, b, p, much in ((.052, .030, 0, 1.0), (-.034, .062, 1.1, .85), (.021, -.075, 2.3, .8), (.094, .021 + .03 * lean, 3.2, .42)):
-        s = _sn((a * x + b * y) / TAU + p + drift * a * 6 + .10 * t * (.6 + much))
-        gx, gy = gx + (a * much) * s, gy + (b * much) * s
+    x, y, t = _PX[:, ::few], _PY, m.pos
+    ax, ay, by = [], [], []                                  # sin(ax + by) is a sum of two products: no wave has to be worked out for each speck
+    for a, b, p, much in _WAVES:
+        b = b + .03 * lean * (a == .094)
+        q = a * x[0] + TAU * (p + drift * a * 6 + .10 * t * (.6 + much))
+        sin_, cos_ = np.sin(q) * much, np.cos(q) * much
+        ax += [a * sin_, a * cos_]
+        ay += [b * sin_, b * cos_]
+        by += [np.cos(b * y[:, 0]), np.sin(b * y[:, 0])]
+    by = np.stack(by, 1).astype(np.float32)
     f = 150 * gather
-    d = land(x + f * gx + 26 * lean * (y / 32), y + .62 * f * gy) * (few / 1.56)
-    soft = S.blur(d, 2)
-    return soft + (d - soft) * np.clip(soft * .9 - .5, 0, 1)              # where little light falls one would count the single specks: soften those
+    gx, gy = by @ (np.stack(ax).astype(np.float32) * f), by @ (np.stack(ay).astype(np.float32) * (.62 * f))
+    d = land(gx + (x + _JX[:, ::few]) + (26 / 32 * lean) * y, gy + (y + _JY[:, ::few])) * (few / 1.56)
+    low = soft(d, 2, 2)
+    return low + (d - low) * np.clip(low * .9 - .5, 0, 1)                 # where little light falls one would count the single specks: soften those
 
 
 def shore(m, y, light=1.0, deep=.3, foam=1.0):
@@ -343,10 +425,9 @@ def shore(m, y, light=1.0, deep=.3, foam=1.0):
     y = np.asarray(y, np.float32).reshape(1, -1)
     d, slope = y - Y, np.gradient(y[0])[None]
     wave = 40 * _sn((X * .015 + .05 * Y + 2.1 * m.pos) / TAU) + 70 * slope
-    k = ((Y * 1.6 + .5 * wave + 90).astype(np.int32) & (BH - 1)) * BW + ((X * .9 + wave + 14 * m.pos + 300).astype(np.int32) & (BW - 1))
-    c = dimmed(_bar("liquor").take(k, 0) * np.float32([1.5, 1.3, .9]), np.clip(d, 0, 1) * light * (1 - .3 * deep) * (.45 + .55 * np.exp(-np.maximum(d, 0) / 40)))
+    c = dimmed(behind(X * .9 + wave + 14 * m.pos + 300, Y * 1.6 + .5 * wave + 90) * rgb([1.5, 1.3, .9]), np.clip(d, 0, 1) * light * (1 - .3 * deep) * (.45 + .55 * np.exp(-np.maximum(d, 0) / 40)))
     line = np.clip(1.7 - np.abs(d - 1), 0, 1) * (.55 + .45 * np.clip(slope * 3 + .4, 0, 1)) * foam
-    return c + R.paint(np.clip(line * light + .30 * light * foam * np.exp(-np.maximum(d, 0) / 4) * (d > 0), 0, 1), R.LIQUOR)
+    return c + paint(np.clip(line * light + .30 * light * foam * np.exp(-np.maximum(d, 0) / 4) * (d > 0), 0, 1), LIQUOR)
 
 
 def turned(a, b, c):
@@ -357,7 +438,7 @@ def turned(a, b, c):
 
 @lru_cache(8)
 def _flaw(seed):
-    """What is inside a block of ice: cracks as flat mirrors, bubbles, cloudy in the middle. 96 x 96: (haze, which side of the flaws, distance to them)."""
+    """What is inside a block of ice: cracks as flat mirrors: (a number for its clouds, which side of the cracks each place is on, distance to them), 96 x 96."""
     y, x = np.mgrid[-1:1:96j, -1:1:96j].astype(np.float32)
     r = np.random.default_rng(seed)
     near, side = np.full_like(x, 9), np.zeros_like(x)
@@ -366,18 +447,20 @@ def _flaw(seed):
         d = x * cos(a) + y * sin(a) - o + .06 * np.sin(5 * (y * cos(a) - x * sin(a)) + a)
         near = np.minimum(near, np.abs(d))
         side += np.where(d > 0, 1, -1) * (.5 + r.random())
-    haze = .5 + .28 * np.sin(2.3 * x + 1.3 * y + a) + .20 * np.sin(2.9 * y - 1.7 * x + 2 * a)
-    return haze, side, near
+    return float(a), side.astype(np.float32), near
+
+
+_AT = np.arange(H * W, dtype=np.int32).reshape(H, W)
 
 
 def blocks(pic, m, where_, crackle, deep=0.0, ago=9.0):
     """Clear ice in the liquor. where_: [(x, y, half size, (three angles), seed)]. Each side of a block shows the liquor behind it from another place, its edges are white, and in it there are flaws
     that flash when it cracks."""
-    bar_, all_ = _bar("liquor"), pic.reshape(-1, 3)
-    dim = (.95 * np.exp(-deep * R.SWALLOW)).astype(np.float32)
+    all_ = pic.reshape(3, -1)
+    dim = rgb(.95 * np.exp(-deep * R.SWALLOW))[:, 0]
     for x, y, size, ang, seed in where_:
         rot = turned(*ang) * np.float32([1.35, .92, 1.1])
-        haze, side, near = _flaw(seed)
+        cloud, side, near = _flaw(seed)
         for f in range(3):
             s = 1 if rot[2, f] > 0 else -1                   # the side that looks at us
             (ox, oy), (ax, ay), (bx, by) = ((float(v) for v in rot[:2, g] * h) for g, h in ((f, s * size), ((f + 1) % 3, size), ((f + 2) % 3, size)))
@@ -394,30 +477,30 @@ def blocks(pic, m, where_, crackle, deep=0.0, ago=9.0):
             if not len(here):
                 continue
             p, q = p.ravel()[here], q.ravel()[here]
-            flat = (here // (i1 - i0) + j0) * W + here % (i1 - i0) + i0
+            flat = _AT[j0:j1, i0:i1].ravel()[here]
             p2, q2 = p * p, q * q
             r = np.sqrt(np.sqrt(np.sqrt(p2 * p2 * p2 * p2 + q2 * q2 * q2 * q2)))         # melted: no sharp corners
             la, lb = sqrt(ax * ax + ay * ay), sqrt(bx * bx + by * by)
             e = (1 - r) * (min(la, lb) * min(1.0, abs(det) / (la * lb) + .25))
-            k = np.clip(q * 46 + 48, 0, 95).astype(np.int32) * 96 + np.clip(p * 46 + 48, 0, 95).astype(np.int32)
-            ha = haze.take(k)
+            ha = .5 + .28 * np.sin(2.23 * p + 1.26 * q + cloud) + .20 * np.sin(2.81 * q - 1.65 * p + 2 * cloud)                # cloudy, never twice the same
             bend = r * r
             bend = 1 + 1.6 * bend * bend                     # it is thick glass, and it bends most at its edges
-            u = (p * 34 * bend + ha * 60 + (x * .5 + f * 190 + seed * 77 + 20 * m.pos)).astype(np.int32) & (BW - 1)
-            v = (q * 26 * bend + ha * 34 + (f * 70 + 90)).astype(np.int32) & (BH - 1)
-            c = bar_.take(v * BW + u, 0) * dim
+            c = behind(p * 34 * bend + ha * 60 + (x * .5 + f * 190 + seed * 77 + 20 * m.pos), q * 26 * bend + ha * 34 + (f * 70 + 90)) * dim
             face = float(np.clip(.30 + .60 * rot[1, f] * s + .35 * rot[0, f] * s, 0, 1))
             glare = np.clip(_sn(p * .334 + q * .207 + ha * .398 + (.35 * f + float(rot[0, f]) * .8)) * 2.4 - 1.35, 0, 1)         # the lamp in the melted, uneven side
             cold_ = .06 + (.42 * face) * np.clip(.55 + (.45 * s) * q - .3 * ha, 0, 1) + (.19 + .56 * face) * glare
             if crackle > .03:
+                k = np.clip(q * 46 + 48, 0, 95).astype(np.int32) * 96 + np.clip(p * 46 + 48, 0, 95).astype(np.int32)
                 cold_ += .55 * crackle * np.clip(side.take(k) * .7, 0, 1) * ha + crackle * np.clip(1.15 - near.take(k) * 27, 0, 1)
             rim_ = .5 + .5 * _sn(p * .382 + q * .280 + (f * .255 + .1 * m.pos))
             cold_ += np.clip(1.4 - e, 0, 1) * (.22 + .75 * face * rim_) + (.34 * face) * np.exp(np.minimum(e, 20) * (-1 / 3.5)) * rim_
             cold_ = np.clip(cold_, 0, 1.4).astype(np.float32)
             lit_ = np.minimum(cold_, 1)
-            c = c * (1 - .55 * lit_)[:, None] + R.paint(lit_, R.EMPTY) * np.minimum(1, .35 + cold_)[:, None]
-            on = np.clip(e * 1.2 + .4, 0, 1)[:, None]
-            all_[flat] = all_.take(flat, 0) * (1 - on) + c * on
+            c = c * (1 - .55 * lit_) + paint(lit_, EMPTY) * np.minimum(1, .35 + cold_)
+            on = np.clip(e * 1.2 + .4, 0, 1)
+            c = all_.take(flat, 1) * (1 - on) + c * on
+            for plane, new in zip(all_, c):
+                plane[flat] = new
 
 
 @lru_cache(4)
@@ -433,7 +516,7 @@ def _broken(seed):
     two = np.partition(d, 1, 2)[..., :2]
     e = two[..., 1] - two[..., 0]
     steep = np.hypot(*np.gradient(e))
-    return d.argmin(2), (e / np.clip(steep, .3, 2)).astype(np.float32), r.random((n, 3), np.float32)
+    return d.argmin(2).astype(np.int32), (e / np.clip(steep, .3, 2)).astype(np.float32), r.random((n, 3), np.float32)
 
 
 def split(pic, m, light=1.0, track=SNARE, tau=.12):
@@ -442,7 +525,7 @@ def split(pic, m, light=1.0, track=SNARE, tau=.12):
     if i < 0 or ago > .42:
         return
     r = S.dice(620 + i, 4)
-    much = light * R.SNARE[1][i]
+    much = light * float(R.SNARE[1][i])
     x0, y0 = (105 if i % 2 else -105) + 150 * (r[0] - .5), 34 * (r[1] - .5)
     reach = 205 * (1 - exp(-ago / .02)) * (.7 + .3 * much)
     at = slice(max(0, int(x0 + 256 - reach)), min(W, int(x0 + 256 + reach) + 1))
@@ -450,18 +533,17 @@ def split(pic, m, light=1.0, track=SNARE, tau=.12):
     ox, oy = int(r[2] * 120), int(r[3] * 30)
     who, gap, lie = _broken(i % 4)
     who, gap = who[oy:oy + H, ox:ox + W][:, at], gap[oy:oy + H, ox:ox + W][:, at]
-    px, part = X[:, at] - x0, pic[:, at]
+    px, part = X[:, at] - x0, pic[:, :, at]
     dist = np.abs(px) + 1.2 * np.abs(Y - y0)
     there = np.clip((reach - dist) / 60, 0, 1)
     here = there * exp(-ago / .16)
     qx, qy, own = (lie[:, a].take(who) for a in range(3))
-    k = np.clip(np.arange(H)[:, None] + ((qy - .5) * 16 * here).astype(np.int32), 0, H - 1) * n + np.clip(np.arange(n)[None] + ((qx - .5) * 40 * here).astype(np.int32), 0, n - 1)
-    moved = part.reshape(-1, 3).take(k, 0)
+    k = np.clip(np.arange(H, dtype=np.int32)[:, None] + ((qy - .5) * 16 * here).astype(np.int32), 0, H - 1) * n + np.clip(np.arange(n, dtype=np.int32)[None] + ((qx - .5) * 40 * here).astype(np.int32), 0, n - 1)
+    moved = part.reshape(3, -1).take(k, 1)
     face = np.clip(own * 3.2 - 2.0, 0, 1) * (.4 + .6 * np.clip(.5 + px * (qx - .5) / 40 + (Y - y0) * (qy - .5) / 14, 0, 1))
     line = np.clip(1.5 - gap, 0, 1) * np.clip(1.25 - dist / 230, 0, 1)
     cold = there * (line * (.75 * exp(-ago / tau) + .25 * exp(-ago / .22)) + face * .80 * exp(-ago / .085)) * much
-    pic[:, at] = moved * (1 - np.clip(cold * 1.3 + .4 * here * much, 0, .92))[..., None] + R.paint(np.clip(cold * 1.1, 0, 1), R.EMPTY) * np.minimum(1, .35 + cold)[..., None]
-
+    part[:] = moved * (1 - np.clip(cold * 1.3 + .4 * here * much, 0, .92)) + paint(cold * 1.1, EMPTY) * np.minimum(1, .35 + cold)
 
 
 def ring(pic, m, light=1.0):
@@ -479,7 +561,7 @@ def ring(pic, m, light=1.0):
         r = np.sqrt(a * a + b * b)
         d = np.abs(r - 1) * r / np.maximum(np.sqrt((a / (rx * part)) ** 2 + (b / (ry * part)) ** 2), 1e-4)
         out = np.maximum(out, much * (np.clip(1.6 - d, 0, 1) * (.30 + .85 * run) + .5 * np.exp(-d / 2.6) * run))
-    pic += R.paint(np.clip(out * k * light, 0, 1), R.LIQUOR)
+    pic += paint(np.clip(out * k * light, 0, 1), LIQUOR)
 
 
 def beads(pic, m, light=1.0, n=60, speed=1.0, seed=0):
@@ -489,7 +571,15 @@ def beads(pic, m, light=1.0, n=60, speed=1.0, seed=0):
     x = (r[0] * 640 + v * m.pos) % 640 - 320
     y = (r[1] - .5) * 70 + 9 * np.sin(m.pos * (1 + 2 * r[3]) + 9 * r[4])
     size = .9 + 2.9 * r[2] ** 2
-    pic += S.tint(S.dots(x, y, .75 * light, size), AMBER) + S.tint(S.dots(x - .35 * size, y + .35 * size, light, .45 * size + .35), CHAMPAGNE)
+    o = np.arange(-5, 6)
+    at = np.abs(x) < W / 2 + 5
+    x, y, size = x[at] + W / 2 + 11.5, H / 2 + 11.5 - y[at], size[at, None, None]
+    i, j = np.round(x).astype(int), np.clip(np.round(y).astype(int), 5, H + 18)
+    dx, dy = (i[:, None] + o - x[:, None])[:, None, :], (j[:, None] + o - y[:, None])[:, :, None]
+    k = ((j[:, None] + o)[:, :, None] * (W + 24) + (i[:, None] + o)[:, None, :]).ravel()
+    body, shine = (np.bincount(k, (w * light).ravel(), (H + 24) * (W + 24)).reshape(H + 24, W + 24)[12:-12, 12:-12].astype(np.float32) for w in (
+        .75 * np.clip(size + .5 - np.sqrt(dx ** 2 + dy ** 2), 0, 1), np.clip(.45 * size + .85 - np.sqrt((dx + .35 * size) ** 2 + (dy + .35 * size) ** 2), 0, 1)))
+    pic += body * AMBER + shine * CHAMPAGNE
 
 
 # ── the call ──────────────────────────────────────────────────────────────────────────────
@@ -512,7 +602,7 @@ def crown(k, a, m):
     c = gold(dens, Pour(m), .5) * 1.1
     near = min(size, 95)
     glow = .95 * exp(-a / .045) * np.exp(-(X / near) ** 2 - (2.4 * Y / near) ** 2)
-    return c + R.paint(np.clip(drops + glow, 0, 1), R.LIQUOR)
+    return c + paint(np.clip(drops + glow, 0, 1), LIQUOR)
 
 
 def three(pic, m):
@@ -535,13 +625,13 @@ def three(pic, m):
         c = facets(kind, 210 * k + 60 * ago, 50 * k, 1.7 * k + 7 * ago, 0, 0, near, 1.35 + .25 * k + 1.1 * flash, 1.0 + .8 * flash, 0, 1, gap)
         reach = (150, 215, 330)[k] * (1 - exp(-ago / .025)) + 20
         d = np.sqrt(X * X + (2.2 * Y) ** 2)
-        c *= np.clip((reach - d) / 26, 0, 1)[..., None]
+        c *= np.clip((reach - d) / 26, 0, 1)
         if stage == 4:
-            c += R.paint(.55 * flash * np.exp(-(d / (50 + 20 * k)) ** 2), R.LIQUOR)
+            c += paint(.55 * flash * np.exp(-(d / (50 + 20 * k)) ** 2), LIQUOR)
         pic += c
         if stage == 5:                                       # and what was in it: a crown of liquor that hangs in the air
             c = crown(k, ago, m)
-            pic *= 1 - (.8, .7, .25)[k] * np.minimum(1, 2 * c[..., :1])
+            pic *= 1 - (.8, .7, .25)[k] * np.minimum(1, 2 * c[0])
             pic += c
         return True
     for k in range(n):
@@ -575,8 +665,8 @@ def lit(q, m, pic):
     if fire > .01 and m.pos < 2.6:
         shake = .75 + .25 * sin(m.pos * 70)
         d = np.sqrt((X - x) ** 2 + (1.2 * Y) ** 2)
-        pic += (fire * shake * (np.exp(-d / 26) + .7 * np.exp(-(d / 9) ** 2)))[..., None] * np.float32([1, .36, .05])
-        pic += S.tint(np.minimum(1, S.sparks(m.pos - 1.08, 40, 3, x + 4, 0, 420, 0, 80, 120, .7, .8) * float(ease(m.pos, 1.09, 1.17))), np.float32([1, .55, .16]))
+        pic += (fire * shake * (np.exp(-d / 26) + .7 * np.exp(-(d / 9) ** 2))) * rgb([1, .36, .05])
+        pic += np.minimum(1, S.sparks(m.pos - 1.08, 40, 3, x + 4, 0, 420, 0, 80, 120, .7, .8) * float(ease(m.pos, 1.09, 1.17))) * rgb([1, .55, .16])
     if m.pos > 1.2:
         blow = float(ease(m.pos, when(7, 4), when(7, 11)))
         gone = float(ease(m.pos, when(8, 4), when(8, 15)))
@@ -594,20 +684,23 @@ def verse(q, m, pic):
     """9-28, 89-100. The smoke hangs in the beam and the ember burns. The kicks tear it. From 22 on there is something behind it that shines golden, cut like a stone."""
     x = where(m)
     late = m.bar > 60
-    seep = along(R.SEEP, m.bar)
-    if seep > .02:
-        c = facets("star", 9 * m.pos, 3 * m.pos, lamp_of(m, True), 60 if not late else -90, 0, .8 + .2 * q.u, seep * 1.9, seep * .5, .45)
-        pic += dimmed(c, .30 + .70 * ray(m, 60 if not late else -90, .9, 110))
     phrase = int((m.bar - 9) // 4) if not late else 1 + int((m.bar - 89) // 4)
-    beam = ray(m, (40, 110, -30, 80, 10, 120)[phrase % 6] * (-1 if late else 1), .9 if phrase % 2 else -.9)
     end = -300 if late else 300
     if phrase in (2, 6):                                     # one phrase of it: the beam alone walks through the room, and shows a wide slow cloud piece by piece
         beam = ray(m, -130 + 380 * ((m.bar - 9) % 4) / 4, -.5, 56)
-    d = veil(m, x + (-14 if late else 14), end, 0, 17, 1.0 + .12 * phrase, 1, .10, .15, 1.0)
-    if phrase in (2, 6):
         d = 1.1 * veil(m, x, end, 0, 34, 1.9, 9, .0, .08, 1.2)
-    elif phrase % 2:
-        d = d + .8 * veil(m, x, end * .9, 8, 26, 1.7, 2, .05, .10, 1.2, few=2)
+    else:
+        beam = ray(m, (40, 110, -30, 80, 10, 120)[phrase % 6] * (-1 if late else 1), .9 if phrase % 2 else -.9)
+        d = veil(m, x + (-14 if late else 14), end, 0, 17, 1.0 + .12 * phrase, 1, .10, .15, 1.0)
+        if phrase % 2:
+            d = d + .8 * veil(m, x, end * .9, 8, 26, 1.7, 2, .05, .10, 1.2, few=2)
+    seep = along(R.SEEP, m.bar)
+    if seep > .02:                                           # the glass comes forward only where there is no smoke before it, or amber and blue would make mud of each other
+        c = facets("star", 9 * m.pos, 3 * m.pos, lamp_of(m, True), 175 if late else 60, 0, .8 + .2 * q.u, seep * 2.3, seep * .5, .85)
+        clear = np.exp(-2.6 * soft(d, 7, 4, 4, 4))
+        if late:                                             # there the smoke has the left of the ember to itself
+            clear = clear * ease(X, x - 40, x + 30)
+        pic += dimmed(c, clear * (.30 + .70 * ray(m, 175 if late else 60, .9, 110)))
     show_smoke(pic, d, beam, 1.05, (x, breath(m)))
     split(pic, m, .55 + .25 * (m.bar >= 24))
     coal(pic, m, x, 0, 17)
@@ -623,8 +716,8 @@ def roll(q, m, pic):
     c = facets("star", 26 * i, 11 * i, 2.1 * i, 0, 0, near, .45 + .9 * u, .5 + .5 * u + .5 * kick)
     size = 34 + 300 * u ** 1.6
     d = np.sqrt(X * X + (Y * (1 + .6 * u)) ** 2)
-    pic += c * np.clip((size - d) / (5 + 26 * u), 0, 1)[..., None]
-    pic += (np.clip(1.5 - np.abs(d - size), 0, 1) * (1 - u) * .7)[..., None] * GOLD
+    pic += c * np.clip((size - d) / (5 + 26 * u), 0, 1)
+    pic += (np.clip(1.5 - np.abs(d - size), 0, 1) * (1 - u) * .7) * GOLD
     smoke = veil(m, x + (-14 if late else 14), -300 if late else 300, 0, 20, 1.2 + u, 1, .08, .2 + .1 * u, 1.1)
     show_smoke(pic, smoke, ray(m, -40, .9, 90), 1.0 - .8 * u, (x, breath(m)))
     split(pic, m, .8)
@@ -676,8 +769,8 @@ def fake(q, m, pic):
         go = (r[0] + (x * SIX) * (.5 + 2.2 * u) * (.4 + r[1])) % 1
         far = 270 * (1 - go) ** 1.6
         sx, sy = np.where(r[2] > .5, 1, -1) * far, (r[3] - .5) * 60 * (1 - go) ** .7
-        pic += R.paint(np.clip(S.streaks(sx * 1.09, sy * 1.05, sx, sy, u * (.25 + .6 * go), .8, 26) * .9, 0, 1), R.LIQUOR)
-        pic += R.paint(u * u * np.exp(-(X / (10 + 30 * u)) ** 2 - (Y / 17) ** 2), R.LIQUOR)
+        pic += paint(np.clip(S.streaks(sx * 1.09, sy * 1.05, sx, sy, u * (.25 + .6 * go), .8, 26) * .9, 0, 1), LIQUOR)
+        pic += paint(u * u * np.exp(-(X / (10 + 30 * u)) ** 2 - (Y / 17) ** 2), LIQUOR)
         split(pic, m, 1.0)
     ring(pic, m)
     coal(pic, m, at, 0, 16, float(ease(x, 5, 9)) * (1 - .7 * third * float(ease(x, 28, 32))))
@@ -689,8 +782,8 @@ def poured(pic, m, bar):
     if 0 <= ago < .5:
         n = S.noise(X / 26, np.zeros((1, 1)), 6 * ago, 40 + bar) - .5
         front = 32 - 74 * (ago / .11) ** 1.4 - 52 * np.clip(n, 0, 1) ** 1.3 * min(1, ago / .04) + 12 * n                     # it comes in tongues
-        pic *= np.clip((Y - front) / 3, 0, 1)[..., None]
-        pic += R.paint(np.clip(np.clip(1.1 - np.abs(Y - front) / 4, 0, 1) + .95 * exp(-ago / .06) * (Y > front), 0, 1), R.LIQUOR)
+        pic *= np.clip((Y - front) / 3, 0, 1)
+        pic += paint(np.clip(np.clip(1.1 - np.abs(Y - front) / 4, 0, 1) + .95 * exp(-ago / .06) * (Y > front), 0, 1), LIQUOR)
 
 
 def spot(m, p, wide=165.0):
@@ -727,7 +820,7 @@ def stop(q, m, pic):
         still = float(ease(ago, .1, .45))
         y = -6 + (17 * exp(-ago / .3) + 1.3) * np.sin(X[0] * .049) * cos(TAU * 6.5 * ago)
         d = np.abs(Y - y[None]) / np.sqrt(1 + np.gradient(y)[None] ** 2)
-        pic += (still * (np.clip(2.0 - d, 0, 1) + .25 * np.exp(-d / 4)) * np.clip(1.25 - np.abs(X) / 235, 0, 1))[..., None] * GOLD
+        pic += (still * (np.clip(2.0 - d, 0, 1) + .25 * np.exp(-d / 4)) * np.clip(1.25 - np.abs(X) / 235, 0, 1)) * GOLD
         coal(pic, m, where(m), 0, 15, still)
         return
     if x < 28:
@@ -737,7 +830,7 @@ def stop(q, m, pic):
         y = top[i] + (top[i + 1] - top[i]) * up + 9 * exp(-ago / .13) * np.sin(X[0] * (.03 + .004 * i) * (-1) ** i + 26 * ago)
         inside = shore(m, y, 1.0, .5 - .08 * i)
         c = facets("flute", 0, 0, lamp_of(m), 23 * (i % 2), 0, 1.0 + .06 * exp(-ago / .06), 1.0, .35, src=inside)
-        pic += c + R.paint(.9 * exp(-ago / .07) * np.clip(1 - np.abs(Y - y[None]) / 11, 0, 1), R.LIQUOR)
+        pic += c + paint(.9 * exp(-ago / .07) * np.clip(1 - np.abs(Y - y[None]) / 11, 0, 1), LIQUOR)
     coal(pic, m, where(m), 0, 15, float(ease(x, 28, 28.5)))
 
 
@@ -751,7 +844,7 @@ def empty(q, m, pic):
         d = burning(m, p.lean, .72 + .55 * exp(-k / .12) + .12 * sin(.7 * m.pos), 3.0 * int(m.bar // 2))
         v = np.clip(1 - np.exp(-d * .42), 0, 1) ** 1.35
         light = (.24 + .76 * p.on) * fade * (.22 + .78 * np.exp(-((X - x - 150 + 90 * p.lean) / 190) ** 2))
-        pic += R.paint(v * (.45 + .55 * light), R.EMPTY) * light[..., None]
+        pic += paint(v * (.45 + .55 * light), EMPTY) * light
     if m.bar % 4 >= 2 or fade < .9:
         d = veil(m, x + 14, 300, 0, 18, 1.4, 1, .1, .17, 1.2)
         show_smoke(pic, d, ray(m, 60, .9, 80), .75 + .35 * (1 - fade), (x, breath(m)))
@@ -773,12 +866,11 @@ def drop2(q, m, pic):
     v = np.clip(1 - np.exp(-d * .33), 0, 1) * (.62 + .38 * np.exp(-np.abs(Y + 6) / 26)) * (1 - .25 * p.deep)
     inside = np.clip(y[None] - Y, 0, 1)
     wave = 46 * _sn((X * .013 + .045 * Y + 1.7 * m.pos) / TAU) + 30 * _sn((X * .031 - .06 * Y - 2.3 * m.pos + 1) / TAU) + 60 * p.lean
-    k_ = ((Y * 1.5 + .45 * wave + 18 * m.pos + 40).astype(np.int32) & (BH - 1)) * BW + ((X * .9 + wave + 12 * m.pos + 300).astype(np.int32) & (BW - 1))
-    pic += _bar("liquor").take(k_, 0) * (inside * (.18 + .82 * p.on) * spot(m, p, 300) * (.95 + .5 * v))[..., None] * np.float32([1.25, .92, .5])            # what stands behind it, drawn out by the waves
-    pic += R.paint(np.clip(v * 1.45 - .55, 0, 1), R.LIQUOR) * (inside * (.15 + .85 * p.on))[..., None]                            # and the light that gathers in it
+    pic += behind(X * .9 + wave + 12 * m.pos + 300, Y * 1.5 + .45 * wave + 18 * m.pos + 40) * (inside * (.18 + .82 * p.on) * spot(m, p, 300) * (.95 + .5 * v)) * rgb([1.25, .92, .5])            # what stands behind it, drawn out by the waves
+    pic += paint(np.clip(v * 1.45 - .55, 0, 1), LIQUOR) * (inside * (.15 + .85 * p.on))                            # and the light that gathers in it
     e = np.abs(Y - y[None]) / np.sqrt(1 + np.gradient(y)[None] ** 2)
     shine = .30 + .70 * _sn(X * .0021 + .13 * m.pos) ** 2 * (.5 + .5 * _sn(X * .0077 - .21 * m.pos)) + .5 * exp(-k / .08)
-    pic += R.paint(np.clip((np.clip(1.6 - e, 0, 1) + .35 * np.exp(-e / 3)) * (.4 + .6 * p.on) * shine, 0, 1), R.LIQUOR)
+    pic += paint(np.clip((np.clip(1.6 - e, 0, 1) + .35 * np.exp(-e / 3)) * (.4 + .6 * p.on) * shine, 0, 1), LIQUOR)
     i, ago = since(SNARE[0], m.pos)
     turn = i + 1 - exp(-ago / .045)                          # a notch with every snare
     crackle = exp(-ago / .10)
@@ -817,15 +909,15 @@ def sheet(m, seed, y=0.0, wide=22.0, wild=1.6, flow=.55, tear=1.0, back=False):
 
 def gold(dens, p, much=.42):
     """Liquor in the air. The sheets have a body, soft and full of dark amber; where they are folded there is a burning line, and on the side of the lamp they shine like something wet."""
-    dens = S.blur(dens, 2, 0)                                # it streams along the screen, so that is the way to smooth it
-    soft = S.blur(dens, 5, 3)
-    h = 1 - np.exp(-soft * much * 1.3)
+    dens = soft(dens, 2)                                     # it streams along the screen, so that is the way to smooth it
+    low = soft(dens, 4.5, 2.8, 4, 2)
+    h = 1 - np.exp(low * (-1.3 * much))
     gx, gy = np.zeros_like(h), np.zeros_like(h)
     gx[:, 1:-1], gy[1:-1] = h[:, 2:] - h[:, :-2], h[:-2] - h[2:]
     wet = np.clip((gy * 3.2 - gx * 3.0) - .22, 0, .6)
-    fold = np.clip((dens - 1.12 * soft) * much * 1.15 - .06, 0, .62)
+    fold = np.clip((dens - 1.12 * low) * much * 1.15 - .06, 0, .62)
     body = np.clip(h * 1.3 - .16, 0, 1)
-    return R.paint(np.clip(body * (.36 - .08 * p.deep) + (wet + fold) * np.clip(body * 3, 0, 1), 0, 1), R.LIQUOR)
+    return paint(np.clip(body * (.36 - .08 * p.deep) + (wet + fold) * np.clip(body * 3, 0, 1), 0, 1), LIQUOR)
 
 
 def thrown(q, m, pic):
@@ -848,8 +940,8 @@ def thrown(q, m, pic):
         if stage == 2:
             c *= .85
     if stage == 3:
-        cool = np.clip((-300 + 640 * float(ease(m.bar, 129.6, 133)) - X + 14 * np.sin(Y * .09 + m.pos)) / 40, 0, 1)[..., None]       # from the left the cold comes back: gold here, smoke there
-        c = c * (1 - cool) + R.paint(c.max(2) * .85, SMOKY) * cool
+        cool = np.clip((-300 + 640 * float(ease(m.bar, 129.6, 133)) - X + 14 * np.sin(Y * .09 + m.pos)) / 40, 0, 1)       # from the left the cold comes back: gold here, smoke there
+        c = c * (1 - cool) + paint(c[0] * .85, SMOKY) * cool
     pic += c if stage else dimmed(c, spot(m, p, 260))
     beads(pic, m, (.55 + .45 * p.on) * (1 if stage < 3 else .6), (48, 22, 52, 30)[stage], 1.6, stage)
     split(pic, m, 1.0)
@@ -884,10 +976,22 @@ def out(q, m, pic):
     coal(pic, m, at, 0, 17, 1.0 if x < 9.9 else exp(-(x - 9.9) * SIX / .10), None if x < 9.9 else .05)
 
 
-SCENES = {R.lit: lit, R.verse: verse, R.roll: roll, R.fake: fake, R.drop1: drop1, R.stop: stop, R.empty: empty, R.drop2: drop2, R.alone: alone, R.thrown: thrown, R.dregs: dregs, R.out: out}
+def drawn(scene):
+    """A scene on three planes, and its picture. A grain of half a step lies on everything that shines: what fades would end in rings else."""
+    def whole(q, m, out_):
+        pic = np.zeros((3, H, W), np.float32)
+        scene(q, m, pic)
+        for k in range(3):
+            out_[..., k] = pic[k] + (pic[k] > .003) * _GRAIN
+    return whole
+
+
+SCENES = {there: drawn(here) for there, here in (
+    (R.lit, lit), (R.verse, verse), (R.roll, roll), (R.fake, fake), (R.drop1, drop1), (R.stop, stop), (R.empty, empty), (R.drop2, drop2), (R.alone, alone), (R.thrown, thrown), (R.dregs, dregs), (R.out, out))}
 
 for _kind in ("star", "stars", "flute"):                     # all that takes longer than a frame, now
     _cut(_kind)
 _bar("liquor"), _bar("empty"), _ash()
 for _k in range(4):
     _broken(_k), _flaw(_k)
+_specks(1), _specks(2)
