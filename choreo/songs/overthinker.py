@@ -397,8 +397,8 @@ def _slam(q, r, colour=WHITE, beats=1.0):
     x = math.exp(-q.beat / (.28 * beats))
     r.ceiling += x * colour
     r.triangle += x * colour
-    if q.beat < beats:
-        r.heads.dim[:] = 1
+    if q.beat < beats:                                   # the lamps hang before the screen: a blow, then it has the moment
+        r.heads.dim[:] = x ** 2
     r.strobe = r.strobe or q.beat < beats
 
 
@@ -434,7 +434,7 @@ def _eye_heads(h, m, wide=60.0):
     fan(h, wide)
     h.paint(BOOTH, "cyan")
     h.paint([0, 1, 6, 7], "orange")
-    h.dim[2:6], h.dim[[0, 1, 6, 7]] = hit(KICKS, m, .2), hit(SNARES, m, .2)
+    h.dim[2:6], h.dim[[0, 1, 6, 7]] = .7 * hit(KICKS, m, .06), .7 * hit(SNARES, m, .06)            # blinks: the screen is right behind them
     x = 1.3 + .9 * math.sin(m.beat * TAU / 16)
     shelf(h, (x + .45, x * .4, -x * .4, -x - .45), .7)
     h.prism[MID] = True
@@ -573,7 +573,7 @@ def the_helix(q, m, r, strands=2):
     if strands == 2:                                     # from where they were
         h.az[BOOTH] += (np.linspace(-64, 64, 8) - h.az[BOOTH]) * (1 - ease(b, .5, 5))
     h.dip[BOOTH] = 2.5
-    h.dim[BOOTH] = (.2 + .8 * hit(KICKS, m, .25)) * (.5 + .5 * np.cos(turn + n * .8)) ** 1.5
+    h.dim[BOOTH] = (.04 + .5 * hit(KICKS, m, .08)) * (.5 + .5 * np.cos(turn + n * .8)) ** 1.5
     for j in n:
         h.color[j] = "cyan" if j % 2 else "blue"
     shelf(h, (2.2, .7, -.7, -2.2), hit(SNARES, m, .2), "white")
@@ -794,7 +794,7 @@ def weightless(q, m, r):
     h = r.heads
     fan(h, 64 - 4 * q.beat, 1.5)
     h.paint(BOOTH, "white" if q.beat < 1.2 else "cyan")
-    h.dim[BOOTH] = .5 * hang * (.4 + .6 * fresh)
+    h.dim[BOOTH] = .5 * math.exp(-q.beat / .3)           # then dark: what hangs there is on the screen
     shelf(h, (2.3, .8, -.8, -2.3), .8 * hang)
     _slam(q, r, WHITE, 1.3)
 
@@ -880,7 +880,7 @@ def the_room_turns(q, m, r):
     fan(h, 62)
     h.paint(BOOTH, "magenta" if act == 2 else "cyan")
     h.paint([1, 3, 5, 7], "orange")
-    h.dim[BOOTH] = ((turn - i) % 4 == 0 if act < 3 else (turn - i) % 2 == 0) * math.exp(-f / .4)
+    h.dim[BOOTH] = ((turn - i) % 4 == 0) * math.exp(-f / .1) * (act < 3)
     x = 1.6 * math.sin(ang)
     shelf(h, (x + .25, x - .25, -x + .25, -x - .25), .7 * (i < 24))
     h.prism[MID] = True
@@ -988,3 +988,20 @@ SCENES = [
     (93, silence),                                       # 4:05
     (96, only_light),                                    # 4:13
 ]
+
+
+# ── the LED screen over the booth: its pictures are in overthinker_screen.py ──────────────
+SCREEN = True
+
+
+def with_screen(scene):
+    def both(q, m, r):
+        if len(r.want) > ("screen" in r.want):
+            scene(q, m, r)
+        if "screen" in r.want:
+            from .overthinker_screen import draw
+            draw(scene, q, m, r)
+    return both
+
+
+SCENES = [(bar, with_screen(scene)) for bar, scene in SCENES]
