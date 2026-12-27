@@ -30,10 +30,16 @@ BEFORE = 8.0            # seconds of sound kept while waiting
 JUMP = 1.2              # the player is elsewhere than expected by more than this: it was moved
 GAP = 0.25              # no sound came for this long: that much silence goes in its place
 SILENT = 1e-4
+MOSTLY = 0.85           # songs often end before the length Spotify gives: going on after this much of one is its end
+CLOSE = 12.0            # and so is a stop or a return to 0:00 this near to it
 
 
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "song"
+
+
+def _clock(seconds):
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
 class Take:
@@ -46,6 +52,7 @@ class Take:
         self.blocks, self.end = [], None        # sound, and when the last block came
         self.song = None                # the PlayerInfo it began with
         self.zeros = []                 # where the player's news put 0:00, on our clock
+        self.ended = None               # when it ended, if the player said so
         self.start = 0.0                # when the first kept block began
 
     def tell(self, text):
@@ -81,16 +88,26 @@ class Take:
                 self.song, self.zeros = info, [info.t - info.position]
                 self.tell(f"Listening to {info.artist} - {info.title}. Let it play to the end, and keep other sounds off.")
             return False
-        ending = self.song.duration > 0 and info.t - np.median(self.zeros) > self.song.duration - 2.5
+        length, zero = self.song.duration, info.t - info.position
+        at = info.t - float(np.median(self.zeros))
+        close = length > 0 and at > max(length - CLOSE, length * MOSTLY)
         if not same:
-            if ending:
+            if length > 0 and at > length * MOSTLY:
+                self.ended = zero if 0 <= info.position < EARLY else info.t
                 return True
-            return self._again("The song was changed before its end.")
-        zero = info.t - info.position
-        if ending:
-            return not info.playing
-        if not info.playing or (info.position >= 0 and abs(zero - np.median(self.zeros)) > JUMP):
-            return self._again("It was paused or moved.")
+            return self._again(f"The song was changed after {_clock(at)} of {_clock(length)}.")
+        if not info.playing:
+            if close:
+                self.ended = info.t
+                return True
+            return self._again("It was paused.")
+        if info.position >= 0 and abs(zero - np.median(self.zeros)) > JUMP:
+            if close and info.position < EARLY:             # on repeat
+                self.ended = zero
+                return True
+            if close and info.position > at:                # hurrying to the next song
+                return False
+            return self._again("It was moved.")
         if info.position >= 0:
             self.zeros.append(zero)
         return False
@@ -112,7 +129,10 @@ class Take:
         x = np.concatenate(self.blocks)
         skip = int((float(np.median(self.zeros)) - self.start) * SR)
         x = x[skip:] if skip >= 0 else np.pad(x, (-skip, 0))
-        return x[:int(self.song.duration * SR)] if self.song.duration > 0 else x
+        length = self.song.duration or len(x) / SR
+        if self.ended is not None:                          # what follows is another song
+            length = min(length, self.ended - float(np.median(self.zeros)))
+        return x[:int(length * SR)]
 
 
 def hear(wanted=(), clock=time.perf_counter):
@@ -167,7 +187,7 @@ def _listen(take, sound, news, clock):
         if at // 15 > shown:
             shown = at // 15
             level = max((float(np.abs(b).max()) for b in take.blocks[-80:]), default=0)
-            print(f"  {at // 60}:{at % 60:02d} of {int(take.song.duration) // 60}:{int(take.song.duration) % 60:02d}" + ("   but there is no sound!" if level < SILENT else ""))
+            print(f"  {_clock(at)} of {_clock(take.song.duration)}" + ("   but there is no sound!" if level < SILENT else ""))
 
 
 def read(path):
@@ -206,7 +226,7 @@ def main():
         for x, about in songs:
             if float(np.abs(x).max(initial=0)) < SILENT:
                 raise SystemExit("There was no sound. On a Mac, try: python mac_audio.py test")
-            print(f"Got “{about['title']}”.")
+            print(f"Got “{about['title']}”, {_clock(len(x) / SR)}.")
             jobs.append(ex.submit(keep, x, about))
         print("Measuring, half a minute...")
         paths = [j.result() for j in jobs]

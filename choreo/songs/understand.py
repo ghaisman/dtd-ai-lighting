@@ -159,7 +159,7 @@ def parts(d, bpm, bar1, beats=4):
 def understand(d, title, artists, bpm=None, bar1=None):
     bpm, beat0 = grid(d, bpm)
     first, clear = bar(d, bpm, beat0) if bar1 is None else (bar1, 1.0)
-    return {"title": title, "artists": artists, "seconds": round(d["about"]["seconds"], 3), "bpm": bpm, "beat": 60 / bpm, "bar1": round(float(first), 4),
+    return {"title": title, "artists": artists, "seconds": round(d["about"].get("duration") or d["about"]["seconds"], 3), "bpm": bpm, "beat": 60 / bpm, "bar1": round(float(first), 4),
             "beats": 4, "parts": parts(d, bpm, first), "marks": [], "phrases": [], "wobble": [], "lanes": notes(d, bpm, first)}, clear
 
 

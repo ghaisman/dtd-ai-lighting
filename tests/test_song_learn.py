@@ -77,6 +77,26 @@ class Taking(unittest.TestCase):
             s.play("Next", 0, 3)
             self.check(s)
 
+    def test_ends_before_the_length_spotify_gives(self):
+        """By going on to the next song, by stopping, or on repeat."""
+        for then in (lambda s: s.play("Next", 0, 3), lambda s: s.play("Song", 0, 3), lambda s: s.play("Song", 0, 3, playing=False)):
+            for short in (3.0, 7.0):
+                s = Studio(60.0)
+                s.play("Song", 0, 60 - short)
+                then(s)
+                self.assertTrue(s.over, s.said)
+                x = s.take.result()
+                self.assertAlmostEqual(len(x) / SR, 60 - short, delta=0.7)
+                i = np.arange(SR, len(x) - SR, 4410)
+                self.assertLess(np.abs(x[i] - i / SR).max(), 0.1)
+
+    def test_a_skip_in_the_middle_is_not_the_end(self):
+        s = Studio(60.0)
+        s.play("Song", 0, 30)
+        s.play("Next", 0, 3)
+        self.assertFalse(s.over)
+        self.assertIsNone(s.take.song if s.take.song and s.take.song.title == "Song" else None)
+
     def test_lost_sound_leaves_a_gap(self):
         s = Studio()
         s.play("Song", 0, 20, lost=(5, 7))
