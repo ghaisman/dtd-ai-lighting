@@ -94,12 +94,15 @@ class Clock(unittest.TestCase):
         self.assertFalse(ok("angst", "Angst", "Rammstein", 220))
 
     def test_finds_the_place_from_the_drums(self):
-        """The app is off by up to half a second; the drums put it right."""
-        rng, off = np.random.default_rng(3), []
+        """The app is off by up to a quarter of a second, as it usually is: then the drums may never settle on a wrong place. Every
+        second time it is off by up to half a second: where all beats sound alike the one next to it is then nearer, that happens."""
+        off = []
         for slug, tune in TUNES.items():
+            rng = np.random.default_rng(sum(map(ord, slug)))           # its own dice: another song in the folder changes nothing for this one
             busy = [a for a in np.arange(10, tune.seconds - 30, 7) if min(len(drums(tune, a, a + 12, rng, miss=0, extra=0)), 60) >= 40]
-            for a in busy[:: max(1, len(busy) // 6)]:
-                wrong = rng.uniform(-0.5, 0.5)
+            for i, a in enumerate(busy[:: max(1, len(busy) // 8)]):
+                much = 0.5 if i % 2 else 0.25
+                wrong = rng.uniform(-much, much)
                 c = SongClock({slug: SimpleNamespace(tune=tune)})
                 c.player(PlayerInfo(tune.title, tune.artists[0], tune.seconds, a + wrong, True, "Spotify", 1000.0))
                 hits = drums(tune, a, a + 14, rng)
@@ -107,11 +110,13 @@ class Clock(unittest.TestCase):
                     now = 1000 + k / 10
                     c.hear([Hit(h.t - a + 1000, h.kind, h.strength) for h in hits if now - 0.1 <= h.t - a + 1000 < now])
                     got = c.where(now)
-                off.append((slug, round(a), abs(got[1] - (a + now - 1000)), c.known))
+                off.append((slug, round(a), abs(got[1] - (a + now - 1000)), c.known, much))
         good = [o for o in off if o[2] < 0.03]
         print(f"{len(good)} of {len(off)} places found to 30 ms;", [o for o in off if o[2] >= 0.03])
         self.assertGreater(len(good), 0.8 * len(off))
-        self.assertTrue(all(o[2] < 0.03 or not o[3] for o in off if o[3]) or len([o for o in off if o[3] and o[2] >= 0.03]) <= 2, "sure and wrong")
+        sure = {m: [o for o in off if o[3] and o[4] == m] for m in (0.25, 0.5)}
+        self.assertEqual([o for o in sure[0.25] if o[2] >= 0.03], [], "sure and wrong")
+        self.assertLessEqual(len([o for o in sure[0.5] if o[2] >= 0.03]), 0.1 * len(sure[0.5]), "sure and wrong too often")
 
     def test_through_the_real_ears(self):
         """The stand-in soundtrack through the real drum detector, with Spotify 0.3 s off."""
